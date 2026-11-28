@@ -14,6 +14,8 @@ import sweep_tune
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE,
                               mode_losses, spsa_components, sweep_score)
 from tuning_work_runtime import load_model, parse_record, DEFAULT_MODEL
+from generate_work_calibration_header import build_tuning_solver
+from calibrate_work import read_puzzles
 from calibrate_work import COUNTER_NAMES, SCHEMA
 from spsa_run_metadata import build_run_metadata, save_run_metadata
 from param_metadata import PARAM_METADATA
@@ -123,20 +125,51 @@ class WorkTuningTests(unittest.TestCase):
                   "SEARCH_STATUS timeout", "--- END_OF_INSTANCE ---"]
         proc.communicate.return_value = ("\n".join(output), "")
         proc.returncode = 0
-        env = {"SOLVER_CPU_TIMEOUT": "1", "SOLVER_MAIN_NODE_LIMIT": "1", "KEEP": "yes"}
+        env = {"SOLVER_CPU_TIMEOUT": "1", "SOLVER_MAIN_NODE_LIMIT": "1",
+               "SOLVER_WORK_TIMEOUT": "999", "KEEP": "yes"}
         for selected in (None, model):
             with self.subTest(work=selected is not None), \
                  patch.object(spsa_tune, "WORK_MODEL", selected), \
-                 patch.object(spsa_tune, "WORK_WATCHDOG_SECONDS", 2), \
+                 patch.object(spsa_tune, "WORK_WATCHDOG_SECONDS", 60), \
+                 patch.object(spsa_tune, "WORK_TIMEOUT_SECONDS", 3), \
                  patch.object(spsa_tune, "read_with_timeout", return_value=output), \
                  patch.object(spsa_tune.subprocess, "Popen", return_value=proc) as popen:
+                penalty = 12.0 if selected is not None else 40.0
                 self.assertEqual(spsa_tune.run_solver_instance(env, "-s 1", "clue"),
-                                 (40.0, 100000))
+                                 (penalty, 100000))
                 self.assertEqual(spsa_tune._run_opt_group_stdin(env, "-s 1", [(0, "clue")]),
-                                 [(0, 40.0, 100000)])
+                                 [(0, penalty, 100000)])
+                expected = {"KEEP": "yes"}
+                if selected is not None:
+                    expected["SOLVER_WORK_TIMEOUT"] = "3"
                 for call in popen.call_args_list:
-                    self.assertEqual(call.kwargs["env"], {"KEEP": "yes"})
+                    self.assertEqual(call.kwargs["env"], expected)
         self.assertIn("SOLVER_CPU_TIMEOUT", env)
+
+    def test_compiled_work_timeout_final_checkpoint_and_stdin_reset(self):
+        model, digest = self._fixture_model()
+        # Constant intercept guarantees a threshold hit even on a terminal solve.
+        model["intercept_seconds"] = 1.0
+        model["seconds_per_count"] = dict.fromkeys(model["seconds_per_count"], 0.0)
+        import hashlib
+        digest = hashlib.sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()
+        clue = read_puzzles(["puzzle_bank/spsa_datasets/size8_train.txt"], 1)[0]["clue"]
+        with tempfile.TemporaryDirectory() as directory:
+            binary = str(build_tuning_solver(model, digest, directory))
+            from comparison_measurements import unrestricted_environment
+            env = unrestricted_environment()
+            env["SOLVER_WORK_TIMEOUT"] = "2"
+            result = subprocess.run([binary, "-s", "1", clue], env=env,
+                                    capture_output=True, text=True, check=True, timeout=30)
+            self.assertIn("SEARCH_STATUS complete", result.stdout)
+            self.assertEqual(parse_record(result.stdout.splitlines(), model)[0], 1.0)
+            env["SOLVER_WORK_TIMEOUT"] = "1"
+            with patch.object(spsa_tune, "BIN_CURR", binary), \
+                 patch.object(spsa_tune, "WORK_MODEL", model), \
+                 patch.object(spsa_tune, "WORK_TIMEOUT_SECONDS", 1.0):
+                self.assertEqual(spsa_tune.run_solver_instance({}, "-s 1", clue), (4.0, 100000))
+                self.assertEqual(spsa_tune._run_opt_group_stdin({}, "-s 1", [(0, clue), (1, clue)]),
+                                 [(0, 4.0, 100000), (1, 4.0, 100000)])
 
     def test_unvalidated_complete_model_warns_but_remains_usable(self):
         model, _ = self._fixture_model()
@@ -216,7 +249,7 @@ class WorkTuningTests(unittest.TestCase):
     def test_spsa_standalone_uses_work_not_wall_clock(self):
         model, _ = self._fixture_model()
         proc = MagicMock()
-        proc.communicate.return_value = (example_record(model) + "\n", "")
+        proc.communicate.return_value = (example_record(model) + "\nSEARCH_STATUS complete\n", "")
         proc.returncode = 0
         with patch.object(spsa_tune, "WORK_MODEL", model), \
              patch.object(spsa_tune.subprocess, "Popen", return_value=proc):
@@ -229,7 +262,7 @@ class WorkTuningTests(unittest.TestCase):
         model, _ = self._fixture_model()
         proc = MagicMock()
         proc.stdin = MagicMock()
-        lines = [example_record(model) + "\n", "--- END_OF_INSTANCE ---\n"]
+        lines = [example_record(model) + "\n", "SEARCH_STATUS complete\n", "--- END_OF_INSTANCE ---\n"]
         with patch.object(spsa_tune, "WORK_MODEL", model), \
              patch.object(spsa_tune, "read_with_timeout", return_value=lines), \
              patch.object(spsa_tune.subprocess, "Popen", return_value=proc):

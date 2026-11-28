@@ -13,3 +13,6 @@ scratch/
 
 # Large, reproducible intermediate candidate banks
 /puzzle_bank/unique/v2/candidates/
+
+/generated/
+/obj_work_tuning/

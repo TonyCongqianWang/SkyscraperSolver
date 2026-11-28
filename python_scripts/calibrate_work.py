@@ -884,7 +884,7 @@ def measure_checkpoint_observation(run_or_reuse, instr, native, micro,
 
 def checkpoint_environment(env, cpu_limit=None, checkpoint=None):
     env = dict(os.environ if env is None else env)
-    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT"):
+    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT", "SOLVER_WORK_TIMEOUT"):
         env.pop(name, None)
     env["SOLVER_SEARCH_STATUS"] = "1"
     if cpu_limit is not None:

@@ -47,10 +47,11 @@ def load_model(path=DEFAULT_MODEL):
     return model, hashlib.sha256(payload).hexdigest()
 
 
-def parse_record(lines, model):
-    """Require exactly one complete WORK_COUNTERS record, or fail closed."""
+def parse_record(lines, model, allow_incomplete=False):
+    """Require exactly one counter record; incomplete search is opt-in for diagnostics."""
     lines = list(lines)
-    if search_status(lines) != "ok":
+    status = search_status(lines)
+    if status != "ok" and not (allow_incomplete and status == "timeout"):
         raise ValueError("Incomplete search or invalid search status; work prediction rejected")
     records = [line.strip() for line in lines
                if line.strip().startswith("WORK_COUNTERS ")]
