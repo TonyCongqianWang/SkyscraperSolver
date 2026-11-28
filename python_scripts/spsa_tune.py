@@ -8,6 +8,7 @@ import random
 import math
 import argparse
 import select
+import tempfile
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +24,7 @@ from spsa_metrics import get_sgm_shifts, shifted_geo_mean, mean_log_shifted
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, MODE_WEIGHTS,
                               mode_losses, spsa_components)
 from tuning_work_runtime import load_model, parse_record, DEFAULT_MODEL
+from generate_work_calibration_header import build_tuning_solver
 from comparison_measurements import unrestricted_environment, search_status
 from spsa_run_metadata import build_run_metadata, save_run_metadata
 
@@ -31,6 +33,7 @@ TRAINING_TIMEOUT = 10.0
 TRAINING_TIMEOUT_PENALTY = 4.0
 TRAINING_TIMEOUT_SECONDS = TRAINING_TIMEOUT * TRAINING_TIMEOUT_PENALTY
 WORK_WATCHDOG_SECONDS = 60.0
+WORK_TIMEOUT_SECONDS = 10.0
 
 # Globals
 LOG_FILE_HANDLE = None
@@ -52,17 +55,38 @@ BIN_NATIVE = BIN_CURR
 ACTIVE_OBJECTIVE = TIME_NODES  # direct Python callers default to time + nodes
 WORK_MODEL = None
 WORK_MODEL_SHA256 = None
+WORK_BUILD_DIRECTORY = None
+
+
+def validate_work_timeouts(budget, watchdog):
+    if (not math.isfinite(budget) or budget <= 0
+            or not math.isfinite(budget * TRAINING_TIMEOUT_PENALTY)
+            or not math.isfinite(watchdog) or watchdog <= budget):
+        raise ValueError("Work timeout must be positive and finite; watchdog must exceed it")
 
 
 def configure_objective(args):
     """Select the tuner binary and validate its calibration before tuning."""
-    global BIN_CURR, ACTIVE_OBJECTIVE, WORK_MODEL, WORK_MODEL_SHA256, WORK_WATCHDOG_SECONDS
+    global BIN_CURR, ACTIVE_OBJECTIVE, WORK_MODEL, WORK_MODEL_SHA256
+    global WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS, WORK_BUILD_DIRECTORY
+    if WORK_BUILD_DIRECTORY is not None:
+        WORK_BUILD_DIRECTORY.cleanup()
+        WORK_BUILD_DIRECTORY = None
     WORK_WATCHDOG_SECONDS = getattr(args, "work_watchdog", 60.0)
+    WORK_TIMEOUT_SECONDS = getattr(args, "work_timeout", 10.0)
     ACTIVE_OBJECTIVE = getattr(args, "objective", TIME_NODES)
     if ACTIVE_OBJECTIVE == WORK:
+        validate_work_timeouts(WORK_TIMEOUT_SECONDS, WORK_WATCHDOG_SECONDS)
         WORK_MODEL, WORK_MODEL_SHA256 = load_model(
             getattr(args, "work_model", DEFAULT_MODEL))
-        BIN_CURR = resolve_binary_path(os.path.join(ROOT_DIR, "skyscraper_solver_work"))
+        WORK_BUILD_DIRECTORY = tempfile.TemporaryDirectory(prefix="sky_work_tuning_")
+        try:
+            BIN_CURR = str(build_tuning_solver(WORK_MODEL, WORK_MODEL_SHA256,
+                                              WORK_BUILD_DIRECTORY.name))
+        except Exception:
+            WORK_BUILD_DIRECTORY.cleanup()
+            WORK_BUILD_DIRECTORY = None
+            raise
     elif ACTIVE_OBJECTIVE == TIME_NODES:
         WORK_MODEL = WORK_MODEL_SHA256 = None
         BIN_CURR = BIN_NATIVE
@@ -154,10 +178,27 @@ def read_clues(file_path):
         return [line.strip().strip('"') for line in f if line.strip()]
 
 
+def training_environment(env):
+    result = unrestricted_environment(env)
+    if WORK_MODEL is not None:
+        result["SOLVER_WORK_TIMEOUT"] = str(WORK_TIMEOUT_SECONDS)
+    return result
+
+
+def score_work_result(lines):
+    status = search_status(lines, required=True)
+    if status == "error":
+        raise ValueError("Missing or malformed solver search status")
+    predicted, nodes, _ = parse_record(lines, WORK_MODEL, allow_incomplete=True)
+    if status == "timeout":
+        return WORK_TIMEOUT_SECONDS * TRAINING_TIMEOUT_PENALTY, 100000
+    return predicted, nodes
+
+
 def run_solver_instance(env, opt, clue, timeout=None):
     if timeout is None:
         timeout = WORK_WATCHDOG_SECONDS if WORK_MODEL is not None else TRAINING_TIMEOUT
-    env = unrestricted_environment(env)
+    env = training_environment(env)
     t_start = time.perf_counter()
     try:
         proc = subprocess.Popen(
@@ -188,15 +229,14 @@ def run_solver_instance(env, opt, clue, timeout=None):
             return float(timeout) * TRAINING_TIMEOUT_PENALTY, 100000
 
         lines = stdout.splitlines()
+        if WORK_MODEL is not None:
+            return score_work_result(lines)
         status = search_status(lines)
         if status == 'timeout':
             # Solver-reported incomplete searches use a fixed policy, not the watchdog.
             return TRAINING_TIMEOUT_SECONDS, 100000
         if status == 'error':
             raise ValueError('Malformed solver search status')
-        if WORK_MODEL is not None:
-            predicted, measured_nodes, _ = parse_record(lines, WORK_MODEL)
-            return predicted, measured_nodes
 
         nodes = 100000
         for line in stdout.splitlines():
@@ -247,7 +287,7 @@ def evaluate_subset_standalone(env, tasks, max_workers):
 
 
 def _run_opt_group_stdin(env, opt, clues_with_indices):
-    env = unrestricted_environment(env)
+    env = training_environment(env)
     proc = subprocess.Popen(
         [BIN_CURR] + opt.split() + ["--stdin"],
         stdin=subprocess.PIPE,
@@ -287,16 +327,12 @@ def _run_opt_group_stdin(env, opt, clues_with_indices):
                 group_results.append((idx, TRAINING_TIMEOUT_SECONDS, 100000))
                 continue
 
-            status = search_status(lines)
-            if status == 'timeout' or (status == 'error' and WORK_MODEL is None):
-                group_results.append((idx, TRAINING_TIMEOUT_SECONDS, 100000))
-                continue
-            if status == 'error':
-                raise ValueError('Malformed solver search status')
             if WORK_MODEL is not None:
-                predicted, node_count, _ = parse_record(lines, WORK_MODEL)
-                elapsed = predicted
+                elapsed, node_count = score_work_result(lines)
             else:
+                if search_status(lines) != 'ok':
+                    group_results.append((idx, TRAINING_TIMEOUT_SECONDS, 100000))
+                    continue
                 node_count = 100000
                 for line in lines:
                     if line.startswith("Nodes visited:"):
@@ -887,6 +923,8 @@ def parse_args():
                         help="Show calibrated work in post-tuning native comparisons")
     parser.add_argument("--work-model", type=Path, default=DEFAULT_MODEL,
                         help="Compact pooled v1 work calibration file")
+    parser.add_argument("--work-timeout", type=float, default=10.0,
+                        help="Deterministic predicted runtime limit; PAR-4 on timeout (default: 10s)")
     parser.add_argument("--work-watchdog", type=float, default=60.0,
                         help="Emergency wall-clock limit per work solve; aborts tuning without scoring (default: 60s)")
     parser.add_argument("--iterations", type=int, default=1000, help="Number of SPSA tuning iterations")
@@ -918,8 +956,10 @@ def parse_args():
         validate_policy(args.comparison_timeout, args.comparison_timeout_penalty, args.comparison_win_tolerance)
     except ValueError as error:
         parser.error(str(error))
-    if not math.isfinite(args.work_watchdog) or args.work_watchdog <= 0:
-        parser.error("work watchdog must be finite and positive")
+    try:
+        validate_work_timeouts(args.work_timeout, args.work_watchdog)
+    except ValueError as error:
+        parser.error(str(error))
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
     if args.comparison_repeats < 2 or args.comparison_repeats % 2 or args.comparison_warmup < 0:

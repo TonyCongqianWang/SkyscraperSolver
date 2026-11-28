@@ -18,12 +18,15 @@
 #include "argument_parsing.h"
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
+#include "search_timeout_backend.h"
 
 int	main(int argc, char **argv)
 {
 	static t_solver_state	puzzle;
 	int						parsing_retcode;
 
+	if (search_timeout_model_query(argc, argv))
+		return (0);
 	if (has_stdin_flag(argc, argv))
 		return (run_stdin_mode(argc, argv));
 	work_reset();

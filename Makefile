@@ -44,7 +44,34 @@ endif
 	CFLAGS += -DWORK_MICRO_TIMING
 endif
 
+ifeq ($(WORK_TIMEOUT),1)
+ifneq ($(INSTRUMENT),1)
+$(error WORK_TIMEOUT requires INSTRUMENT=1)
+endif
+ifeq ($(MICRO_TIMING),1)
+$(error WORK_TIMEOUT and MICRO_TIMING are separate builds)
+endif
+	OBJ_DIR = obj_work_tuning
+	BINARY = $(NAME)_work_tuning
+	ifeq ($(OS),Windows_NT)
+		BINARY = $(NAME)_work_tuning.exe
+	endif
+	WORK_MODEL ?= calibration/work_calibration.model.json
+	WORK_HEADER = generated/work_calibration_coefficients.h
+	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated
+endif
+
 all: $(BINARY)
+
+ifeq ($(WORK_TIMEOUT),1)
+# Force the generator to check the selected model even when the path changes.
+# It preserves the header timestamp if the contents are unchanged.
+.PHONY: FORCE_WORK_HEADER
+$(WORK_HEADER): FORCE_WORK_HEADER
+	python python_scripts/generate_work_calibration_header.py --model "$(WORK_MODEL)" --output "$@"
+
+$(OBJ_DIR)/search_timeout_work.o: $(WORK_HEADER)
+endif
 
 $(BINARY): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) -o $(BINARY)

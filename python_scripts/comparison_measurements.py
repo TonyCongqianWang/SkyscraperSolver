@@ -10,16 +10,18 @@ import time
 def unrestricted_environment(env=None):
     """Do not let calibration-only search limits leak into full solves."""
     result = dict(os.environ if env is None else env)
-    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT"):
+    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT", "SOLVER_WORK_TIMEOUT"):
         result.pop(name, None)
     return result
 
 
-def search_status(lines):
+def search_status(lines, required=False):
     """Recognize optional status output; older unrestricted binaries omit it."""
     statuses = [line.strip() for line in lines
                 if line.strip().split()[:1] == ["SEARCH_STATUS"]]
-    if not statuses or statuses == ["SEARCH_STATUS complete"]:
+    if not statuses:
+        return "error" if required else "ok"
+    if statuses == ["SEARCH_STATUS complete"]:
         return "ok"
     if statuses == ["SEARCH_STATUS timeout"]:
         return "timeout"
