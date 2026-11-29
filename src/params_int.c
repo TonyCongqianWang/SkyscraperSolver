@@ -13,11 +13,11 @@
 #include "params_int.h"
 
 int		g_initial_constr_global_min_entropy = 980976;
-int		g_min_entropy_p00 = 166039;
-int		g_min_entropy_p1_64 = 184821;
-int		g_min_entropy_p25 = 221518;
-int		g_min_entropy_p50 = 250857;
-int		g_min_entropy_p100 = 514106;
+int		g_min_entropy_p00 = 151403;
+int		g_min_entropy_p1_64 = 192139;
+int		g_min_entropy_p25 = 206882;
+int		g_min_entropy_p50 = 221585;
+int		g_min_entropy_p100 = 506788;
 int		g_lookahead_continue_min_entropy_p00 = 260385;
 int		g_lookahead_continue_min_entropy_p1_64 = 288680;
 int		g_lookahead_continue_min_entropy_p25 = 400824;
