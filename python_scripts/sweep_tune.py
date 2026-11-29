@@ -59,7 +59,7 @@ def default_values():
     return values
 
 
-def candidate_values(name, values, perturb):
+def candidate_values(name, values, perturb, multipliers=MULTIPLIERS):
     """Clip only this coordinate; never project a frozen paired coordinate."""
     _, low, high, _, kind, scale = PARAMETERS[name]
     width = (high - low) * scale * perturb
@@ -71,7 +71,7 @@ def candidate_values(name, values, perturb):
     if kind is int:
         low, high = math.ceil(low), math.floor(high)
     candidates = {values[name]: [0]}
-    for multiplier in MULTIPLIERS:
+    for multiplier in multipliers:
         if multiplier == 0:
             continue
         value = kind(round(values[name] + multiplier * width)) if kind is int else values[name] + multiplier * width
@@ -140,7 +140,7 @@ def combined_score(results):
 
 
 def coordinate_sweep(initial, names, sizes, evaluate, rng, perturb,
-                     log=print, checkpoint=lambda *_: None):
+                     log=print, checkpoint=lambda *_: None, *, multipliers=MULTIPLIERS):
     values = dict(initial)
     order = list(names)
     rng.shuffle(order)
@@ -152,7 +152,7 @@ def coordinate_sweep(initial, names, sizes, evaluate, rng, perturb,
         start = values[name]
         best_value, best_results = start, results
         best_score = combined_score(results)
-        grid = candidate_values(name, values, perturb)
+        grid = candidate_values(name, values, perturb, multipliers)
         candidates = [v for v in grid if v != start]
         rng.shuffle(candidates)
         trials = [dict(value=start, multipliers=grid[start], results=results,
@@ -214,7 +214,11 @@ def parse_args(argv=None):
     parser.add_argument('--max-workers', type=int, default=4)
     parser.add_argument('--no-stdin', dest='stdin', action='store_false', default=True)
     parser.add_argument('--perturb', type=float, default=0.03,
-                        help='Normal perturbation fraction; grid uses 0, ±0.5, ±1, ±2, ±4 widths')
+                        help='Normal perturbation fraction (default: 0.03)')
+    parser.add_argument('--sweep-grid', metavar='MULTIPLIERS',
+                        help='Comma-separated offsets in perturbation widths '
+                             '(default: -4,-2,-1,-0.5,0,0.5,1,2,4). '
+                             'Use --sweep-grid=... for negative offsets; zero is automatic.')
     parser.add_argument('--s7-single', type=int, default=2048, help='le7 single-solution panel size (math7 only)')
     parser.add_argument('--s7-enumeration', type=int, default=512, help='le7 enumeration panel size (math7 only)')
     parser.add_argument('--s8-single', type=int, default=1024)
@@ -226,6 +230,18 @@ def parse_args(argv=None):
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0)
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10)
     args = parser.parse_args(argv)
+    if args.sweep_grid is None:
+        args.sweep_grid = MULTIPLIERS
+    else:
+        try:
+            offsets = [float(value) for value in args.sweep_grid.split(',')]
+        except ValueError:
+            parser.error('--sweep-grid requires a comma-separated list of numbers')
+        if not all(math.isfinite(value) for value in offsets):
+            parser.error('--sweep-grid offsets must be finite')
+        if not any(offsets):
+            parser.error('--sweep-grid requires at least one nonzero offset')
+        args.sweep_grid = tuple(sorted({0.0, *offsets}))
     if min(args.max_workers, args.s7_single, args.s7_enumeration,
            args.s8_single, args.s8_enumeration, args.s9_single) < 1:
         parser.error('Workers and panel sizes must be positive')
@@ -276,7 +292,7 @@ def _main_impl(argv=None):
     metadata = build_run_metadata(metadata_args, datasets, PARAM_METADATA, names, workers, values)
     metadata.update(optimizer='coordinate_sweep', mode=args.mode,
                     size=sizes[0] if len(sizes) == 1 else None, sizes=sizes,
-                    batch_size=None, panels=panels, multipliers=MULTIPLIERS,
+                    batch_size=None, panels=panels, multipliers=args.sweep_grid,
                     objective=dict(kind=args.objective, work_model_sha256=spsa.WORK_MODEL_SHA256,
                                     time_weights=TIME_WEIGHTS, size_weights={s: 1/len(sizes) for s in sizes},
                                    s8_mode_weights=dict(single=0.5, enumeration=1.5),
@@ -299,7 +315,8 @@ def _main_impl(argv=None):
         log(f'Fixed panels: { {k: p["identity"] for k, p in panels.items()} }')
         save_checkpoint(path, values, names, metadata, 'Started')
         final, results, history = coordinate_sweep(values, names, sizes, objective, rng,
-                                                  args.perturb, log, checkpoint)
+                                                  args.perturb, log, checkpoint,
+                                                  multipliers=args.sweep_grid)
         save_checkpoint(path, final, names, metadata, 'Final')
         log(f'Sweep complete: score={combined_score(results):.10g}; winners={path}')
     if not args.no_compare:

@@ -171,6 +171,7 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode effective-depth --seed 42
 ./setup_and_tune.sh --sweep --mode prune-line --seed 42
 ./setup_and_tune.sh --sweep --mode period-base --seed 42
+./setup_and_tune.sh --sweep --mode prune-global --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
 `math7`, `math8` and `math9` each tune only the 22 size-specific math parameters (16 existing math parameters
@@ -205,7 +206,9 @@ Each invocation performs one pass in a seeded random parameter order, accepting
 the best value before moving to the next parameter. The candidate grid is the
 current value plus `0, ±0.5, ±1, ±2, ±4` normal SPSA perturbation widths, where a
 width is `--perturb × perturb_scale × (max − min)` and `--perturb` defaults to
-0.03. Candidate order is randomized. Bounds, integer rounding and pair constraints
+0.03. Override the default grid with `--sweep-grid=...` and a comma-separated
+list of offsets. Zero is included automatically. Candidate order is randomized.
+Bounds, integer rounding and pair constraints
 can merge candidates; the script evaluates each distinct value once. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
