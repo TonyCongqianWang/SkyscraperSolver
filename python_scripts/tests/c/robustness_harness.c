@@ -22,8 +22,15 @@ static void test_exact_width_types(void)
 static void test_signed_dp_sentinels(void)
 {
     t_dp_tables dp;
+    int empty_domain[1] = {0};
 
+    /* Only boundary rows are initialised; fills write the unreachable
+     * sentinels for every other row. */
     init_dp_tables(&dp, 1);
+    assert(dp.pref_max[0][1] == -1);
+    assert(dp.pref_min[0][1] == 100);
+    fill_pref_dp(&dp, empty_domain, 1);
+    fill_suff_dp(&dp, empty_domain, 1);
     assert(dp.pref_max[1][1] == -1);
     assert(dp.suff_max[0][1] == -1);
     assert(dp.pref_min[1][1] == 100);

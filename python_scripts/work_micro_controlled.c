@@ -636,8 +636,30 @@ static void bench_prune_line_scan(int repeats, int round)
     emit_individual("prune_line_scan", round, 14 * repeats, start);
 }
 
+/* One suffix-fill merge is counted per reachable source folded into a state:
+ * the running record aggregate over admissible x > m, and the kept state m
+ * when some admissible height is <= m. Count them from a filled table. */
+static int count_suffix_merges(const t_dp_tables *dp, const int *domains, int n)
+{
+    int k, m, x, merges, record;
+
+    merges = 0;
+    for (k = 0; k < n; k++)
+        for (m = 0; m <= n; m++)
+        {
+            record = 0;
+            for (x = m + 1; x <= n; x++)
+                if ((domains[k] & (1 << (x - 1))) && dp->suff_max[k + 1][x] != -1)
+                    record = 1;
+            merges += record;
+            if ((domains[k] & ((1 << m) - 1)) && dp->suff_max[k + 1][m] != -1)
+                merges++;
+        }
+    return merges;
+}
+
 /* Vary initialization volume and update density independently. The suffix
- * scan count is fixed at size * (size + 1) * size for every density. */
+ * scan count is fixed at size * (size + 1) for every density. */
 static void bench_dp_affine(int repeats, int round)
 {
     t_dp_tables dp;
@@ -648,7 +670,7 @@ static void bench_dp_affine(int repeats, int round)
 
     for (n = 0; n <= 9; n += 3)
     {
-        writes = 4 * (n + 1) * (n + 1) + 2 + 2 * (n + 1);
+        writes = 4 * (n + 1) + 2;
         before_call = work_get(WORK_DP_INIT_CALL);
         before_volume = work_get(WORK_DP_INIT_WRITE);
         start = clock_seconds();
@@ -663,13 +685,14 @@ static void bench_dp_affine(int repeats, int round)
                          (unsigned long long)writes * repeats);
     }
     n = 7;
-    scans = n * (n + 1) * n;
+    scans = n * (n + 1);
     for (density = 0; density <= n; density++)
     {
         for (j = 0; j < n; j++)
             domains[j] = (1 << density) - 1;
-        updates = n * (n + 1) * density;
         init_dp_tables(&dp, n);
+        fill_suff_dp(&dp, domains, n);
+        updates = count_suffix_merges(&dp, domains, n);
         before_call = work_get(WORK_DP_SUFFIX_CANDIDATE_SCAN);
         before_volume = work_get(WORK_PROPAGATE_DP_UPDATE);
         start = clock_seconds();
@@ -689,7 +712,7 @@ static void bench_dp_affine(int repeats, int round)
 
 static void bench_dp_scans(int repeats, int round)
 {
-    int i, k, m, scanned;
+    int i, scanned;
     int domains[9];
     t_dp_tables dp;
     t_prune_args args = {0};
@@ -715,11 +738,8 @@ static void bench_dp_scans(int repeats, int round)
      */
     init_dp_tables(&dp, 7);
     fill_pref_dp(&dp, domains, 7);
-    scanned = 0;
-    for (k = 0; k < 7; k++)
-        for (m = 0; m <= 7; m++)
-            if (dp.pref_max[k][m] != -1)
-                scanned += 7;
+    /* The O(N^2) prefix fill visits every (position, maximum) state. */
+    scanned = 7 * 8;
     before = work_get(WORK_DP_PREFIX_CANDIDATE_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
@@ -744,7 +764,7 @@ static void bench_dp_scans(int repeats, int round)
     }
     check_work_units("dp_suffix_candidate_scan",
                      WORK_DP_SUFFIX_CANDIDATE_SCAN, before,
-                     7ULL * 8 * 7 * repeats);
+                     7ULL * 8 * repeats);
     /* Suffix scan cost comes from the density-controlled affine experiment. */
     (void)start;
 

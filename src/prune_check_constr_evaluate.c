@@ -55,53 +55,34 @@ int	collect_domains(t_node_state *state, int *grid_indices,
 	return (1);
 }
 
-static int	check_candidate(t_prune_args *args, int i, int v)
-{
-	int	m;
-	int	vis_add;
-	int	next_m;
-
-	m = 0;
-	while (m <= args->size)
-	{
-		work_add(WORK_DP_CANDIDATE_CHECK, 1);
-		if (args->dp->pref_max[i][m] != -1)
-		{
-			vis_add = (v > m);
-			next_m = m;
-			if (v > m)
-				next_m = v;
-			if (args->dp->suff_max[i + 1][next_m] != -1
-				&& args->dp->pref_min[i][m] + vis_add
-				+ args->dp->suff_min[i + 1][next_m] <= args->target_clue
-				&& args->target_clue <= args->dp->pref_max[i][m] + vis_add
-				+ args->dp->suff_max[i + 1][next_m])
-				return (1);
-		}
-		m++;
-	}
-	return (0);
-}
-
+/*
+** Candidates are still enumerated in ascending value order. A value v is
+** supported when an incoming maximum m >= v keeps the clue reachable, or
+** when one of the prefix intervals for m < v meets the record requirement.
+*/
 static void	collect_cell_prunes(t_prune_args *args, int i,
 				t_grid_update *updates, int *count)
 {
 	int	v;
 	int	cell;
+	int	kept_max;
+	int	prefix_union;
 
 	cell = args->grid_indices[i];
-	v = 1;
-	while (v <= args->size)
+	kept_max = dp_highest_kept_max(args, i);
+	prefix_union = 0;
+	v = 0;
+	while (++v <= args->size)
 	{
 		work_add(WORK_DP_PRUNE_VALUE_SCAN, 1);
-		if (is_valid_value(args->state, cell, v)
-			&& !check_candidate(args, i, v))
+		prefix_union = dp_extend_prefix_union(args, i, v - 1, prefix_union);
+		if (is_valid_value(args->state, cell, v) && v > kept_max
+			&& !dp_record_supported(args, i, v, prefix_union))
 		{
 			updates[*count].cell_idx = cell;
 			updates[*count].val = v;
 			(*count)++;
 		}
-		v++;
 	}
 }
 

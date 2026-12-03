@@ -38,9 +38,17 @@ void	prune_check_constr(t_solver_state *puzzle,
 void	init_dp_tables(t_dp_tables *dp, int size);
 void	fill_pref_dp(t_dp_tables *dp, int *cell_domains, int size);
 void	fill_suff_dp(t_dp_tables *dp, int *cell_domains, int size);
+void	dp_merge_state(t_dp_bound *dst_max, t_dp_bound *dst_min,
+			int src_max, int src_min);
 int		collect_domains(t_node_state *state, int *grid_indices,
 			int size, int *cell_domains);
 int		prune_candidates(t_prune_args *args);
+int		dp_count_range_mask(int lo, int hi, int size);
+int		dp_highest_kept_max(t_prune_args *args, int i);
+int		dp_record_supported(t_prune_args *args, int i, int v,
+			int prefix_union);
+int		dp_extend_prefix_union(t_prune_args *args, int i, int m,
+			int prefix_union);
 int		propagate_single_direction(t_prune_args *args);
 int		process_constraint(t_solver_state *puzzle, int idx, int size,
 			t_constr_limits *limits);
