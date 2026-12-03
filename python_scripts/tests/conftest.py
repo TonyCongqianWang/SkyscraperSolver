@@ -1,14 +1,16 @@
 """Allow pytest entrypoints to import repository Python packages.
 
-Every test module belongs to exactly one CI group, selected with `-m`:
+Every test module belongs to exactly one CI group, selected with --group:
 
 - native: C harnesses that link the real solver sources (solver behaviour).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
 - data:   dataset generation, puzzle bank curation, website assets and the
           independent Python solver backends.
 
-A module missing from GROUPS is a collection error, so a new test cannot
-silently drop out of every CI job.
+Modules outside the selected group are not imported at all, so a group's
+job only needs that group's dependencies (e.g. NumPy only for `data`); a
+marker filter (-m) would still import every module first. A test module
+missing from GROUPS is a usage error, so it cannot silently drop out of CI.
 """
 import sys
 from pathlib import Path
@@ -53,22 +55,26 @@ MODULE_GROUP = {module: group for group, modules in GROUPS.items()
                 for module in modules}
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--group", choices=sorted(GROUPS), default=None,
+        help="Only collect test modules of this CI group (see conftest.py).")
+
+
 def pytest_configure(config):
-    for group in GROUPS:
-        config.addinivalue_line(
-            "markers", f"{group}: test module in the '{group}' CI group")
-
-
-def pytest_collection_modifyitems(config, items):
-    missing = set()
-    for item in items:
-        module = item.path.stem
-        group = MODULE_GROUP.get(module)
-        if group is None:
-            missing.add(module)
-        else:
-            item.add_marker(getattr(pytest.mark, group))
+    missing = sorted(path.stem for path in TESTS.glob("test_*.py")
+                     if path.stem not in MODULE_GROUP)
     if missing:
         raise pytest.UsageError(
             "Test modules without a CI group in conftest.GROUPS: "
-            + ", ".join(sorted(missing)))
+            + ", ".join(missing))
+
+
+def pytest_ignore_collect(collection_path, config):
+    group = config.getoption("--group")
+    if group is None or collection_path.suffix != ".py":
+        return None
+    module = collection_path.stem
+    if module in MODULE_GROUP and MODULE_GROUP[module] != group:
+        return True
+    return None

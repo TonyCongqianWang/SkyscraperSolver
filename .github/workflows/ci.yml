@@ -197,7 +197,7 @@ jobs:
           fi
       - name: Run Python tests
         if: env.RUN_GROUP == 'true'
-        run: python -m pytest python_scripts/tests -q -m ${{ matrix.group }}
+        run: python -m pytest python_scripts/tests -q --group ${{ matrix.group }}
 
   spsa-tuning:
     needs: changes
