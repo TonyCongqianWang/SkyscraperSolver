@@ -28,6 +28,8 @@ from spsa_metrics import get_sgm_shifts, shifted_geo_mean, mean_log_shifted
 from spsa_run_metadata import build_run_metadata, clue_identity, save_run_metadata
 import spsa_tune as tuning
 
+from native_build import link_harness
+
 
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
@@ -317,12 +319,10 @@ class WorkflowTests(unittest.TestCase):
             for instrument in (False, True):
                 executable = Path(directory) / (
                     "solver_work" if instrument else "solver_native")
-                sources = sorted((ROOT / "src").glob("*.c"))
                 flags = ["-DWORK_INSTRUMENTED"] if instrument else []
-                subprocess.run(
-                    ["gcc", "-O0", *flags, "-I", str(ROOT / "src"),
-                     *map(str, sources), "-o", str(executable)],
-                    check=True, capture_output=True, text=True, timeout=120)
+                built = link_harness(ROOT / "src/main.c", executable,
+                                     flags=flags)
+                self.assertEqual(built.returncode, 0, built.stderr)
                 for limit, inputs in cases:
                     with self.subTest(instrument=instrument, limit=limit):
                         outputs = []
@@ -371,11 +371,9 @@ class WorkflowTests(unittest.TestCase):
         clue = clue_path.read_text(encoding="utf-8").splitlines()[0].strip('"')
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "real_instrumented_solver"
-            sources = sorted((ROOT / "src").glob("*.c"))
-            subprocess.run(
-                ["gcc", "-O0", "-DWORK_INSTRUMENTED", "-I",
-                 str(ROOT / "src"), *map(str, sources), "-o", str(executable)],
-                check=True, capture_output=True, text=True, timeout=120)
+            built = link_harness(ROOT / "src/main.c", executable,
+                                 flags=["-DWORK_INSTRUMENTED"])
+            self.assertEqual(built.returncode, 0, built.stderr)
             fields = ("Max solutions", "Solutions found", "Nodes visited",
                       "Main nodes visited", "Pruning runs")
             def field_summary(output):

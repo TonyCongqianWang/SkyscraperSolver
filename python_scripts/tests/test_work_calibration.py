@@ -433,21 +433,46 @@ class CalibrationModelTests(unittest.TestCase):
             ("puzzle_bank/spsa_datasets/le7_train.txt",
              "puzzle_bank/spsa_datasets/size8_train.txt",
              "puzzle_bank/spsa_datasets/size9_train.txt"))
-        puzzles = calibration.read_puzzles(calibration.DEFAULT_DATASETS, 128)
-        self.assertEqual({n: sum(p["size"] == n for p in puzzles)
-                          for n in (7, 8, 9)}, {7: 128, 8: 128, 9: 128})
-        self.assertEqual(len({p["identity"] for p in puzzles}), 384)
-        self.assertTrue(all(p["dataset"].startswith(
-            "puzzle_bank/spsa_datasets/") for p in puzzles))
-        self.assertEqual(puzzles, calibration.read_puzzles(
-            calibration.DEFAULT_DATASETS, 128))
-        self.assertNotEqual(
-            [p["identity"] for p in puzzles],
-            [p["identity"] for p in calibration.read_puzzles(
-                calibration.DEFAULT_DATASETS, 128, seed=73)])
+        for path in calibration.DEFAULT_DATASETS:
+            self.assertTrue((calibration.ROOT / path).is_file(), path)
         self.assertEqual(calibration.puzzle_mode({"size": 7}, None), 0)
         self.assertEqual(calibration.puzzle_mode({"size": 8}, None), 1)
         self.assertEqual(calibration.puzzle_mode({"size": 9}, None), 1)
+
+    def test_dataset_sampling_on_real_puzzle_slices(self):
+        """Sample from slices of the default datasets.
+
+        Hashing and canonicalising the full training files took over 30s;
+        the sampling properties do not depend on file length.
+        """
+        per_size, limit = 96, 32
+        (calibration.ROOT / "scratch").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(
+                dir=calibration.ROOT / "scratch") as directory:
+            paths = []
+            for path in calibration.DEFAULT_DATASETS:
+                kept = []
+                with open(calibration.ROOT / path, encoding="utf-8") as stream:
+                    for line in stream:
+                        clue = line.strip().strip('"').split('"')[0]
+                        if len(clue.split()) >= 28:
+                            kept.append(line)
+                        if len(kept) == per_size:
+                            break
+                target = Path(directory) / Path(path).name
+                target.write_text("".join(kept), encoding="utf-8")
+                paths.append(str(target))
+            puzzles = calibration.read_puzzles(paths, limit)
+            self.assertEqual({n: sum(p["size"] == n for p in puzzles)
+                              for n in (7, 8, 9)}, {7: limit, 8: limit, 9: limit})
+            self.assertEqual(len({p["identity"] for p in puzzles}), 3 * limit)
+            self.assertTrue(all(p["dataset"].startswith("scratch/")
+                                for p in puzzles))
+            self.assertEqual(puzzles, calibration.read_puzzles(paths, limit))
+            self.assertNotEqual(
+                [p["identity"] for p in puzzles],
+                [p["identity"] for p in calibration.read_puzzles(
+                    paths, limit, seed=73)])
 
     def test_default_workload_doubles_distinct_evaluations(self):
         sizes = {7: 6000, 8: 6000, 9: 6000}

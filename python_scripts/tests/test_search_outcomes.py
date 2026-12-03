@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from native_build import link_harness
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -14,13 +16,8 @@ class SearchOutcomeTests(unittest.TestCase):
         (ROOT / "scratch").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "scratch") as temporary:
             binary = Path(temporary) / "search_outcome_test"
-            sources = sorted(str(path) for path in (ROOT / "src").glob("*.c")
-                             if path.name != "main.c")
             harness = ROOT / "python_scripts/tests/c/search_outcome_harness.c"
-            command = ["gcc", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-                       "-I", str(ROOT / "src"), str(harness), *sources,
-                       "-o", str(binary)]
-            compiled = subprocess.run(command, capture_output=True, text=True)
+            compiled = link_harness(harness, binary)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
                                     text=True, timeout=30)

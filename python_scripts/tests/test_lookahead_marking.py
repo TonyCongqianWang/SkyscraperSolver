@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from native_build import link_harness
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -14,14 +16,11 @@ class LookaheadMarkingTests(unittest.TestCase):
         (ROOT / "scratch").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "scratch") as temporary:
             binary = Path(temporary) / "lookahead_marking_test"
-            sources = sorted(str(path) for path in (ROOT / "src").glob("*.c")
-                             if path.name not in ("main.c", "lookahead_depth.c"))
             harness = ROOT / "python_scripts/tests/c/lookahead_marking_harness.c"
-            command = ["gcc", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-                       "-I", str(ROOT / "src"), str(harness), *sources,
-                       str(ROOT / "python_scripts/tests/config/lookahead_depth_marking.c"),
-                       "-o", str(binary)]
-            compiled = subprocess.run(command, capture_output=True, text=True)
+            config = ROOT / "python_scripts/tests/config/lookahead_depth_marking.c"
+            compiled = link_harness(harness, binary,
+                                    exclude=("main.c", "lookahead_depth.c"),
+                                    extra_sources=[config])
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
                                     text=True, timeout=90)
