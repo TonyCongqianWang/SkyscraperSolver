@@ -99,7 +99,7 @@ static void emit_affine(const char *name, int round, int calls, int volume,
 
 static void prepare(int size)
 {
-    int i;
+    int i, j;
     puzzle.size = size;
     puzzle.squared_size = size * size;
     node.solver = &puzzle;
@@ -122,6 +122,10 @@ static void prepare(int size)
     }
     for (i = 0; i < size; i++)
         node.domain.constrs.num_val_positions[0][i] = i + 1;
+    /* Line-digit position masks start full, as in a fresh root node. */
+    for (i = 0; i < 2 * size; i++)
+        for (j = 0; j < size; j++)
+            node.domain.constrs.positions[i][j] = (t_u16)((1 << size) - 1);
     for (i = 0; i < 256; i++)
     {
         source.entries[i].cell_idx = i % (size * size);

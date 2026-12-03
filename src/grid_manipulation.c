@@ -19,13 +19,20 @@
 #include "check_node_validity.h"
 #include "push_dirty_constraints.h"
 #include "entropy.h"
+#include "line_masks.h"
 
 static void	update_availability(t_node_state *state, int cell_idx, int val);
 
+/*
+** An assignment must still be admissible: line masks only visit positions
+** whose digit is live, so an inadmissible value could not be detected later
+** by a peer in the same line as the former full line scans happened to do.
+*/
 void	set_grid_val_internal(t_node_state *state, int cell_idx, int val,
 			int check)
 {
-	if (state->domain.vals[cell_idx] != 0)
+	if (state->domain.vals[cell_idx] != 0
+		|| !is_valid_value(state, cell_idx, val))
 	{
 		state->domain.is_invalid = 1;
 		return ;
@@ -68,47 +75,48 @@ void	set_value_invalid_internal(t_node_state *state, int cell_idx, int val)
 	}
 }
 
-static void	update_column(t_node_state *state, int cell_idx, int val)
+/*
+** Invalidate val at every other live position of the line, in the cyclic
+** order of the former full scan from start. Positions whose bit is already
+** clear were no-ops; the mask is re-read after each recursive update.
+*/
+static void	invalidate_in_line(t_node_state *state, int line, int start,
+				int val)
 {
-	int		counter;
-	int		update_idx;
+	int	todo;
+	int	pos;
 
-	counter = 1;
-	while (counter < state->size)
+	todo = ((1 << state->size) - 1) & ~(1 << start);
+	while (!state->domain.is_invalid)
 	{
-		update_idx = (cell_idx + counter * state->size);
-		update_idx %= state->size * state->size;
-		set_value_invalid_internal(state, update_idx, val);
-		counter++;
+		pos = next_cyclic_pos(state->domain.constrs.positions[line][val - 1]
+				& todo, start);
+		if (pos < 0)
+			return ;
+		todo &= ~(1 << pos);
+		set_value_invalid_internal(state,
+			line_cell_idx(line, pos, state->size), val);
 	}
 }
 
-static void	update_row(t_node_state *state, int cell_idx, int val)
-{
-	int		counter;
-	int		update_idx;
-
-	counter = 1;
-	while (counter < state->size)
-	{
-		update_idx = (cell_idx / state->size) * state->size;
-		update_idx += ((cell_idx + counter) % state->size);
-		set_value_invalid_internal(state, update_idx, val);
-		counter++;
-	}
-}
-
+/* Remove the other digits of the cell in cyclic order after val. */
 static void	update_availability(t_node_state *state, int cell_idx, int val)
 {
-	int		counter;
+	int	todo;
+	int	digit;
 
-	counter = 0;
-	while (counter < state->size - 1)
+	todo = ((1 << state->size) - 1) & ~(1 << (val - 1));
+	while (!state->domain.is_invalid)
 	{
-		set_value_invalid_internal(state, cell_idx,
-			((val + counter) % state->size) + 1);
-		counter++;
+		digit = next_cyclic_pos(state->domain.valid_val_bmps[cell_idx]
+				& todo, val - 1);
+		if (digit < 0)
+			break ;
+		todo &= ~(1 << digit);
+		set_value_invalid_internal(state, cell_idx, digit + 1);
 	}
-	update_column(state, cell_idx, val);
-	update_row(state, cell_idx, val);
+	invalidate_in_line(state, cell_idx % state->size,
+		cell_idx / state->size, val);
+	invalidate_in_line(state, state->size + cell_idx / state->size,
+		cell_idx % state->size, val);
 }

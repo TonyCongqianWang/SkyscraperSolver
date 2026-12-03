@@ -102,6 +102,7 @@ typedef struct s_line_orders_stack
 typedef struct s_constrs_state
 {
 	char		num_val_positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
+	t_u16		positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
 }		t_constrs_state;
 
 typedef struct s_domain_state
