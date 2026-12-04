@@ -12,7 +12,9 @@ wall-clock timers unless explicitly compiled with `WORK_MICRO_TIMING`.
 The sole supported compact model schema is `v1`, with format
 `skyscraper-work-model` version 1. A fully allocated 48-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
-It is based on the November 27 regression and November 28 micro-only refresh.
+It is the December 4 recalibration for line masks and the O(N²) visibility DP;
+the November 28 model it replaced is archived at `calibration/work_calibration.nov28.model.json`.
+See `calibration/README.md` for its validation scores and caveats.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
 The previous 33-counter fit is obsolete. The work tuning objective uses **seconds**
 and fails if the model is missing or incompatible. No obsolete-model fallback is used.
@@ -322,6 +324,8 @@ Both validation and compact-model refresh use the saved calibration seed unless 
 The tracked deployment models live in `calibration/`, not `scratch/`. Full calibration and refresh write candidate artifacts and diagnostics to `scratch/` by default; promote a validated candidate explicitly to `calibration/work_calibration.model.json`. `--work-model` selects an alternative model without changing the bundled default.
 
 ## November 28, 2026: 36,000-observation calibration and refresh
+
+This section describes the model that was the default until December 4, now archived at `calibration/work_calibration.nov28.model.json`. The December 4 recalibration is described in `calibration/README.md`.
 
 The new pooled regression was fitted to 27,000 training observations with 9,000 held out (seed `7615041398290283439`), reaching **99.07%** clear-pair ranking accuracy (95.80% all pairs). After a provisional deployment, a fresh Kaggle comparison used the same 3,000 configuration evaluations (500 puzzles per size, two configurations each) from its seeded holdout, with identical counter traces and native timings for both models. Ranking excludes incomplete pairs and the clear-pair filter additionally excludes noise-level deltas.
 

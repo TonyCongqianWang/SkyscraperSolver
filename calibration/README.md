@@ -1,13 +1,16 @@
 # Persistent work calibration models
 
-- `work_calibration.model.json`: fully allocated refreshed default for SPSA and sweep.
+- `work_calibration.model.json`: December 4 default for SPSA and sweep, calibrated on the solver with line masks and the O(N²) visibility DP (PR #88).
+- `work_calibration.nov28.model.json`: November 28 fully allocated default, archived byte-for-byte when it was replaced.
 - `work_calibration.provisional.model.json`: exact benchmarked November 27 provisional model.
 - `work_calibration.previous.model.json`: November 24 comparison model.
 - `evidence/`: reported benchmark summary and complete controlled timing refresh report.
 
 Generated reports, raw solver journals, and candidate models belong in ignored `scratch/`. Promote candidates explicitly after review.
 
-For current use, the maintainer assumes the bundled calibrations apply to solver revision `f1b23453d46a1cc399197ea65bc340256bdb93e7`. The active model records this assumption as its source revision, preserving the originally recorded revision separately. The two benchmarked archives retain their original bytes and historical source metadata to keep the archived SHA-256 evidence valid. This is a provenance annotation, not a new calibration or benchmark.
+The November sections below describe the model now archived at `work_calibration.nov28.model.json`; where they say "default" or "active model", they mean that model at the time.
+
+For the November models, the maintainer assumes the bundled calibrations apply to solver revision `f1b23453d46a1cc399197ea65bc340256bdb93e7`. The active model records this assumption as its source revision, preserving the originally recorded revision separately. The two benchmarked archives retain their original bytes and historical source metadata to keep the archived SHA-256 evidence valid. This is a provenance annotation, not a new calibration or benchmark.
 
 ## November 28, 2026: 36,000-observation calibration and refresh
 
@@ -56,3 +59,26 @@ The fully allocated default was benchmarked against the two archived models on 1
 Allocation preserves aggregate ranking accuracy at every size versus the provisional model. The slight absolute-error increase is acceptable for the tuning objective; the refreshed default is fully allocated and evaluated. The older model makes one fewer clear-pair error but has unknown training overlap and substantially larger prediction errors. These aggregate results do not prove identical individual pair classifications or universal superiority. The original 9,000-observation regression score remains separately recorded, and the new 3,000-observation held-out score describes the actual allocated coefficients.
 
 The reported SHA-256 hashes were checked against the exact repository artifacts. The pre-validation default bytes are archived at `calibration/evidence/work_calibration.final-validation.input.model.json`, and all supplied scores at `calibration/evidence/work_calibration.final-validation.json`. The active model changes only validation metadata, not coefficients. End-to-end native performance comparisons of tuned configurations remain outstanding; the PR remains draft.
+
+## December 4, 2026: recalibration for line masks and the O(N²) visibility DP
+
+Line-digit position masks (#79) and the O(N²) visibility DP (#82, #83) changed what several counters measure, so the model was recalibrated on solver revision `a8860a656b7164bef5f6f3a2bedf0395ab9e0f03` (Kaggle, x86_64, gcc 11.4.0, `-O2 -flto`). Later commits in PR #88 change only tests and CI, not `src/`.
+
+The pooled regression was fitted to 27,000 training observations with 9,000 held out (seed `10825457810516200218`, 6,000 puzzles per size). Micro-only allocation resolved all 8 merged groups; the 7 ratio checks against controlled timings are consistent. The promoted file's SHA-256, `b0adf80e42bd769d70624eb21c71e150f5bd9255fd707f7990845a9ae14f779d`, matches the one recorded by the validation run.
+
+| Held-out (9,000 samples, allocated coefficients) | Size 7 | Size 8 | Size 9 | All |
+| --- | ---: | ---: | ---: | ---: |
+| Clear ranking accuracy | 98.91% | 99.39% | 99.18% | 99.16% |
+| R² | 0.99789 | 0.99866 | 0.99743 | 0.99758 |
+| MAE (ms) | 2.930 | 1.105 | 8.262 | 4.099 |
+
+These scores use a different holdout and solver revision from the November benchmark above, so the two are not directly comparable.
+
+Notes for users of this model:
+
+- **Visibility-DP counters are zero-cost.** All six DP counters are zero in every calibration run, so they were dropped as constant. With the current tuned `constr_global_min_entropy` thresholds, the check-constraint pass scans lines but rejects every one before the DP runs (also on `main`). The instrumentation itself works: it counts DP work when the thresholds are lowered. The November model also gave DP zero cost (as a zero-weight merged group). If tuning moves these thresholds far enough to enable DP, the model will treat that work as free.
+- **The setup group carries the fixed per-run cost.** With a zero intercept, `setup_cell`, `cache_build_candidate` and `cache_build_cell_scan` absorb about 0.5–0.8 ms of per-run overhead (`setup_cell` 10.1 µs, previously 0.31 µs). This shifts absolute predictions but not the ranking of configurations on the same puzzle.
+- **Fitted coefficients are not operation costs.** Among correlated counters the regression moved weight around (for example `node_copy` 0 → 142 ns, `solution_copy` 61 → 0 ns, `prune_line_scan` 177 → 0 ns); only the predictions are validated.
+- **Diagnostics.** The `assignment` micro timing was unstable across rounds (3.1×, a small residual of two large timings); it is not in a merged group, so allocation does not depend on it. The section-timing `line_score` split disagrees by 30×, and the report itself treats it as diagnostic only, because about 1.2 µs of clock overhead per timed section dominates ns-scale operations.
+
+The key figures and build metadata are in `evidence/work_calibration.2026-12-04.json`. The full raw Kaggle reports were not archived. No end-to-end native tuning comparison has been run with this model yet.

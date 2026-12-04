@@ -1,0 +1,98 @@
+{
+  "basis": "Summary of the maintainer-supplied December 4, 2026 Kaggle calibration reports (model, collinearity, micro/section verification, build metadata). The full raw reports were not archived; figures are copied verbatim from them.",
+  "build": {
+    "architecture": "x86_64",
+    "compile_flags": [
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-O2",
+      "-flto"
+    ],
+    "compiler": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
+    "git_commit": "a8860a656b7164bef5f6f3a2bedf0395ab9e0f03",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+    "source_sha256": "2650e24713f3f840e17ff7ae5c67758886798170e73a02dd1548fe7bc5c1083f"
+  },
+  "collinearity": {
+    "constant_counters": [
+      "setup_cache_slot",
+      "propagate_dp_update",
+      "dp_init_call",
+      "dp_init_write",
+      "dp_candidate_check",
+      "provisional_solution_rollback",
+      "resume_scan",
+      "domain_scan",
+      "cache_next_scan",
+      "cache_resume_scan",
+      "next_value_scan",
+      "dp_prefix_candidate_scan",
+      "dp_suffix_candidate_scan",
+      "dp_prune_value_scan"
+    ],
+    "merged_groups_resolved": 8,
+    "rank_after": {
+      "column_count": 23,
+      "effective_rank": 23
+    },
+    "rank_before": {
+      "column_count": 34,
+      "effective_rank": 30
+    },
+    "unresolved_groups": []
+  },
+  "controlled_micro": {
+    "accepted_counters": 43,
+    "expected_counters": 48,
+    "insufficient_timing_evidence": [
+      "dp_init_call"
+    ],
+    "merged_group_ratio_checks": {
+      "consistent": 7,
+      "disagreeing": 0,
+      "zero_fitted_groups": 3
+    },
+    "not_benchmarked": [
+      "domain_scan",
+      "dp_candidate_check",
+      "setup_cache_slot"
+    ],
+    "repeats_per_point": 400000,
+    "rounds": 5,
+    "unstable": [
+      "assignment"
+    ]
+  },
+  "dp_counters_note": "All visibility-DP counters are zero in every calibration run: with the tuned constr_global_min_entropy thresholds the check-constraint pass never reaches the DP. They receive zero cost, as in the November 28 model.",
+  "held_out_score_allocated": {
+    "clear_ranking_accuracy": 0.9916274201988488,
+    "mae_seconds": 0.004098915716705067,
+    "r2": 0.9975760501998696,
+    "ranking_accuracy": 0.9633835457705678,
+    "samples": 9000,
+    "within_puzzle_r2": 0.9973605857526866
+  },
+  "model_file_sha256": "b0adf80e42bd769d70624eb21c71e150f5bd9255fd707f7990845a9ae14f779d",
+  "model_path": "calibration/work_calibration.model.json",
+  "replaced_default_path": "calibration/work_calibration.nov28.model.json",
+  "replaced_default_sha256": "24ac46541e135b1e3f5a8f7671544b1ba2fa146699189a3fcebb139805419450",
+  "section_timing": {
+    "interpretation": "Diagnostic only; section clock overhead (about 1.2 us per timed call) dominates ns-scale operations.",
+    "plausibility_score": 0.9550041365674471,
+    "plausibility_score_by_size": {
+      "size7": 0.9836387676662801,
+      "size8": 0.9934890719727174,
+      "size9": 0.9164975953158695
+    },
+    "puzzles": 96,
+    "split_verification": {
+      "checked": 1,
+      "consistent": 0,
+      "disagreeing": 1,
+      "disagreeing_split": "line_score",
+      "ratio_disagreement_factor": 30.08124367831148
+    }
+  },
+  "source_git_commit": "a8860a656b7164bef5f6f3a2bedf0395ab9e0f03"
+}
