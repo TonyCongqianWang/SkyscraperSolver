@@ -12,27 +12,43 @@
 
 #include "node_selection_cache.h"
 
-void	node_order_record_probe(t_node_order *cache, t_node_transition next,
+static int	entry_matches(const t_node_order *cache, int i,
+				t_node_transition next)
+{
+	return (i >= 0 && i < cache->items.count
+		&& cache->items.entries[i].cell_idx == next.cell_idx
+		&& cache->items.entries[i].cell_val == next.cell_val);
+}
+
+/*
+** Each (cell, value) occurs at most once in the order, so the lookahead
+** scan index, which still points at the probed entry, locates it directly.
+** The linear search is only a fallback if the order changed meanwhile.
+*/
+void	node_order_record_probe(t_node_state *node, t_node_transition next,
 			t_lookahead_pass pass, int entropy)
 {
-	int	i;
+	t_node_order	*cache;
+	int				i;
 
+	cache = node->order_cache;
 	if (!cache)
 		return ;
-	i = 0;
-	while (i < cache->items.count)
+	i = -1;
+	if (node->lookahead_ctx)
+		i = node->lookahead_ctx->curr_index;
+	if (!entry_matches(cache, i, next))
 	{
-		if (cache->items.entries[i].cell_idx == next.cell_idx
-			&& cache->items.entries[i].cell_val == next.cell_val)
-		{
-			if (pass == LOOKAHEAD_NEG)
-				cache->items.meta[i].entropy_neg = entropy;
-			else
-				cache->items.meta[i].entropy_pos = entropy;
-			break ;
-		}
-		i++;
+		i = 0;
+		while (i < cache->items.count && !entry_matches(cache, i, next))
+			i++;
+		if (i == cache->items.count)
+			return ;
 	}
+	if (pass == LOOKAHEAD_NEG)
+		cache->items.meta[i].entropy_neg = entropy;
+	else
+		cache->items.meta[i].entropy_pos = entropy;
 }
 
 void	node_order_finish_lookahead(t_node_state *node,

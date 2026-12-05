@@ -33,6 +33,8 @@ void	isolate_node_order(t_solver_state *puzzle)
 		.orders[puzzle->order_stack.top_idx];
 	copy_node_order(n->order_cache, parent);
 	n->order_cache->state.build_depth = n->tree.depth;
+	if (puzzle->order_stack.top_idx > puzzle->order_stack.built_top)
+		puzzle->order_stack.built_top = puzzle->order_stack.top_idx;
 	copy_line_order(puzzle, idx);
 }
 

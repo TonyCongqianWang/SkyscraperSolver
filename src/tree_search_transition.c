@@ -33,7 +33,7 @@ static void	execute_probe_transition(t_solver_state *puzzle,
 		result = probe_assumption(puzzle, frame->next,
 				config->depth.positive, config->check_mode);
 	if (result.status == DIVE_PASS)
-		node_order_record_probe(puzzle->cur_node->order_cache, frame->next,
+		node_order_record_probe(puzzle->cur_node, frame->next,
 			frame->probe_pass, result.remaining_entropy);
 	consume_child_result(puzzle, &transition, &result.outcome,
 		&frame->node_sols);
