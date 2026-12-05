@@ -64,7 +64,6 @@
       "assignment"
     ]
   },
-  "dp_counters_note": "All visibility-DP counters are zero in every calibration run: with the tuned constr_global_min_entropy thresholds the check-constraint pass never reaches the DP. They receive zero cost, as in the November 28 model.",
   "held_out_score_allocated": {
     "clear_ranking_accuracy": 0.9916274201988488,
     "mae_seconds": 0.004098915716705067,
