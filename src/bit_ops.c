@@ -11,16 +11,20 @@
 /* ************************************************************************** */
 
 #include "bit_ops.h"
+#include "types.h"
 
-/* Index of a single set bit via a de Bruijn multiply (bit 0..31). */
-static int	single_bit_idx(unsigned int bit)
+/*
+** Index of a single set bit via a de Bruijn multiply (bit 0..31). The
+** product is truncated to 32 bits so the top five bits select the window.
+*/
+static int	single_bit_idx(t_u32 bit)
 {
 	static const char	g_debruijn[32] = {
 		0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8,
 		31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9
 	};
 
-	return (g_debruijn[(bit * 0x077CB531U) >> 27]);
+	return (g_debruijn[(t_u32)(bit * 0x077CB531U) >> 27]);
 }
 
 int	lowest_bit_idx(int mask)
