@@ -71,11 +71,10 @@ void	decrement_constr_num_valids(t_node_state *state, int cell_idx, int val)
 		place_hidden_single(state, row, cell_idx % state->size, val);
 }
 
-void	decrement_cell_num_valids(t_node_state *state, int idx)
+/* num_valids_cell: values left in the cell after a removal. */
+void	decrement_cell_num_valids(t_node_state *state, int idx,
+			int num_valids_cell)
 {
-	int		num_valids_cell;
-
-	num_valids_cell = --(state->domain.num_cell_vals[idx]);
 	if (num_valids_cell == 0)
 		state->domain.is_invalid = 1;
 	else if (num_valids_cell == 1

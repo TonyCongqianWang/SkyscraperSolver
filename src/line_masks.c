@@ -43,9 +43,9 @@ int	remove_line_position(t_node_state *state, int line, int pos, int val)
 	int				old_count;
 
 	constrs = &state->domain.constrs;
+	old_count = bit_count(constrs->positions[line][val - 1]);
 	constrs->positions[line][val - 1] &= ~(1 << pos);
-	old_count = constrs->num_val_positions[line][val - 1];
 	state->domain.remaining_entropy
 		-= state->solver->constr_entropy_delta[old_count];
-	return (--(constrs->num_val_positions[line][val - 1]));
+	return (old_count - 1);
 }

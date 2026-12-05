@@ -114,15 +114,12 @@ static void prepare(int size)
         puzzle.cell_distance_order[i] = i;
         node.domain.valid_val_bmps[i] = (1 << size) - 1;
         node.domain.vals[i] = 0;
-        node.domain.num_cell_vals[i] = size;
     }
     for (i = 0; i < 2 * size; i++)
     {
         line_a.entries[i].constr_idx = i;
         line_a.entries[i].entropy = i;
     }
-    for (i = 0; i < size; i++)
-        node.domain.constrs.num_val_positions[0][i] = i + 1;
     /* Line-digit position masks start full, as in a fresh root node. */
     for (i = 0; i < 2 * size; i++)
         for (j = 0; j < size; j++)
@@ -198,7 +195,6 @@ static void bench_setup(int repeats, int round)
     {
         node.domain.vals[i % 49] = 0;
         node.domain.valid_val_bmps[i % 49] = 0x7f;
-        node.domain.num_cell_vals[i % 49] = node.size;
         barrier(&node);
     }
     emit_individual("setup_cell", round, repeats, start);
@@ -499,7 +495,7 @@ static void bench_assignment(int repeats, int round)
         puzzle.constraint_pairs[i].fwd_val = 0;
         puzzle.constraint_pairs[i].bwd_val = 0;
         for (j = 0; j < 7; j++)
-            node.domain.constrs.num_val_positions[i][j] = 7;
+            node.domain.constrs.positions[i][j] = 0x7f;
     }
     puzzle.constraint_pairs[0].fwd_val = 1;
     puzzle.constraint_pairs[7].fwd_val = 1;
@@ -766,7 +762,6 @@ static void bench_dp_scans(int repeats, int round)
         domains[i] = (i == 0) ? 0x40 : 0x3f;
         node.domain.vals[i] = 0;
         node.domain.valid_val_bmps[i] = domains[i];
-        node.domain.num_cell_vals[i] = (i == 0) ? 1 : 6;
         puzzle.constr_bounds.cur_c_pair.grid_indeces[i] = i;
     }
     /* Warm up the actual DP calculation outside the timed loop. Repeating
@@ -1006,7 +1001,7 @@ static void bench_extra_counters(int repeats, int round)
     }
     for (i = 0; i < 14; i++)
         for (j = 0; j < 7; j++)
-            node.domain.constrs.num_val_positions[i][j] = 7;
+            node.domain.constrs.positions[i][j] = 0x7f;
     {
         t_node_state clean = node;
         before = work_get(WORK_DOMAIN_INVALIDATION);
@@ -1016,7 +1011,7 @@ static void bench_extra_counters(int repeats, int round)
             node = clean;
             set_value_invalid_internal(&node, 0, 1);
             barrier(&node);
-            sink += (unsigned long long)node.domain.num_cell_vals[0];
+            sink += (unsigned long long)node.domain.valid_val_bmps[0];
         }
         check_work_units("domain_invalidation", WORK_DOMAIN_INVALIDATION,
                          before, (unsigned long long)repeats);
@@ -1034,7 +1029,7 @@ static void bench_extra_counters(int repeats, int round)
         {
             order->entries[i].constr_idx = i;
             for (j = 0; j < 7; j++)
-                node.domain.constrs.num_val_positions[i][j] = 7;
+                node.domain.constrs.positions[i][j] = 0x7f;
         }
         before = work_get(WORK_LINE_SCORE);
         start = clock_seconds();

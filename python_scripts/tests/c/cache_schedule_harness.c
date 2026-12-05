@@ -147,7 +147,7 @@ static void test_line_order_has_its_own_period(void)
     before = *puzzle.cur_node->order_cache;
     lines = *get_line_order(puzzle.cur_node);
     for (i = 0; i < 4; i++)
-        puzzle.cur_node->domain.constrs.num_val_positions[5][i] = 1;
+        puzzle.cur_node->domain.constrs.positions[5][i] = 1;
     rebuild_cache_if_stale(&puzzle, &config, 1);
     assert(memcmp(get_line_order(puzzle.cur_node), &lines, sizeof(lines)) == 0);
     config.refresh_period[ORDER_LINES] = 0;

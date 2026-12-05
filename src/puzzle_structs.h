@@ -101,7 +101,6 @@ typedef struct s_line_orders_stack
 
 typedef struct s_constrs_state
 {
-	char		num_val_positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
 	t_u16		positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
 }		t_constrs_state;
 
@@ -113,7 +112,6 @@ typedef struct s_domain_state
 	int				remaining_entropy;
 	char			vals[MAX_CELL_COUNT];
 	short			valid_val_bmps[MAX_CELL_COUNT];
-	char			num_cell_vals[MAX_CELL_COUNT];
 	t_constrs_state	constrs;
 }		t_domain_state;
 

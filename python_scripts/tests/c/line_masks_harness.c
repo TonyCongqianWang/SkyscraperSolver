@@ -10,9 +10,10 @@
  * transposed cell domains for every line and digit.
  *
  * The reference also keeps the former stored cell bounds, updated by a scalar
- * scan after every removal, and the former per-removal entropy arithmetic
- * (#78). Bounds and next-valid-value queries on the candidate are derived
- * from its domain masks and must match the reference after every operation.
+ * scan after every removal, the former per-removal entropy arithmetic (#78)
+ * and the former cached cell and line-digit counts (#80). The candidate
+ * derives bounds, next valid values and counts from its masks; they must
+ * match the reference after every operation.
  */
 #include "puzzle_init.h"
 #include "grid_manipulation.h"
@@ -31,6 +32,8 @@ static t_solver_state g_puzzle;
 static t_node_state g_ref;
 static t_node_state g_new;
 static char g_ref_bounds[MAX_CELL_COUNT];
+static char g_ref_cells[MAX_CELL_COUNT];
+static char g_ref_lines[MAX_N_CONSTR_PAIRS][MAX_SIZE];
 
 static void ref_set_val(t_node_state *s, int cell, int val);
 static void ref_set_invalid(t_node_state *s, int cell, int val);
@@ -67,17 +70,16 @@ static void ref_line_single(t_node_state *s, int cell, int val, int col)
 
 static void ref_decrement_constr(t_node_state *s, int cell, int val)
 {
-    t_constrs_state *c = &s->domain.constrs;
     int col, row, ncol, nrow;
 
     col = s->solver->grid_constr_map[cell][0];
     s->domain.remaining_entropy -= entropy_delta_constr(
-        c->num_val_positions[col][val - 1], s->size);
-    ncol = --(c->num_val_positions[col][val - 1]);
+        g_ref_lines[col][val - 1], s->size);
+    ncol = --(g_ref_lines[col][val - 1]);
     row = s->solver->grid_constr_map[cell][1];
     s->domain.remaining_entropy -= entropy_delta_constr(
-        c->num_val_positions[row][val - 1], s->size);
-    nrow = --(c->num_val_positions[row][val - 1]);
+        g_ref_lines[row][val - 1], s->size);
+    nrow = --(g_ref_lines[row][val - 1]);
     if (ncol == 0 || nrow == 0)
         s->domain.is_invalid = 1;
     if (ncol == 1 && !s->domain.is_invalid)
@@ -90,7 +92,7 @@ static void ref_decrement_cell(t_node_state *s, int cell)
 {
     int left;
 
-    left = --(s->domain.num_cell_vals[cell]);
+    left = --(g_ref_cells[cell]);
     if (left == 0)
         s->domain.is_invalid = 1;
     else if (left == 1 && is_cell_empty(s, cell) && !s->domain.is_invalid)
@@ -108,7 +110,7 @@ static void ref_set_invalid(t_node_state *s, int cell, int val)
     if (is_valid_value(s, cell, val))
     {
         s->domain.remaining_entropy -= entropy_delta_cell(
-            s->domain.num_cell_vals[cell], s->size);
+            g_ref_cells[cell], s->size);
         s->domain.valid_val_bmps[cell] &= ~(1 << (val - 1));
         ref_update_bounds(s, cell);
         ref_decrement_cell(s, cell);
@@ -195,6 +197,29 @@ static void compare_bounds(int size, int step)
     g_puzzle.cur_node = &g_puzzle.node_stack[0];
 }
 
+static void compare_counts(int size, int step)
+{
+    int line, d, cell;
+
+    for (cell = 0; cell < size * size; cell++)
+    {
+        if (bit_count(g_new.domain.valid_val_bmps[cell]) != g_ref_cells[cell]
+            || get_cell_num_valids(&g_new, cell) != g_ref_cells[cell])
+            fail("cell counts", size, step);
+        for (d = 1; d <= size; d++)
+            if (get_col_num_valids(&g_new, cell, d)
+                    != g_ref_lines[g_puzzle.grid_constr_map[cell][0]][d - 1]
+                || get_row_num_valids(&g_new, cell, d)
+                    != g_ref_lines[g_puzzle.grid_constr_map[cell][1]][d - 1])
+                fail("line counts", size, step);
+    }
+    for (line = 0; line < 2 * size; line++)
+        for (d = 0; d < size; d++)
+            if (bit_count(g_new.domain.constrs.positions[line][d])
+                != g_ref_lines[line][d])
+                fail("position counts", size, step);
+}
+
 static void compare(int size, int step)
 {
     const t_domain_state *a = &g_ref.domain;
@@ -207,12 +232,9 @@ static void compare(int size, int step)
         fail("scalars", size, step);
     if (memcmp(a->vals, b->vals, sizeof(a->vals))
         || memcmp(a->valid_val_bmps, b->valid_val_bmps,
-                  sizeof(a->valid_val_bmps))
-        || memcmp(a->num_cell_vals, b->num_cell_vals,
-                  sizeof(a->num_cell_vals))
-        || memcmp(a->constrs.num_val_positions, b->constrs.num_val_positions,
-                  sizeof(a->constrs.num_val_positions)))
+                  sizeof(a->valid_val_bmps)))
         fail("domains", size, step);
+    compare_counts(size, step);
     if (g_ref.last_set_idx != g_new.last_set_idx
         || g_ref.rows_changed_since_prune != g_new.rows_changed_since_prune
         || g_ref.cols_changed_since_prune != g_new.cols_changed_since_prune
@@ -262,7 +284,13 @@ static void run_sequence(int size, int ops)
     g_ref = g_puzzle.node_stack[0];
     g_new = g_puzzle.node_stack[0];
     for (cell = 0; cell < size * size; cell++)
+    {
         ref_update_bounds(&g_ref, cell);
+        g_ref_cells[cell] = (char)size;
+    }
+    for (line = 0; line < 2 * size; line++)
+        for (val = 0; val < size; val++)
+            g_ref_lines[line][val] = (char)size;
     compare(size, -1);
     for (step = 0; step < ops && !g_new.domain.is_invalid
          && !g_new.domain.is_complete; step++)

@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 #include "entropy.h"
+#include "bit_ops.h"
 #include "work_instrumentation.h"
 
 int	entropy_delta_cell(int old_count, int size)
@@ -52,7 +53,7 @@ int	compute_constr_entropy(t_node_state *node, int idx, int size)
 	v = 0;
 	while (v < size)
 	{
-		pos_count = (int)node->domain.constrs.num_val_positions[idx][v];
+		pos_count = bit_count(node->domain.constrs.positions[idx][v]);
 		entropy += get_log2_scaled(pos_count)
 			* get_weight_constr(size) / ENTROPY_SCALE;
 		v++;
