@@ -367,16 +367,121 @@ static void bench_constraint_affine(int repeats, int round)
 
 /* Paired timing: real assignment versus its independently counted nested
  * invalidations and queue operations. Both paths include the same node reset.
- * The residual estimates assignment-only bookkeeping; the gross and nested
- * CPU times are retained because the residual can be near zero or noisy.
+ * The residual estimates assignment-only bookkeeping and is a small fraction
+ * of either path, so the two paths are timed in short interleaved batches
+ * (alternating which runs first) and the residual is the median per-batch
+ * difference: clock drift between the paths cancels and a pre-empted batch
+ * cannot dominate. Gross and nested totals are retained for inspection.
  */
+#define ASSIGNMENT_BATCH 1000
+#define ASSIGNMENT_MAX_BATCHES (4000000 / ASSIGNMENT_BATCH)
+
+static t_node_state assignment_clean;
+static double assignment_diffs[ASSIGNMENT_MAX_BATCHES];
+
+static int compare_doubles(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static void check_assignment_batch(const char *path, int units,
+                                   int assignments,
+                                   unsigned long long before[4])
+{
+    unsigned long long n = (unsigned long long)units;
+    char label[64];
+
+    snprintf(label, sizeof(label), "%s_assignment", path);
+    check_work_units(label, WORK_ASSIGNMENT, before[0],
+                     assignments ? n : 0ULL);
+    snprintf(label, sizeof(label), "%s_invalidation_attempts", path);
+    check_work_units(label, WORK_DOMAIN_INVALIDATION_ATTEMPT, before[1],
+                     18ULL * n);
+    snprintf(label, sizeof(label), "%s_domain_invalidations", path);
+    check_work_units(label, WORK_DOMAIN_INVALIDATION, before[2], 18ULL * n);
+    snprintf(label, sizeof(label), "%s_dirty_enqueues", path);
+    check_work_units(label, WORK_DIRTY_CONSTRAINT_ENQUEUE, before[3], 2ULL * n);
+}
+
+static void snapshot_assignment_counters(unsigned long long before[4])
+{
+    before[0] = work_get(WORK_ASSIGNMENT);
+    before[1] = work_get(WORK_DOMAIN_INVALIDATION_ATTEMPT);
+    before[2] = work_get(WORK_DOMAIN_INVALIDATION);
+    before[3] = work_get(WORK_DIRTY_CONSTRAINT_ENQUEUE);
+}
+
+/* Control: same 18 actual invalidations and two enqueues, without the
+ * successful assignment itself. Leave the assigned cell unset, but its
+ * candidate value and adjacent domain state are otherwise identical.
+ */
+static double time_nested_batch(int units)
+{
+    unsigned long long before[4];
+    double start, seconds;
+    int i, j;
+
+    snapshot_assignment_counters(before);
+    start = clock_seconds();
+    for (i = 0; i < units; i++)
+    {
+        node = assignment_clean;
+        /* The assigned cell is already occupied in the real path.
+         * Replicate that state without calling the assignment function:
+         * otherwise the last invalidation would trigger forced assignment.
+         */
+        node.domain.vals[0] = 1;
+        for (j = 2; j <= 7; j++)
+            set_value_invalid_internal(&node, 0, j);
+        for (j = 1; j < 7; j++)
+            set_value_invalid_internal(&node, j * 7, 1);
+        for (j = 1; j < 7; j++)
+            set_value_invalid_internal(&node, j, 1);
+        push_dirty_constraints(&node, 0);
+        barrier(&node);
+        sink += (unsigned long long)node.domain.num_unset;
+    }
+    seconds = clock_seconds() - start;
+    if (node.domain.is_invalid || node.dirty_constrs.count != 2)
+    {
+        fprintf(stderr, "Nested assignment control invalid state\n");
+        exit(3);
+    }
+    check_assignment_batch("nested_control", units, 0, before);
+    return seconds;
+}
+
+static double time_gross_batch(int units)
+{
+    unsigned long long before[4];
+    double start, seconds;
+    int i;
+
+    snapshot_assignment_counters(before);
+    start = clock_seconds();
+    for (i = 0; i < units; i++)
+    {
+        node = assignment_clean;
+        set_grid_val_internal(&node, 0, 1, 0);
+        barrier(&node);
+        sink += (unsigned long long)node.domain.vals[0];
+    }
+    seconds = clock_seconds() - start;
+    if (node.domain.vals[0] != 1 || node.domain.num_unset != 48
+        || node.domain.is_invalid || node.dirty_constrs.count != 2)
+    {
+        fprintf(stderr, "Assignment microbenchmark invalid final state\n");
+        exit(3);
+    }
+    check_assignment_batch("assignment", units, 1, before);
+    return seconds;
+}
+
 static void bench_assignment(int repeats, int round)
 {
-    int i, j;
-    double start, gross_seconds, nested_seconds, net_seconds;
-    unsigned long long before_assignment, before_attempts, before_invalids;
-    unsigned long long before_enqueue;
-    t_node_state clean;
+    int i, j, batches, units, done;
+    double gross, nested, gross_seconds, nested_seconds, net_seconds;
 
     prepare(7);
     node.domain.num_unset = 49;
@@ -399,84 +504,36 @@ static void bench_assignment(int repeats, int round)
     }
     puzzle.constraint_pairs[0].fwd_val = 1;
     puzzle.constraint_pairs[7].fwd_val = 1;
-    clean = node;
+    assignment_clean = node;
 
-    /* Control: same 18 actual invalidations and two enqueues, without the
-     * successful assignment itself. Leave the assigned cell unset, but its
-     * candidate value and adjacent domain state are otherwise identical.
-     */
-    before_assignment = work_get(WORK_ASSIGNMENT);
-    before_attempts = work_get(WORK_DOMAIN_INVALIDATION_ATTEMPT);
-    before_invalids = work_get(WORK_DOMAIN_INVALIDATION);
-    before_enqueue = work_get(WORK_DIRTY_CONSTRAINT_ENQUEUE);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
+    batches = (repeats + ASSIGNMENT_BATCH - 1) / ASSIGNMENT_BATCH;
+    gross_seconds = 0.0;
+    nested_seconds = 0.0;
+    done = 0;
+    for (i = 0; i < batches; i++)
     {
-        node = clean;
-        /* The assigned cell is already occupied in the real path.
-         * Replicate that state without calling the assignment function:
-         * otherwise the last invalidation would trigger forced assignment.
-         */
-        node.domain.vals[0] = 1;
-        for (j = 2; j <= 7; j++)
-            set_value_invalid_internal(&node, 0, j);
-        for (j = 1; j < 7; j++)
-            set_value_invalid_internal(&node, j * 7, 1);
-        for (j = 1; j < 7; j++)
-            set_value_invalid_internal(&node, j, 1);
-        push_dirty_constraints(&node, 0);
-        barrier(&node);
-        sink += (unsigned long long)node.domain.num_unset;
+        units = repeats - done < ASSIGNMENT_BATCH ? repeats - done
+                                                  : ASSIGNMENT_BATCH;
+        if (i % 2 == 0)
+        {
+            nested = time_nested_batch(units);
+            gross = time_gross_batch(units);
+        }
+        else
+        {
+            gross = time_gross_batch(units);
+            nested = time_nested_batch(units);
+        }
+        gross_seconds += gross;
+        nested_seconds += nested;
+        /* Per-unit difference, so a shorter final batch weighs the same. */
+        assignment_diffs[i] = (gross - nested) / units;
+        done += units;
     }
-    nested_seconds = clock_seconds() - start;
-    if (node.domain.is_invalid || node.dirty_constrs.count != 2)
-    {
-        fprintf(stderr, "Nested assignment control invalid state\n");
-        exit(3);
-    }
-    check_work_units("nested_control_no_assignment", WORK_ASSIGNMENT,
-                     before_assignment, 0);
-    check_work_units("nested_control_invalidation_attempts",
-                     WORK_DOMAIN_INVALIDATION_ATTEMPT, before_attempts,
-                     18ULL * (unsigned long long)repeats);
-    check_work_units("nested_control_domain_invalidations",
-                     WORK_DOMAIN_INVALIDATION, before_invalids,
-                     18ULL * (unsigned long long)repeats);
-    check_work_units("nested_control_dirty_enqueues",
-                     WORK_DIRTY_CONSTRAINT_ENQUEUE, before_enqueue,
-                     2ULL * (unsigned long long)repeats);
-
-    before_assignment = work_get(WORK_ASSIGNMENT);
-    before_attempts = work_get(WORK_DOMAIN_INVALIDATION_ATTEMPT);
-    before_invalids = work_get(WORK_DOMAIN_INVALIDATION);
-    before_enqueue = work_get(WORK_DIRTY_CONSTRAINT_ENQUEUE);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        node = clean;
-        set_grid_val_internal(&node, 0, 1, 0);
-        barrier(&node);
-        sink += (unsigned long long)node.domain.vals[0];
-    }
-    gross_seconds = clock_seconds() - start;
-    if (node.domain.vals[0] != 1 || node.domain.num_unset != 48
-        || node.domain.is_invalid || node.dirty_constrs.count != 2)
-    {
-        fprintf(stderr, "Assignment microbenchmark invalid final state\n");
-        exit(3);
-    }
-    check_work_units("assignment", WORK_ASSIGNMENT,
-                     before_assignment, (unsigned long long)repeats);
-    check_work_units("assignment_invalidation_attempts",
-                     WORK_DOMAIN_INVALIDATION_ATTEMPT, before_attempts,
-                     18ULL * (unsigned long long)repeats);
-    check_work_units("assignment_domain_invalidations",
-                     WORK_DOMAIN_INVALIDATION, before_invalids,
-                     18ULL * (unsigned long long)repeats);
-    check_work_units("assignment_dirty_enqueues",
-                     WORK_DIRTY_CONSTRAINT_ENQUEUE, before_enqueue,
-                     2ULL * (unsigned long long)repeats);
-    net_seconds = gross_seconds - nested_seconds;
+    qsort(assignment_diffs, (size_t)batches, sizeof(double), compare_doubles);
+    net_seconds = (batches % 2 ? assignment_diffs[batches / 2]
+                   : 0.5 * (assignment_diffs[batches / 2 - 1]
+                            + assignment_diffs[batches / 2])) * repeats;
     printf("WORK_BENCH v1 kind=individual counter=assignment round=%d"
            " units=%d cpu_seconds=%.12f gross_cpu_seconds=%.12f"
            " nested_cpu_seconds=%.12f timing_scope=paired_residual"
