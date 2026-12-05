@@ -315,7 +315,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertEqual(set(report["sections"]), {
             "cache_pair_copy_call", "line_score", "index_copy_call",
             "constraint_check_call", "dp_init_call", "dp_suffix_candidate_scan"})
-        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 37)
+        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 35)
         assignment = [r for r in report["raw_measurements"]
                       if r.get("counter") == "assignment"]
         self.assertEqual(len(assignment), 1)

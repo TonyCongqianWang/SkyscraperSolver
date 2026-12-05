@@ -12,32 +12,13 @@
 
 #include "line_masks.h"
 #include "entropy.h"
+#include "bit_ops.h"
 
 int	line_cell_idx(int line, int pos, int size)
 {
 	if (line < size)
 		return (pos * size + line);
 	return ((line - size) * size + pos);
-}
-
-int	lowest_bit_idx(int mask)
-{
-	int	idx;
-
-	if (mask == 0)
-		return (-1);
-	idx = 0;
-	while (!(mask & 0xff))
-	{
-		mask >>= 8;
-		idx += 8;
-	}
-	while (!(mask & 1))
-	{
-		mask >>= 1;
-		idx++;
-	}
-	return (idx);
 }
 
 /*
@@ -64,7 +45,7 @@ int	remove_line_position(t_node_state *state, int line, int pos, int val)
 	constrs = &state->domain.constrs;
 	constrs->positions[line][val - 1] &= ~(1 << pos);
 	old_count = constrs->num_val_positions[line][val - 1];
-	state->domain.remaining_entropy -= entropy_delta_constr(old_count,
-			state->size);
+	state->domain.remaining_entropy
+		-= state->solver->constr_entropy_delta[old_count];
 	return (--(constrs->num_val_positions[line][val - 1]));
 }

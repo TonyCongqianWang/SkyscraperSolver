@@ -13,7 +13,6 @@
 #include "work_instrumentation.h"
 #include "node_init.h"
 #include "search_context.h"
-#include "cell_bounds.h"
 #include <stddef.h>
 
 static void	init_node_grid(t_node_state *node, int size);
@@ -74,8 +73,7 @@ static void	init_node_grid(t_node_state *node, int size)
 	{
 		work_micro_begin(WORK_SETUP_CELL);
 		node->domain.vals[idx] = 0;
-		node->domain.valid_val_bmps[idx] = 0xffff;
-		update_cell_bounds(node, idx);
+		node->domain.valid_val_bmps[idx] = (1 << size) - 1;
 		node->domain.num_cell_vals[idx] = size;
 		work_add(WORK_SETUP_CELL, 1);
 		work_micro_end(WORK_SETUP_CELL);

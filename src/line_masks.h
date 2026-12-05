@@ -20,7 +20,6 @@
 */
 int		line_cell_idx(int line, int pos, int size);
 int		next_cyclic_pos(int mask, int start);
-int		lowest_bit_idx(int mask);
 int		remove_line_position(t_node_state *state, int line, int pos,
 			int val);
 

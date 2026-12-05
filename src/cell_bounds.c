@@ -11,38 +11,23 @@
 /* ************************************************************************** */
 
 #include "cell_bounds.h"
-#include "grid_availability.h"
-#include "constraint_checking.h"
-#include "work_instrumentation.h"
+#include "bit_ops.h"
 
-void	update_cell_bounds(t_node_state *state, int idx)
-{
-	char	lb;
-	char	ub;
-
-	lb = 1;
-	while (lb < state->size
-		&& !is_valid_value(state, idx, lb))
-	{
-		work_add(WORK_CELL_BOUND_SKIP, 1);
-		lb++;
-	}
-	ub = state->size;
-	while (ub > 1
-		&& !is_valid_value(state, idx, ub))
-	{
-		work_add(WORK_CELL_BOUND_SKIP, 1);
-		ub--;
-	}
-	lb &= 0x0F;
-	ub = (ub & 0x0F) << 4;
-	state->domain.cell_bounds[idx] = lb;
-	state->domain.cell_bounds[idx] |= ub;
-}
-
+/*
+** Smallest and largest admissible value of the cell, read from its domain
+** mask. An empty domain yields lb = size and ub = 1.
+*/
 void	get_cell_bounds(t_node_state *state, int idx, short *lb, short *ub)
 {
-	*lb = state->domain.cell_bounds[idx] & 0x0F;
-	*ub = state->domain.cell_bounds[idx] & 0xF0;
-	*ub >>= 4;
+	int	mask;
+
+	mask = state->domain.valid_val_bmps[idx] & ((1 << state->size) - 1);
+	if (mask == 0)
+	{
+		*lb = state->size;
+		*ub = 1;
+		return ;
+	}
+	*lb = lowest_bit_idx(mask) + 1;
+	*ub = highest_bit_idx(mask) + 1;
 }

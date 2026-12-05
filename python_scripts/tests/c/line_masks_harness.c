@@ -8,11 +8,18 @@
  * dirty-constraint stack, change flags and last_set_idx must stay identical
  * after each operation, and the candidate's position masks must equal the
  * transposed cell domains for every line and digit.
+ *
+ * The reference also keeps the former stored cell bounds, updated by a scalar
+ * scan after every removal, and the former per-removal entropy arithmetic
+ * (#78). Bounds and next-valid-value queries on the candidate are derived
+ * from its domain masks and must match the reference after every operation.
  */
 #include "puzzle_init.h"
 #include "grid_manipulation.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
+#include "bit_ops.h"
+#include "node_selection_eval.h"
 #include "entropy.h"
 #include "push_dirty_constraints.h"
 #include "solution_storage.h"
@@ -23,9 +30,24 @@
 static t_solver_state g_puzzle;
 static t_node_state g_ref;
 static t_node_state g_new;
+static char g_ref_bounds[MAX_CELL_COUNT];
 
 static void ref_set_val(t_node_state *s, int cell, int val);
 static void ref_set_invalid(t_node_state *s, int cell, int val);
+
+/* Former stored-bounds update: scalar scans from both ends. */
+static void ref_update_bounds(t_node_state *s, int cell)
+{
+    char lb, ub;
+
+    lb = 1;
+    while (lb < s->size && !is_valid_value(s, cell, lb))
+        lb++;
+    ub = (char)s->size;
+    while (ub > 1 && !is_valid_value(s, cell, ub))
+        ub--;
+    g_ref_bounds[cell] = (char)((lb & 0x0F) | ((ub & 0x0F) << 4));
+}
 
 static void ref_line_single(t_node_state *s, int cell, int val, int col)
 {
@@ -66,7 +88,6 @@ static void ref_decrement_constr(t_node_state *s, int cell, int val)
 
 static void ref_decrement_cell(t_node_state *s, int cell)
 {
-    short lb, ub;
     int left;
 
     left = --(s->domain.num_cell_vals[cell]);
@@ -74,8 +95,7 @@ static void ref_decrement_cell(t_node_state *s, int cell)
         s->domain.is_invalid = 1;
     else if (left == 1 && is_cell_empty(s, cell) && !s->domain.is_invalid)
     {
-        get_cell_bounds(s, cell, &lb, &ub);
-        ref_set_val(s, cell, lb);
+        ref_set_val(s, cell, g_ref_bounds[cell] & 0x0F);
     }
 }
 
@@ -90,7 +110,7 @@ static void ref_set_invalid(t_node_state *s, int cell, int val)
         s->domain.remaining_entropy -= entropy_delta_cell(
             s->domain.num_cell_vals[cell], s->size);
         s->domain.valid_val_bmps[cell] &= ~(1 << (val - 1));
-        update_cell_bounds(s, cell);
+        ref_update_bounds(s, cell);
         ref_decrement_cell(s, cell);
         ref_decrement_constr(s, cell, val);
         s->rows_invalid_since_prune |= (1 << (cell / s->size));
@@ -134,6 +154,47 @@ static void fail(const char *what, int size, int step)
     exit(1);
 }
 
+/* Former set_next_valid_val: scan from max(lb, from) up to ub. */
+static int ref_next_valid(int cell, int from)
+{
+    int v, ub;
+
+    v = g_ref_bounds[cell] & 0x0F;
+    ub = (g_ref_bounds[cell] & 0xF0) >> 4;
+    if (v < from)
+        v = from;
+    for (; v <= ub; v++)
+        if (is_valid_value(&g_ref, cell, v))
+            return v;
+    return 0;
+}
+
+static void compare_bounds(int size, int step)
+{
+    t_node_transition next;
+    short lb, ub;
+    int cell, from, found;
+
+    g_puzzle.cur_node = &g_new;
+    for (cell = 0; cell < size * size; cell++)
+    {
+        get_cell_bounds(&g_new, cell, &lb, &ub);
+        if (lb != (g_ref_bounds[cell] & 0x0F)
+            || ub != ((g_ref_bounds[cell] & 0xF0) >> 4))
+            fail("bounds", size, step);
+        for (from = 0; from <= size + 1; from++)
+        {
+            next.cell_idx = cell;
+            next.cell_val = (char)from;
+            found = set_next_valid_val(&g_puzzle, &next);
+            if ((found ? next.cell_val : 0) != ref_next_valid(cell, from)
+                || (!found && next.cell_val != from))
+                fail("next valid value", size, step);
+        }
+    }
+    g_puzzle.cur_node = &g_puzzle.node_stack[0];
+}
+
 static void compare(int size, int step)
 {
     const t_domain_state *a = &g_ref.domain;
@@ -147,7 +208,6 @@ static void compare(int size, int step)
     if (memcmp(a->vals, b->vals, sizeof(a->vals))
         || memcmp(a->valid_val_bmps, b->valid_val_bmps,
                   sizeof(a->valid_val_bmps))
-        || memcmp(a->cell_bounds, b->cell_bounds, sizeof(a->cell_bounds))
         || memcmp(a->num_cell_vals, b->num_cell_vals,
                   sizeof(a->num_cell_vals))
         || memcmp(a->constrs.num_val_positions, b->constrs.num_val_positions,
@@ -163,6 +223,7 @@ static void compare(int size, int step)
         || memcmp(g_ref.dirty_constrs.entries, g_new.dirty_constrs.entries,
                   (size_t)g_ref.dirty_constrs.count))
         fail("metadata", size, step);
+    compare_bounds(size, step);
     for (line = 0; line < 2 * size; line++)
         for (d = 0; d < size; d++)
         {
@@ -200,6 +261,8 @@ static void run_sequence(int size, int ops)
     }
     g_ref = g_puzzle.node_stack[0];
     g_new = g_puzzle.node_stack[0];
+    for (cell = 0; cell < size * size; cell++)
+        ref_update_bounds(&g_ref, cell);
     compare(size, -1);
     for (step = 0; step < ops && !g_new.domain.is_invalid
          && !g_new.domain.is_complete; step++)
@@ -221,11 +284,38 @@ static void run_sequence(int size, int ops)
     }
 }
 
+static void check_bit_ops(void)
+{
+    int mask, bit, low, high, count;
+
+    for (mask = 0; mask < 0x10000; mask++)
+    {
+        low = -1;
+        high = -1;
+        count = 0;
+        for (bit = 0; bit < 16; bit++)
+            if (mask & (1 << bit))
+            {
+                if (low < 0)
+                    low = bit;
+                high = bit;
+                count++;
+            }
+        if (lowest_bit_idx(mask) != low || highest_bit_idx(mask) != high
+            || bit_count(mask) != count)
+        {
+            fprintf(stderr, "bit ops mismatch mask=%#x\n", mask);
+            exit(1);
+        }
+    }
+}
+
 int main(void)
 {
     int size, seq;
     unsigned long long total;
 
+    check_bit_ops();
     total = 0;
     for (size = 1; size <= MAX_SIZE; size++)
     {

@@ -25,6 +25,23 @@ int	entropy_delta_constr(int old_count, int size)
 		* get_weight_constr(size) / ENTROPY_SCALE);
 }
 
+/* Per-count deltas, so removals need no weight lookups or arithmetic. */
+void	init_entropy_deltas(t_solver_state *puzzle, int size)
+{
+	int	count;
+
+	puzzle->cell_entropy_delta[0] = 0;
+	puzzle->constr_entropy_delta[0] = 0;
+	count = 1;
+	while (count <= MAX_SIZE)
+	{
+		puzzle->cell_entropy_delta[count] = entropy_delta_cell(count, size);
+		puzzle->constr_entropy_delta[count] = entropy_delta_constr(count,
+				size);
+		count++;
+	}
+}
+
 int	compute_constr_entropy(t_node_state *node, int idx, int size)
 {
 	int	entropy;

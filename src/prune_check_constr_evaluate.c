@@ -17,21 +17,9 @@
 
 static int	get_cell_domain(t_node_state *state, int cell_idx, int size)
 {
-	int	domain_mask;
-	int	v;
-
-	domain_mask = 0;
 	if (state->domain.vals[cell_idx] != 0)
 		return (1 << (state->domain.vals[cell_idx] - 1));
-	v = 1;
-	while (v <= size)
-	{
-		work_add(WORK_DOMAIN_SCAN, 1);
-		if (is_valid_value(state, cell_idx, v))
-			domain_mask |= (1 << (v - 1));
-		v++;
-	}
-	return (domain_mask);
+	return (state->domain.valid_val_bmps[cell_idx] & ((1 << size) - 1));
 }
 
 int	collect_domains(t_node_state *state, int *grid_indices,

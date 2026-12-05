@@ -102,6 +102,7 @@ static void prepare(int size)
     int i, j;
     puzzle.size = size;
     puzzle.squared_size = size * size;
+    init_entropy_deltas(&puzzle, size);
     node.solver = &puzzle;
     node.size = size;
     node.order_cache = &puzzle.order_stack.orders[0];
@@ -197,7 +198,6 @@ static void bench_setup(int repeats, int round)
     {
         node.domain.vals[i % 49] = 0;
         node.domain.valid_val_bmps[i % 49] = 0x7f;
-        update_cell_bounds(&node, i % 49);
         node.domain.num_cell_vals[i % 49] = node.size;
         barrier(&node);
     }
@@ -334,7 +334,6 @@ static void bench_constraint_affine(int repeats, int round)
             bounds->cur_c_pair.grid_indeces[i] = i;
             node.domain.vals[i] = 0;
             node.domain.valid_val_bmps[i] = (1 << n) - 1;
-            update_cell_bounds(&node, i);
         }
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
@@ -553,7 +552,6 @@ static void bench_constraint_subtasks(int repeats, int round)
     puzzle.constr_bounds.cur_c_pair.fwd_val = 7;
     node.domain.vals[0] = 0;
     node.domain.valid_val_bmps[0] = 0x7f;
-    update_cell_bounds(&node, 0);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -598,15 +596,6 @@ static void bench_constraint_subtasks(int repeats, int round)
     }
     emit_individual("domain_invalidation_attempt", round, repeats, start);
     node.domain.is_invalid = 0;
-    node.size = 9;
-    node.domain.valid_val_bmps[0] = 0x10;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        update_cell_bounds(&node, 0);
-        barrier(&node);
-    }
-    emit_individual("cell_bound_skip", round, 8 * repeats, start);
     prepare(7);
 }
 
@@ -653,19 +642,6 @@ static void bench_cache_traversals(int repeats, int round)
         barrier(cache);
     }
     emit_individual("cache_resume_scan", round, 16 * repeats, start);
-    prepare(9);
-    node.domain.valid_val_bmps[0] = 0x100;
-    node.domain.cell_bounds[0] = (char)0x91;
-    next.cell_idx = 0;
-    next.cell_val = 1;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        next.cell_val = 1;
-        sink += (unsigned long long)set_next_valid_val(&puzzle, &next);
-        barrier(&next);
-    }
-    emit_individual("next_value_scan", round, 9 * repeats, start);
     prepare(7);
 }
 
