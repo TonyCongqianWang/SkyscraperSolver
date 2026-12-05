@@ -316,12 +316,18 @@ static void check_bit_ops(void)
 {
     int mask, bit, low, high, count;
 
+    /* The tables cover MAX_SIZE bits; higher bits must be ignored. */
+    if (MAX_SIZE > 9)
+    {
+        fprintf(stderr, "bit ops tables cover 9 bits only\n");
+        exit(1);
+    }
     for (mask = 0; mask < 0x10000; mask++)
     {
         low = -1;
         high = -1;
         count = 0;
-        for (bit = 0; bit < 16; bit++)
+        for (bit = 0; bit < 9; bit++)
             if (mask & (1 << bit))
             {
                 if (low < 0)
