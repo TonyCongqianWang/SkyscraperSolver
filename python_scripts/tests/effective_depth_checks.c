@@ -7,6 +7,7 @@
 #include "params_int.h"
 #include "params_depth_arrays.h"
 #include "entropy.h"
+#include "bit_ops.h"
 #include "pruning_configs.h"
 #include "prune_strat_cfg_setup.h"
 #include "strategy_routing.h"
@@ -199,12 +200,12 @@ static int recompute_entropy(const t_node_state *node, int size)
 	int total = 0;
 
 	for (int i = 0; i < size * size; i++)
-		total += get_log2_scaled(node->domain.num_cell_vals[i])
+		total += get_log2_scaled(bit_count(node->domain.valid_val_bmps[i]))
 			* get_weight_cell(size) / ENTROPY_SCALE;
 	for (int i = 0; i < 2 * size; i++)
 		for (int v = 0; v < size; v++)
 			total += get_log2_scaled(
-				node->domain.constrs.num_val_positions[i][v])
+				bit_count(node->domain.constrs.positions[i][v]))
 				* get_weight_constr(size) / ENTROPY_SCALE;
 	return (total);
 }
@@ -234,10 +235,10 @@ static void check_scaling(void)
 	{
 		memset(&empty, 0, sizeof(empty));
 		for (i = 0; i < size*size; i++)
-			empty.domain.num_cell_vals[i] = size;
+			empty.domain.valid_val_bmps[i] = (short)((1 << size) - 1);
 		for (i = 0; i < 2*size; i++)
 			for (v = 0; v < size; v++)
-				empty.domain.constrs.num_val_positions[i][v] = size;
+				empty.domain.constrs.positions[i][v] = (t_u16)((1 << size) - 1);
 		e = compute_max_entropy(size);
 		assert(e == recompute_entropy(&empty, size));
 		check_scaled_cutoff(calc_effective_global_min_entropy(base, size), e / 2);

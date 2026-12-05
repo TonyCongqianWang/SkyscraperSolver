@@ -13,7 +13,6 @@
 #include "puzzle_init.h"
 #include "cell_distance.h"
 #include "line_order.h"
-#include "cell_bounds.h"
 #include "solution_storage.h"
 #include "node_selection_cache.h"
 #include "entropy.h"
@@ -33,6 +32,7 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 	init_depth_arrays(size, puzzle->squared_size);
 	node = puzzle->cur_node;
 	puzzle->max_entropy = compute_max_entropy(size);
+	init_entropy_deltas(puzzle, size);
 	node->domain.remaining_entropy = puzzle->max_entropy;
 	tier = 0;
 	while (tier < PRUNE_TIER_COUNT)
@@ -93,8 +93,6 @@ static void	init_constraint(t_solver_state *puzzle, int idx, int size)
 			grid_index = idx + sub_index * size;
 		else if (idx < 2 * size)
 			grid_index = (idx % size) * size + sub_index;
-		puzzle->cur_node->domain.constrs.num_val_positions[idx][sub_index]
-			= size;
 		puzzle->cur_node->domain.constrs.positions[idx][sub_index]
 			= (1 << size) - 1;
 		puzzle->constraint_pairs[idx].grid_indeces[sub_index] = grid_index;

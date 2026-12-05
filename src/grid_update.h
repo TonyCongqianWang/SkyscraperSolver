@@ -15,6 +15,7 @@
 # include "puzzle_structs.h"
 
 void	decrement_constr_num_valids(t_node_state *state, int cell_idx, int val);
-void	decrement_cell_num_valids(t_node_state *state, int idx);
+void	decrement_cell_num_valids(t_node_state *state, int idx,
+			int num_valids_cell);
 
 #endif

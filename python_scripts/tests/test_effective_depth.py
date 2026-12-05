@@ -22,7 +22,7 @@ class EffectiveDepthTests(unittest.TestCase):
                 'params_effective_depth', 'params_int', 'params_double',
                 'params_depth_arrays', 'params_depth_cubic', 'params_depth_bounds',
                 'params_depth_eval_int', 'params_depth_eval_double1',
-                'params_depth_eval_double2', 'entropy', 'entropy_weights', 'math_log',
+                'params_depth_eval_double2', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
                 'pruning_configs', 'lookahead_depth', 'prune_strat_cfg_setup',
                 'prune_strat_routing', 'prune_strat_initial',
             ]

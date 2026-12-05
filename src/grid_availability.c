@@ -12,7 +12,7 @@
 
 #include "grid_availability.h"
 #include "grid_manipulation.h"
-#include "cell_bounds.h"
+#include "bit_ops.h"
 
 int	is_cell_empty(t_node_state *state, int cell_idx)
 {
@@ -34,7 +34,7 @@ int	get_col_num_valids(t_node_state *state, int cell_idx, int val)
 	int		constr_idx;
 
 	constr_idx = state->solver->grid_constr_map[cell_idx][0];
-	return (state->domain.constrs.num_val_positions[constr_idx][val - 1]);
+	return (bit_count(state->domain.constrs.positions[constr_idx][val - 1]));
 }
 
 int	get_row_num_valids(t_node_state *state, int cell_idx, int val)
@@ -42,10 +42,10 @@ int	get_row_num_valids(t_node_state *state, int cell_idx, int val)
 	int		constr_idx;
 
 	constr_idx = state->solver->grid_constr_map[cell_idx][1];
-	return (state->domain.constrs.num_val_positions[constr_idx][val - 1]);
+	return (bit_count(state->domain.constrs.positions[constr_idx][val - 1]));
 }
 
 int	get_cell_num_valids(t_node_state *state, int idx)
 {
-	return (state->domain.num_cell_vals[idx]);
+	return (bit_count(state->domain.valid_val_bmps[idx]));
 }

@@ -12,26 +12,22 @@
 
 #include "node_selection_eval.h"
 #include "grid_availability.h"
-#include "cell_bounds.h"
+#include "bit_ops.h"
 #include "work_instrumentation.h"
 
+/* Smallest admissible value of the cell that is at least next->cell_val. */
 int	set_next_valid_val(t_solver_state *puzzle, t_node_transition *next)
 {
-	short	cell_val;
-	short	cell_ub;
+	int	mask;
+	int	from;
 
-	get_cell_bounds(puzzle->cur_node, next->cell_idx, &cell_val, &cell_ub);
-	if (cell_val < next->cell_val)
-		cell_val = next->cell_val;
-	while (cell_val <= cell_ub)
-	{
-		work_add(WORK_NEXT_VALUE_SCAN, 1);
-		if (is_valid_value(puzzle->cur_node, next->cell_idx, cell_val))
-		{
-			next->cell_val = cell_val;
-			return (1);
-		}
-		cell_val++;
-	}
-	return (0);
+	mask = puzzle->cur_node->domain.valid_val_bmps[next->cell_idx]
+		& ((1 << puzzle->size) - 1);
+	from = next->cell_val;
+	if (from > 1)
+		mask &= ~((1 << (from - 1)) - 1);
+	if (mask == 0)
+		return (0);
+	next->cell_val = lowest_bit_idx(mask) + 1;
+	return (1);
 }
