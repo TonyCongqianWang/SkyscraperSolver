@@ -58,7 +58,7 @@ endif
 	endif
 	WORK_MODEL ?= calibration/work_calibration.model.json
 	WORK_HEADER = generated/work_calibration_coefficients.h
-	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated
+	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated -I$(SRC_DIR)
 endif
 
 all: $(BINARY)

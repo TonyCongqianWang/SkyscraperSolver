@@ -78,5 +78,3 @@ The previous 33-counter results remain historical, not an estimate of the
 new model's accuracy. Size-8 enumeration and actual SPSA batch objective
 rankings against native runtimes also require validation. The PR remains
 a draft pending these measurements.
-
-See `calibration/README.md` for the November 28 refresh and matched benchmark results. The refreshed default achieved 99.08% clear-pair ranking accuracy on its disjoint 3,000-observation holdout; end-to-end tuning comparisons remain outstanding.

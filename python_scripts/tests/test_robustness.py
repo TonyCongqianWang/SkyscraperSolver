@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from native_build import link_harness
+
 ROOT = Path(__file__).resolve().parents[2]
 CLUES_4 = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"
 CLUES_1 = "1 1 1 1"
@@ -18,13 +20,12 @@ class RobustnessTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(dir=ROOT / "scratch")
         cls.binary = Path(cls.tmp.name) / "solver"
         harness = Path(cls.tmp.name) / "harness"
-        sources = sorted(str(p) for p in (ROOT / "src").glob("*.c"))
-        flags = ["gcc", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-                 "-funsigned-char", "-I", str(ROOT / "src")]
-        cls.compile(flags + sources + ["-o", str(cls.binary)])
-        cls.compile(flags + [str(ROOT / "python_scripts/tests/c/robustness_harness.c"),
-                             *(p for p in sources if not p.endswith("/main.c")),
-                             "-o", str(harness)])
+        flags = ["-funsigned-char"]
+        cls.check_build(link_harness(ROOT / "src/main.c", cls.binary,
+                                     flags=flags))
+        cls.check_build(link_harness(
+            ROOT / "python_scripts/tests/c/robustness_harness.c", harness,
+            flags=flags))
         result = subprocess.run([str(harness)], capture_output=True,
                                 text=True, timeout=30)
         if result.returncode != 0:
@@ -36,9 +37,7 @@ class RobustnessTests(unittest.TestCase):
             cls.tmp.cleanup()
 
     @staticmethod
-    def compile(command):
-        result = subprocess.run(command, capture_output=True, text=True,
-                                timeout=120)
+    def check_build(result):
         if result.returncode != 0:
             raise AssertionError(result.stderr)
 
