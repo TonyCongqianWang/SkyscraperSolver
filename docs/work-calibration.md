@@ -12,7 +12,6 @@ wall-clock timers unless explicitly compiled with `WORK_MICRO_TIMING`.
 The sole supported compact model schema is `v1`, with format
 `skyscraper-work-model` version 1. A fully allocated 48-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
-It is based on the November 27 regression and November 28 micro-only refresh.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
 The previous 33-counter fit is obsolete. The work tuning objective uses **seconds**
 and fails if the model is missing or incompatible. No obsolete-model fallback is used.
@@ -315,64 +314,18 @@ A zero merged coefficient is allocated exactly to all-zero member weights, witho
 
 ### Validate or refresh a fixed regression
 
-Default controlled timing starts at 400000 repetitions and five rounds. `python3 python_scripts/benchmark_work_calibration.py --model calibration/work_calibration.model.json --model calibration/work_calibration.previous.model.json` compares both models on identical fresh native timings and counter traces, using a subset of the original seeded holdout (seed and population read from the first model, or overridden by CLI). Increase `--puzzles-per-size` to 1500 for the entire holdout. This never fits coefficients. Per-model training overlap is reconstructed from each model’s saved seed, population, fraction and dataset checksums when available. Reports retain the matched all-puzzle scores, label unknown or overlapping training membership, and additionally provide per-model and common nontraining-subset scores when reconstructable. Legacy artifacts without split metadata are labeled unknown, not assumed independent. `python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from the compact model by regenerating training counters only (no native timing or regression). Regenerated CPU-limited prefixes may differ, so compact refresh cannot claim original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten. The archived provisional model preserves the formerly unresolved positive group's exact merged prediction; the current default uses the refreshed timing-derived allocation. The 99.07% score belongs to the original merged regression only. See `calibration/README.md` for benchmark results and evidence.
+Default controlled timing starts at 400000 repetitions and five rounds. `python3 python_scripts/benchmark_work_calibration.py --model calibration/work_calibration.model.json --model scratch/work_calibration.model.json` compares both models on identical fresh native timings and counter traces, using a subset of the original seeded holdout (seed and population read from the first model, or overridden by CLI). Increase `--puzzles-per-size` to 1500 for the entire holdout. This never fits coefficients. Per-model training overlap is reconstructed from each model’s saved seed, population, fraction and dataset checksums when available. Reports retain the matched all-puzzle scores, label unknown or overlapping training membership, and additionally provide per-model and common nontraining-subset scores when reconstructable. Legacy artifacts without split metadata are labeled unknown, not assumed independent. `python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from the compact model by regenerating training counters only (no native timing or regression). Regenerated CPU-limited prefixes may differ, so compact refresh cannot claim original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
 
 Both validation and compact-model refresh use the saved calibration seed unless `--seed` is explicitly supplied; older models without seed metadata require that option. New compact exports preserve the original seed as decimal text.
 
 The tracked deployment models live in `calibration/`, not `scratch/`. Full calibration and refresh write candidate artifacts and diagnostics to `scratch/` by default; promote a validated candidate explicitly to `calibration/work_calibration.model.json`. `--work-model` selects an alternative model without changing the bundled default.
 
-## November 28, 2026: 36,000-observation calibration and refresh
-
-The new pooled regression was fitted to 27,000 training observations with 9,000 held out (seed `7615041398290283439`), reaching **99.07%** clear-pair ranking accuracy (95.80% all pairs). After a provisional deployment, a fresh Kaggle comparison used the same 3,000 configuration evaluations (500 puzzles per size, two configurations each) from its seeded holdout, with identical counter traces and native timings for both models. Ranking excludes incomplete pairs and the clear-pair filter additionally excludes noise-level deltas.
-
-| Metric | Nov 24 previous | Nov 27 provisional |
-| --- | ---: | ---: |
-| Clear ranking accuracy (1,296 pairs) | 98.38% | 99.38% |
-| Incorrect clear rankings | 21 | 8 |
-| Overall ranking accuracy (1,437 pairs) | 95.20% | 95.89% |
-| MAE (ms) | 13.288 | 7.028 |
-| Complete-search MAE (ms) | 6.967 | 4.374 |
-| Within-puzzle MAE (ms) | 4.599 | 2.217 |
-| Overall R² | 0.98633 | 0.99651 |
-| Within-puzzle R² | 0.98298 | 0.99717 |
-| Size 7 clear ranking | 99.31% | 99.54% |
-| Size 8 clear ranking | 98.40% | 99.08% |
-| Size 9 clear ranking | 97.41% | 99.53% |
-
-The subsequent micro-only refresh resolved **9/9 merged groups** without regression refitting, using regenerated training counter observations. All 45 benchmarked counters were accepted in the initial five-round batch of 400,000 repetitions; no retry or instability remained. The three unbenchmarked counters (`domain_scan`, `dp_candidate_check`, `setup_cache_slot`) were dropped from this regression. The formerly unresolved constraint group now has measured relative cost 11.2111 (dirty entry / check call), allocated weights 2.33765 and 26.20772 ns respectively, and maximum regenerated-training prediction drift 4.44e-16 s. Zero-weight DP and copy groups are resolved algebraically, with no arbitrary timing ratios.
-
-The **fully allocated refreshed model** is now the default at `calibration/work_calibration.model.json`. Its fitted merged coefficients and intercept are unchanged. The prior provisional model is retained byte-for-byte at `calibration/work_calibration.provisional.model.json`; the November 24 model remains at `calibration/work_calibration.previous.model.json`. The two archived model SHA-256 digests match the reported benchmark. The 99.38% benchmark applies to the archived provisional coefficients, not the refreshed default; the default's 99.07% historical score applies to the original merged regression only. The subsequent final benchmark below evaluates the refreshed allocation directly. Original native observations are unavailable, and regenerated CPU-limited prefixes can differ.
-
-See `calibration/evidence/work_calibration.validation.json` for the supplied aggregate benchmark scores and `calibration/evidence/work_calibration.refresh.timing.json` for the complete controlled timing report.
-
 ## Tuning watchdog
 
 Work-based SPSA and sweep compile an isolated tuning executable against a generated `work_calibration_coefficients.h` (exact binary64 literals, named counter designators, and model SHA-256 verified at startup). The ordinary instrumented calibration solver retains CPU-time limits. The tuning build uses `SOLVER_WORK_TIMEOUT` (set by `--work-timeout SECONDS`, default 10 predicted seconds), checks at the existing outer DFS checkpoints, and checks again at final reporting even if a solution was found. A budget hit receives PAR-4 based on the configured predicted budget. The separate emergency wall-clock `--work-watchdog` defaults to 60 seconds and must exceed the work budget; a watchdog/stream failure aborts instead of introducing a wall-clock-derived work loss. Predicted native runtime is not an upper bound on actual instrumented runtime. Measured nodes/time tuning and native performance comparison retain their existing PAR-4 timeout policy. The calibration workload deliberately need not include every tuning solve mode: diverse counter observations and independence are the calibration goals, with native end-to-end comparison assessing tuning effectiveness.
 
+Manual header/build inspection: `make INSTRUMENT=1 WORK_TIMEOUT=1 WORK_MODEL=calibration/work_calibration.model.json` builds a separate `skyscraper_solver_work_tuning` binary. The actual Python tuners compile a private temporary executable with runtime parameter overrides, without changing source files or relying on a previously built model-specific executable. Use `--work-model-sha256` on a work-timeout binary to inspect the embedded model identity.
+
 ## Process CPU clock portability
 
 Search time limits, sampled section timing, and the controlled microbenchmark share a process CPU clock: POSIX `CLOCK_PROCESS_CPUTIME_ID` or Windows `GetProcessTimes` (kernel plus user CPU time, converted from 100 ns units). Windows clock granularity may be coarser than the nominal units; controlled timing still rejects inadequate or unstable measurements. Native, instrumented, and micro-timing Windows executables use the `.exe` suffix, including temporary calibration and microbenchmark binaries.
-
-## Final held-out validation (November 28, 2026)
-
-The fully allocated default was benchmarked against the two archived models on 1,500 puzzles (3,000 configurations), with 0 training-puzzle overlaps for both new models. The older model's training membership is unknown, so its matched all-puzzle scores are not an independently established holdout comparison.
-
-| Metric | Previous | Provisional | Fully allocated |
-| --- | ---: | ---: | ---: |
-| Clear ranking (1,299 pairs) | 99.15% | 99.08% | 99.08% |
-| Incorrect clear rankings | 11 | 12 | 12 |
-| Overall ranking (1,438 pairs) | 96.38% | 96.94% | 96.94% |
-| MAE (ms) | 12.430 | 6.907 | 7.205 |
-| Complete-search MAE (ms) | 6.886 | 4.549 | 4.773 |
-| Within-puzzle MAE (ms) | 4.390 | 2.265 | 2.351 |
-| Overall R² | 0.98750 | 0.99722 | 0.99709 |
-| Within-puzzle R² | 0.98381 | 0.99713 | 0.99696 |
-| Size 7 clear ranking | 99.33% | 98.88% | 98.88% |
-| Size 8 clear ranking | 99.54% | 99.30% | 99.30% |
-| Size 9 clear ranking | 98.57% | 99.05% | 99.05% |
-
-Allocation preserves aggregate ranking accuracy at every size versus the provisional model. The slight absolute-error increase is acceptable for the tuning objective; the refreshed default is fully allocated and evaluated. The older model makes one fewer clear-pair error but has unknown training overlap and substantially larger prediction errors. These aggregate results do not prove identical individual pair classifications or universal superiority. The original 9,000-observation regression score remains separately recorded, and the new 3,000-observation held-out score describes the actual allocated coefficients.
-
-The reported SHA-256 hashes were checked against the exact repository artifacts. The pre-validation default bytes are archived at `calibration/evidence/work_calibration.final-validation.input.model.json`, and all supplied scores at `calibration/evidence/work_calibration.final-validation.json`. The active model changes only validation metadata, not coefficients. End-to-end native performance comparisons of tuned configurations remain outstanding; the PR remains draft.
-
-Manual header/build inspection: `make INSTRUMENT=1 WORK_TIMEOUT=1 WORK_MODEL=calibration/work_calibration.model.json` builds a separate `skyscraper_solver_work_tuning` binary. The actual Python tuners compile a private temporary executable with runtime parameter overrides, without changing source files or relying on a previously built model-specific executable. Use `--work-model-sha256` on a work-timeout binary to inspect the embedded model identity.
