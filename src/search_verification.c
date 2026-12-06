@@ -20,13 +20,10 @@
 ** progress limit runs the probe's check mode; everything else only checks
 ** validity.
 */
-t_check_mode	select_search_check_mode(const t_node_state *node,
-				t_check_mode mode)
+t_check_mode	select_search_check_mode(const t_node_state *node)
 {
 	t_leaf_state	leaf;
 
-	if (!mode.run_constr)
-		return (mode);
 	if (node->tree.lookahead_depth == 0)
 		return (node->search_policy.check);
 	if (node->tree.lookahead_depth != 1)

@@ -11,15 +11,13 @@ import statistics
 # Other counters are not timed and cannot receive plausibility scores yet.
 TIMED_SECTIONS = {
     "cache_pair_copy_call": "cache_pair_copy",
-    "line_score": "line_score_value",
     "index_copy_call": "index_copy_pair",
     "constraint_check_call": "constraint_check_cell",
 }
 
 ATOMIC_SECTIONS = frozenset({
-    "cache_build_candidate", "setup_cell", "cache_state_copy", "line_copy",
-    "compact_check", "compact_move", "line_compare", "line_shift",
-    "transition_compare", "transition_shift",
+    "cache_build_candidate", "setup_cell", "cache_state_copy",
+    "compact_check", "compact_move", "transition_compare", "transition_shift",
 })
 
 

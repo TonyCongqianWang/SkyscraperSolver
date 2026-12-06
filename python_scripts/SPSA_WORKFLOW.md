@@ -174,8 +174,8 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the 20 size-specific math parameters (14 existing math parameters
-plus six cache-period controls).
+`math7`, `math8` and `math9` each tune only the 19 size-specific math parameters (14 existing math parameters
+plus five cache-period controls).
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
@@ -254,13 +254,12 @@ comparison failure does not discard completed tuning.
 ## Independent selection-cache periods
 
 Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
-five operation-specific factors:
+four operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
 - `SEL_CACHE_RESCORE_PERIOD_*`: refresh the base branch-selection scores.
-- `SEL_CACHE_BLEND_PERIOD_*`: age the blended lookahead scores.
+- `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
-- `SEL_CACHE_LINE_SORT_PERIOD_*`: refresh the constraint-line order.
 
 These factors default to 1, have bounds 0–16, and belong to the corresponding
 math tuning group, including math7. A larger factor allows more reuse. The
@@ -272,8 +271,8 @@ cache access. Initial cache construction still populates all scores/orders.
 
 Completing a main-level two-sided D1 lookahead pass marks blended scores dirty.
 The next cache access consumes those scores even if periodic maintenance is
-suppressed; it does not force compaction, base rescoring, transition sorting, or
-line sorting. Base-score refresh likewise dirties the blend. Lookahead
+suppressed; it does not force compaction, base rescoring or transition sorting.
+Base-score refresh likewise dirties the blend. Lookahead
 observations do not age: they keep their full weight until a later D1 probe
 overwrites them. The blend period only refreshes the current-entropy fallback of
 unobserved sides, not whether newly recorded results are consumed.

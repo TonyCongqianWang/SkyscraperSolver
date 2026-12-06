@@ -12,7 +12,6 @@
 
 #include "puzzle_init.h"
 #include "cell_distance.h"
-#include "line_order.h"
 #include "solution_storage.h"
 #include "node_selection_cache.h"
 #include "entropy.h"
@@ -70,7 +69,6 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	init_root_node(puzzle->cur_node, size);
 	init_constraints_all(puzzle, size);
 	init_puzzle_entropy(puzzle, size);
-	init_line_order_stack(puzzle);
 	return (1);
 }
 

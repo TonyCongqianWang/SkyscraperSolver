@@ -147,9 +147,9 @@ static void check_line_schedule(void)
     potential = sched.potential[0];
     assert(potential > node->domain.remaining_entropy);
     /* A resolved line has no entropy left and is closed. */
-    assert(set_cell_val(&puzzle, 0, 1, g_check_none));
-    assert(set_cell_val(&puzzle, 4, 2, g_check_none));
-    assert(set_cell_val(&puzzle, 8, 3, g_check_none));
+    assert(set_cell_val(&puzzle, 0, 1));
+    assert(set_cell_val(&puzzle, 4, 2));
+    assert(set_cell_val(&puzzle, 8, 3));
     compute_line_sched(node, &sched);
     assert(!(sched.open & 1u) && (sched.open & 2u));
     assert(sched.potential[0] == node->domain.remaining_entropy);
@@ -267,7 +267,7 @@ static void check_extra_dispatch(void)
     int saved_min[PRUNE_METHOD_COUNT], b, line;
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
-    set_cell_invalid(&puzzle, 0, 4, g_check_constr);
+    set_cell_invalid(&puzzle, 0, 4);
     b = puzzle.cur_node->tree.depth * DEPTH_STRIDE
         + puzzle.squared_size - puzzle.cur_node->domain.num_unset;
     save_min_entropy(b, saved_min);

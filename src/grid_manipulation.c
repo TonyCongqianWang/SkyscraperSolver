@@ -14,7 +14,6 @@
 #include "grid_manipulation.h"
 #include "grid_availability.h"
 #include "grid_update.h"
-#include "singles_queue.h"
 #include "push_dirty_constraints.h"
 
 /*
@@ -59,16 +58,4 @@ void	remove_value(t_node_state *state, int cell_idx, int val)
 		cell_idx / state->size, val);
 	drop_line_position(state, state->size + cell_idx / state->size,
 		cell_idx % state->size, val);
-}
-
-void	set_grid_val_internal(t_node_state *state, int cell_idx, int val)
-{
-	assign_value(state, cell_idx, val);
-	drain_singles(state);
-}
-
-void	set_value_invalid_internal(t_node_state *state, int cell_idx, int val)
-{
-	remove_value(state, cell_idx, val);
-	drain_singles(state);
 }

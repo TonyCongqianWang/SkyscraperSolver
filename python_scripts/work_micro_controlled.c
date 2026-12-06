@@ -6,7 +6,6 @@
 #include "prune_check_constr.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
-#include "line_order.h"
 #include "entropy.h"
 #include "constraint_checking.h"
 #include "constraint_selection.h"
@@ -31,8 +30,6 @@ static t_node_state node;
 static t_order_items source;
 static t_order_items target;
 static t_order_state saved_state;
-static t_line_order line_a;
-static t_line_order line_b;
 static volatile unsigned long long sink;
 
 static void barrier(void *p)
@@ -96,6 +93,16 @@ static void emit_affine(const char *name, int round, int calls, int volume,
            name, round, calls, volume, duration);
 }
 
+/* One assignment or removal through domain propagation, on the bench node. */
+static void micro_update(t_grid_op op, int cell, int val)
+{
+    t_grid_update update;
+
+    update.cell_idx = cell;
+    update.val = val;
+    update_domains(&node, op, &update, 1);
+}
+
 static void prepare(int size)
 {
     int i, j;
@@ -107,17 +114,11 @@ static void prepare(int size)
     node.order_cache = &puzzle.order_stack.orders[0];
     puzzle.cur_node = &node;
     puzzle.order_stack.top_idx = 1;
-    line_a.count = 2 * size;
     for (i = 0; i < size * size; i++)
     {
         puzzle.cell_distance_order[i] = i;
         node.domain.valid_val_bmps[i] = (1 << size) - 1;
         node.domain.vals[i] = 0;
-    }
-    for (i = 0; i < 2 * size; i++)
-    {
-        line_a.entries[i].constr_idx = i;
-        line_a.entries[i].entropy = i;
     }
     /* Line-digit position masks start full, as in a fresh root node. */
     for (i = 0; i < 2 * size; i++)
@@ -173,16 +174,6 @@ static void benchmark_affine(int repeats, int round)
         if (n == 0)
             emit_individual("index_copy_call", round, repeats, start);
     }
-    for (n = 7; n <= 9; n++)
-    {
-        start = clock_seconds();
-        for (i = 0; i < repeats; i++)
-        {
-            sink += (unsigned long long)compute_constr_entropy(&node, 0, n);
-            barrier(&node);
-        }
-        emit_affine("line_score", round, repeats, repeats * n, start);
-    }
 }
 
 static void bench_setup(int repeats, int round)
@@ -226,14 +217,6 @@ static void bench_copies(int repeats, int round)
         sink += (unsigned long long)saved_state.build_depth;
     }
     emit_individual("cache_state_copy", round, repeats, start);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        line_b = line_a;
-        barrier(&line_b);
-        sink += (unsigned long long)line_b.count;
-    }
-    emit_individual("line_copy", round, repeats, start);
 }
 
 static void bench_compact(int repeats, int round)
@@ -268,25 +251,8 @@ static void bench_sort(int repeats, int round)
 {
     int i;
     double start;
-    t_line_priority line_dst;
     t_node_transition transition_dst;
     t_transition_meta meta_dst;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        sink += (unsigned long long)(
-            line_a.entries[i % 14].entropy > line_a.entries[(i + 1) % 14].entropy);
-        barrier(&line_a);
-    }
-    emit_individual("line_compare", round, repeats, start);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        line_dst = line_a.entries[i % 14];
-        barrier(&line_dst);
-        sink += (unsigned long long)line_dst.constr_idx;
-    }
-    emit_individual("line_shift", round, repeats, start);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -427,11 +393,11 @@ static double time_nested_batch(int units)
          */
         node.domain.vals[0] = 1;
         for (j = 2; j <= 7; j++)
-            set_value_invalid_internal(&node, 0, j);
+            micro_update(GRID_REMOVE, 0, j);
         for (j = 1; j < 7; j++)
-            set_value_invalid_internal(&node, j * 7, 1);
+            micro_update(GRID_REMOVE, j * 7, 1);
         for (j = 1; j < 7; j++)
-            set_value_invalid_internal(&node, j, 1);
+            micro_update(GRID_REMOVE, j, 1);
         push_dirty_constraints(&node, 0);
         barrier(&node);
         sink += (unsigned long long)node.domain.num_unset;
@@ -457,7 +423,7 @@ static double time_gross_batch(int units)
     for (i = 0; i < units; i++)
     {
         node = assignment_clean;
-        set_grid_val_internal(&node, 0, 1);
+        micro_update(GRID_ASSIGN, 0, 1);
         barrier(&node);
         sink += (unsigned long long)node.domain.vals[0];
     }
@@ -573,7 +539,7 @@ static void bench_constraint_subtasks(int repeats, int round)
     for (i = 0; i < repeats; i++)
     {
         node.dirty_lines = 1;
-        check_node_validity(&puzzle, g_check_none);
+        check_node_validity(&puzzle);
         barrier(&node.dirty_lines);
         sink += (unsigned long long)node.dirty_lines;
     }
@@ -582,7 +548,7 @@ static void bench_constraint_subtasks(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        set_value_invalid_internal(&node, 0, 1);
+        micro_update(GRID_REMOVE, 0, 1);
         barrier(&node);
     }
     emit_individual("domain_invalidation_attempt", round, repeats, start);
@@ -609,33 +575,6 @@ static void bench_cache_traversals(int repeats, int round)
     prepare(7);
 }
 
-
-static void bench_prune_line_scan(int repeats, int round)
-{
-    int i;
-    double start;
-    t_constr_limits limits;
-    t_line_order *order = &puzzle.line_order_stack.orders[0];
-
-    prepare(7);
-    order->count = 14;
-    for (i = 0; i < order->count; ++i)
-    {
-        order->entries[i].constr_idx = i;
-        puzzle.constraint_pairs[i].fwd_val = 0;
-        puzzle.constraint_pairs[i].bwd_val = 0;
-    }
-    limits.min_entropy = 0.0;
-    limits.max_entropy = 1.0;
-    limits.global_min_entropy = INT_MAX;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        prune_check_constr(&puzzle, (1u << 14) - 1, &limits);
-        barrier(order);
-    }
-    emit_individual("prune_line_scan", round, 14 * repeats, start);
-}
 
 /* One suffix-fill merge is counted per reachable source folded into a state:
  * the running record aggregate over admissible x > m, and the kept state m
@@ -975,7 +914,7 @@ static void bench_extra_counters(int repeats, int round)
         for (i = 0; i < repeats; i++)
         {
             node = clean;
-            set_value_invalid_internal(&node, 0, 1);
+            micro_update(GRID_REMOVE, 0, 1);
             barrier(&node);
             sink += (unsigned long long)node.domain.valid_val_bmps[0];
         }
@@ -984,30 +923,6 @@ static void bench_extra_counters(int repeats, int round)
         emit_individual("domain_invalidation", round, repeats, start);
     }
 
-    /* Genuine line scoring. This is an inclusive call-level benchmark:
-     * sorting comparisons also occur, so interpret its estimate carefully.
-     */
-    prepare(7);
-    {
-        t_line_order *order = &puzzle.line_order_stack.orders[0];
-        order->count = 14;
-        for (i = 0; i < 14; i++)
-        {
-            order->entries[i].constr_idx = i;
-            for (j = 0; j < 7; j++)
-                node.domain.constrs.positions[i][j] = 0x7f;
-        }
-        before = work_get(WORK_LINE_SCORE);
-        start = clock_seconds();
-        for (i = 0; i < repeats; i++)
-        {
-            sort_line_order(&node);
-            barrier(order);
-        }
-        check_work_units("line_score", WORK_LINE_SCORE, before,
-                         14ULL * (unsigned long long)repeats);
-        emit_individual("line_score", round, 14 * repeats, start);
-    }
     prepare(7);
 }
 
@@ -1028,7 +943,6 @@ int main(int argc, char **argv)
     bench_assignment(repeats, round);
     bench_constraint_subtasks(repeats, round);
     bench_cache_traversals(repeats, round);
-    bench_prune_line_scan(repeats, round);
     bench_dp_affine(repeats, round);
     bench_dp_scans(repeats, round);
     bench_extra_counters(repeats, round);

@@ -35,7 +35,6 @@ typedef struct s_check_mode
 	t_constr_limits	constr;
 }				t_check_mode;
 
-extern const t_check_mode	g_check_none;
 extern const t_check_mode	g_check_constr;
 
 typedef enum e_lookahead_pass
@@ -71,7 +70,6 @@ typedef enum e_order_refresh
 	ORDER_RESCORE,
 	ORDER_BLEND,
 	ORDER_SORT,
-	ORDER_LINES,
 	ORDER_REFRESH_COUNT
 }	t_order_refresh;
 

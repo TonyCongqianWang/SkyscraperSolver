@@ -120,14 +120,15 @@ static void test_depth_one_and_ordinary_checks(void)
     assert_checked(1);
     leave_probe(&puzzle, &saved);
     free_solution_storage(&puzzle);
-    /* The main search checks with its own mode, not the caller's. */
+    /* The main search checks with the node's check mode: validity only at
+     * the root, propagation once the node carries a propagating mode. */
     request = reset(3);
-    set_cell_val(&puzzle, 0, 1, request.check_mode);
+    set_cell_val(&puzzle, 0, 1);
     assert_checked(0);
     free_solution_storage(&puzzle);
     request = reset(3);
     puzzle.cur_node->search_policy.check = request.check_mode;
-    set_cell_val(&puzzle, 0, 1, g_check_constr);
+    set_cell_val(&puzzle, 0, 1);
     assert_checked(1);
     free_solution_storage(&puzzle);
 }

@@ -30,9 +30,6 @@ extern double	g_sel_blend_period_s9;
 extern double	g_sel_sort_period_le7;
 extern double	g_sel_sort_period_s8;
 extern double	g_sel_sort_period_s9;
-extern double	g_sel_line_sort_period_le7;
-extern double	g_sel_line_sort_period_s8;
-extern double	g_sel_line_sort_period_s9;
 
 double	get_sel_period_scale(int size);
 double	get_cache_period_scale(int size, t_order_refresh operation);

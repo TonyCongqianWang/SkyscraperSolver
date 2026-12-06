@@ -23,9 +23,6 @@ CACHE_PERIOD_VARS = [
     ('g_sel_sort_period_le7', 'SEL_CACHE_SORT_PERIOD_LE7', 'double'),
     ('g_sel_sort_period_s8', 'SEL_CACHE_SORT_PERIOD_S8', 'double'),
     ('g_sel_sort_period_s9', 'SEL_CACHE_SORT_PERIOD_S9', 'double'),
-    ('g_sel_line_sort_period_le7', 'SEL_CACHE_LINE_SORT_PERIOD_LE7', 'double'),
-    ('g_sel_line_sort_period_s8', 'SEL_CACHE_LINE_SORT_PERIOD_S8', 'double'),
-    ('g_sel_line_sort_period_s9', 'SEL_CACHE_LINE_SORT_PERIOD_S9', 'double'),
 ]
 
 MATH_VARS = [
