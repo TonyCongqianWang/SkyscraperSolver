@@ -1,4 +1,4 @@
-/* Lookahead sides, frozen line sets and D1-only score recording. */
+/* Lookahead sides, frozen line sets and D1-only, depth-1 score recording. */
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
@@ -80,6 +80,30 @@ static void check_side(t_lookahead_pass side, unsigned int lines, int records)
     free_solution_storage(&puzzle);
 }
 
+/* A deeper probe still prunes but records no observation for its side. */
+static void check_deep_side_not_recorded(void)
+{
+    t_lookahead_config config;
+    t_node_order *cache;
+    int i;
+
+    memset(&puzzle, 0, sizeof(puzzle));
+    init_puzzle(&puzzle, 4, 1);
+    memset(&config, 0, sizeof(config));
+    config.depth.positive = 2;
+    config.depth.negative = 1;
+    config.passes = LOOKAHEAD_BOTH;
+    config.check_mode = g_check_constr;
+    run_lookahead(&puzzle, &config, ALL_LINES, 1);
+    cache = puzzle.cur_node->order_cache;
+    for (i = 0; i < cache->items.count; i++)
+    {
+        assert(cache->items.meta[i].entropy_pos == -1);
+        assert(cache->items.meta[i].entropy_neg >= 0);
+    }
+    free_solution_storage(&puzzle);
+}
+
 int main(void)
 {
     t_lookahead_pass sides[] = {
@@ -91,5 +115,6 @@ int main(void)
         for (j = 0; j < 2; j++)
             for (records = 0; records <= 1; records++)
                 check_side(sides[i], lines[j], records);
+    check_deep_side_not_recorded();
     return (0);
 }
