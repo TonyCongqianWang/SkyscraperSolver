@@ -171,28 +171,30 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode effective-depth --seed 42
 ./setup_and_tune.sh --sweep --mode prune-line --seed 42
 ./setup_and_tune.sh --sweep --mode period-base --seed 42
-./setup_and_tune.sh --sweep --mode prune-global --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
+./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the 22 size-specific math parameters (16 existing math parameters
+`math7`, `math8` and `math9` each tune only the 20 size-specific math parameters (14 existing math parameters
 plus six cache-period controls).
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all 74 shared parameters. For shorter tuning sessions,
+`strategy` still tunes all 103 shared parameters. For shorter tuning sessions,
 select a disjoint strategy subsection with `--mode`:
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-global` | 5 | Global entropy pruning thresholds |
-| `prune-grid` | 11 | Initial, constraint and lookahead grid-pruning thresholds |
-| `prune-line` | 20 | Constraint and lookahead line thresholds, including their paired bounds |
-| `lookahead-continue` | 10 | Lookahead continuation thresholds and slopes |
+| `prune-method` | 15 | Entropy thresholds of the three pruning methods |
+| `prune-line` | 10 | Visibility-propagation line thresholds and their paired bounds |
+| `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
+| `check-main` | 15 | Main-search check: grid threshold and line bounds |
+| `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
+| `main-continue` | 10 | Main-search check continuation thresholds and slopes |
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
 | `period-matrix` | 10 | Line-scheduling local weight and method period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
 
-The seven subsections are derived in `param_metadata.py`, alongside the existing
+The nine subsections are derived in `param_metadata.py`, alongside the existing
 `effective-depth` group, and cover every strategy parameter exactly once. A subsection
 sweep holds all other parameters at their current defaults; it does not
 automatically inherit winners from another sweep. Apply desired winners before

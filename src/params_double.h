@@ -69,4 +69,22 @@ extern double	g_lookahead_constr_local_max_entropy_p25;
 extern double	g_lookahead_constr_local_max_entropy_p50;
 extern double	g_lookahead_constr_local_max_entropy_p100;
 
+extern double	g_main_continue_slope_p00;
+extern double	g_main_continue_slope_p1_64;
+extern double	g_main_continue_slope_p25;
+extern double	g_main_continue_slope_p50;
+extern double	g_main_continue_slope_p100;
+
+extern double	g_main_constr_local_min_entropy_p00;
+extern double	g_main_constr_local_min_entropy_p1_64;
+extern double	g_main_constr_local_min_entropy_p25;
+extern double	g_main_constr_local_min_entropy_p50;
+extern double	g_main_constr_local_min_entropy_p100;
+
+extern double	g_main_constr_local_max_entropy_p00;
+extern double	g_main_constr_local_max_entropy_p1_64;
+extern double	g_main_constr_local_max_entropy_p25;
+extern double	g_main_constr_local_max_entropy_p50;
+extern double	g_main_constr_local_max_entropy_p100;
+
 #endif

@@ -13,10 +13,11 @@
 #include "params_depth_arrays.h"
 #include "params_math.h"
 
-int		g_depth_min_entropy[DEPTH_ARRAY_SIZE];
+int		g_depth_prune_min_entropy[PRUNE_METHOD_COUNT][DEPTH_ARRAY_SIZE];
 int		g_depth_lookahead_continue_min_entropy[DEPTH_ARRAY_SIZE];
-int		g_depth_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
 int		g_depth_lookahead_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
+int		g_depth_main_continue_min_entropy[DEPTH_ARRAY_SIZE];
+int		g_depth_main_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
 
 double	g_depth_lookahead_continue_slope[DEPTH_ARRAY_SIZE];
 double	g_depth_period_coef_scale[DEPTH_ARRAY_SIZE];
@@ -25,8 +26,12 @@ double	g_depth_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 double	g_depth_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
 double	g_depth_lookahead_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 double	g_depth_lookahead_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
+double	g_depth_main_continue_slope[DEPTH_ARRAY_SIZE];
+double	g_depth_main_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
+double	g_depth_main_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
 
-/* Tables cover both physical depth and set count, including propagation. */
+int		g_depth_arrays_size;
+
 void	init_depth_arrays(int size, int squared_size)
 {
 	int		b;
@@ -43,9 +48,18 @@ void	init_depth_arrays(int size, int squared_size)
 			b = d * DEPTH_STRIDE + n;
 			compute_catmull_weights(effective_depth(size, d,
 					squared_size - n), w);
-			init_depth_ints_at(b, w);
-			init_depth_doubles_part1(b, w);
-			init_depth_doubles_part2(b, w);
+			init_depth_schedules_at(b, w);
 		}
 	}
+	g_depth_arrays_size = size;
+}
+
+/*
+** The schedules depend only on the size and the compiled parameters, so a
+** batch of same-size instances computes them once.
+*/
+void	ensure_depth_arrays(int size, int squared_size)
+{
+	if (g_depth_arrays_size != size)
+		init_depth_arrays(size, squared_size);
 }
