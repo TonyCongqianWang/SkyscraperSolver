@@ -38,7 +38,8 @@ static void	process_dirty_line(t_solver_state *puzzle, int line,
 		node->domain.is_invalid = 1;
 	if (node->domain.is_invalid)
 		return ;
-	if (mode.run_prop)
+	if (mode.run_prop
+		&& node->domain.remaining_entropy >= mode.constr.global_min_entropy)
 		process_constraint(puzzle, line, node->size, &mode.constr);
 }
 
