@@ -27,18 +27,25 @@ int	entropy_delta_constr(int old_count, int size)
 }
 
 /* Per-count deltas, so removals need no weight lookups or arithmetic. */
+/*
+** Entropy of a cell or line digit with count candidates, as the sum of the
+** rounded per-removal deltas, so that removing several candidates at once
+** charges exactly what removing them one by one did.
+*/
 void	init_entropy_deltas(t_solver_state *puzzle, int size)
 {
 	int	count;
 
-	puzzle->cell_entropy_delta[0] = 0;
-	puzzle->constr_entropy_delta[0] = 0;
+	puzzle->cell_entropy_cum[0] = 0;
+	puzzle->constr_entropy_cum[0] = 0;
 	count = 1;
 	while (count <= MAX_SIZE)
 	{
-		puzzle->cell_entropy_delta[count] = entropy_delta_cell(count, size);
-		puzzle->constr_entropy_delta[count] = entropy_delta_constr(count,
-				size);
+		puzzle->cell_entropy_cum[count] = puzzle->cell_entropy_cum[count - 1]
+			+ entropy_delta_cell(count, size);
+		puzzle->constr_entropy_cum[count]
+			= puzzle->constr_entropy_cum[count - 1]
+			+ entropy_delta_constr(count, size);
 		count++;
 	}
 }

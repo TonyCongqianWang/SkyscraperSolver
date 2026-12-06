@@ -11,41 +11,10 @@
 /* ************************************************************************** */
 
 #include "line_masks.h"
-#include "entropy.h"
-#include "bit_ops.h"
 
 int	line_cell_idx(int line, int pos, int size)
 {
 	if (line < size)
 		return (pos * size + line);
 	return ((line - size) * size + pos);
-}
-
-/*
-** Next set position strictly after start in the cyclic scan order
-** start + 1, ..., size - 1, 0, ..., start - 1; -1 when mask is empty.
-** Callers clear visited positions, so start itself is never returned.
-*/
-int	next_cyclic_pos(int mask, int start)
-{
-	int	above;
-
-	above = mask & ~((2 << start) - 1);
-	if (above)
-		return (lowest_bit_idx(above));
-	return (lowest_bit_idx(mask));
-}
-
-/* Clear one line-digit position and return the remaining position count. */
-int	remove_line_position(t_node_state *state, int line, int pos, int val)
-{
-	t_constrs_state	*constrs;
-	int				old_count;
-
-	constrs = &state->domain.constrs;
-	old_count = bit_count(constrs->positions[line][val - 1]);
-	constrs->positions[line][val - 1] &= ~(1 << pos);
-	state->domain.remaining_entropy
-		-= state->solver->constr_entropy_delta[old_count];
-	return (old_count - 1);
 }

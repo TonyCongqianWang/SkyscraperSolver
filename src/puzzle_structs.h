@@ -21,6 +21,7 @@
 # define C_PAIRS_PER_CELL 2
 # define MAX_DIRTY_CONSTRS 36
 # define PRUNE_TIER_COUNT 4
+# define MAX_PENDING_SINGLES 256
 
 typedef struct s_solver_state		t_solver_state;
 
@@ -247,8 +248,8 @@ typedef struct s_solver_state
 	int						squared_size;
 	int						max_entropy;
 	int						constr_max_entropy;
-	int						cell_entropy_delta[MAX_SIZE + 1];
-	int						constr_entropy_delta[MAX_SIZE + 1];
+	int						cell_entropy_cum[MAX_SIZE + 1];
+	int						constr_entropy_cum[MAX_SIZE + 1];
 	t_sol_count				max_solutions;
 	t_sol_count				solutions_found;
 	int						provisional_solution;
@@ -268,6 +269,8 @@ typedef struct s_solver_state
 	int						node_stack_top;
 	int						cell_distance_order[MAX_CELL_COUNT];
 	t_selection_lut			selection_lut;
+	short					pending_singles[MAX_PENDING_SINGLES];
+	int						pending_count;
 }		t_solver_state;
 
 #endif
