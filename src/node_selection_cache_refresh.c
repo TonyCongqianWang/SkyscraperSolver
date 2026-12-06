@@ -13,7 +13,6 @@
 #include "node_selection_cache.h"
 #include "node_selection_eval.h"
 #include "node_selection_score.h"
-#include "line_order.h"
 
 static int	refresh_due(t_node_state *node, t_node_select_config *config,
 				t_order_refresh operation, int allow_stale)
@@ -44,8 +43,6 @@ static void	refresh_part(t_node_state *node, t_order_refresh operation,
 	}
 	else if (operation == ORDER_SORT)
 		sort_cached_orders(node, cache, criterion);
-	else if (operation == ORDER_LINES)
-		sort_line_order(node);
 	cache->state.refresh_entropy[operation] = node->domain.remaining_entropy;
 }
 

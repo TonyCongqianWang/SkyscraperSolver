@@ -14,8 +14,9 @@
 # define CHECK_NODE_VALIDITY_H
 # include "grid_interface.h"
 
-t_check_mode	select_search_check_mode(const t_node_state *node,
+t_check_mode	select_search_check_mode(const t_node_state *node);
+int				propagate_dirty_lines(t_solver_state *puzzle,
 					t_check_mode mode);
-int				check_node_validity(t_solver_state *puzzle, t_check_mode mode);
+int				check_node_validity(t_solver_state *puzzle);
 
 #endif

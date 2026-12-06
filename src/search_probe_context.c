@@ -64,7 +64,6 @@ int	enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 	puzzle->cur_node->search_policy.check = request->check_mode;
 	if (has_reached_terminal_state(puzzle->cur_node))
 		return (0);
-	apply_search_transition(puzzle, request->next, request->check_mode,
-		request->depth < 0);
+	apply_search_transition(puzzle, request->next, request->depth < 0);
 	return (1);
 }

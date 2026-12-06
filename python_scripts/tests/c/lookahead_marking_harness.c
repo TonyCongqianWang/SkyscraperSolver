@@ -56,9 +56,9 @@ static void test_marks_only_successful_probe_leaves(void)
     request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(!is_lookahead_assignment_marked(&ctx, request.next));
-    assert(set_cell_invalid(&puzzle, 15, 1, g_check_none));
-    assert(set_cell_invalid(&puzzle, 15, 2, g_check_none));
-    assert(set_cell_invalid(&puzzle, 15, 3, g_check_none));
+    assert(set_cell_invalid(&puzzle, 15, 1));
+    assert(set_cell_invalid(&puzzle, 15, 2));
+    assert(set_cell_invalid(&puzzle, 15, 3));
     assert(puzzle.cur_node->domain.vals[15] == 4);
     assert(!is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
     enter_search_child(&puzzle, next_value(5, 2), 0);

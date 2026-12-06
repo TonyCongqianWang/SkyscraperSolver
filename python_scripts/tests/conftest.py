@@ -26,7 +26,7 @@ for path in (ROOT, TESTS):
 GROUPS = {
     "native": (
         "test_cache_copy", "test_cache_schedule", "test_cell_distance",
-        "test_effective_depth", "test_line_masks", "test_line_order",
+        "test_effective_depth", "test_line_masks",
         "test_lookahead_depth", "test_lookahead_marking",
         "test_lookahead_sides", "test_lookahead_verification",
         "test_negative_lookahead_guard", "test_robustness",

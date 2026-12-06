@@ -1,6 +1,7 @@
 /* Differential test of worklist Latin propagation (#79, #80).
  *
- * The reference below is the former scalar recursive propagation: every
+ * The reference below is the former scalar recursive propagation (except
+ * that assigning a cell its current value is a no-op, as in update_domains): every
  * assignment attempts all 3 * (N - 1) invalidations in cyclic scan order and
  * hidden singles are located by scanning the whole line. Random sequences of
  * assignments, single removals and removal batches, including conflicting
@@ -22,6 +23,7 @@
  */
 #include "puzzle_init.h"
 #include "grid_manipulation.h"
+#include "grid_interface.h"
 #include "singles_queue.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
@@ -131,6 +133,8 @@ static void ref_set_val(t_node_state *s, int cell, int val)
     n = s->size;
     /* #79: inadmissible assignments are rejected up front (the former code
      * only noticed them if a line peer later took the same value). */
+    if (s->domain.vals[cell] == val)
+        return;
     if (s->domain.vals[cell] != 0 || !is_valid_value(s, cell, val))
     {
         s->domain.is_invalid = 1;
@@ -271,19 +275,31 @@ static unsigned int next_rand(void)
 
 /* A removal batch is propagated once at the end, the way the visibility DP
  * applies its prunes; the reference propagates after every removal. */
+/* One assignment or removal through the domain propagation entry point. */
+static void apply_one(t_grid_op op, int cell, int val)
+{
+    t_grid_update update;
+
+    update.cell_idx = cell;
+    update.val = val;
+    update_domains(&g_new, op, &update, 1);
+}
+
 static void run_batch(int size, int cell, int val)
 {
+    t_grid_update batch[8];
     int i, count;
 
     count = 2 + (int)(next_rand() % 5);
     for (i = 0; i < count; i++)
     {
         ref_set_invalid(&g_ref, cell, val);
-        remove_value(&g_new, cell, val);
+        batch[i].cell_idx = cell;
+        batch[i].val = val;
         cell = (int)(next_rand() % (unsigned int)(size * size));
         val = (int)(next_rand() % (unsigned int)size) + 1;
     }
-    drain_singles(&g_new);
+    update_domains(&g_new, GRID_REMOVE, batch, count);
 }
 
 static void run_sequence(int size, int ops)
@@ -316,12 +332,12 @@ static void run_sequence(int size, int ops)
         {
             /* Includes assignments to filled cells and removed values. */
             ref_set_val(&g_ref, cell, val);
-            set_grid_val_internal(&g_new, cell, val);
+            apply_one(GRID_ASSIGN, cell, val);
         }
         else if (kind < 5)
         {
             ref_set_invalid(&g_ref, cell, val);
-            set_value_invalid_internal(&g_new, cell, val);
+            apply_one(GRID_REMOVE, cell, val);
         }
         else
             run_batch(size, cell, val);

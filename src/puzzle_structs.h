@@ -89,23 +89,6 @@ typedef struct s_node_orders_stack
 	int				built_top;
 }		t_node_orders_stack;
 
-typedef struct s_line_priority
-{
-	int	constr_idx;
-	int	entropy;
-}		t_line_priority;
-
-typedef struct s_line_order
-{
-	t_line_priority	entries[MAX_N_CONSTR_PAIRS];
-	int				count;
-}		t_line_order;
-
-typedef struct s_line_orders_stack
-{
-	t_line_order	orders[MAX_STACK_DEPTH];
-}		t_line_orders_stack;
-
 typedef struct s_constrs_state
 {
 	t_u16		positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
@@ -257,7 +240,6 @@ typedef struct s_solver_state
 	t_constraint_bounds		constr_bounds;
 	t_node_orders_stack		order_stack;
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
-	t_line_orders_stack		line_order_stack;
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
 	int						cell_distance_order[MAX_CELL_COUNT];

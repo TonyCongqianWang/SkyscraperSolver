@@ -33,7 +33,7 @@ static void test_leaves(void)
     free_solution_storage(&puzzle);
 
     reset(2, 1);
-    set_cell_val(&puzzle, 0, 1, g_check_constr);
+    set_cell_val(&puzzle, 0, 1);
     assert(puzzle.cur_node->domain.is_complete);
     puzzle.cur_node->tree.lookahead_depth = 1;
     check_result(tree_search(&puzzle), 1, 0);

@@ -15,19 +15,23 @@
 
 # include "puzzle_structs.h"
 
+typedef enum e_grid_op
+{
+	GRID_ASSIGN,
+	GRID_REMOVE
+}	t_grid_op;
+
 typedef struct s_grid_update
 {
 	int	cell_idx;
 	int	val;
 }				t_grid_update;
 
-int		set_cell_val(t_solver_state *puzzle, int cell_idx, int val,
-			t_check_mode mode);
-int		set_cell_invalid(t_solver_state *puzzle, int cell_idx, int val,
-			t_check_mode mode);
-int		set_cell_vals_batch(t_solver_state *puzzle,
-			const t_grid_update *updates, int count, t_check_mode mode);
-int		set_cells_invalid_batch(t_solver_state *puzzle,
-			const t_grid_update *updates, int count, t_check_mode mode);
+void	update_domains(t_node_state *node, t_grid_op op,
+			const t_grid_update *updates, int count);
+int		update_grid(t_solver_state *puzzle, t_grid_op op,
+			const t_grid_update *updates, int count);
+int		set_cell_val(t_solver_state *puzzle, int cell_idx, int val);
+int		set_cell_invalid(t_solver_state *puzzle, int cell_idx, int val);
 
 #endif

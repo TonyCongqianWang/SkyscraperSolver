@@ -64,11 +64,15 @@ static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
 	return (g_check_constr);
 }
 
+const t_check_mode	g_check_constr = {
+	1, 0, 0, 0.0, {0.35, 0.70, 0}};
+
 /*
-** Each round takes the lines queued so far, in ascending order; lines
-** queued while it runs form the next round.
+** Visibility propagation over the dirty lines: each round takes the lines
+** queued so far, in ascending order; lines that gain assignments while it
+** runs form the next round. Returns whether the node is still valid.
 */
-static void	drain_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
+int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 {
 	unsigned int	lines;
 	int				iter;
@@ -88,11 +92,11 @@ static void	drain_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 			lines &= lines - 1;
 		}
 	}
+	return (!puzzle->cur_node->domain.is_invalid);
 }
 
-int	check_node_validity(t_solver_state *puzzle, t_check_mode mode)
+int	check_node_validity(t_solver_state *puzzle)
 {
-	mode = select_search_check_mode(puzzle->cur_node, mode);
-	drain_dirty_lines(puzzle, mode);
-	return (!puzzle->cur_node->domain.is_invalid);
+	return (propagate_dirty_lines(puzzle,
+			select_search_check_mode(puzzle->cur_node)));
 }
