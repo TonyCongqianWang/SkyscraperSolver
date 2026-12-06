@@ -28,7 +28,7 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
 	t_node_state	*node;
 
-	init_depth_arrays(size, puzzle->squared_size);
+	ensure_depth_arrays(size, puzzle->squared_size);
 	node = puzzle->cur_node;
 	puzzle->max_entropy = compute_max_entropy(size);
 	init_entropy_deltas(puzzle, size);

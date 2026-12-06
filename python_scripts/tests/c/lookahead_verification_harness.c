@@ -18,7 +18,7 @@ int __wrap_check_active_constr(t_solver_state *solver)
 
 /* Observe optional analysis without letting it alter the test's branch path. */
 int __wrap_process_constraint(t_solver_state *solver, int idx, int size,
-                             t_constr_limits *limits)
+                             const t_constr_limits *limits)
 {
     (void)solver; (void)idx; (void)size; (void)limits;
     ++propagation_calls;
@@ -120,8 +120,14 @@ static void test_depth_one_and_ordinary_checks(void)
     assert_checked(1);
     leave_probe(&puzzle, &saved);
     free_solution_storage(&puzzle);
+    /* The main search checks with its own mode, not the caller's. */
     request = reset(3);
     set_cell_val(&puzzle, 0, 1, request.check_mode);
+    assert_checked(0);
+    free_solution_storage(&puzzle);
+    request = reset(3);
+    puzzle.cur_node->search_policy.check = request.check_mode;
+    set_cell_val(&puzzle, 0, 1, g_check_constr);
     assert_checked(1);
     free_solution_storage(&puzzle);
 }

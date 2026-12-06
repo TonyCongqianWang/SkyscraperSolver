@@ -56,8 +56,8 @@ static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
 
 	if (iter == 0)
 		return (mode);
-	req_entropy = (int)((double)mode.lookahead_continue_min_entropy
-			* (1.0 + mode.lookahead_continue_slope * (double)iter));
+	req_entropy = (int)((double)mode.continue_min_entropy
+			* (1.0 + mode.continue_slope * (double)iter));
 	if (puzzle->cur_node->domain.remaining_entropy >= req_entropy)
 		return (mode);
 	return (g_check_constr);

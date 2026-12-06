@@ -182,6 +182,26 @@ static void check_line_schedule(void)
     free_solution_storage(&puzzle);
 }
 
+/* Lets every method run in bucket b, whatever the entropy. */
+static void save_min_entropy(int b, int *saved)
+{
+    int method;
+
+    for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
+    {
+        saved[method] = g_depth_prune_min_entropy[method][b];
+        g_depth_prune_min_entropy[method][b] = 0;
+    }
+}
+
+static void restore_min_entropy(int b, const int *saved)
+{
+    int method;
+
+    for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
+        g_depth_prune_min_entropy[method][b] = saved[method];
+}
+
 static int expected_methods(int *methods)
 {
     int count = 0, method;
@@ -201,7 +221,7 @@ static void check_pruning_before_branch(int depth)
 {
     t_search_frame frame;
     int d = 0, i, b = depth * DEPTH_STRIDE, expected[PRUNE_METHOD_COUNT], count;
-    int saved_depth_min;
+    int saved_depth_min[PRUNE_METHOD_COUNT];
     double saved_depth_scale, saved_depth_unset;
     t_node_count visited;
 
@@ -211,10 +231,9 @@ static void check_pruning_before_branch(int depth)
     init_sol_info(&frame.node_sols, 1, 0);
     puzzle.cur_node->tree.depth = depth;
     b += puzzle.squared_size - puzzle.cur_node->domain.num_unset;
-    saved_depth_min = g_depth_min_entropy[b];
+    save_min_entropy(b, saved_depth_min);
     saved_depth_scale = g_depth_period_coef_scale[b];
     saved_depth_unset = g_depth_period_coef_unset[b];
-    g_depth_min_entropy[b] = 0;
     g_depth_period_coef_scale[b] = g_depth_period_coef_unset[b] = 0;
     visited = puzzle.nodes_visited;
     count = expected_methods(expected);
@@ -234,7 +253,7 @@ static void check_pruning_before_branch(int depth)
     assert(puzzle.cur_node->sched_marks[PRUNE_CONSTR][0] == SCHED_MARK_UNSET);
     assert(puzzle.nodes_visited == visited);
     checking_schedule = 0;
-    g_depth_min_entropy[b] = saved_depth_min;
+    restore_min_entropy(b, saved_depth_min);
     g_depth_period_coef_scale[b] = saved_depth_scale;
     g_depth_period_coef_unset[b] = saved_depth_unset;
     free_solution_storage(&puzzle);
@@ -245,16 +264,15 @@ static void check_extra_dispatch(void)
 #ifdef MARKING_LOOKAHEAD_DEPTH
     t_line_sched sched;
     double saved_scale, saved_unset;
-    int saved_min, b, line;
+    int saved_min[PRUNE_METHOD_COUNT], b, line;
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     set_cell_invalid(&puzzle, 0, 4, g_check_constr);
     b = puzzle.cur_node->tree.depth * DEPTH_STRIDE
         + puzzle.squared_size - puzzle.cur_node->domain.num_unset;
-    saved_min = g_depth_min_entropy[b];
+    save_min_entropy(b, saved_min);
     saved_scale = g_depth_period_coef_scale[b];
     saved_unset = g_depth_period_coef_unset[b];
-    g_depth_min_entropy[b] = 0;
     g_depth_period_coef_scale[b] = 0;
     g_depth_period_coef_unset[b] = 0;
     /* D1 has just run everywhere, so the deeper method is next. */
@@ -266,7 +284,7 @@ static void check_extra_dispatch(void)
     checking_extra = 1;
     assert(prune_strat_depth_bucket(&puzzle, b) == 1);
     checking_extra = 0;
-    g_depth_min_entropy[b] = saved_min;
+    restore_min_entropy(b, saved_min);
     g_depth_period_coef_scale[b] = saved_scale;
     g_depth_period_coef_unset[b] = saved_unset;
     assert(positive_calls > 0 && negative_calls == 0);

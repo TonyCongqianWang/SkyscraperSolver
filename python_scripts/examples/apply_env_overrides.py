@@ -32,15 +32,12 @@ MATH_VARS = [
     ("g_num_set_warp_0_le7", "NUM_SET_WARP_0_LE7", "double"),
     ("g_num_set_warp_1_le7", "NUM_SET_WARP_1_LE7", "double"),
     ("g_num_set_warp_2_le7", "NUM_SET_WARP_2_LE7", "double"),
-    ("g_global_entropy_multiplier_le7", "GLOBAL_ENTROPY_MULTIPLIER_LE7", "double"),
     ("g_num_set_warp_0_s8", "NUM_SET_WARP_0_S8", "double"),
     ("g_num_set_warp_1_s8", "NUM_SET_WARP_1_S8", "double"),
     ("g_num_set_warp_2_s8", "NUM_SET_WARP_2_S8", "double"),
-    ("g_global_entropy_multiplier_s8", "GLOBAL_ENTROPY_MULTIPLIER_S8", "double"),
     ("g_num_set_warp_0_s9", "NUM_SET_WARP_0_S9", "double"),
     ("g_num_set_warp_1_s9", "NUM_SET_WARP_1_S9", "double"),
     ("g_num_set_warp_2_s9", "NUM_SET_WARP_2_S9", "double"),
-    ("g_global_entropy_multiplier_s9", "GLOBAL_ENTROPY_MULTIPLIER_S9", "double"),
     ("g_effective_depth_c0", "EFFECTIVE_DEPTH_C0", "double"),
     ("g_effective_depth_cd", "EFFECTIVE_DEPTH_CD", "double"),
     ("g_effective_depth_cs", "EFFECTIVE_DEPTH_CS", "double"),
@@ -86,15 +83,16 @@ MATH_VARS = [
 KNOT_NAMES = ["p00", "p1_64", "p25", "p50", "p100"]
 
 INT_BASE_VARS = [
-    "min_entropy",
+    "prune_min_entropy_constr",
+    "prune_min_entropy_d1",
+    "prune_min_entropy_d3",
     "lookahead_continue_min_entropy",
-    "constr_global_min_entropy",
     "lookahead_constr_global_min_entropy",
+    "main_continue_min_entropy",
+    "main_constr_global_min_entropy",
 ]
 
-INT_VARS = [
-    ("g_initial_constr_global_min_entropy", "INITIAL_CONSTR_GLOBAL_MIN_ENTROPY", "int"),
-]
+INT_VARS = []
 for base in INT_BASE_VARS:
     for k in KNOT_NAMES:
         INT_VARS.append((f"g_{base}_{k}", f"{base.upper()}_{k.upper()}", "int"))
@@ -107,6 +105,9 @@ DOUBLE_BASE_VARS = [
     "constr_local_max_entropy",
     "lookahead_constr_local_min_entropy",
     "lookahead_constr_local_max_entropy",
+    "main_continue_slope",
+    "main_constr_local_min_entropy",
+    "main_constr_local_max_entropy",
 ]
 
 DOUBLE_VARS = [

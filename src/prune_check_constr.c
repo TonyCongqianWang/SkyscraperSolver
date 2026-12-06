@@ -35,7 +35,7 @@ static int	do_prop(t_solver_state *puzzle, int *clues, int *grid, int *rev)
 }
 
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
-		t_constr_limits *limits)
+		const t_constr_limits *limits)
 {
 	int				grid_indices[MAX_SIZE];
 	int				rev_indices[MAX_SIZE];
@@ -51,7 +51,7 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 }
 
 static int	check_constr_lines(t_solver_state *puzzle, t_node_state *state,
-				unsigned int lines, t_constr_limits *limits)
+				unsigned int lines, const t_constr_limits *limits)
 {
 	t_line_order	*order;
 	int				i;
@@ -76,7 +76,7 @@ static int	check_constr_lines(t_solver_state *puzzle, t_node_state *state,
 }
 
 void	prune_check_constr(t_solver_state *puzzle, unsigned int lines,
-			t_constr_limits *limits)
+			const t_constr_limits *limits)
 {
 	t_node_state	*state;
 	int				changed;

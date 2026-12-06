@@ -17,8 +17,8 @@
 
 t_probe_depth	get_probe_depth(int method, int nesting);
 void			init_prune_cfg(t_prune_routine_cfg *cfg, int method,
-					int nesting, int size);
-int				calc_effective_global_min_entropy(int base_entropy,
-					int size);
+					int nesting, int b);
+t_check_mode	lookahead_check_mode(int b);
+t_check_mode	main_check_mode(int b);
 
 #endif

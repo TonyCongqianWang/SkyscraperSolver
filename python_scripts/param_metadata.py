@@ -1,3 +1,4 @@
+import re
 # PARAM_METADATA maps each SPSA parameter to (name, min_val, max_val, default_val, type, perturb_scale)
 PARAM_METADATA = [
     ('SEL_PERIOD_SCALE_LE7', 0.0, 16.0, 0.52, float, 1.0),
@@ -21,22 +22,18 @@ PARAM_METADATA = [
     ('NUM_SET_WARP_0_LE7', 0.05, 0.95, 0.2851, float, 0.2),
     ('NUM_SET_WARP_1_LE7', 0.05, 0.95, 0.5432, float, 0.2),
     ('NUM_SET_WARP_2_LE7', 0.05, 0.95, 0.7608, float, 0.2),
-    ('GLOBAL_ENTROPY_MULTIPLIER_LE7', 0.1, 3.0, 1.0435, float, 0.2),
     ('NUM_SET_WARP_0_S8', 0.05, 0.95, 0.292931232298949, float, 0.2),
     ('NUM_SET_WARP_1_S8', 0.05, 0.95, 0.510840585661338, float, 0.2),
     ('NUM_SET_WARP_2_S8', 0.05, 0.95, 0.750172633580024, float, 0.2),
-    ('GLOBAL_ENTROPY_MULTIPLIER_S8', 0.1, 3.0, 1.06856694447893, float, 0.2),
     ('NUM_SET_WARP_0_S9', 0.05, 0.95, 0.282509045665145, float, 0.2),
     ('NUM_SET_WARP_1_S9', 0.05, 0.95, 0.52731168724239, float, 0.2),
     ('NUM_SET_WARP_2_S9', 0.05, 0.95, 0.729362194654032, float, 0.2),
-    ('GLOBAL_ENTROPY_MULTIPLIER_S9', 0.1, 3.0, 1.05230762250719, float, 0.2),
     ('EFFECTIVE_DEPTH_C0', -2.0, 2.0, 0.555961525257627, float, 0.1),
     ('EFFECTIVE_DEPTH_CD', -2.0, 2.0, 0.102259411835899, float, 0.1),
     ('EFFECTIVE_DEPTH_CS', -2.0, 2.0, -0.0985874330109949, float, 0.1),
     ('EFFECTIVE_DEPTH_CDD', -2.0, 2.0, 0.0460595187700737, float, 0.1),
     ('EFFECTIVE_DEPTH_CDS', -2.0, 2.0, 0.000207834429381094, float, 0.1),
     ('EFFECTIVE_DEPTH_CSS', -2.0, 2.0, 0.00670891424632485, float, 0.1),
-    ('PRUNE_MIN_ENTROPY_INITIAL_CONSTR_PROP_GRID', 0, 2000000, 980976, int, 0.1),
     ('WEIGHT_CELL_CONSTR_RATIO_LE7', 0.35, 0.85, 0.739710382371435, float, 0.7),
     ('WEIGHT_CELL_CONSTR_RATIO_S8', 0.35, 0.85, 0.750057163912142, float, 0.7),
     ('WEIGHT_CELL_CONSTR_RATIO_S9', 0.35, 0.85, 0.623196589615484, float, 0.7),
@@ -82,10 +79,7 @@ PARAM_METADATA = [
     ('PERIOD_MATRIX_D3_CONSTR', 0.0, 20.0, 0.25, float, 0.4),
     ('PERIOD_MATRIX_D3_D1', 0.0, 20.0, 0.25, float, 0.4),
     ('PERIOD_MATRIX_D3_D3', 0.0, 20.0, 6.0, float, 0.4),
-    ('PRUNE_MIN_ENTROPY_GLOBAL_P00', 0, 2567700, 151403, int, 0.0475),
     ('PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00', 0, 2567700, 260385, int, 0.095),
-    ('PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P00', 0, 2000000, 979620, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00', 0, 2000000, 979906, int, 0.1),
     ('LOOKAHEAD_CONTINUE_SLOPE_P00', 0.0, 5.0, 0.351410574740393, float, 1.0),
     ('PERIOD_COEF_SCALE_P00', 2.5, 12500, 123.809495718393, float, 0.285),
     ('PERIOD_COEF_UNSET_P00', 0, 75, 15.4394421306242, float, 0.285),
@@ -93,22 +87,10 @@ PARAM_METADATA = [
     ('CONSTR_LOCAL_MAX_ENTROPY_P00', 0.0, 1.0, 0.847646288362119, float, 0.2),
     ('PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00', 0.0, 1.0, 0.0332948821270395, float, 0.2),
     ('LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00', 0.0, 1.0, 0.899518766395694, float, 0.2),
-    ('PRUNE_MIN_ENTROPY_GLOBAL_P1_64', 0, 2567700, 192139, int, 0.0475),
-    ('PRUNE_MIN_ENTROPY_GLOBAL_P25', 0, 2567700, 206882, int, 0.0475),
-    ('PRUNE_MIN_ENTROPY_GLOBAL_P50', 0, 2567700, 221585, int, 0.0475),
-    ('PRUNE_MIN_ENTROPY_GLOBAL_P100', 0, 2567700, 506788, int, 0.0475),
     ('PRUNE_MIN_ENTROPY_LA_PROP_CONT_P1_64', 0, 2567700, 288680, int, 0.095),
     ('PRUNE_MIN_ENTROPY_LA_PROP_CONT_P25', 0, 2567700, 400824, int, 0.095),
     ('PRUNE_MIN_ENTROPY_LA_PROP_CONT_P50', 0, 2567700, 401646, int, 0.095),
     ('PRUNE_MIN_ENTROPY_LA_PROP_CONT_P100', 0, 2567700, 787995, int, 0.095),
-    ('PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P1_64', 0, 2000000, 822874, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P25', 0, 2000000, 756181, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P50', 0, 2000000, 755647, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P100', 0, 2000000, 780672, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64', 0, 2000000, 979443, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25', 0, 2000000, 987473, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50', 0, 2000000, 986454, int, 0.1),
-    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100', 0, 2000000, 948991, int, 0.1),
     ('LOOKAHEAD_CONTINUE_SLOPE_P1_64', 0.0, 5.0, 0.0538907591558944, float, 1.0),
     ('LOOKAHEAD_CONTINUE_SLOPE_P25', 0.0, 5.0, 0.935173383645965, float, 1.0),
     ('LOOKAHEAD_CONTINUE_SLOPE_P50', 0.0, 5.0, 0.938382431450987, float, 1.0),
@@ -137,6 +119,51 @@ PARAM_METADATA = [
     ('LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25', 0.0, 1.0, 0.97520791348395, float, 0.2),
     ('LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50', 0.0, 1.0, 0.975623507068709, float, 0.2),
     ('LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100', 0.0, 1.0, 0.771890712726711, float, 0.2),
+    ('PRUNE_MIN_ENTROPY_CONSTR_P00', 0, 2567700, 661402, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_CONSTR_P1_64', 0, 2567700, 555573, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_CONSTR_P25', 0, 2567700, 510544, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_CONSTR_P50', 0, 2567700, 510184, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_CONSTR_P100', 0, 2567700, 527080, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_D1_P00', 0, 2567700, 151403, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D1_P1_64', 0, 2567700, 192139, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D1_P25', 0, 2567700, 206882, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D1_P50', 0, 2567700, 221585, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D1_P100', 0, 2567700, 506788, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D3_P00', 0, 2567700, 151403, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D3_P1_64', 0, 2567700, 192139, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D3_P25', 0, 2567700, 206882, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D3_P50', 0, 2567700, 221585, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_D3_P100', 0, 2567700, 506788, int, 0.0475),
+    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00', 0, 2567700, 661595, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64', 0, 2567700, 661282, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25', 0, 2567700, 666704, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50', 0, 2567700, 666016, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100', 0, 2567700, 640722, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P00', 0, 2567700, 260385, int, 0.095),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P1_64', 0, 2567700, 288680, int, 0.095),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25', 0, 2567700, 400824, int, 0.095),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P50', 0, 2567700, 401646, int, 0.095),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100', 0, 2567700, 787995, int, 0.095),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P00', 0, 2567700, 2000000, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P1_64', 0, 2567700, 2000000, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P25', 0, 2567700, 2000000, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P50', 0, 2567700, 2000000, int, 0.1),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P100', 0, 2567700, 2000000, int, 0.1),
+    ('MAIN_CONTINUE_SLOPE_P00', 0.0, 5.0, 0.351410574740393, float, 1.0),
+    ('MAIN_CONTINUE_SLOPE_P1_64', 0.0, 5.0, 0.0538907591558944, float, 1.0),
+    ('MAIN_CONTINUE_SLOPE_P25', 0.0, 5.0, 0.935173383645965, float, 1.0),
+    ('MAIN_CONTINUE_SLOPE_P50', 0.0, 5.0, 0.938382431450987, float, 1.0),
+    ('MAIN_CONTINUE_SLOPE_P100', 0.0, 5.0, 0.631970255458018, float, 1.0),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00', 0.0, 1.0, 0.0332948821270395, float, 0.2),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64', 0.0, 1.0, 0.0230466853437886, float, 0.2),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25', 0.0, 1.0, 0.183269656371061, float, 0.2),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50', 0.0, 1.0, 0.181939779696888, float, 0.2),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100', 0.0, 1.0, 0.016965012716658, float, 0.2),
+    ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00', 0.0, 1.0, 0.899518766395694, float, 0.2),
+    ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64', 0.0, 1.0, 0.757287468419954, float, 0.2),
+    ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 0.0, 1.0, 0.97520791348395, float, 0.2),
+    ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50', 0.0, 1.0, 0.975623507068709, float, 0.2),
+    ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100', 0.0, 1.0, 0.771890712726711, float, 0.2),
 ]
 
 PARAMETER_MAPPING = {
@@ -161,22 +188,18 @@ PARAMETER_MAPPING = {
     'NUM_SET_WARP_0_LE7': ('src/params_math.c', 'g_num_set_warp_0_le7', 'double'),
     'NUM_SET_WARP_1_LE7': ('src/params_math.c', 'g_num_set_warp_1_le7', 'double'),
     'NUM_SET_WARP_2_LE7': ('src/params_math.c', 'g_num_set_warp_2_le7', 'double'),
-    'GLOBAL_ENTROPY_MULTIPLIER_LE7': ('src/params_math.c', 'g_global_entropy_multiplier_le7', 'double'),
     'NUM_SET_WARP_0_S8': ('src/params_math.c', 'g_num_set_warp_0_s8', 'double'),
     'NUM_SET_WARP_1_S8': ('src/params_math.c', 'g_num_set_warp_1_s8', 'double'),
     'NUM_SET_WARP_2_S8': ('src/params_math.c', 'g_num_set_warp_2_s8', 'double'),
-    'GLOBAL_ENTROPY_MULTIPLIER_S8': ('src/params_math.c', 'g_global_entropy_multiplier_s8', 'double'),
     'NUM_SET_WARP_0_S9': ('src/params_math.c', 'g_num_set_warp_0_s9', 'double'),
     'NUM_SET_WARP_1_S9': ('src/params_math.c', 'g_num_set_warp_1_s9', 'double'),
     'NUM_SET_WARP_2_S9': ('src/params_math.c', 'g_num_set_warp_2_s9', 'double'),
-    'GLOBAL_ENTROPY_MULTIPLIER_S9': ('src/params_math.c', 'g_global_entropy_multiplier_s9', 'double'),
     'EFFECTIVE_DEPTH_C0': ('src/params_math.c', 'g_effective_depth_c0', 'double'),
     'EFFECTIVE_DEPTH_CD': ('src/params_math.c', 'g_effective_depth_cd', 'double'),
     'EFFECTIVE_DEPTH_CS': ('src/params_math.c', 'g_effective_depth_cs', 'double'),
     'EFFECTIVE_DEPTH_CDD': ('src/params_math.c', 'g_effective_depth_cdd', 'double'),
     'EFFECTIVE_DEPTH_CDS': ('src/params_math.c', 'g_effective_depth_cds', 'double'),
     'EFFECTIVE_DEPTH_CSS': ('src/params_math.c', 'g_effective_depth_css', 'double'),
-    'PRUNE_MIN_ENTROPY_INITIAL_CONSTR_PROP_GRID': ('src/params_int.c', 'g_initial_constr_global_min_entropy', 'int'),
     'WEIGHT_CELL_CONSTR_RATIO_LE7': ('src/params_math.c', 'g_weight_cell_constr_ratio_le7', 'double'),
     'WEIGHT_CELL_CONSTR_RATIO_S8': ('src/params_math.c', 'g_weight_cell_constr_ratio_s8', 'double'),
     'WEIGHT_CELL_CONSTR_RATIO_S9': ('src/params_math.c', 'g_weight_cell_constr_ratio_s9', 'double'),
@@ -222,10 +245,7 @@ PARAMETER_MAPPING = {
     'PERIOD_MATRIX_D3_CONSTR': ('src/params_double.c', 'g_period_matrix_d3_constr', 'double'),
     'PERIOD_MATRIX_D3_D1': ('src/params_double.c', 'g_period_matrix_d3_d1', 'double'),
     'PERIOD_MATRIX_D3_D3': ('src/params_double.c', 'g_period_matrix_d3_d3', 'double'),
-    'PRUNE_MIN_ENTROPY_GLOBAL_P00': ('src/params_int.c', 'g_min_entropy_p00', 'int'),
     'PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00': ('src/params_int.c', 'g_lookahead_continue_min_entropy_p00', 'int'),
-    'PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P00': ('src/params_int.c', 'g_constr_global_min_entropy_p00', 'int'),
-    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p00', 'int'),
     'LOOKAHEAD_CONTINUE_SLOPE_P00': ('src/params_double.c', 'g_lookahead_continue_slope_p00', 'double'),
     'PERIOD_COEF_SCALE_P00': ('src/params_double.c', 'g_period_coef_scale_p00', 'double'),
     'PERIOD_COEF_UNSET_P00': ('src/params_double.c', 'g_period_coef_unset_p00', 'double'),
@@ -233,22 +253,10 @@ PARAMETER_MAPPING = {
     'CONSTR_LOCAL_MAX_ENTROPY_P00': ('src/params_double.c', 'g_constr_local_max_entropy_p00', 'double'),
     'PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00': ('src/params_double.c', 'g_lookahead_constr_local_min_entropy_p00', 'double'),
     'LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00': ('src/params_double.c', 'g_lookahead_constr_local_max_entropy_p00', 'double'),
-    'PRUNE_MIN_ENTROPY_GLOBAL_P1_64': ('src/params_int.c', 'g_min_entropy_p1_64', 'int'),
-    'PRUNE_MIN_ENTROPY_GLOBAL_P25': ('src/params_int.c', 'g_min_entropy_p25', 'int'),
-    'PRUNE_MIN_ENTROPY_GLOBAL_P50': ('src/params_int.c', 'g_min_entropy_p50', 'int'),
-    'PRUNE_MIN_ENTROPY_GLOBAL_P100': ('src/params_int.c', 'g_min_entropy_p100', 'int'),
     'PRUNE_MIN_ENTROPY_LA_PROP_CONT_P1_64': ('src/params_int.c', 'g_lookahead_continue_min_entropy_p1_64', 'int'),
     'PRUNE_MIN_ENTROPY_LA_PROP_CONT_P25': ('src/params_int.c', 'g_lookahead_continue_min_entropy_p25', 'int'),
     'PRUNE_MIN_ENTROPY_LA_PROP_CONT_P50': ('src/params_int.c', 'g_lookahead_continue_min_entropy_p50', 'int'),
     'PRUNE_MIN_ENTROPY_LA_PROP_CONT_P100': ('src/params_int.c', 'g_lookahead_continue_min_entropy_p100', 'int'),
-    'PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P1_64': ('src/params_int.c', 'g_constr_global_min_entropy_p1_64', 'int'),
-    'PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P25': ('src/params_int.c', 'g_constr_global_min_entropy_p25', 'int'),
-    'PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P50': ('src/params_int.c', 'g_constr_global_min_entropy_p50', 'int'),
-    'PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_P100': ('src/params_int.c', 'g_constr_global_min_entropy_p100', 'int'),
-    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p1_64', 'int'),
-    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p25', 'int'),
-    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p50', 'int'),
-    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p100', 'int'),
     'LOOKAHEAD_CONTINUE_SLOPE_P1_64': ('src/params_double.c', 'g_lookahead_continue_slope_p1_64', 'double'),
     'LOOKAHEAD_CONTINUE_SLOPE_P25': ('src/params_double.c', 'g_lookahead_continue_slope_p25', 'double'),
     'LOOKAHEAD_CONTINUE_SLOPE_P50': ('src/params_double.c', 'g_lookahead_continue_slope_p50', 'double'),
@@ -277,6 +285,51 @@ PARAMETER_MAPPING = {
     'LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25': ('src/params_double.c', 'g_lookahead_constr_local_max_entropy_p25', 'double'),
     'LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50': ('src/params_double.c', 'g_lookahead_constr_local_max_entropy_p50', 'double'),
     'LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100': ('src/params_double.c', 'g_lookahead_constr_local_max_entropy_p100', 'double'),
+    'PRUNE_MIN_ENTROPY_CONSTR_P00': ('src/params_int.c', 'g_prune_min_entropy_constr_p00', 'int'),
+    'PRUNE_MIN_ENTROPY_CONSTR_P1_64': ('src/params_int.c', 'g_prune_min_entropy_constr_p1_64', 'int'),
+    'PRUNE_MIN_ENTROPY_CONSTR_P25': ('src/params_int.c', 'g_prune_min_entropy_constr_p25', 'int'),
+    'PRUNE_MIN_ENTROPY_CONSTR_P50': ('src/params_int.c', 'g_prune_min_entropy_constr_p50', 'int'),
+    'PRUNE_MIN_ENTROPY_CONSTR_P100': ('src/params_int.c', 'g_prune_min_entropy_constr_p100', 'int'),
+    'PRUNE_MIN_ENTROPY_D1_P00': ('src/params_int.c', 'g_prune_min_entropy_d1_p00', 'int'),
+    'PRUNE_MIN_ENTROPY_D1_P1_64': ('src/params_int.c', 'g_prune_min_entropy_d1_p1_64', 'int'),
+    'PRUNE_MIN_ENTROPY_D1_P25': ('src/params_int.c', 'g_prune_min_entropy_d1_p25', 'int'),
+    'PRUNE_MIN_ENTROPY_D1_P50': ('src/params_int.c', 'g_prune_min_entropy_d1_p50', 'int'),
+    'PRUNE_MIN_ENTROPY_D1_P100': ('src/params_int.c', 'g_prune_min_entropy_d1_p100', 'int'),
+    'PRUNE_MIN_ENTROPY_D3_P00': ('src/params_int.c', 'g_prune_min_entropy_d3_p00', 'int'),
+    'PRUNE_MIN_ENTROPY_D3_P1_64': ('src/params_int.c', 'g_prune_min_entropy_d3_p1_64', 'int'),
+    'PRUNE_MIN_ENTROPY_D3_P25': ('src/params_int.c', 'g_prune_min_entropy_d3_p25', 'int'),
+    'PRUNE_MIN_ENTROPY_D3_P50': ('src/params_int.c', 'g_prune_min_entropy_d3_p50', 'int'),
+    'PRUNE_MIN_ENTROPY_D3_P100': ('src/params_int.c', 'g_prune_min_entropy_d3_p100', 'int'),
+    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p00', 'int'),
+    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p1_64', 'int'),
+    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p25', 'int'),
+    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p50', 'int'),
+    'PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100': ('src/params_int.c', 'g_lookahead_constr_global_min_entropy_p100', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P00': ('src/params_int.c', 'g_main_continue_min_entropy_p00', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P1_64': ('src/params_int.c', 'g_main_continue_min_entropy_p1_64', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25': ('src/params_int.c', 'g_main_continue_min_entropy_p25', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P50': ('src/params_int.c', 'g_main_continue_min_entropy_p50', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100': ('src/params_int.c', 'g_main_continue_min_entropy_p100', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P00': ('src/params_int.c', 'g_main_constr_global_min_entropy_p00', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P1_64': ('src/params_int.c', 'g_main_constr_global_min_entropy_p1_64', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P25': ('src/params_int.c', 'g_main_constr_global_min_entropy_p25', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P50': ('src/params_int.c', 'g_main_constr_global_min_entropy_p50', 'int'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P100': ('src/params_int.c', 'g_main_constr_global_min_entropy_p100', 'int'),
+    'MAIN_CONTINUE_SLOPE_P00': ('src/params_double.c', 'g_main_continue_slope_p00', 'double'),
+    'MAIN_CONTINUE_SLOPE_P1_64': ('src/params_double.c', 'g_main_continue_slope_p1_64', 'double'),
+    'MAIN_CONTINUE_SLOPE_P25': ('src/params_double.c', 'g_main_continue_slope_p25', 'double'),
+    'MAIN_CONTINUE_SLOPE_P50': ('src/params_double.c', 'g_main_continue_slope_p50', 'double'),
+    'MAIN_CONTINUE_SLOPE_P100': ('src/params_double.c', 'g_main_continue_slope_p100', 'double'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00': ('src/params_double.c', 'g_main_constr_local_min_entropy_p00', 'double'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64': ('src/params_double.c', 'g_main_constr_local_min_entropy_p1_64', 'double'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25': ('src/params_double.c', 'g_main_constr_local_min_entropy_p25', 'double'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50': ('src/params_double.c', 'g_main_constr_local_min_entropy_p50', 'double'),
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100': ('src/params_double.c', 'g_main_constr_local_min_entropy_p100', 'double'),
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00': ('src/params_double.c', 'g_main_constr_local_max_entropy_p00', 'double'),
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64': ('src/params_double.c', 'g_main_constr_local_max_entropy_p1_64', 'double'),
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25': ('src/params_double.c', 'g_main_constr_local_max_entropy_p25', 'double'),
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50': ('src/params_double.c', 'g_main_constr_local_max_entropy_p50', 'double'),
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100': ('src/params_double.c', 'g_main_constr_local_max_entropy_p100', 'double'),
 }
 
 # PARAM_CONSTRAINTS defines linear constraints between parameters.
@@ -296,23 +349,32 @@ PARAM_CONSTRAINTS = [
     ('PRUNE_MIN_ENTROPY_LA_PROP_LINE_P50', 'LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50', 0.05),
     ('PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100', 'CONSTR_LOCAL_MAX_ENTROPY_P100', 0.05),
     ('PRUNE_MIN_ENTROPY_LA_PROP_LINE_P100', 'LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100', 0.05),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00', 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00', 0.05),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64', 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64', 0.05),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25', 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 0.05),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50', 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50', 0.05),
+    ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100', 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100', 0.05),
 ]
 
 # Historical winner files and environment overrides used these names.
+# The former global pruning threshold is the D1 lookahead threshold. The
+# former constraint grid threshold had relative units and has no successor.
 _RENAMED_PRUNE_MIN_ENTROPY_PREFIXES = {
-    'MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_GLOBAL',
-    'CONSTR_GLOBAL_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID',
+    'MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_D1',
+    'PRUNE_MIN_ENTROPY_GLOBAL': 'PRUNE_MIN_ENTROPY_D1',
     'CONSTR_LOCAL_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE',
     'LOOKAHEAD_CONSTR_GLOBAL_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_LA_PROP_GRID',
     'LOOKAHEAD_CONSTR_LOCAL_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_LA_PROP_LINE',
     'LOOKAHEAD_CONTINUE_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_LA_PROP_CONT',
+    'MAIN_CONSTR_GLOBAL_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID',
+    'MAIN_CONSTR_LOCAL_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE',
+    'MAIN_CONTINUE_MIN_ENTROPY': 'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT',
 }
 PARAMETER_ALIASES = {
     f'{old}_{knot}': f'{new}_{knot}'
     for old, new in _RENAMED_PRUNE_MIN_ENTROPY_PREFIXES.items()
     for knot in ('P00', 'P1_64', 'P25', 'P50', 'P100')
 }
-PARAMETER_ALIASES['INITIAL_CONSTR_GLOBAL_MIN_ENTROPY'] = 'PRUNE_MIN_ENTROPY_INITIAL_CONSTR_PROP_GRID'
 
 
 STRATEGY_PARAM_NAMES = set()
@@ -321,10 +383,12 @@ EFFECTIVE_DEPTH_PARAM_NAMES = set()
 # effective-depth and math groups, from the parameter metadata below.
 STRATEGY_PARAM_GROUPS = {
     "effective-depth": EFFECTIVE_DEPTH_PARAM_NAMES,
-    "prune-global": set(),
-    "prune-grid": set(),
+    "prune-method": set(),
     "prune-line": set(),
+    "check-lookahead": set(),
+    "check-main": set(),
     "lookahead-continue": set(),
+    "main-continue": set(),
     "period-base": set(),
     "period-matrix": set(),
 }
@@ -351,20 +415,26 @@ for name, *etc in PARAM_METADATA:
             MATH_PARAM_GROUPS["all"].add(name)
     else:
         STRATEGY_PARAM_NAMES.add(name)
-        if name.startswith("PRUNE_MIN_ENTROPY_GLOBAL_"):
-            STRATEGY_PARAM_GROUPS["prune-global"].add(name)
-        elif name.startswith(("PRUNE_MIN_ENTROPY_INITIAL_CONSTR_PROP_GRID",
-                              "PRUNE_MIN_ENTROPY_CONSTR_PROP_GRID_",
-                              "PRUNE_MIN_ENTROPY_LA_PROP_GRID_")):
-            STRATEGY_PARAM_GROUPS["prune-grid"].add(name)
+        if re.fullmatch(r"PRUNE_MIN_ENTROPY_(CONSTR|D1|D3)_P(00|1_64|25|50|100)",
+                        name):
+            STRATEGY_PARAM_GROUPS["prune-method"].add(name)
         elif name.startswith(("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_",
-                              "CONSTR_LOCAL_MAX_ENTROPY_",
+                              "CONSTR_LOCAL_MAX_ENTROPY_")):
+            STRATEGY_PARAM_GROUPS["prune-line"].add(name)
+        elif name.startswith(("PRUNE_MIN_ENTROPY_LA_PROP_GRID_",
                               "PRUNE_MIN_ENTROPY_LA_PROP_LINE_",
                               "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_")):
-            STRATEGY_PARAM_GROUPS["prune-line"].add(name)
+            STRATEGY_PARAM_GROUPS["check-lookahead"].add(name)
+        elif name.startswith(("PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_",
+                              "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_",
+                              "MAIN_CONSTR_LOCAL_MAX_ENTROPY_")):
+            STRATEGY_PARAM_GROUPS["check-main"].add(name)
         elif name.startswith(("PRUNE_MIN_ENTROPY_LA_PROP_CONT_",
                               "LOOKAHEAD_CONTINUE_SLOPE_")):
             STRATEGY_PARAM_GROUPS["lookahead-continue"].add(name)
+        elif name.startswith(("PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_",
+                              "MAIN_CONTINUE_SLOPE_")):
+            STRATEGY_PARAM_GROUPS["main-continue"].add(name)
         elif name.startswith(("SEL_PERIOD_COEF_", "PERIOD_COEF_SCALE_",
                               "PERIOD_COEF_UNSET_")):
             STRATEGY_PARAM_GROUPS["period-base"].add(name)

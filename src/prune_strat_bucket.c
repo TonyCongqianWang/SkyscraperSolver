@@ -11,7 +11,6 @@
 /* ************************************************************************** */
 
 #include "prune_strat_bucket.h"
-#include "prune_strat_cfg_setup.h"
 #include "prune_method_lines.h"
 #include "pruning_schedule.h"
 #include "pruning_routines.h"
@@ -19,32 +18,6 @@
 #include "entropy.h"
 #include "math_utils.h"
 #include "params_depth_arrays.h"
-
-static void	populate_limits(t_prune_limits *lim, int b)
-{
-	lim->lh_continue_min_entropy = g_depth_lookahead_continue_min_entropy[b];
-	lim->lh_continue_slope = g_depth_lookahead_continue_slope[b];
-	lim->constr_local_min_entropy = g_depth_constr_local_min_entropy[b];
-	lim->constr_local_max_entropy = g_depth_constr_local_max_entropy[b];
-	lim->constr_global_min_entropy = g_depth_constr_global_min_entropy[b];
-	lim->lh_constr_local_min_entropy
-		= g_depth_lookahead_constr_local_min_entropy[b];
-	lim->lh_constr_local_max_entropy
-		= g_depth_lookahead_constr_local_max_entropy[b];
-	lim->lh_constr_global_min_entropy
-		= g_depth_lookahead_constr_global_min_entropy[b];
-}
-
-static void	build_cfg(t_solver_state *puzzle, t_prune_routine_cfg *cfg,
-				int method, int b)
-{
-	t_prune_limits		lim;
-
-	init_prune_cfg(cfg, method, puzzle->cur_node->tree.lookahead_depth,
-		puzzle->size);
-	populate_limits(&lim, b);
-	setup_scheduled_prune_cfg(cfg, &lim, puzzle->size);
-}
 
 static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 {
@@ -60,11 +33,10 @@ static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 		* (puzzle->squared_size - node->domain.num_unset));
 }
 
-static int	is_prunable(const t_node_state *node, int b)
+static int	is_prunable(const t_node_state *node)
 {
 	return (!node->domain.is_invalid && !node->domain.is_complete
-		&& node->domain.num_unset > 0
-		&& node->domain.remaining_entropy >= g_depth_min_entropy[b]);
+		&& node->domain.num_unset > 0);
 }
 
 /*
@@ -81,14 +53,14 @@ int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 	int					method;
 
 	node = puzzle->cur_node;
-	if (!is_prunable(node, b))
+	if (!is_prunable(node))
 		return (0);
 	compute_line_sched(node, &sched);
 	sched.period = calc_period(puzzle, node, b);
 	method = -1;
 	while (++method < PRUNE_METHOD_COUNT)
 	{
-		build_cfg(puzzle, &cfg, method, b);
+		init_prune_cfg(&cfg, method, node->tree.lookahead_depth, b);
 		lines = due_lines(node, &sched, method,
 				method_lines(puzzle, &cfg, method, sched.open));
 		if (lines == 0)
