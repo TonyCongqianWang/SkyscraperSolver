@@ -12,7 +12,6 @@
 
 #include "prune_check_constr.h"
 #include "constraint_selection.h"
-#include "selectivity.h"
 #include "check_node_validity.h"
 #include "line_order.h"
 #include "work_instrumentation.h"
@@ -52,7 +51,7 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 }
 
 static int	check_constr_lines(t_solver_state *puzzle, t_node_state *state,
-				t_selectivity_level selectivity, t_constr_limits *limits)
+				unsigned int lines, t_constr_limits *limits)
 {
 	t_line_order	*order;
 	int				i;
@@ -66,7 +65,7 @@ static int	check_constr_lines(t_solver_state *puzzle, t_node_state *state,
 	{
 		work_add(WORK_PRUNE_LINE_SCAN, 1);
 		idx = order->entries[i].constr_idx;
-		if (should_process_line(state, idx, selectivity))
+		if (lines & (1u << idx))
 		{
 			if (process_constraint(puzzle, idx, state->size, limits))
 				changed = 1;
@@ -76,21 +75,19 @@ static int	check_constr_lines(t_solver_state *puzzle, t_node_state *state,
 	return (changed);
 }
 
-void	prune_check_constr(t_solver_state *puzzle,
-			t_selectivity_level selectivity, t_constr_limits *limits)
+void	prune_check_constr(t_solver_state *puzzle, unsigned int lines,
+			t_constr_limits *limits)
 {
 	t_node_state	*state;
 	int				changed;
 	int				iterations;
 
 	state = puzzle->cur_node;
-	if (should_exit_selectivity(state, selectivity))
-		return ;
 	changed = 1;
 	iterations = 0;
 	while (changed && !state->domain.is_invalid && iterations++ < 100)
 	{
-		changed = check_constr_lines(puzzle, state, selectivity, limits);
+		changed = check_constr_lines(puzzle, state, lines, limits);
 	}
 	check_node_validity(puzzle, g_check_constr);
 }

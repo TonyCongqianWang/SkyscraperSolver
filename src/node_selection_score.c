@@ -47,6 +47,11 @@ static void	get_normalized_entropies(t_node_state *node,
 		*e_neg = (double)meta->entropy_neg / max_e;
 }
 
+/*
+** Lookahead observations keep their full weight until a later D1 probe
+** overwrites them or their candidate disappears. Before the first D1 run of
+** this order, no candidate gets a lookahead bonus.
+*/
 double	calculate_blended_score(t_node_state *node,
 			t_node_order *cache, int idx)
 {
@@ -54,21 +59,13 @@ double	calculate_blended_score(t_node_state *node,
 	double	s1;
 	double	e_pos;
 	double	e_neg;
-	double	age_lim;
 
 	if (cache->state.lookahead_build_entropy < 0)
 		return (cache->items.meta[idx].cached_br_score);
 	get_clamped_splits(node, &s0, &s1);
 	get_normalized_entropies(node, &cache->items.meta[idx], &e_pos, &e_neg);
-	age_lim = get_lookahead_score_age_limit_ratio(node->solver->size)
-		* node->solver->max_entropy;
-	if (cache->state.lookahead_build_entropy - node->domain.remaining_entropy
-		>= age_lim || age_lim <= 0.0)
-		return (cache->items.meta[idx].cached_br_score);
-	age_lim = (age_lim - (cache->state.lookahead_build_entropy
-				- node->domain.remaining_entropy)) / age_lim;
 	work_add(WORK_LOOKAHEAD_BLEND, 1);
-	return (age_lim * get_lookahead_entropy_weight(node->solver->size)
+	return (get_lookahead_entropy_weight(node->solver->size)
 		* (1.0 - (s0 * e_pos + (1.0 - s1) * e_neg + (s1 - s0) * e_pos
 				* e_neg)) + cache->items.meta[idx].cached_br_score);
 }

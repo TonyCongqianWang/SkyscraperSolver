@@ -9,7 +9,6 @@
 #include "solution_storage.h"
 #include "lookahead_dive.h"
 #include "check_node_validity.h"
-#include "selectivity.h"
 
 static t_solver_state puzzle;
 
@@ -52,7 +51,6 @@ static t_node_select_config selection_config(void)
 
     memset(&config, 0, sizeof(config));
     config.criterion = SELECT_MAX;
-    config.selectivity = SELECTIVITY_NONE;
     return config;
 }
 
@@ -173,41 +171,11 @@ static void test_lookahead_restoration(void)
     free_solution_storage(&puzzle);
 }
 
-static void test_live_selectivity(void)
-{
-    t_node_state *node;
-    int i;
-
-    reset_puzzle(4);
-    node = puzzle.cur_node;
-    node->rows_changed_since_prune = 0;
-    node->cols_changed_since_prune = 0;
-    node->rows_invalid_since_prune = 0;
-    node->cols_invalid_since_prune = 0;
-    for (i = 0; i < 8; i++)
-    {
-        assert(should_process_line(node, i, SELECTIVITY_NONE));
-        assert(!should_process_line(node, i, SELECTIVITY_VALUE_SET));
-        assert(!should_process_line(node, i, SELECTIVITY_ANY_CHANGE));
-    }
-    node->cols_changed_since_prune = 1 << 2;
-    node->rows_changed_since_prune = 1 << 1;
-    node->cols_invalid_since_prune = 1 << 0;
-    node->rows_invalid_since_prune = 1 << 3;
-    for (i = 0; i < 8; i++)
-    {
-        assert(should_process_line(node, i, SELECTIVITY_VALUE_SET) == (i == 2 || i == 5));
-        assert(should_process_line(node, i, SELECTIVITY_ANY_CHANGE) == (i == 0 || i == 2 || i == 5 || i == 7));
-    }
-    free_solution_storage(&puzzle);
-}
-
 int main(void)
 {
     test_initialization_and_stability();
     test_lazy_build_rebuild_and_compaction();
     test_branch_isolation_and_restoration();
     test_lookahead_restoration();
-    test_live_selectivity();
     return 0;
 }

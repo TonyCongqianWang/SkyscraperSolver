@@ -10,7 +10,7 @@
  * they create from a queue, so it visits them in a different order. The
  * singles closure does not depend on that order: after each operation both
  * nodes must agree on validity, and a valid candidate must match every
- * domain field, entropy, change flag and dirty line.
+ * domain field, entropy and dirty line.
  * last_set_idx is order-dependent and not compared. The candidate's position masks must equal the
  * transposed cell domains for every line and digit.
  *
@@ -121,8 +121,6 @@ static void ref_set_invalid(t_node_state *s, int cell, int val)
         ref_update_bounds(s, cell);
         ref_decrement_cell(s, cell);
         ref_decrement_constr(s, cell, val);
-        s->rows_invalid_since_prune |= (1 << (cell / s->size));
-        s->cols_invalid_since_prune |= (1 << (cell % s->size));
     }
 }
 
@@ -139,8 +137,6 @@ static void ref_set_val(t_node_state *s, int cell, int val)
         return;
     }
     s->domain.vals[cell] = val;
-    s->rows_changed_since_prune |= (1 << (cell / n));
-    s->cols_changed_since_prune |= (1 << (cell % n));
     s->domain.num_unset--;
     s->last_set_idx = cell;
     for (counter = 0; counter < n - 1; counter++)
@@ -244,11 +240,7 @@ static void compare(int size, int step)
                   sizeof(a->valid_val_bmps)))
         fail("domains", size, step);
     compare_counts(size, step);
-    if (g_ref.rows_changed_since_prune != g_new.rows_changed_since_prune
-        || g_ref.cols_changed_since_prune != g_new.cols_changed_since_prune
-        || g_ref.rows_invalid_since_prune != g_new.rows_invalid_since_prune
-        || g_ref.cols_invalid_since_prune != g_new.cols_invalid_since_prune
-        || g_ref.dirty_lines != g_new.dirty_lines)
+    if (g_ref.dirty_lines != g_new.dirty_lines)
         fail("metadata", size, step);
     compare_bounds(size, step);
     for (line = 0; line < 2 * size; line++)

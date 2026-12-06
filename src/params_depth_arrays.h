@@ -25,8 +25,6 @@ extern int		g_depth_lookahead_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
 extern double	g_depth_lookahead_continue_slope[DEPTH_ARRAY_SIZE];
 extern double	g_depth_period_coef_scale[DEPTH_ARRAY_SIZE];
 extern double	g_depth_period_coef_unset[DEPTH_ARRAY_SIZE];
-extern double	g_depth_period_tier_medium_mult[DEPTH_ARRAY_SIZE];
-extern double	g_depth_period_tier_heavy_mult[DEPTH_ARRAY_SIZE];
 extern double	g_depth_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 extern double	g_depth_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
 extern double	g_depth_lookahead_constr_local_min_entropy[DEPTH_ARRAY_SIZE];

@@ -43,33 +43,10 @@ static void	eval_doubles1_part2(int d, const double *w)
 	if (val < 0.0)
 		val = 0.0;
 	g_depth_period_coef_unset[d] = val;
-	val = w[0] * g_period_tier_medium_mult_p00
-		+ w[1] * g_period_tier_medium_mult_p1_64
-		+ w[2] * g_period_tier_medium_mult_p25
-		+ w[3] * g_period_tier_medium_mult_p50
-		+ w[4] * g_period_tier_medium_mult_p100;
-	if (val < 0.0)
-		val = 0.0;
-	g_depth_period_tier_medium_mult[d] = val;
-}
-
-static void	eval_doubles1_part3(int d, const double *w)
-{
-	double	val;
-
-	val = w[0] * g_period_tier_heavy_mult_p00
-		+ w[1] * g_period_tier_heavy_mult_p1_64
-		+ w[2] * g_period_tier_heavy_mult_p25
-		+ w[3] * g_period_tier_heavy_mult_p50
-		+ w[4] * g_period_tier_heavy_mult_p100;
-	if (val < 0.0)
-		val = 0.0;
-	g_depth_period_tier_heavy_mult[d] = val;
 }
 
 void	init_depth_doubles_part1(int d, const double *w)
 {
 	eval_doubles1_part1(d, w);
 	eval_doubles1_part2(d, w);
-	eval_doubles1_part3(d, w);
 }

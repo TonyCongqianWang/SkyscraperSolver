@@ -32,8 +32,6 @@ void	drop_cell_value(t_node_state *state, int cell, int val)
 	state->domain.remaining_entropy
 		-= state->solver->cell_entropy_cum[old_count]
 		- state->solver->cell_entropy_cum[old_count - 1];
-	state->rows_invalid_since_prune |= (1 << (cell / state->size));
-	state->cols_invalid_since_prune |= (1 << (cell % state->size));
 	if (old_count == 1)
 		state->domain.is_invalid = 1;
 	else if (old_count == 2 && state->domain.vals[cell] == 0)
@@ -77,8 +75,6 @@ void	drop_other_values(t_node_state *state, int cell, int val)
 	state->domain.remaining_entropy
 		-= state->solver->cell_entropy_cum[old_count]
 		- state->solver->cell_entropy_cum[1];
-	state->rows_invalid_since_prune |= (1 << (cell / state->size));
-	state->cols_invalid_since_prune |= (1 << (cell % state->size));
 	while (others && !state->domain.is_invalid)
 	{
 		digit = lowest_bit_idx(others) + 1;

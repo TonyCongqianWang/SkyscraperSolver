@@ -13,13 +13,6 @@
 #ifndef STRATEGY_CONFIG_H
 # define STRATEGY_CONFIG_H
 
-typedef enum e_selectivity_level
-{
-	SELECTIVITY_NONE,
-	SELECTIVITY_ANY_CHANGE,
-	SELECTIVITY_VALUE_SET
-}	t_selectivity_level;
-
 typedef struct s_constr_limits
 {
 	double	min_entropy;
@@ -80,7 +73,6 @@ typedef struct s_node_select_config
 {
 	t_selection_criterion	criterion;
 	int						refresh_period[ORDER_REFRESH_COUNT];
-	t_selectivity_level		selectivity;
 }	t_node_select_config;
 
 #endif
