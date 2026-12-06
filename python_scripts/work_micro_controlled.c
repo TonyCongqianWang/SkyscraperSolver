@@ -438,7 +438,7 @@ static double time_nested_batch(int units)
         sink += (unsigned long long)node.domain.num_unset;
     }
     seconds = clock_seconds() - start;
-    if (node.domain.is_invalid || node.dirty_constrs.count != 2)
+    if (node.domain.is_invalid || node.dirty_lines != ((1u << 0) | (1u << 7)))
     {
         fprintf(stderr, "Nested assignment control invalid state\n");
         exit(3);
@@ -464,7 +464,7 @@ static double time_gross_batch(int units)
     }
     seconds = clock_seconds() - start;
     if (node.domain.vals[0] != 1 || node.domain.num_unset != 48
-        || node.domain.is_invalid || node.dirty_constrs.count != 2)
+        || node.domain.is_invalid || node.dirty_lines != ((1u << 0) | (1u << 7)))
     {
         fprintf(stderr, "Assignment microbenchmark invalid final state\n");
         exit(3);
@@ -483,8 +483,7 @@ static void bench_assignment(int repeats, int round)
     node.domain.is_invalid = 0;
     node.domain.is_complete = 0;
     node.domain.remaining_entropy = compute_max_entropy(7);
-    node.dirty_constrs.count = 0;
-    node.dirty_constrs.in_stack_bmp = 0;
+    node.dirty_lines = 0;
     for (i = 0; i < 49; i++)
     {
         puzzle.grid_constr_map[i][0] = i % 7;
@@ -565,22 +564,19 @@ static void bench_constraint_subtasks(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        node.dirty_constrs.count = 0;
-        node.dirty_constrs.in_stack_bmp = 0;
+        node.dirty_lines = 0;
         push_dirty_constraints(&node, 0);
-        barrier(&node.dirty_constrs);
-        sink += (unsigned long long)node.dirty_constrs.count;
+        barrier(&node.dirty_lines);
+        sink += (unsigned long long)node.dirty_lines;
     }
     emit_individual("dirty_constraint_enqueue", round, repeats, start);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        node.dirty_constrs.count = 1;
-        node.dirty_constrs.entries[0] = 0;
-        node.dirty_constrs.in_stack_bmp = 1;
+        node.dirty_lines = 1;
         check_node_validity(&puzzle, g_check_none);
-        barrier(&node.dirty_constrs);
-        sink += (unsigned long long)node.dirty_constrs.count;
+        barrier(&node.dirty_lines);
+        sink += (unsigned long long)node.dirty_lines;
     }
     emit_individual("dirty_constraint_entry", round, repeats, start);
     node.domain.is_invalid = 1;

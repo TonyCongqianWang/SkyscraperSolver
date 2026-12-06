@@ -17,24 +17,36 @@
 #include "prune_check_constr.h"
 #include "math_utils.h"
 #include "work_instrumentation.h"
+#include "bit_ops.h"
 
-static void	process_dirty_entry(t_solver_state *puzzle, int entry,
+/*
+** Checks both clue directions of a dirty line, then runs the visibility DP
+** of the line once.
+*/
+static void	process_dirty_line(t_solver_state *puzzle, int line,
 		t_check_mode mode)
 {
 	t_node_state	*node;
-	int				idx;
 
 	node = puzzle->cur_node;
-	idx = entry / 2;
-	set_active_constraint(puzzle, idx);
-	if (entry % 2)
-		reverse_constr_direction(puzzle);
+	set_active_constraint(puzzle, line);
 	if (mode.run_constr && !check_active_constr(puzzle))
+		node->domain.is_invalid = 1;
+	reverse_constr_direction(puzzle);
+	if (mode.run_constr && !node->domain.is_invalid
+		&& !check_active_constr(puzzle))
 		node->domain.is_invalid = 1;
 	if (node->domain.is_invalid)
 		return ;
 	if (mode.run_prop)
-		process_constraint(puzzle, idx, node->size, &mode.constr);
+		process_constraint(puzzle, line, node->size, &mode.constr);
+}
+
+static int	lowest_line(unsigned int lines)
+{
+	if (lines & 0x1ff)
+		return (lowest_bit_idx((int)(lines & 0x1ff)));
+	return (MAX_SIZE + lowest_bit_idx((int)(lines >> MAX_SIZE)));
 }
 
 static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
@@ -51,28 +63,28 @@ static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
 	return (g_check_constr);
 }
 
-static void	drain_dirty_constraints_mode(t_solver_state *puzzle,
-		t_check_mode mode)
+/*
+** Each round takes the lines queued so far, in ascending order; lines
+** queued while it runs form the next round.
+*/
+static void	drain_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 {
-	t_dirty_constr_stack	local;
-	int						entry;
-	int						iter;
-	t_check_mode			cur_mode;
+	unsigned int	lines;
+	int				iter;
+	t_check_mode	cur_mode;
 
 	iter = 0;
-	while (puzzle->cur_node->dirty_constrs.count > 0
+	while (puzzle->cur_node->dirty_lines != 0
 		&& !puzzle->cur_node->domain.is_invalid)
 	{
-		local = puzzle->cur_node->dirty_constrs;
-		puzzle->cur_node->dirty_constrs.count = 0;
-		puzzle->cur_node->dirty_constrs.in_stack_bmp = 0;
+		lines = puzzle->cur_node->dirty_lines;
+		puzzle->cur_node->dirty_lines = 0;
 		cur_mode = get_pass_mode(puzzle, mode, iter++);
-		while (local.count > 0 && !puzzle->cur_node->domain.is_invalid)
+		while (lines != 0 && !puzzle->cur_node->domain.is_invalid)
 		{
-			entry = local.entries[(int)(--local.count)];
 			work_add(WORK_DIRTY_CONSTRAINT_ENTRY, 1);
-			local.in_stack_bmp &= ~(1ULL << entry);
-			process_dirty_entry(puzzle, entry, cur_mode);
+			process_dirty_line(puzzle, lowest_line(lines), cur_mode);
+			lines &= lines - 1;
 		}
 	}
 }
@@ -80,6 +92,6 @@ static void	drain_dirty_constraints_mode(t_solver_state *puzzle,
 int	check_node_validity(t_solver_state *puzzle, t_check_mode mode)
 {
 	mode = select_search_check_mode(puzzle->cur_node, mode);
-	drain_dirty_constraints_mode(puzzle, mode);
+	drain_dirty_lines(puzzle, mode);
 	return (!puzzle->cur_node->domain.is_invalid);
 }

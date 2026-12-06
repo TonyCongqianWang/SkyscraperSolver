@@ -12,8 +12,7 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 
 	assert(puzzle->cur_node == &puzzle->node_stack[0]);
 	assert(puzzle->cur_node->solver == puzzle);
-	assert(puzzle->cur_node->dirty_constrs.count == 0);
-	assert(puzzle->cur_node->dirty_constrs.in_stack_bmp == 0);
+	assert(puzzle->cur_node->dirty_lines == 0);
 	assert(puzzle->cur_node->lookahead_ctx == NULL);
 	assert(puzzle->cur_node->tree.neg_lookahead_depth == 0);
 	assert(puzzle->cur_node->tree.lookahead_depth == 0);
