@@ -23,24 +23,18 @@ CACHE_PERIOD_VARS = [
     ('g_sel_sort_period_le7', 'SEL_CACHE_SORT_PERIOD_LE7', 'double'),
     ('g_sel_sort_period_s8', 'SEL_CACHE_SORT_PERIOD_S8', 'double'),
     ('g_sel_sort_period_s9', 'SEL_CACHE_SORT_PERIOD_S9', 'double'),
-    ('g_sel_line_sort_period_le7', 'SEL_CACHE_LINE_SORT_PERIOD_LE7', 'double'),
-    ('g_sel_line_sort_period_s8', 'SEL_CACHE_LINE_SORT_PERIOD_S8', 'double'),
-    ('g_sel_line_sort_period_s9', 'SEL_CACHE_LINE_SORT_PERIOD_S9', 'double'),
 ]
 
 MATH_VARS = [
     ("g_num_set_warp_0_le7", "NUM_SET_WARP_0_LE7", "double"),
     ("g_num_set_warp_1_le7", "NUM_SET_WARP_1_LE7", "double"),
     ("g_num_set_warp_2_le7", "NUM_SET_WARP_2_LE7", "double"),
-    ("g_global_entropy_multiplier_le7", "GLOBAL_ENTROPY_MULTIPLIER_LE7", "double"),
     ("g_num_set_warp_0_s8", "NUM_SET_WARP_0_S8", "double"),
     ("g_num_set_warp_1_s8", "NUM_SET_WARP_1_S8", "double"),
     ("g_num_set_warp_2_s8", "NUM_SET_WARP_2_S8", "double"),
-    ("g_global_entropy_multiplier_s8", "GLOBAL_ENTROPY_MULTIPLIER_S8", "double"),
     ("g_num_set_warp_0_s9", "NUM_SET_WARP_0_S9", "double"),
     ("g_num_set_warp_1_s9", "NUM_SET_WARP_1_S9", "double"),
     ("g_num_set_warp_2_s9", "NUM_SET_WARP_2_S9", "double"),
-    ("g_global_entropy_multiplier_s9", "GLOBAL_ENTROPY_MULTIPLIER_S9", "double"),
     ("g_effective_depth_c0", "EFFECTIVE_DEPTH_C0", "double"),
     ("g_effective_depth_cd", "EFFECTIVE_DEPTH_CD", "double"),
     ("g_effective_depth_cs", "EFFECTIVE_DEPTH_CS", "double"),
@@ -81,23 +75,21 @@ MATH_VARS = [
     ("g_depth_warp_2_le7", "DEPTH_WARP_2_LE7", "double"),
     ("g_depth_warp_2_s8", "DEPTH_WARP_2_S8", "double"),
     ("g_depth_warp_2_s9", "DEPTH_WARP_2_S9", "double"),
-    ("g_lookahead_score_age_limit_ratio_le7", "LOOKAHEAD_SCORE_AGE_LIMIT_RATIO_LE7", "double"),
-    ("g_lookahead_score_age_limit_ratio_s8", "LOOKAHEAD_SCORE_AGE_LIMIT_RATIO_S8", "double"),
-    ("g_lookahead_score_age_limit_ratio_s9", "LOOKAHEAD_SCORE_AGE_LIMIT_RATIO_S9", "double"),
 ]
 
 KNOT_NAMES = ["p00", "p1_64", "p25", "p50", "p100"]
 
 INT_BASE_VARS = [
-    "min_entropy",
+    "prune_min_entropy_constr",
+    "prune_min_entropy_d1",
+    "prune_min_entropy_d3",
     "lookahead_continue_min_entropy",
-    "constr_global_min_entropy",
     "lookahead_constr_global_min_entropy",
+    "main_continue_min_entropy",
+    "main_constr_global_min_entropy",
 ]
 
-INT_VARS = [
-    ("g_initial_constr_global_min_entropy", "INITIAL_CONSTR_GLOBAL_MIN_ENTROPY", "int"),
-]
+INT_VARS = []
 for base in INT_BASE_VARS:
     for k in KNOT_NAMES:
         INT_VARS.append((f"g_{base}_{k}", f"{base.upper()}_{k.upper()}", "int"))
@@ -106,18 +98,25 @@ DOUBLE_BASE_VARS = [
     "lookahead_continue_slope",
     "period_coef_scale",
     "period_coef_unset",
-    "period_tier_medium_mult",
-    "period_tier_heavy_mult",
     "constr_local_min_entropy",
     "constr_local_max_entropy",
     "lookahead_constr_local_min_entropy",
     "lookahead_constr_local_max_entropy",
+    "main_continue_slope",
+    "main_constr_local_min_entropy",
+    "main_constr_local_max_entropy",
 ]
 
 DOUBLE_VARS = [
     ("g_sel_period_coef_sqrt", "SEL_PERIOD_COEF_SQRT", "double"),
     ("g_sel_period_coef_inv", "SEL_PERIOD_COEF_INV", "double"),
+    ("g_sched_local_weight", "SCHED_LOCAL_WEIGHT", "double"),
 ]
+for waiting in ("constr", "d1", "d3"):
+    for since in ("constr", "d1", "d3"):
+        DOUBLE_VARS.append((f"g_period_matrix_{waiting}_{since}",
+                            f"PERIOD_MATRIX_{waiting}_{since}".upper(),
+                            "double"))
 for base in DOUBLE_BASE_VARS:
     env_base = base.upper().replace("_MULT", "_MULTIPLIER")
     for k in KNOT_NAMES:

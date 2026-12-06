@@ -51,5 +51,4 @@ void	select_node_select_config(t_solver_state *puzzle,
 	while (++i < ORDER_REFRESH_COUNT)
 		config->refresh_period[i] = bound_period(period
 				* get_cache_period_scale(puzzle->size, i));
-	config->selectivity = SELECTIVITY_NONE;
 }

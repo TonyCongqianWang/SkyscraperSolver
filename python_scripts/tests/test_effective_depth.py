@@ -21,10 +21,8 @@ class EffectiveDepthTests(unittest.TestCase):
                 'params_math', 'params_math_getters', 'params_math_getters_lookahead',
                 'params_effective_depth', 'params_int', 'params_double',
                 'params_depth_arrays', 'params_depth_cubic', 'params_depth_bounds',
-                'params_depth_eval_int', 'params_depth_eval_double1',
-                'params_depth_eval_double2', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
-                'pruning_configs', 'lookahead_depth', 'prune_strat_cfg_setup',
-                'prune_strat_routing', 'prune_strat_initial',
+                'params_depth_schedules', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
+                'pruning_configs', 'lookahead_depth', 'prune_strat_routing',
             ]
             subprocess.run(['gcc', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=undefined', '-fno-sanitize-recover=all',
@@ -48,19 +46,19 @@ class EffectiveDepthTests(unittest.TestCase):
         physical = get_physical_params(theta)
         env = get_env_for_theta(theta)
         model_names = {p[0] for p in PARAM_METADATA if p[0].startswith(
-            ('DEPTH_WARP', 'NUM_SET_WARP', 'EFFECTIVE_DEPTH', 'GLOBAL_ENTROPY_MULTIPLIER'))}
-        self.assertEqual(len(model_names), 27)
+            ('DEPTH_WARP', 'NUM_SET_WARP', 'EFFECTIVE_DEPTH'))}
+        self.assertEqual(len(model_names), 24)
         for size, suffix in [(7, 'LE7'), (8, 'S8'), (9, 'S9')]:
             active = get_active_param_names('all', size)
             expected = {n for n in model_names if n.endswith(suffix) or n.startswith('EFFECTIVE_DEPTH')}
             self.assertTrue(expected <= active)
-            self.assertIn('PRUNE_MIN_ENTROPY_INITIAL_CONSTR_PROP_GRID', active)
+            self.assertIn('PRUNE_MIN_ENTROPY_D1_P00', active)
         self.assertFalse(any('WARP' in name for row in PARAM_CONSTRAINTS for name in row[:2]))
         self.assertFalse(any('UNSET_BIAS' in name for name in PARAMETER_MAPPING))
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAMETER_MAPPING))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
-        self.assertEqual(len(schedule_names), 13 * 5)
+        self.assertEqual(len(schedule_names), 17 * 5)
         grid_thresholds = {name for name in physical
                            if name.startswith('PRUNE_MIN_ENTROPY_') and '_GRID' in name}
         for name in model_names | schedule_names | grid_thresholds:

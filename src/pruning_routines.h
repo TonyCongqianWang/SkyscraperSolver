@@ -16,17 +16,19 @@
 # include "grid_interface.h"
 # include "strategy_config.h"
 
+/*
+** A method only runs while the entropy is at least min_entropy. Visibility
+** propagation also limits its lines by relative line entropy (constr);
+** lookahead probes run the lookahead check mode.
+*/
 typedef struct s_prune_routine_config
 {
-	t_selectivity_level	selectivity;
-	double				check_constr_min_entropy;
-	double				check_constr_max_entropy;
-	int					check_constr_global_min_entropy;
+	int					min_entropy;
+	t_constr_limits		constr;
 	t_lookahead_config	lookahead;
 }	t_prune_routine_cfg;
 
-/* A processed tier returns 1, even without domain changes or after a skip. */
-int		run_pruning_routine(t_solver_state *puzzle,
-			const t_prune_routine_cfg *cfg, int cfg_idx);
+void	run_pruning_routine(t_solver_state *puzzle,
+			const t_prune_routine_cfg *cfg, int method, unsigned int lines);
 
 #endif

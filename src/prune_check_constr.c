@@ -12,10 +12,7 @@
 
 #include "prune_check_constr.h"
 #include "constraint_selection.h"
-#include "selectivity.h"
 #include "check_node_validity.h"
-#include "line_order.h"
-#include "work_instrumentation.h"
 
 static int	do_prop(t_solver_state *puzzle, int *clues, int *grid, int *rev)
 {
@@ -36,7 +33,7 @@ static int	do_prop(t_solver_state *puzzle, int *clues, int *grid, int *rev)
 }
 
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
-		t_constr_limits *limits)
+		const t_constr_limits *limits)
 {
 	int				grid_indices[MAX_SIZE];
 	int				rev_indices[MAX_SIZE];
@@ -51,46 +48,19 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	return (do_prop(puzzle, clues, grid_indices, rev_indices));
 }
 
-static int	check_constr_lines(t_solver_state *puzzle, t_node_state *state,
-				t_selectivity_level selectivity, t_constr_limits *limits)
+/*
+** Visibility propagation over the scheduled lines: they join the dirty
+** lines and every round propagates, so lines gaining assignments meanwhile
+** are propagated too, within the same limits, until no line is dirty.
+*/
+void	prune_check_constr(t_solver_state *puzzle, unsigned int lines,
+			const t_constr_limits *limits)
 {
-	t_line_order	*order;
-	int				i;
-	int				idx;
-	int				changed;
+	t_check_mode	mode;
 
-	order = get_line_order(state);
-	changed = 0;
-	i = 0;
-	while (i < order->count && !state->domain.is_invalid)
-	{
-		work_add(WORK_PRUNE_LINE_SCAN, 1);
-		idx = order->entries[i].constr_idx;
-		if (should_process_line(state, idx, selectivity))
-		{
-			if (process_constraint(puzzle, idx, state->size, limits))
-				changed = 1;
-		}
-		i++;
-	}
-	return (changed);
-}
-
-void	prune_check_constr(t_solver_state *puzzle,
-			t_selectivity_level selectivity, t_constr_limits *limits)
-{
-	t_node_state	*state;
-	int				changed;
-	int				iterations;
-
-	state = puzzle->cur_node;
-	if (should_exit_selectivity(state, selectivity))
-		return ;
-	changed = 1;
-	iterations = 0;
-	while (changed && !state->domain.is_invalid && iterations++ < 100)
-	{
-		changed = check_constr_lines(puzzle, state, selectivity, limits);
-	}
-	check_node_validity(puzzle, g_check_constr);
+	mode = g_check_constr;
+	mode.run_prop = 1;
+	mode.constr = *limits;
+	puzzle->cur_node->dirty_lines |= lines;
+	propagate_dirty_lines(puzzle, mode);
 }

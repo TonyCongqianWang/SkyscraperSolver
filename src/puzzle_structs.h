@@ -19,18 +19,24 @@
 # define MAX_CELL_COUNT 81
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
-# define MAX_DIRTY_CONSTRS 36
-# define PRUNE_TIER_COUNT 4
+# define PRUNE_METHOD_COUNT 3
+# define LOOKAHEAD_METHOD_COUNT 2
+# define SCHED_MARK_UNSET 536870912
+# define MAX_PENDING_SINGLES 256
 
 typedef struct s_solver_state		t_solver_state;
 
-typedef enum e_prune_tier
+/*
+** Pruning methods: visibility propagation over scheduled lines, the
+** double-sided lookahead that records branching scores (D1) and a deeper
+** pruning-only lookahead (D3). Precedence follows the enum order.
+*/
+typedef enum e_prune_method
 {
-	PRUNE_LIGHT,
-	PRUNE_MEDIUM,
-	PRUNE_HEAVY,
-	PRUNE_EXTRA
-}	t_prune_tier;
+	PRUNE_CONSTR,
+	PRUNE_D1,
+	PRUNE_D3
+}	t_prune_method;
 
 typedef struct s_node_transition
 {
@@ -83,23 +89,6 @@ typedef struct s_node_orders_stack
 	int				built_top;
 }		t_node_orders_stack;
 
-typedef struct s_line_priority
-{
-	int	constr_idx;
-	int	entropy;
-}		t_line_priority;
-
-typedef struct s_line_order
-{
-	t_line_priority	entries[MAX_N_CONSTR_PAIRS];
-	int				count;
-}		t_line_order;
-
-typedef struct s_line_orders_stack
-{
-	t_line_order	orders[MAX_STACK_DEPTH];
-}		t_line_orders_stack;
-
 typedef struct s_constrs_state
 {
 	t_u16		positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
@@ -116,13 +105,6 @@ typedef struct s_domain_state
 	t_constrs_state	constrs;
 }		t_domain_state;
 
-typedef struct s_dirty_constr_stack
-{
-	char	entries[MAX_DIRTY_CONSTRS];
-	char	count;
-	t_u64	in_stack_bmp;
-}		t_dirty_constr_stack;
-
 typedef struct s_lookahead_ctx
 {
 	struct s_lookahead_ctx	*parent;
@@ -131,10 +113,9 @@ typedef struct s_lookahead_ctx
 	int						probe_nesting_depth;
 	char					probe_base_vals[MAX_CELL_COUNT];
 	t_u16					explored_assignments[MAX_CELL_COUNT];
-	t_selectivity_level		selectivity;
-	int						curr_pass;
+	unsigned int			lines;
+	int						records_scores;
 	int						curr_index;
-	char					cell_passes[MAX_CELL_COUNT];
 }		t_lookahead_ctx;
 
 typedef enum e_search_mode
@@ -174,7 +155,7 @@ typedef struct s_search_policy
 	t_search_mode			mode;
 	t_branch_policy			branch;
 	t_search_limits			limits;
-	t_check_mode			leaf_check_mode;
+	t_check_mode			check;
 }		t_search_policy;
 
 # define MAX_LOOKAHEAD_DEPTH 3
@@ -192,17 +173,13 @@ typedef struct s_node_state
 {
 	int						size;
 	int						last_set_idx;
-	t_u16					rows_changed_since_prune;
-	t_u16					cols_changed_since_prune;
-	t_u16					rows_invalid_since_prune;
-	t_u16					cols_invalid_since_prune;
 	t_node_order			*order_cache;
 	t_lookahead_ctx			*lookahead_ctx;
-	int						last_entropy[PRUNE_TIER_COUNT];
+	int						sched_marks[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
 	t_tree_context			tree;
 	t_search_policy			search_policy;
 	t_domain_state			domain;
-	t_dirty_constr_stack	dirty_constrs;
+	unsigned int			dirty_lines;
 	t_solver_state			*solver;
 }		t_node_state;
 
@@ -247,8 +224,8 @@ typedef struct s_solver_state
 	int						squared_size;
 	int						max_entropy;
 	int						constr_max_entropy;
-	int						cell_entropy_delta[MAX_SIZE + 1];
-	int						constr_entropy_delta[MAX_SIZE + 1];
+	int						cell_entropy_cum[MAX_SIZE + 1];
+	int						constr_entropy_cum[MAX_SIZE + 1];
 	t_sol_count				max_solutions;
 	t_sol_count				solutions_found;
 	int						provisional_solution;
@@ -263,11 +240,12 @@ typedef struct s_solver_state
 	t_constraint_bounds		constr_bounds;
 	t_node_orders_stack		order_stack;
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
-	t_line_orders_stack		line_order_stack;
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
 	int						cell_distance_order[MAX_CELL_COUNT];
 	t_selection_lut			selection_lut;
+	short					pending_singles[MAX_PENDING_SINGLES];
+	int						pending_count;
 }		t_solver_state;
 
 #endif

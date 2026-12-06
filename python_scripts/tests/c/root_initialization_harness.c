@@ -12,16 +12,15 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 
 	assert(puzzle->cur_node == &puzzle->node_stack[0]);
 	assert(puzzle->cur_node->solver == puzzle);
-	assert(puzzle->cur_node->dirty_constrs.count == 0);
-	assert(puzzle->cur_node->dirty_constrs.in_stack_bmp == 0);
+	assert(puzzle->cur_node->dirty_lines == 0);
 	assert(puzzle->cur_node->lookahead_ctx == NULL);
 	assert(puzzle->cur_node->tree.neg_lookahead_depth == 0);
 	assert(puzzle->cur_node->tree.lookahead_depth == 0);
 	assert(puzzle->cur_node->tree.unbounded_depth == 0);
 	assert(puzzle->provisional_solution == 0);
 	assert(puzzle->cur_node->search_policy.mode == SEARCH_DFS);
-	assert(puzzle->cur_node->search_policy.leaf_check_mode.run_constr == 1);
-	assert(puzzle->cur_node->search_policy.leaf_check_mode.run_prop == 0);
+	assert(puzzle->cur_node->search_policy.check.run_constr == 1);
+	assert(puzzle->cur_node->search_policy.check.run_prop == 0);
 	assert(puzzle->cur_node->search_policy.branch.cache_refresh == CACHE_REFRESH_STALE);
 	assert(puzzle->cur_node->search_policy.branch.eligibility == CANDIDATES_VALID);
 	assert(puzzle->order_stack.top_idx == 0);

@@ -14,8 +14,7 @@
 # define GRID_MANIPULATION_H
 # include "puzzle_structs.h"
 
-void	set_grid_val_internal(t_node_state *state, int cell_idx, int val,
-			int check);
-void	set_value_invalid_internal(t_node_state *state, int cell_idx, int val);
+void	assign_value(t_node_state *state, int cell_idx, int val);
+void	remove_value(t_node_state *state, int cell_idx, int val);
 
 #endif

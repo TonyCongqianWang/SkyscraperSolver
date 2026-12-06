@@ -92,7 +92,7 @@ int	prune_candidates(t_prune_args *args)
 	}
 	if (count > 0)
 	{
-		set_cells_invalid_batch(args->solver, updates, count, g_check_none);
+		update_domains(args->state, GRID_REMOVE, updates, count);
 		return (1);
 	}
 	return (0);

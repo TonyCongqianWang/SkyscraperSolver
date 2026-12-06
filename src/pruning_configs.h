@@ -15,13 +15,10 @@
 # include "pruning_routines.h"
 # include "lookahead_depth.h"
 
-t_probe_depth			get_probe_depth(int tier, int nesting);
-int						select_prune_tier(const t_node_state *node,
-							double period, double medium, double heavy);
-void					init_prune_cfg(t_prune_routine_cfg *cfg, int tier,
-							int nesting, int size);
-t_selectivity_level		get_prune_tier_selectivity(int tier);
-int						calc_effective_global_min_entropy(int base_entropy,
-							int size);
+t_probe_depth	get_probe_depth(int method, int nesting);
+void			init_prune_cfg(t_prune_routine_cfg *cfg, int method,
+					int nesting, int b);
+t_check_mode	lookahead_check_mode(int b);
+t_check_mode	main_check_mode(int b);
 
 #endif

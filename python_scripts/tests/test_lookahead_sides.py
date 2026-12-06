@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class LookaheadSideTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'Requires the solver compiler')
-    def test_both_sides_across_selectivities(self):
+    def test_sides_line_sets_and_d1_recording(self):
         (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as temporary:
             binary = Path(temporary) / 'lookahead_sides_test'

@@ -11,50 +11,65 @@
 /* ************************************************************************** */
 
 #include "pruning_configs.h"
-#include "params_math.h"
-#include "params_int.h"
-#include "entropy.h"
 #include "params_depth_arrays.h"
 
-t_probe_depth	get_probe_depth(int tier, int nesting)
+t_probe_depth	get_probe_depth(int method, int nesting)
 {
 	t_probe_depth	depth;
 
 	depth.positive = 0;
 	depth.negative = 0;
-	if (nesting < MAX_LOOKAHEAD_DEPTH)
-		depth = g_probe_depths[nesting][tier];
+	if (method >= PRUNE_D1 && nesting < MAX_LOOKAHEAD_DEPTH)
+		depth = g_probe_depths[nesting][method - PRUNE_D1];
 	return (depth);
 }
 
-void	init_prune_cfg(t_prune_routine_cfg *cfg, int tier, int nesting,
-		int size)
+/*
+** Configuration of a pruning method in depth bucket b. Visibility
+** propagation uses its own minimum entropy also as the global limit of the
+** lines it propagates.
+*/
+void	init_prune_cfg(t_prune_routine_cfg *cfg, int method, int nesting,
+		int b)
 {
-	cfg->selectivity = get_prune_tier_selectivity(tier);
-	cfg->check_constr_min_entropy = 0.35;
-	cfg->check_constr_max_entropy = 0.70;
-	cfg->check_constr_global_min_entropy
-		= calc_effective_global_min_entropy(g_initial_constr_global_min_entropy,
-			size);
-	cfg->lookahead.depth = get_probe_depth(tier, nesting);
+	cfg->min_entropy = g_depth_prune_min_entropy[method][b];
+	cfg->constr.min_entropy = g_depth_constr_local_min_entropy[b];
+	cfg->constr.max_entropy = g_depth_constr_local_max_entropy[b];
+	cfg->constr.global_min_entropy = cfg->min_entropy;
+	cfg->lookahead.depth = get_probe_depth(method, nesting);
 	cfg->lookahead.passes = LOOKAHEAD_BOTH;
-	cfg->lookahead.check_mode = g_check_constr;
+	cfg->lookahead.check_mode = lookahead_check_mode(b);
 }
 
-t_selectivity_level	get_prune_tier_selectivity(int tier)
+/*
+** Check modes of depth bucket b: probes and the main search propagate
+** with separate thresholds.
+*/
+t_check_mode	lookahead_check_mode(int b)
 {
-	if (tier == PRUNE_LIGHT)
-		return (SELECTIVITY_VALUE_SET);
-	if (tier == PRUNE_MEDIUM)
-		return (SELECTIVITY_ANY_CHANGE);
-	return (SELECTIVITY_NONE);
+	t_check_mode	mode;
+
+	mode.run_constr = 1;
+	mode.run_prop = 1;
+	mode.continue_min_entropy = g_depth_lookahead_continue_min_entropy[b];
+	mode.continue_slope = g_depth_lookahead_continue_slope[b];
+	mode.constr.min_entropy = g_depth_lookahead_constr_local_min_entropy[b];
+	mode.constr.max_entropy = g_depth_lookahead_constr_local_max_entropy[b];
+	mode.constr.global_min_entropy
+		= g_depth_lookahead_constr_global_min_entropy[b];
+	return (mode);
 }
 
-int	calc_effective_global_min_entropy(int base_entropy, int size)
+t_check_mode	main_check_mode(int b)
 {
-	double	factor;
+	t_check_mode	mode;
 
-	factor = get_global_entropy_multiplier(size)
-		* compute_max_entropy(size) / 1000000.0;
-	return (schedule_int(base_entropy * factor));
+	mode.run_constr = 1;
+	mode.run_prop = 1;
+	mode.continue_min_entropy = g_depth_main_continue_min_entropy[b];
+	mode.continue_slope = g_depth_main_continue_slope[b];
+	mode.constr.min_entropy = g_depth_main_constr_local_min_entropy[b];
+	mode.constr.max_entropy = g_depth_main_constr_local_max_entropy[b];
+	mode.constr.global_min_entropy = g_depth_main_constr_global_min_entropy[b];
+	return (mode);
 }

@@ -12,8 +12,14 @@
 
 #include "lookahead_depth.h"
 
-const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH][PRUNE_TIER_COUNT] = {
-{{1, 1}, {1, 1}, {1, 1}, {0, 0}},
-{{1, 1}, {1, 1}, {1, 1}, {0, 0}},
-{{1, 1}, {1, 1}, {1, 1}, {0, 0}}
+/*
+** Probe depths {positive, negative} per nesting level for the two lookahead
+** methods, D1 and D3. D1 probes one assignment deep on both sides; D3 is
+** disabled.
+*/
+const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH][LOOKAHEAD_METHOD_COUNT]
+	= {
+{{1, 1}, {0, 0}},
+{{1, 1}, {0, 0}},
+{{1, 1}, {0, 0}}
 };

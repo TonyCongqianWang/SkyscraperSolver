@@ -18,9 +18,6 @@
 ** val is still admissible at position p of the line. Columns use the cell
 ** row as position, rows use the cell column, matching grid_constr_map.
 */
-int		line_cell_idx(int line, int pos, int size);
-int		next_cyclic_pos(int mask, int start);
-int		remove_line_position(t_node_state *state, int line, int pos,
-			int val);
+int	line_cell_idx(int line, int pos, int size);
 
 #endif

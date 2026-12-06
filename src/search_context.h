@@ -28,14 +28,14 @@ typedef struct s_search_scope
 }	t_search_scope;
 
 void	enter_lookahead(t_node_state *node, t_lookahead_ctx *ctx,
-			t_selectivity_level selectivity, t_search_scope *saved);
+			unsigned int lines, t_search_scope *saved);
 void	leave_lookahead(t_node_state *node, const t_search_scope *saved);
 int		enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 			t_node_state *saved);
 void	init_root_search_policy(t_node_state *node);
 void	leave_probe(t_solver_state *puzzle, const t_node_state *saved);
 void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
-			t_check_mode mode, int is_neg);
+			int is_neg);
 void	enter_search_child(t_solver_state *puzzle, t_node_transition next,
 			t_sol_count solutions_found);
 void	leave_search_child(t_solver_state *puzzle);

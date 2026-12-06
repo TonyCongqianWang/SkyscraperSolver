@@ -27,6 +27,3 @@ double	g_sel_blend_period_s9 = 3.4;
 double	g_sel_sort_period_le7 = 1;
 double	g_sel_sort_period_s8 = 0;
 double	g_sel_sort_period_s9 = 0.96;
-double	g_sel_line_sort_period_le7 = 4.84;
-double	g_sel_line_sort_period_s8 = 3.4;
-double	g_sel_line_sort_period_s9 = 2.92;

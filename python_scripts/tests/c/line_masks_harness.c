@@ -1,12 +1,18 @@
-/* Differential test of line-digit position mask propagation (#79).
+/* Differential test of worklist Latin propagation (#79, #80).
  *
- * The reference below is the former scalar Latin propagation: every
+ * The reference below is the former scalar recursive propagation (except
+ * that assigning a cell its current value is a no-op, as in update_domains): every
  * assignment attempts all 3 * (N - 1) invalidations in cyclic scan order and
  * hidden singles are located by scanning the whole line. Random sequences of
- * assignments and removals, including conflicting ones, are applied to a
- * reference node and a candidate node; every observable domain field, the
- * dirty-constraint stack, change flags and last_set_idx must stay identical
- * after each operation, and the candidate's position masks must equal the
+ * assignments, single removals and removal batches, including conflicting
+ * ones, are applied to a reference node and a candidate node.
+ *
+ * The candidate removes candidates through its masks and places the singles
+ * they create from a queue, so it visits them in a different order. The
+ * singles closure does not depend on that order: after each operation both
+ * nodes must agree on validity, and a valid candidate must match every
+ * domain field, entropy and dirty line.
+ * last_set_idx is order-dependent and not compared. The candidate's position masks must equal the
  * transposed cell domains for every line and digit.
  *
  * The reference also keeps the former stored cell bounds, updated by a scalar
@@ -17,6 +23,8 @@
  */
 #include "puzzle_init.h"
 #include "grid_manipulation.h"
+#include "grid_interface.h"
+#include "singles_queue.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
 #include "bit_ops.h"
@@ -115,8 +123,6 @@ static void ref_set_invalid(t_node_state *s, int cell, int val)
         ref_update_bounds(s, cell);
         ref_decrement_cell(s, cell);
         ref_decrement_constr(s, cell, val);
-        s->rows_invalid_since_prune |= (1 << (cell / s->size));
-        s->cols_invalid_since_prune |= (1 << (cell % s->size));
     }
 }
 
@@ -127,14 +133,14 @@ static void ref_set_val(t_node_state *s, int cell, int val)
     n = s->size;
     /* #79: inadmissible assignments are rejected up front (the former code
      * only noticed them if a line peer later took the same value). */
+    if (s->domain.vals[cell] == val)
+        return;
     if (s->domain.vals[cell] != 0 || !is_valid_value(s, cell, val))
     {
         s->domain.is_invalid = 1;
         return;
     }
     s->domain.vals[cell] = val;
-    s->rows_changed_since_prune |= (1 << (cell / n));
-    s->cols_changed_since_prune |= (1 << (cell % n));
     s->domain.num_unset--;
     s->last_set_idx = cell;
     for (counter = 0; counter < n - 1; counter++)
@@ -226,8 +232,11 @@ static void compare(int size, int step)
     const t_domain_state *b = &g_new.domain;
     int line, d, p, cell, want;
 
+    if (a->is_invalid != b->is_invalid)
+        fail("validity", size, step);
+    if (b->is_invalid)
+        return;
     if (a->num_unset != b->num_unset || a->is_complete != b->is_complete
-        || a->is_invalid != b->is_invalid
         || a->remaining_entropy != b->remaining_entropy)
         fail("scalars", size, step);
     if (memcmp(a->vals, b->vals, sizeof(a->vals))
@@ -235,15 +244,7 @@ static void compare(int size, int step)
                   sizeof(a->valid_val_bmps)))
         fail("domains", size, step);
     compare_counts(size, step);
-    if (g_ref.last_set_idx != g_new.last_set_idx
-        || g_ref.rows_changed_since_prune != g_new.rows_changed_since_prune
-        || g_ref.cols_changed_since_prune != g_new.cols_changed_since_prune
-        || g_ref.rows_invalid_since_prune != g_new.rows_invalid_since_prune
-        || g_ref.cols_invalid_since_prune != g_new.cols_invalid_since_prune
-        || g_ref.dirty_constrs.count != g_new.dirty_constrs.count
-        || g_ref.dirty_constrs.in_stack_bmp != g_new.dirty_constrs.in_stack_bmp
-        || memcmp(g_ref.dirty_constrs.entries, g_new.dirty_constrs.entries,
-                  (size_t)g_ref.dirty_constrs.count))
+    if (g_ref.dirty_lines != g_new.dirty_lines)
         fail("metadata", size, step);
     compare_bounds(size, step);
     for (line = 0; line < 2 * size; line++)
@@ -272,9 +273,38 @@ static unsigned int next_rand(void)
     return g_rng;
 }
 
+/* A removal batch is propagated once at the end, the way the visibility DP
+ * applies its prunes; the reference propagates after every removal. */
+/* One assignment or removal through the domain propagation entry point. */
+static void apply_one(t_grid_op op, int cell, int val)
+{
+    t_grid_update update;
+
+    update.cell_idx = cell;
+    update.val = val;
+    update_domains(&g_new, op, &update, 1);
+}
+
+static void run_batch(int size, int cell, int val)
+{
+    t_grid_update batch[8];
+    int i, count;
+
+    count = 2 + (int)(next_rand() % 5);
+    for (i = 0; i < count; i++)
+    {
+        ref_set_invalid(&g_ref, cell, val);
+        batch[i].cell_idx = cell;
+        batch[i].val = val;
+        cell = (int)(next_rand() % (unsigned int)(size * size));
+        val = (int)(next_rand() % (unsigned int)size) + 1;
+    }
+    update_domains(&g_new, GRID_REMOVE, batch, count);
+}
+
 static void run_sequence(int size, int ops)
 {
-    int step, cell, val, line;
+    int step, cell, val, line, kind;
 
     for (line = 0; line < 2 * size; line++)
     {
@@ -297,17 +327,20 @@ static void run_sequence(int size, int ops)
     {
         cell = (int)(next_rand() % (unsigned int)(size * size));
         val = (int)(next_rand() % (unsigned int)size) + 1;
-        if (next_rand() % 3 == 0)
+        kind = (int)(next_rand() % 6);
+        if (kind < 2)
         {
             /* Includes assignments to filled cells and removed values. */
             ref_set_val(&g_ref, cell, val);
-            set_grid_val_internal(&g_new, cell, val, 0);
+            apply_one(GRID_ASSIGN, cell, val);
         }
-        else
+        else if (kind < 5)
         {
             ref_set_invalid(&g_ref, cell, val);
-            set_value_invalid_internal(&g_new, cell, val);
+            apply_one(GRID_REMOVE, cell, val);
         }
+        else
+            run_batch(size, cell, val);
         compare(size, step);
     }
 }

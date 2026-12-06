@@ -58,7 +58,7 @@ static void fill_latin(void)
     {
         int value = (i / puzzle.size + i % puzzle.size) % puzzle.size + 1;
         if (puzzle.cur_node->domain.vals[i] == 0)
-            set_cell_val(&puzzle, i, value, g_check_none);
+            set_cell_val(&puzzle, i, value);
         assert(puzzle.cur_node->domain.vals[i] == value);
     }
     check_grid(puzzle.cur_node);

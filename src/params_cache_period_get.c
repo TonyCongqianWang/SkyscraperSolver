@@ -18,7 +18,6 @@ static void	get_le7_periods(double *scales)
 	scales[1] = g_sel_rescore_period_le7;
 	scales[2] = g_sel_blend_period_le7;
 	scales[3] = g_sel_sort_period_le7;
-	scales[4] = g_sel_line_sort_period_le7;
 }
 
 static void	get_s8_periods(double *scales)
@@ -27,7 +26,6 @@ static void	get_s8_periods(double *scales)
 	scales[1] = g_sel_rescore_period_s8;
 	scales[2] = g_sel_blend_period_s8;
 	scales[3] = g_sel_sort_period_s8;
-	scales[4] = g_sel_line_sort_period_s8;
 }
 
 static void	get_s9_periods(double *scales)
@@ -36,7 +34,6 @@ static void	get_s9_periods(double *scales)
 	scales[1] = g_sel_rescore_period_s9;
 	scales[2] = g_sel_blend_period_s9;
 	scales[3] = g_sel_sort_period_s9;
-	scales[4] = g_sel_line_sort_period_s9;
 }
 
 double	get_sel_period_scale(int size)

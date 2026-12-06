@@ -24,10 +24,10 @@ void	consume_child_result(t_solver_state *puzzle,
 		return ;
 	if (transition->is_neg)
 		set_cell_val(puzzle, transition->next.cell_idx,
-			transition->next.cell_val, g_check_constr);
+			transition->next.cell_val);
 	else
 		set_cell_invalid(puzzle, transition->next.cell_idx,
-			transition->next.cell_val, g_check_constr);
+			transition->next.cell_val);
 }
 
 void	finish_candidate_search(t_sol_info *result, const t_node_state *node)

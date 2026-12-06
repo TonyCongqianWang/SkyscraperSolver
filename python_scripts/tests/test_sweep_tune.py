@@ -23,12 +23,14 @@ class SweepTests(unittest.TestCase):
     def test_strategy_subsections_are_disjoint_complete_and_at_most_20(self):
         groups = STRATEGY_PARAM_GROUPS
         expected_counts = {
-            'prune-global': 5,
-            'prune-grid': 11,
-            'prune-line': 20,
+            'prune-method': 15,
+            'prune-line': 10,
+            'check-lookahead': 15,
+            'check-main': 15,
             'lookahead-continue': 10,
+            'main-continue': 10,
             'period-base': 12,
-            'period-tiers': 10,
+            'period-matrix': 10,
             'effective-depth': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
@@ -53,7 +55,7 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            self.assertEqual(len(names), 22)
+            self.assertEqual(len(names), 19)
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))
@@ -113,13 +115,13 @@ class SweepTests(unittest.TestCase):
                 candidate = dict(values, **{name: value})
                 self.assertLessEqual(candidate[low], candidate[high] + .05)
                 self.assertEqual(candidate[high if name == low else low], values[high if name == low else low])
-        grid = sweep.candidate_values('PRUNE_MIN_ENTROPY_GLOBAL_P25', values, 1e-12)
+        grid = sweep.candidate_values('PRUNE_MIN_ENTROPY_D1_P25', values, 1e-12)
         self.assertEqual(len(grid), 1)
         self.assertEqual(len(next(iter(grid.values()))), 9)
 
     def test_finer_grid_covers_half_width_probes_and_total_scales_allow_1500(self):
         values = sweep.default_values()
-        name = 'GLOBAL_ENTROPY_MULTIPLIER_S8'
+        name = 'WEIGHT_CELL_CONSTR_RATIO_S8'
         _, low, high, _, _, scale = sweep.PARAMETERS[name]
         values[name] = (low + high) / 2
         width = (high - low) * scale * .03
@@ -168,7 +170,7 @@ class SweepTests(unittest.TestCase):
                 if skip:
                     argv.append('--no-compare')
                 with patch.object(sweep, 'output_path', return_value=path), \
-                     patch.object(sweep, 'active_parameters', return_value=['GLOBAL_ENTROPY_MULTIPLIER_LE7']), \
+                     patch.object(sweep, 'active_parameters', return_value=['WEIGHT_CELL_CONSTR_RATIO_LE7']), \
                      patch.object(sweep.spsa, 'load_datasets', return_value=data) as load, \
                      patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.01] * len(tasks), [500] * len(tasks))), \
                      patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
@@ -185,7 +187,7 @@ class SweepTests(unittest.TestCase):
 
     def test_sequential_updates_cache_no_move_and_preserve_frozen_parameters(self):
         values = sweep.default_values()
-        names = ['GLOBAL_ENTROPY_MULTIPLIER_S9', 'WEIGHT_TOTAL_SCALE_S9']
+        names = ['WEIGHT_CELL_CONSTR_RATIO_S9', 'WEIGHT_TOTAL_SCALE_S9']
         targets = {}
         for name in names:
             _, low, high, _, _, scale = sweep.PARAMETERS[name]
@@ -215,7 +217,7 @@ class SweepTests(unittest.TestCase):
         def objective(candidate, sizes):
             calls.append(sizes)
             return {s: dict(score=float(s)) for s in sizes}
-        final, _, _ = sweep.coordinate_sweep(values, ['GLOBAL_ENTROPY_MULTIPLIER_S8'],
+        final, _, _ = sweep.coordinate_sweep(values, ['WEIGHT_CELL_CONSTR_RATIO_S8'],
                 [8, 9], objective, random.Random(1), .03, log=lambda *_: None)
         self.assertEqual(calls[0], [8, 9])
         self.assertTrue(all(s == [8] for s in calls[1:]))

@@ -14,22 +14,13 @@
 #include "grid_manipulation.h"
 #include "grid_availability.h"
 #include "grid_update.h"
-#include "grid_availability.h"
-#include "check_node_validity.h"
 #include "push_dirty_constraints.h"
-#include "entropy.h"
-#include "line_masks.h"
-#include "bit_ops.h"
-
-static void	update_availability(t_node_state *state, int cell_idx, int val);
 
 /*
-** An assignment must still be admissible: line masks only visit positions
-** whose digit is live, so an inadmissible value could not be detected later
-** by a peer in the same line as the former full line scans happened to do.
+** Places val without draining the singles it creates. The value must still
+** be admissible; the cell keeps only val and every line peer loses it.
 */
-void	set_grid_val_internal(t_node_state *state, int cell_idx, int val,
-			int check)
+void	assign_value(t_node_state *state, int cell_idx, int val)
 {
 	if (state->domain.vals[cell_idx] != 0
 		|| !is_valid_value(state, cell_idx, val))
@@ -39,83 +30,32 @@ void	set_grid_val_internal(t_node_state *state, int cell_idx, int val,
 	}
 	work_add(WORK_ASSIGNMENT, 1);
 	state->domain.vals[cell_idx] = val;
-	state->rows_changed_since_prune |= (1 << (cell_idx / state->size));
-	state->cols_changed_since_prune |= (1 << (cell_idx % state->size));
-	(void)check;
 	state->domain.num_unset--;
 	state->last_set_idx = cell_idx;
-	update_availability(state, cell_idx, val);
 	if (state->domain.num_unset == 0)
 		state->domain.is_complete = 1;
+	drop_other_values(state, cell_idx, val);
+	drop_line_peers(state, cell_idx % state->size, cell_idx / state->size,
+		val);
+	drop_line_peers(state, state->size + cell_idx / state->size,
+		cell_idx % state->size, val);
 	if (!state->domain.is_invalid)
 		push_dirty_constraints(state, cell_idx);
 }
 
-void	set_value_invalid_internal(t_node_state *state, int cell_idx, int val)
-{
-	int	old_count;
-
-	work_add(WORK_DOMAIN_INVALIDATION_ATTEMPT, 1);
-	if (state->domain.is_invalid)
-		return ;
-	if (state->domain.vals[cell_idx] == val)
-		state->domain.is_invalid = 1;
-	if (is_valid_value(state, cell_idx, val))
-	{
-		work_add(WORK_DOMAIN_INVALIDATION, 1);
-		old_count = bit_count(state->domain.valid_val_bmps[cell_idx]);
-		state->domain.remaining_entropy
-			-= state->solver->cell_entropy_delta[old_count];
-		state->domain.valid_val_bmps[cell_idx] &= ~(1 << (val - 1));
-		decrement_cell_num_valids(state, cell_idx, old_count - 1);
-		decrement_constr_num_valids(state, cell_idx, val);
-		state->rows_invalid_since_prune |= (1 << (cell_idx / state->size));
-		state->cols_invalid_since_prune |= (1 << (cell_idx % state->size));
-	}
-}
-
 /*
-** Invalidate val at every other live position of the line, in the cyclic
-** order of the former full scan from start. Positions whose bit is already
-** clear were no-ops; the mask is re-read after each recursive update.
+** Removes val without draining. Removing the value of an assigned cell
+** empties its domain and invalidates the node.
 */
-static void	invalidate_in_line(t_node_state *state, int line, int start,
-				int val)
+void	remove_value(t_node_state *state, int cell_idx, int val)
 {
-	int	todo;
-	int	pos;
-
-	todo = ((1 << state->size) - 1) & ~(1 << start);
-	while (!state->domain.is_invalid)
-	{
-		pos = next_cyclic_pos(state->domain.constrs.positions[line][val - 1]
-				& todo, start);
-		if (pos < 0)
-			return ;
-		todo &= ~(1 << pos);
-		set_value_invalid_internal(state,
-			line_cell_idx(line, pos, state->size), val);
-	}
-}
-
-/* Remove the other digits of the cell in cyclic order after val. */
-static void	update_availability(t_node_state *state, int cell_idx, int val)
-{
-	int	todo;
-	int	digit;
-
-	todo = ((1 << state->size) - 1) & ~(1 << (val - 1));
-	while (!state->domain.is_invalid)
-	{
-		digit = next_cyclic_pos(state->domain.valid_val_bmps[cell_idx]
-				& todo, val - 1);
-		if (digit < 0)
-			break ;
-		todo &= ~(1 << digit);
-		set_value_invalid_internal(state, cell_idx, digit + 1);
-	}
-	invalidate_in_line(state, cell_idx % state->size,
+	work_add(WORK_DOMAIN_INVALIDATION_ATTEMPT, 1);
+	if (state->domain.is_invalid
+		|| !is_valid_value(state, cell_idx, val))
+		return ;
+	drop_cell_value(state, cell_idx, val);
+	drop_line_position(state, cell_idx % state->size,
 		cell_idx / state->size, val);
-	invalidate_in_line(state, state->size + cell_idx / state->size,
+	drop_line_position(state, state->size + cell_idx / state->size,
 		cell_idx % state->size, val);
 }

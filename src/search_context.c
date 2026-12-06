@@ -16,7 +16,7 @@
 #include "node_selection_transition.h"
 
 void	enter_lookahead(t_node_state *node, t_lookahead_ctx *ctx,
-			t_selectivity_level selectivity, t_search_scope *saved)
+			unsigned int lines, t_search_scope *saved)
 {
 	saved->policy = node->search_policy;
 	saved->cursor = node->lookahead_ctx;
@@ -24,7 +24,7 @@ void	enter_lookahead(t_node_state *node, t_lookahead_ctx *ctx,
 	node->search_policy.mode = SEARCH_LOOKAHEAD;
 	node->search_policy.branch.cache_refresh = CACHE_REFRESH_REQUIRED;
 	node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
-	ctx->selectivity = selectivity;
+	ctx->lines = lines;
 	node->lookahead_ctx = ctx;
 }
 
@@ -50,7 +50,7 @@ void	set_search_bounds(t_node_state *node, int max_depth, int target)
 void	init_root_search_policy(t_node_state *node)
 {
 	node->search_policy.mode = SEARCH_DFS;
-	node->search_policy.leaf_check_mode = g_check_constr;
+	node->search_policy.check = g_check_constr;
 	node->search_policy.branch.cache_refresh = CACHE_REFRESH_STALE;
 	node->search_policy.branch.eligibility = CANDIDATES_VALID;
 	node->search_policy.limits.max_solutions = node->solver->max_solutions;

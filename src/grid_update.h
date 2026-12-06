@@ -5,8 +5,8 @@
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2025/01/30 19:48:43 by towang            #+#    #+#             */
-/*   Updated: 2025/01/31 00:17:45 by towang           ###   ########.fr       */
+/*   Created: 2026/07/06 16:44:00 by towang            #+#    #+#             */
+/*   Updated: 2026/07/06 16:44:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,8 +14,9 @@
 # define GRID_UPDATE_H
 # include "puzzle_structs.h"
 
-void	decrement_constr_num_valids(t_node_state *state, int cell_idx, int val);
-void	decrement_cell_num_valids(t_node_state *state, int idx,
-			int num_valids_cell);
+void	drop_cell_value(t_node_state *state, int cell, int val);
+void	drop_line_position(t_node_state *state, int line, int pos, int val);
+void	drop_other_values(t_node_state *state, int cell, int val);
+void	drop_line_peers(t_node_state *state, int line, int pos, int val);
 
 #endif

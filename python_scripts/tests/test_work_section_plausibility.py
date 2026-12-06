@@ -18,8 +18,8 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         names = calibration.COUNTER_NAMES
         return {
             "seconds_per_count": {name: (
-                2e-6 if name == "line_score"
-                else 3e-7 if name == "line_score_value" else 0.0)
+                2e-6 if name == "cache_pair_copy_call"
+                else 3e-7 if name == "cache_pair_copy" else 0.0)
                 for name in names},
             "collinearity": {"groups": [
                 {"name": name, "members": [name],
@@ -28,7 +28,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         }
 
     def test_parse_v1_sampled_cpu_timing_and_volume(self):
-        i = calibration.COUNTER_NAMES.index("line_score")
+        i = calibration.COUNTER_NAMES.index("cache_pair_copy_call")
         source = [
             f"WORK_MICRO v1 counter={i} calls=128 samples=2 "
             "ticks=5000 clock_ticks_per_second=1000000000 sampled_volume=18"
@@ -53,7 +53,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         for samples, volume in [(1, 8), (3, 9), (5, 24), (9, 60)]:
             expected = 2e-6 * samples + 3e-7 * volume
             rows.append({"micro_sections": [{
-                "section": "line_score",
+                "section": "cache_pair_copy_call",
                 "samples": samples,
                 "sampled_volume": volume,
                 "sampled_cpu_seconds": expected * 1.4,
@@ -61,7 +61,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         result = summarize_plausibility(rows, model, calibration.COUNTER_NAMES)
         self.assertAlmostEqual(result["plausibility_score"], 1.0)
         self.assertEqual(result["scored_sections"], 1)
-        section = result["sections"]["line_score"]
+        section = result["sections"]["cache_pair_copy_call"]
         self.assertAlmostEqual(section["pearson_r"], 1.0)
         self.assertAlmostEqual(section["measured_to_model_ratio"], 1.4)
         self.assertEqual(section["total_sampled_packages"], 18)
@@ -86,16 +86,16 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
 
     def test_zero_coefficients_and_timing_do_not_fake_correlation(self):
         model = self._model()
-        model["seconds_per_count"]["line_score"] = 0.0
-        model["seconds_per_count"]["line_score_value"] = 0.0
+        model["seconds_per_count"]["cache_pair_copy_call"] = 0.0
+        model["seconds_per_count"]["cache_pair_copy"] = 0.0
         rows = [
             {"micro_sections": [{
-                "section": "line_score", "samples": i,
+                "section": "cache_pair_copy_call", "samples": i,
                 "sampled_volume": 8 * i, "sampled_cpu_seconds": i * 0.1,
             }]} for i in (1, 2, 3)]
         result = summarize_plausibility(rows, model, calibration.COUNTER_NAMES)
         self.assertIsNone(result["plausibility_score"])
-        self.assertIsNone(result["sections"]["line_score"]["pearson_r"])
+        self.assertIsNone(result["sections"]["cache_pair_copy_call"]["pearson_r"])
 
     def test_optional_timing_binary_matches_counters(self):
         puzzles = calibration.read_puzzles(

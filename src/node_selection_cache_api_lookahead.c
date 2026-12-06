@@ -16,8 +16,16 @@
 #include "node_selection_eval.h"
 #include "grid_availability.h"
 
-static int	scan_lookahead_pass(t_solver_state *puzzle, t_node_transition *next,
-				int pass)
+static int	is_cell_scheduled(const t_node_state *node, int cell_idx)
+{
+	unsigned int	lines;
+
+	lines = node->lookahead_ctx->lines;
+	return (((lines >> (cell_idx % node->size))
+			| (lines >> (node->size + cell_idx / node->size))) & 1u);
+}
+
+static int	scan_lookahead(t_solver_state *puzzle, t_node_transition *next)
 {
 	t_node_state		*node;
 	int					cell_idx;
@@ -30,15 +38,12 @@ static int	scan_lookahead_pass(t_solver_state *puzzle, t_node_transition *next,
 		entry = node->order_cache->items.entries[
 			node->lookahead_ctx->curr_index];
 		cell_idx = entry.cell_idx;
-		if (is_cell_empty(node, cell_idx)
-			&& node->lookahead_ctx->cell_passes[cell_idx] == pass)
+		if (is_cell_empty(node, cell_idx) && is_cell_scheduled(node, cell_idx)
+			&& is_valid_value(node, cell_idx, entry.cell_val)
+			&& !is_lookahead_assignment_marked(node->lookahead_ctx, entry))
 		{
-			if (is_valid_value(node, cell_idx, entry.cell_val)
-				&& !is_lookahead_assignment_marked(node->lookahead_ctx, entry))
-			{
-				*next = entry;
-				return (1);
-			}
+			*next = entry;
+			return (1);
 		}
 		node->lookahead_ctx->curr_index++;
 	}
@@ -77,24 +82,9 @@ static void	update_resume_index(t_node_state *node, t_node_transition *next)
 
 int	get_next_lookahead(t_solver_state *puzzle, t_node_transition *next)
 {
-	t_node_state	*node;
-	int				max_pass;
-
-	node = puzzle->cur_node;
 	if (next->cell_idx >= 0)
-		update_resume_index(node, next);
+		update_resume_index(puzzle->cur_node, next);
 	else
-	{
-		node->lookahead_ctx->curr_pass = 1;
-		node->lookahead_ctx->curr_index = 0;
-	}
-	max_pass = get_max_allowed_pass(node->lookahead_ctx->selectivity);
-	while (node->lookahead_ctx->curr_pass <= max_pass)
-	{
-		if (scan_lookahead_pass(puzzle, next, node->lookahead_ctx->curr_pass))
-			return (1);
-		node->lookahead_ctx->curr_pass++;
-		node->lookahead_ctx->curr_index = 0;
-	}
-	return (0);
+		puzzle->cur_node->lookahead_ctx->curr_index = 0;
+	return (scan_lookahead(puzzle, next));
 }
