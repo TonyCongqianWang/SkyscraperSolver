@@ -15,6 +15,7 @@
 #include "params_double.h"
 #include "tree_search.h"
 #include "solution_info.h"
+#include "prune_check_constr.h"
 
 static t_solver_state puzzle;
 
@@ -202,6 +203,28 @@ static void restore_min_entropy(int b, const int *saved)
         g_depth_prune_min_entropy[method][b] = saved[method];
 }
 
+/* Any visibility-DP run restarts the propagation clock of its line; a line
+ * the entropy limits reject keeps its clock. */
+static void check_dp_run_resets_clock(void)
+{
+    t_constr_limits limits = {0.0, 1.0, 0};
+    int before;
+
+    memset(&puzzle, 0, sizeof(puzzle));
+    assert(init_puzzle(&puzzle, 4, 0));
+    puzzle.constraint_pairs[1].fwd_val = 4;
+    before = line_potential(puzzle.cur_node, 1);
+    limits.global_min_entropy = INT_MAX;
+    process_constraint(&puzzle, 1, 4, &limits);
+    assert(puzzle.cur_node->sched_marks[PRUNE_CONSTR][1] == SCHED_MARK_UNSET);
+    limits.global_min_entropy = 0;
+    process_constraint(&puzzle, 1, 4, &limits);
+    assert(puzzle.cur_node->sched_marks[PRUNE_CONSTR][1] == before);
+    assert(line_potential(puzzle.cur_node, 1) < before);
+    assert(puzzle.cur_node->sched_marks[PRUNE_D1][1] == SCHED_MARK_UNSET);
+    free_solution_storage(&puzzle);
+}
+
 static int expected_methods(int *methods)
 {
     int count = 0, method;
@@ -346,6 +369,7 @@ int main(void)
     check_sides(0, 1);
     check_sides(2, 1);
     check_line_schedule();
+    check_dp_run_resets_clock();
     check_extra_dispatch();
     check_pruning_before_branch(0);
     check_pruning_before_branch(1);

@@ -13,6 +13,7 @@
 #include "prune_check_constr.h"
 #include "constraint_selection.h"
 #include "check_node_validity.h"
+#include "pruning_schedule.h"
 
 static int	do_prop(t_solver_state *puzzle, int *clues, int *grid, int *rev)
 {
@@ -32,6 +33,11 @@ static int	do_prop(t_solver_state *puzzle, int *clues, int *grid, int *rev)
 	return (changed);
 }
 
+/*
+** Runs the visibility DP on a line whose entropy passes the limits. Every
+** run restarts the propagation method's clock on the line, whether it came
+** from the method itself or from a validity check.
+*/
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
 		const t_constr_limits *limits)
 {
@@ -41,6 +47,7 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 
 	if (!check_ratios(puzzle, idx, size, limits))
 		return (0);
+	mark_line_run(puzzle->cur_node, PRUNE_CONSTR, idx);
 	set_active_constraint(puzzle, idx);
 	clues[0] = puzzle->constr_bounds.cur_c_pair.fwd_val;
 	clues[1] = puzzle->constr_bounds.cur_c_pair.bwd_val;
