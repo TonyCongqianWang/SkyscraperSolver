@@ -20,6 +20,7 @@ void	init_order_stacks(t_solver_state *puzzle)
 	t_node_order	*order;
 
 	puzzle->order_stack.top_idx = 0;
+	puzzle->order_stack.built_top = 0;
 	stack_idx = -1;
 	while (++stack_idx < MAX_STACK_DEPTH)
 	{

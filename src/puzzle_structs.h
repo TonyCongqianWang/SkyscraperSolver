@@ -80,6 +80,7 @@ typedef struct s_node_orders_stack
 {
 	t_node_order	orders[MAX_STACK_DEPTH];
 	int				top_idx;
+	int				built_top;
 }		t_node_orders_stack;
 
 typedef struct s_line_priority

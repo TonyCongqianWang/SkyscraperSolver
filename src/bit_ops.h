@@ -14,8 +14,8 @@
 # define BIT_OPS_H
 
 /*
-** Portable bit queries for domain and position masks (at most 16 bits).
-** Index queries return -1 for an empty mask.
+** Portable bit queries for domain and position masks. Only the low
+** MAX_SIZE (9) bits are read. Index queries return -1 for an empty mask.
 */
 int		lowest_bit_idx(int mask);
 int		highest_bit_idx(int mask);

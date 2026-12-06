@@ -42,12 +42,12 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	int				rev_indices[MAX_SIZE];
 	int				clues[2];
 
+	if (!check_ratios(puzzle, idx, size, limits))
+		return (0);
 	set_active_constraint(puzzle, idx);
 	clues[0] = puzzle->constr_bounds.cur_c_pair.fwd_val;
 	clues[1] = puzzle->constr_bounds.cur_c_pair.bwd_val;
 	copy_indices(puzzle, grid_indices, rev_indices, size);
-	if (!check_ratios(puzzle, idx, size, limits))
-		return (0);
 	return (do_prop(puzzle, clues, grid_indices, rev_indices));
 }
 

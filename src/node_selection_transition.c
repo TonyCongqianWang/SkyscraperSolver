@@ -22,9 +22,14 @@ void	init_node_transition(t_node_transition *tr)
 	tr->num_valids_cell = 0;
 }
 
+/*
+** Slots above built_top already have build_depth -1, so only the slots
+** between the current order and built_top need resetting.
+*/
 void	sync_cache_stacks(t_solver_state *puzzle)
 {
 	int				idx;
+	int				top;
 	t_node_order	*stack;
 
 	if (puzzle->cur_node->order_cache)
@@ -32,7 +37,10 @@ void	sync_cache_stacks(t_solver_state *puzzle)
 		stack = &puzzle->order_stack.orders[0];
 		idx = puzzle->cur_node->order_cache - stack;
 		puzzle->order_stack.top_idx = idx;
-		while (++idx < MAX_STACK_DEPTH)
+		top = puzzle->order_stack.built_top;
+		if (top > idx)
+			puzzle->order_stack.built_top = idx;
+		while (++idx <= top)
 			puzzle->order_stack.orders[idx].state.build_depth = -1;
 	}
 }

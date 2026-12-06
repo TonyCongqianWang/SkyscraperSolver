@@ -226,6 +226,89 @@ static void test_solution_counts_with_independent_reuse(void)
     g_sel_period_scale_le7 = 1;
 }
 
+static void test_probe_record_uses_scan_index_with_fallback(void)
+{
+    t_node_order *cache;
+    t_transition_meta before[MAX_TRANSITIONS];
+    t_lookahead_ctx ctx;
+    t_node_transition next;
+    int k;
+    reset();
+    cache = puzzle.cur_node->order_cache;
+    assert(cache->items.count > 2);
+    memcpy(before, cache->items.meta, sizeof(before));
+    k = cache->items.count - 1;
+    next = cache->items.entries[k];
+    memset(&ctx, 0, sizeof(ctx));
+    puzzle.cur_node->lookahead_ctx = &ctx;
+    ctx.curr_index = k;
+    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 11);
+    assert(cache->items.meta[k].entropy_neg == 11);
+    /* A stale scan index falls back to the matching entry. */
+    ctx.curr_index = 0;
+    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_POS, 22);
+    assert(cache->items.meta[k].entropy_pos == 22);
+    ctx.curr_index = cache->items.count + 5;
+    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 33);
+    assert(cache->items.meta[k].entropy_neg == 33);
+    puzzle.cur_node->lookahead_ctx = NULL;
+    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_POS, 44);
+    assert(cache->items.meta[k].entropy_pos == 44);
+    before[k] = cache->items.meta[k];
+    assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
+    /* An absent transition records nothing. */
+    next.cell_val = 99;
+    puzzle.cur_node->lookahead_ctx = &ctx;
+    ctx.curr_index = k;
+    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 55);
+    assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
+    puzzle.cur_node->lookahead_ctx = NULL;
+    free_solution_storage(&puzzle);
+}
+
+static void assert_slots_unbuilt_above(int idx)
+{
+    while (++idx < MAX_STACK_DEPTH)
+        assert(puzzle.order_stack.orders[idx].state.build_depth == -1);
+}
+
+static void test_sync_resets_every_slot_above_current(void)
+{
+    int d;
+    reset();
+    for (d = 1; d <= 3; d++)
+    {
+        puzzle.node_stack[d] = puzzle.node_stack[d - 1];
+        puzzle.cur_node = &puzzle.node_stack[d];
+        puzzle.cur_node->tree.depth = d;
+        puzzle.node_stack_top = d;
+        isolate_node_order(&puzzle);
+    }
+    assert(puzzle.order_stack.top_idx == 4);
+    assert(puzzle.order_stack.built_top == 4);
+    assert(puzzle.order_stack.orders[4].state.build_depth == 3);
+    puzzle.cur_node = &puzzle.node_stack[1];
+    puzzle.node_stack_top = 1;
+    sync_cache_stacks(&puzzle);
+    assert(puzzle.order_stack.top_idx == 2);
+    assert(puzzle.order_stack.built_top == 2);
+    assert(puzzle.order_stack.orders[2].state.build_depth == 1);
+    assert_slots_unbuilt_above(2);
+    /* Rebuilding a deeper slot raises the mark again. */
+    puzzle.node_stack[2] = puzzle.node_stack[1];
+    puzzle.cur_node = &puzzle.node_stack[2];
+    puzzle.cur_node->tree.depth = 2;
+    puzzle.node_stack_top = 2;
+    isolate_node_order(&puzzle);
+    assert(puzzle.order_stack.built_top == 3);
+    puzzle.cur_node = &puzzle.node_stack[0];
+    puzzle.node_stack_top = 0;
+    sync_cache_stacks(&puzzle);
+    assert(puzzle.order_stack.top_idx == 1);
+    assert_slots_unbuilt_above(1);
+    free_solution_storage(&puzzle);
+}
+
 int main(void)
 {
     test_probe_scores_do_not_reorder_or_recollect();
@@ -234,5 +317,7 @@ int main(void)
     test_line_order_has_its_own_period();
     test_period_scales_are_size_specific();
     test_solution_counts_with_independent_reuse();
+    test_probe_record_uses_scan_index_with_fallback();
+    test_sync_resets_every_slot_above_current();
     return 0;
 }

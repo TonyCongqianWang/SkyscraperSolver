@@ -16,7 +16,6 @@
 
 /* Bitmasks and counters. */
 typedef uint16_t			t_u16;
-typedef uint32_t			t_u32;
 typedef uint64_t			t_u64;
 typedef uint64_t			t_sol_count;
 typedef uint64_t			t_node_count;

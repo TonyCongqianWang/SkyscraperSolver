@@ -31,7 +31,8 @@ GROUPS = {
         "test_lookahead_sides", "test_lookahead_verification",
         "test_negative_lookahead_guard", "test_robustness",
         "test_root_initialization", "test_search_outcomes",
-        "test_speculative_registration", "test_unified_search",
+        "test_speculative_registration", "test_stdin_mode",
+        "test_unified_search",
         "test_valid_depth", "test_visibility_dp",
     ),
     "tuning": (
