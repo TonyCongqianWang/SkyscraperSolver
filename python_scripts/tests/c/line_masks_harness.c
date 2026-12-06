@@ -10,9 +10,8 @@
  * they create from a queue, so it visits them in a different order. The
  * singles closure does not depend on that order: after each operation both
  * nodes must agree on validity, and a valid candidate must match every
- * domain field, entropy, change flag and the set of dirty constraints.
- * last_set_idx and the order of dirty entries are order-dependent and only
- * compared as a set. The candidate's position masks must equal the
+ * domain field, entropy, change flag and dirty line.
+ * last_set_idx is order-dependent and not compared. The candidate's position masks must equal the
  * transposed cell domains for every line and digit.
  *
  * The reference also keeps the former stored cell bounds, updated by a scalar
@@ -249,8 +248,7 @@ static void compare(int size, int step)
         || g_ref.cols_changed_since_prune != g_new.cols_changed_since_prune
         || g_ref.rows_invalid_since_prune != g_new.rows_invalid_since_prune
         || g_ref.cols_invalid_since_prune != g_new.cols_invalid_since_prune
-        || g_ref.dirty_constrs.count != g_new.dirty_constrs.count
-        || g_ref.dirty_constrs.in_stack_bmp != g_new.dirty_constrs.in_stack_bmp)
+        || g_ref.dirty_lines != g_new.dirty_lines)
         fail("metadata", size, step);
     compare_bounds(size, step);
     for (line = 0; line < 2 * size; line++)
