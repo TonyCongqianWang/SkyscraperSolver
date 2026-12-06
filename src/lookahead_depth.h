@@ -17,6 +17,6 @@
 
 /* Nesting rows: light, medium, heavy, extra {positive, negative} pairs. */
 /* Zero disables only the corresponding probe direction. */
-extern const t_probe_depth	g_probe_depths[][PRUNE_METHOD_COUNT];
+extern const t_probe_depth	g_probe_depths[][LOOKAHEAD_METHOD_COUNT];
 
 #endif
