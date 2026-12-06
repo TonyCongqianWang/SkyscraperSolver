@@ -19,8 +19,8 @@ t_probe_depth	get_probe_depth(int method, int nesting)
 
 	depth.positive = 0;
 	depth.negative = 0;
-	if (nesting < MAX_LOOKAHEAD_DEPTH)
-		depth = g_probe_depths[nesting][method];
+	if (method >= PRUNE_D1 && nesting < MAX_LOOKAHEAD_DEPTH)
+		depth = g_probe_depths[nesting][method - PRUNE_D1];
 	return (depth);
 }
 

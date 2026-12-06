@@ -13,12 +13,13 @@
 #include "lookahead_depth.h"
 
 /*
-** Probe depths per nesting level and pruning method: visibility
-** propagation never probes, D1 probes one assignment deep on both sides
-** and D3 is disabled.
+** Probe depths {positive, negative} per nesting level for the two lookahead
+** methods, D1 and D3. D1 probes one assignment deep on both sides; D3 is
+** disabled.
 */
-const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
-{{0, 0}, {1, 1}, {0, 0}},
-{{0, 0}, {1, 1}, {0, 0}},
-{{0, 0}, {1, 1}, {0, 0}}
+const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH][LOOKAHEAD_METHOD_COUNT]
+	= {
+{{1, 1}, {0, 0}},
+{{1, 1}, {0, 0}},
+{{1, 1}, {0, 0}}
 };
