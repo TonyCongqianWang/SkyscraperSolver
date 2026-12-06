@@ -24,6 +24,7 @@ static int	entry_matches(const t_node_order *cache, int i,
 ** Each (cell, value) occurs at most once in the order, so the lookahead
 ** scan index, which still points at the probed entry, locates it directly.
 ** The linear search is only a fallback if the order changed meanwhile.
+** Only D1, the scoring method, records observations.
 */
 void	node_order_record_probe(t_node_state *node, t_node_transition next,
 			t_lookahead_pass pass, int entropy)
@@ -32,11 +33,9 @@ void	node_order_record_probe(t_node_state *node, t_node_transition next,
 	int				i;
 
 	cache = node->order_cache;
-	if (!cache)
+	if (!cache || !node->lookahead_ctx || !node->lookahead_ctx->records_scores)
 		return ;
-	i = -1;
-	if (node->lookahead_ctx)
-		i = node->lookahead_ctx->curr_index;
+	i = node->lookahead_ctx->curr_index;
 	if (!entry_matches(cache, i, next))
 	{
 		i = 0;

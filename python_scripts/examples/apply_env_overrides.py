@@ -81,9 +81,6 @@ MATH_VARS = [
     ("g_depth_warp_2_le7", "DEPTH_WARP_2_LE7", "double"),
     ("g_depth_warp_2_s8", "DEPTH_WARP_2_S8", "double"),
     ("g_depth_warp_2_s9", "DEPTH_WARP_2_S9", "double"),
-    ("g_lookahead_score_age_limit_ratio_le7", "LOOKAHEAD_SCORE_AGE_LIMIT_RATIO_LE7", "double"),
-    ("g_lookahead_score_age_limit_ratio_s8", "LOOKAHEAD_SCORE_AGE_LIMIT_RATIO_S8", "double"),
-    ("g_lookahead_score_age_limit_ratio_s9", "LOOKAHEAD_SCORE_AGE_LIMIT_RATIO_S9", "double"),
 ]
 
 KNOT_NAMES = ["p00", "p1_64", "p25", "p50", "p100"]
@@ -106,8 +103,6 @@ DOUBLE_BASE_VARS = [
     "lookahead_continue_slope",
     "period_coef_scale",
     "period_coef_unset",
-    "period_tier_medium_mult",
-    "period_tier_heavy_mult",
     "constr_local_min_entropy",
     "constr_local_max_entropy",
     "lookahead_constr_local_min_entropy",
@@ -117,7 +112,13 @@ DOUBLE_BASE_VARS = [
 DOUBLE_VARS = [
     ("g_sel_period_coef_sqrt", "SEL_PERIOD_COEF_SQRT", "double"),
     ("g_sel_period_coef_inv", "SEL_PERIOD_COEF_INV", "double"),
+    ("g_sched_local_weight", "SCHED_LOCAL_WEIGHT", "double"),
 ]
+for waiting in ("constr", "d1", "d3"):
+    for since in ("constr", "d1", "d3"):
+        DOUBLE_VARS.append((f"g_period_matrix_{waiting}_{since}",
+                            f"PERIOD_MATRIX_{waiting}_{since}".upper(),
+                            "double"))
 for base in DOUBLE_BASE_VARS:
     env_base = base.upper().replace("_MULT", "_MULTIPLIER")
     for k in KNOT_NAMES:

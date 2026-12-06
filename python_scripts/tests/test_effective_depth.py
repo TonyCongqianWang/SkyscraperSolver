@@ -24,7 +24,7 @@ class EffectiveDepthTests(unittest.TestCase):
                 'params_depth_eval_int', 'params_depth_eval_double1',
                 'params_depth_eval_double2', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
                 'pruning_configs', 'lookahead_depth', 'prune_strat_cfg_setup',
-                'prune_strat_routing', 'prune_strat_initial',
+                'prune_strat_routing',
             ]
             subprocess.run(['gcc', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=undefined', '-fno-sanitize-recover=all',
@@ -60,7 +60,7 @@ class EffectiveDepthTests(unittest.TestCase):
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAMETER_MAPPING))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
-        self.assertEqual(len(schedule_names), 13 * 5)
+        self.assertEqual(len(schedule_names), 11 * 5)
         grid_thresholds = {name for name in physical
                            if name.startswith('PRUNE_MIN_ENTROPY_') and '_GRID' in name}
         for name in model_names | schedule_names | grid_thresholds:

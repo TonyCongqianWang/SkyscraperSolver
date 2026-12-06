@@ -14,16 +14,6 @@
 
 const t_check_mode g_check_constr = {
 	1, 0, 0, 0.0, {0.35, 0.70, 0}};
-static t_prune_routine_cfg captured;
-
-int run_pruning_routine(t_solver_state *p, const t_prune_routine_cfg *cfg, int tier)
-{
-	(void)p;
-	(void)tier;
-	captured = *cfg;
-	return (-100);
-}
-
 int prune_strat_depth_bucket(t_solver_state *p, int b)
 {
 	(void)p;
@@ -184,9 +174,7 @@ static void check_node_schedules(void)
 	assert(g_depth_min_entropy[b] == (int)(1000000*t + .5));
 	assert(node.tree.depth == 16);
 	node.tree.depth = 0;
-	assert(prune_current_step(&p) == -100); /* Initial path unchanged. */
-	p.prune_runs_count = 1;
-	assert(prune_current_step(&p) == 48); /* Root uses the same table. */
+	assert(prune_current_step(&p) == 48); /* The root uses the same table. */
 	node.domain.num_unset = 64;
 	assert(prune_current_step(&p) == 0);
 	node.domain.num_unset = 62;
@@ -245,7 +233,7 @@ static void check_scaling(void)
 		setup_scheduled_prune_cfg(&cfg, &lim, size);
 		check_scaled_cutoff(cfg.check_constr_global_min_entropy, e / 2);
 		check_scaled_cutoff(cfg.lookahead.check_mode.constr.global_min_entropy, e / 2);
-		init_prune_cfg(&cfg, 2, 0, size);
+		init_prune_cfg(&cfg, PRUNE_D1, 0, size);
 		assert(cfg.check_constr_global_min_entropy
 			== calc_effective_global_min_entropy(
 				g_initial_constr_global_min_entropy, size));
@@ -257,7 +245,7 @@ static void check_scaling(void)
 	setup_scheduled_prune_cfg(&cfg, &lim, 8);
 	check_scaled_cutoff(cfg.check_constr_global_min_entropy, e);
 	check_scaled_cutoff(cfg.lookahead.check_mode.constr.global_min_entropy, e);
-	init_prune_cfg(&cfg, 2, 0, 8);
+	init_prune_cfg(&cfg, PRUNE_D1, 0, 8);
 	assert(cfg.check_constr_global_min_entropy
 		== calc_effective_global_min_entropy(
 			g_initial_constr_global_min_entropy, 8));

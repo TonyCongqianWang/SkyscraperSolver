@@ -63,6 +63,3 @@ double	g_depth_warp_1_s9 = 0.521529158365865;
 double	g_depth_warp_2_le7 = 0.7716;
 double	g_depth_warp_2_s8 = 0.74984734606579;
 double	g_depth_warp_2_s9 = 0.760574690864289;
-double	g_lookahead_score_age_limit_ratio_le7 = 0.088417087;
-double	g_lookahead_score_age_limit_ratio_s8 = 0.088280448;
-double	g_lookahead_score_age_limit_ratio_s9 = 0.088257684;

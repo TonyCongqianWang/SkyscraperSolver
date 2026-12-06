@@ -19,7 +19,6 @@
 #include "node_selection_score.h"
 #include "transition_scoring.h"
 #include "solution_storage.h"
-#include "selectivity.h"
 #include "work_instrumentation.h"
 #include <limits.h>
 #include <stdio.h>
@@ -595,8 +594,6 @@ static void bench_cache_traversals(int repeats, int round)
 {
     int i;
     double start;
-    t_node_transition next;
-    t_node_select_config config;
     t_node_order *cache = &puzzle.order_stack.orders[0];
 
     for (i = 0; i < 49; i++)
@@ -609,31 +606,6 @@ static void bench_cache_traversals(int repeats, int round)
         sink += (unsigned long long)cache->items.count;
     }
     emit_individual("cache_build_cell_scan", round, 49 * repeats, start);
-    cache->items.count = 16;
-    for (i = 0; i < 16; i++)
-    {
-        cache->items.entries[i].cell_idx = i;
-        cache->items.entries[i].cell_val = 1;
-    }
-    config.selectivity = SELECTIVITY_VALUE_SET;
-    next.cell_idx = -1;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        next.cell_idx = -1;
-        get_next_from_cache(&puzzle, &next, &config);
-        barrier(cache);
-    }
-    emit_individual("cache_next_scan", round, 16 * repeats, start);
-    next = cache->items.entries[15];
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        next = cache->items.entries[15];
-        get_next_from_cache(&puzzle, &next, &config);
-        barrier(cache);
-    }
-    emit_individual("cache_resume_scan", round, 16 * repeats, start);
     prepare(7);
 }
 
@@ -659,7 +631,7 @@ static void bench_prune_line_scan(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        prune_check_constr(&puzzle, SELECTIVITY_NONE, &limits);
+        prune_check_constr(&puzzle, (1u << 14) - 1, &limits);
         barrier(order);
     }
     emit_individual("prune_line_scan", round, 14 * repeats, start);
@@ -852,9 +824,7 @@ static void bench_extra_counters(int repeats, int round)
     }
     node.lookahead_ctx = ctx;
     ctx->probe_pass = LOOKAHEAD_NONE;
-    ctx->selectivity = SELECTIVITY_VALUE_SET;
-    for (j = 0; j < 49; j++)
-        ctx->cell_passes[j] = 0;
+    ctx->lines = 0;
     before = work_get(WORK_LOOKAHEAD_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
