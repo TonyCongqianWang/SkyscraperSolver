@@ -12,26 +12,10 @@
 
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"
-#include "bit_ops.h"
-
-static int	line_entropy(const t_node_state *node, int line)
-{
-	int	entropy;
-	int	digit;
-
-	entropy = 0;
-	digit = -1;
-	while (++digit < node->size)
-		entropy += node->solver->constr_entropy_cum[
-			bit_count(node->domain.constrs.positions[line][digit])];
-	return (entropy);
-}
 
 /*
-** Line potential: global entropy plus the line's own entropy, weighted by
-** the number of lines so that a line carrying its share of the reduction
-** counts about as much as the global term. Lines with entropy left are
-** open.
+** Potentials of every line (see line_potential); lines with entropy left
+** are open.
 */
 void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 {
