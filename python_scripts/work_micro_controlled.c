@@ -392,7 +392,7 @@ static void check_assignment_batch(const char *path, int units,
                      assignments ? n : 0ULL);
     snprintf(label, sizeof(label), "%s_invalidation_attempts", path);
     check_work_units(label, WORK_DOMAIN_INVALIDATION_ATTEMPT, before[1],
-                     18ULL * n);
+                     assignments ? 0ULL : 18ULL * n);
     snprintf(label, sizeof(label), "%s_domain_invalidations", path);
     check_work_units(label, WORK_DOMAIN_INVALIDATION, before[2], 18ULL * n);
     snprintf(label, sizeof(label), "%s_dirty_enqueues", path);
@@ -458,7 +458,7 @@ static double time_gross_batch(int units)
     for (i = 0; i < units; i++)
     {
         node = assignment_clean;
-        set_grid_val_internal(&node, 0, 1, 0);
+        set_grid_val_internal(&node, 0, 1);
         barrier(&node);
         sink += (unsigned long long)node.domain.vals[0];
     }
