@@ -33,10 +33,25 @@ static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 		* (puzzle->squared_size - node->domain.num_unset));
 }
 
-static int	is_prunable(const t_node_state *node)
+/*
+** Nothing can run below the lowest method threshold, so most deep nodes
+** skip the line schedule altogether.
+*/
+static int	is_prunable(const t_node_state *node, int b)
 {
-	return (!node->domain.is_invalid && !node->domain.is_complete
-		&& node->domain.num_unset > 0);
+	int	method;
+
+	if (node->domain.is_invalid || node->domain.is_complete
+		|| node->domain.num_unset == 0)
+		return (0);
+	method = -1;
+	while (++method < PRUNE_METHOD_COUNT)
+	{
+		if (node->domain.remaining_entropy
+			>= g_depth_prune_min_entropy[method][b])
+			return (1);
+	}
+	return (0);
 }
 
 /*
@@ -53,7 +68,7 @@ int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 	int					method;
 
 	node = puzzle->cur_node;
-	if (!is_prunable(node))
+	if (!is_prunable(node, b))
 		return (0);
 	compute_line_sched(node, &sched);
 	sched.period = calc_period(puzzle, node, b);
