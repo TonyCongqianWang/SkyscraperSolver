@@ -25,6 +25,7 @@ from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, MODE_WEIGHTS,
                               mode_losses, spsa_components)
 from tuning_work_runtime import load_model, parse_record, DEFAULT_MODEL
 from generate_work_calibration_header import build_tuning_solver
+from calibrate_work import build as build_solver
 from comparison_measurements import unrestricted_environment, search_status
 from spsa_run_metadata import build_run_metadata, save_run_metadata
 
@@ -50,12 +51,31 @@ def resolve_binary_path(path):
     return path
 
 
-BIN_CURR = resolve_binary_path(os.path.join(ROOT_DIR, "skyscraper_solver"))
-BIN_NATIVE = BIN_CURR
+BIN_CURR = None  # None selects the native override build
+BIN_NATIVE = None
+NATIVE_BUILD_DIRECTORY = None
 ACTIVE_OBJECTIVE = TIME_NODES  # direct Python callers default to time + nodes
 WORK_MODEL = None
 WORK_MODEL_SHA256 = None
 WORK_BUILD_DIRECTORY = None
+
+
+def native_binary():
+    """Native solver that reads parameter overrides from the environment.
+
+    A plain `make` build compiles the parameters in and ignores them.
+    """
+    global BIN_NATIVE, NATIVE_BUILD_DIRECTORY
+    if BIN_NATIVE is None:
+        NATIVE_BUILD_DIRECTORY = tempfile.TemporaryDirectory(prefix="sky_native_tuning_")
+        BIN_NATIVE = str(build_solver(Path(NATIVE_BUILD_DIRECTORY.name),
+                                      {"name": "skyscraper_solver_tuning"}, False,
+                                      os.environ.get("CC", "gcc"), [])[0])
+    return BIN_NATIVE
+
+
+def current_binary():
+    return BIN_CURR or native_binary()
 
 
 def validate_work_timeouts(budget, watchdog):
@@ -89,7 +109,7 @@ def configure_objective(args):
             raise
     elif ACTIVE_OBJECTIVE == TIME_NODES:
         WORK_MODEL = WORK_MODEL_SHA256 = None
-        BIN_CURR = BIN_NATIVE
+        BIN_CURR = None
     else:
         raise ValueError("Unknown tuning objective")
 
@@ -202,7 +222,7 @@ def run_solver_instance(env, opt, clue, timeout=None):
     t_start = time.perf_counter()
     try:
         proc = subprocess.Popen(
-            [BIN_CURR] + opt.split() + [clue],
+            [current_binary()] + opt.split() + [clue],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -289,7 +309,7 @@ def evaluate_subset_standalone(env, tasks, max_workers):
 def _run_opt_group_stdin(env, opt, clues_with_indices):
     env = training_environment(env)
     proc = subprocess.Popen(
-        [BIN_CURR] + opt.split() + ["--stdin"],
+        [current_binary()] + opt.split() + ["--stdin"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         bufsize=0,
@@ -318,7 +338,7 @@ def _run_opt_group_stdin(env, opt, clues_with_indices):
                     pass
                 proc.wait()
                 proc = subprocess.Popen(
-                    [BIN_CURR] + opt.split() + ["--stdin"],
+                    [current_binary()] + opt.split() + ["--stdin"],
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     bufsize=0,
@@ -678,8 +698,8 @@ def run_post_tuning_comparison(args, datasets, theta_final):
     import compare_performance
     train_reports = compare_performance.run_comparison(
         validation_tasks=train_tasks,
-        baseline_bin=BIN_NATIVE,
-        tunable_bin=BIN_NATIVE,
+        baseline_bin=native_binary(),
+        tunable_bin=native_binary(),
         tuned_env=get_env_for_theta(theta_final),
         title="TRAINING SET PERFORMANCE COMPARISON (first 10%)",
         log_path=train_log_path,
@@ -694,8 +714,8 @@ def run_post_tuning_comparison(args, datasets, theta_final):
     )
     val_reports = compare_performance.run_comparison(
         validation_tasks=validation_tasks,
-        baseline_bin=BIN_NATIVE,
-        tunable_bin=BIN_NATIVE,
+        baseline_bin=native_binary(),
+        tunable_bin=native_binary(),
         tuned_env=get_env_for_theta(theta_final),
         title="VALIDATION SET PERFORMANCE COMPARISON",
         log_path=val_log_path,
@@ -984,7 +1004,7 @@ def _main_impl():
     log_print(f"SPSA random seed: {args.seed}")
     configure_objective(args)
     log_print(f"Starting SPSA optimization for size {args.size} (iterations: {args.iterations})")
-    log_print(f"Training objective: {ACTIVE_OBJECTIVE} (binary={BIN_CURR})")
+    log_print(f"Training objective: {ACTIVE_OBJECTIVE} (binary={current_binary()})")
 
     datasets = load_datasets(args.size)
     theta_final = run_spsa(args, datasets, max_workers)

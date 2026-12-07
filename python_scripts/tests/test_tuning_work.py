@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -29,6 +30,11 @@ def example_record(model):
 
 
 class WorkTuningTests(unittest.TestCase):
+    def setUp(self):
+        binary = patch.object(spsa_tune, "BIN_NATIVE", "skyscraper_solver")
+        binary.start()
+        self.addCleanup(binary.stop)
+
     def _fixture_model(self):
         fixture = {
             "format": "skyscraper-work-model",
@@ -273,8 +279,19 @@ class WorkTuningTests(unittest.TestCase):
         self.assertAlmostEqual(result[0][1], model["intercept_seconds"]
                                + 4 * model["seconds_per_count"]["assignment"])
 
-    def test_regular_comparison_binaries_stay_native(self):
-        self.assertTrue(spsa_tune.BIN_NATIVE.endswith("skyscraper_solver"))
+    def test_native_binary_reads_parameter_overrides(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(spsa_tune, "BIN_NATIVE", None), \
+                 patch.object(spsa_tune, "NATIVE_BUILD_DIRECTORY", None), \
+                 patch.object(spsa_tune.tempfile, "TemporaryDirectory",
+                              return_value=SimpleNamespace(name=directory)), \
+                 patch.object(spsa_tune, "build_solver",
+                              return_value=(Path(directory) / "solver", [])) as build:
+                self.assertEqual(spsa_tune.native_binary(), str(Path(directory) / "solver"))
+                self.assertEqual(spsa_tune.current_binary(), str(Path(directory) / "solver"))
+        instrument, flags = build.call_args.args[2], build.call_args.args[4]
+        self.assertFalse(instrument)
+        self.assertEqual(flags, [])
 
 
 if __name__ == "__main__":
