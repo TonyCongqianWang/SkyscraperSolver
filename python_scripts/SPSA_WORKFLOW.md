@@ -64,10 +64,13 @@ python3 python_scripts/compare_performance.py --size 8 \
   --win-tolerance 0.10 --log scratch/comparison.log
 ```
 
-The standalone baseline uses `--baseline`; post-tuning comparisons use the same
-tunable binary with default versus tuned environments. Baseline environments
-exclude inherited parameter overrides. Use the same binary without overrides for
-an A/A control. `--no-use-stdin` selects the subprocess-per-instance mode.
+The standalone baseline uses `--baseline`. With winners and no `--tunable`, the
+tuned side is a temporary build of the current `src/` that reads parameter
+overrides from the environment; a plain `make` build compiles the parameters in
+and ignores them. Post-tuning comparisons use that override build on both sides
+with default versus tuned environments. Baseline environments exclude inherited
+parameter overrides. Use the same binary without overrides for an A/A control.
+`--no-use-stdin` selects the subprocess-per-instance mode.
 
 Each comparison writes per-instance JSONL and a JSON summary alongside its log
 (or to `scratch/` if no log is supplied). `--records` selects the standalone JSONL
@@ -203,7 +206,9 @@ Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 
 D3 lookahead is off by default, so its five thresholds and five period-matrix
 entries are outside `strategy` and its subsections; `--mode d3-lookahead`
-sweeps them alone.
+sweeps them alone. It is only meaningful once D3 is enabled in `g_probe_depths`
+(`src/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
+change the search.
 
 The SPSA `--tune-mode strategy` also includes effective depth;
 `--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
