@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+#include <assert.h>
 #include "singles_queue.h"
 #include "grid_manipulation.h"
 #include "line_masks.h"
@@ -20,10 +21,12 @@
 ** the others line digits (line * MAX_SIZE + digit). An item is queued when
 ** its count drops from two to one; counts only fall within one grid
 ** operation, so every item is queued at most once and the queue holds at
-** most MAX_CELL_COUNT + MAX_N_CONSTR_PAIRS * MAX_SIZE items.
+** most MAX_CELL_COUNT + MAX_N_CONSTR_PAIRS * MAX_SIZE items. The bound
+** relies on the drain contract stated in grid_manipulation.h.
 */
 void	push_single(t_solver_state *solver, int item)
 {
+	assert(solver->pending_count < MAX_PENDING_SINGLES);
 	solver->pending_singles[solver->pending_count++] = (short)item;
 }
 
