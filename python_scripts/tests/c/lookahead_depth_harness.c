@@ -176,7 +176,7 @@ static void check_line_schedule(void)
     checkpoint_lines(node, &sched, PRUNE_D1, 2u);
     assert(node->sched_marks[PRUNE_D1][1] == sched.potential[1]);
     assert(node->sched_marks[PRUNE_CONSTR][1] == sched.potential[1] + 5);
-    /* Restore the production defaults. */
+    /* Back to a plain matrix; later checks set a period of 0. */
     g_sched_local_weight = saved_weight;
     set_matrix(3.0, 0.25);
     g_period_matrix_d3_d3 = 6.0;

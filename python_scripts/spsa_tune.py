@@ -9,6 +9,7 @@ import math
 import argparse
 import select
 import tempfile
+import threading
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -54,6 +55,7 @@ def resolve_binary_path(path):
 BIN_CURR = None  # None selects the native override build
 BIN_NATIVE = None
 NATIVE_BUILD_DIRECTORY = None
+NATIVE_BUILD_LOCK = threading.Lock()
 ACTIVE_OBJECTIVE = TIME_NODES  # direct Python callers default to time + nodes
 WORK_MODEL = None
 WORK_MODEL_SHA256 = None
@@ -66,11 +68,12 @@ def native_binary():
     A plain `make` build compiles the parameters in and ignores them.
     """
     global BIN_NATIVE, NATIVE_BUILD_DIRECTORY
-    if BIN_NATIVE is None:
-        NATIVE_BUILD_DIRECTORY = tempfile.TemporaryDirectory(prefix="sky_native_tuning_")
-        BIN_NATIVE = str(build_solver(Path(NATIVE_BUILD_DIRECTORY.name),
-                                      {"name": "skyscraper_solver_tuning"}, False,
-                                      os.environ.get("CC", "gcc"), [])[0])
+    with NATIVE_BUILD_LOCK:  # sweep workers reach the first call concurrently
+        if BIN_NATIVE is None:
+            NATIVE_BUILD_DIRECTORY = tempfile.TemporaryDirectory(prefix="sky_native_tuning_")
+            BIN_NATIVE = str(build_solver(Path(NATIVE_BUILD_DIRECTORY.name),
+                                          {"name": "skyscraper_solver_tuning"}, False,
+                                          os.environ.get("CC", "gcc"), [])[0])
     return BIN_NATIVE
 
 

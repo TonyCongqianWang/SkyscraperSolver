@@ -179,19 +179,19 @@ plus five cache-period controls).
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all 103 shared parameters. For shorter tuning sessions,
+`strategy` still tunes all 93 shared parameters. For shorter tuning sessions,
 select a disjoint strategy subsection with `--mode`:
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 15 | Entropy thresholds of the three pruning methods |
+| `prune-method` | 10 | Entropy thresholds of visibility propagation and D1 lookahead |
 | `prune-line` | 10 | Visibility-propagation line thresholds and their paired bounds |
 | `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
 | `check-main` | 15 | Main-search check: grid threshold and line bounds |
 | `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
 | `main-continue` | 10 | Main-search check continuation thresholds and slopes |
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
-| `period-matrix` | 10 | Line-scheduling local weight and method period matrix |
+| `period-matrix` | 5 | Line-scheduling local weight and the propagation/D1 period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
 
 The nine subsections are derived in `param_metadata.py`, alongside the existing
@@ -199,6 +199,11 @@ The nine subsections are derived in `param_metadata.py`, alongside the existing
 sweep holds all other parameters at their current defaults; it does not
 automatically inherit winners from another sweep. Apply desired winners before
 starting a later session. Each mode writes its own uniquely named winner files.
+Repeating `--mode` sweeps the union of several groups that tune the same sizes.
+
+D3 lookahead is off by default, so its five thresholds and five period-matrix
+entries are outside `strategy` and its subsections; `--mode d3-lookahead`
+sweeps them alone.
 
 The SPSA `--tune-mode strategy` also includes effective depth;
 `--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
