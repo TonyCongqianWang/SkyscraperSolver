@@ -184,7 +184,6 @@ typedef struct s_tree_context
 typedef struct s_node_state
 {
 	int						size;
-	int						last_set_idx;
 	t_u16					rows_changed_since_prune;
 	t_u16					cols_changed_since_prune;
 	t_u16					rows_invalid_since_prune;

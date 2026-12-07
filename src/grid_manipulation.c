@@ -34,7 +34,6 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 	state->rows_changed_since_prune |= (1 << (cell_idx / state->size));
 	state->cols_changed_since_prune |= (1 << (cell_idx % state->size));
 	state->domain.num_unset--;
-	state->last_set_idx = cell_idx;
 	if (state->domain.num_unset == 0)
 		state->domain.is_complete = 1;
 	drop_other_values(state, cell_idx, val);

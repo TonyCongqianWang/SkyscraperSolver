@@ -11,9 +11,9 @@
  * they create from a queue, so it visits them in a different order. The
  * singles closure does not depend on that order: after each operation both
  * nodes must agree on validity, and a valid candidate must match every
- * domain field, entropy, change flag and dirty line.
- * last_set_idx is order-dependent and not compared. The candidate's position masks must equal the
- * transposed cell domains for every line and digit.
+ * domain field, entropy, change flag and dirty line. The candidate's
+ * position masks must equal the transposed cell domains for every line and
+ * digit.
  *
  * The reference also keeps the former stored cell bounds, updated by a scalar
  * scan after every removal, the former per-removal entropy arithmetic (#78)
@@ -145,7 +145,6 @@ static void ref_set_val(t_node_state *s, int cell, int val)
     s->rows_changed_since_prune |= (1 << (cell / n));
     s->cols_changed_since_prune |= (1 << (cell % n));
     s->domain.num_unset--;
-    s->last_set_idx = cell;
     for (counter = 0; counter < n - 1; counter++)
         ref_set_invalid(s, cell, ((val + counter) % n) + 1);
     for (counter = 1; counter < n; counter++)
