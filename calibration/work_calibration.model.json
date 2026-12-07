@@ -324,7 +324,7 @@
     "transition_compare": 2.8363958648299175e-09,
     "transition_shift": 0.0
   },
-  "source_calibration_file": "/tmp/cal/work_calibration.json",
+  "source_calibration_file": "work_calibration.json",
   "source_git_commit": "0a4032f0f8ef8d5b651eb0ec22dcc178c08ae015",
   "status": "complete",
   "training_observations": 27000,
