@@ -3,8 +3,9 @@
  * The reference below is the former scalar recursive propagation: every
  * assignment attempts all 3 * (N - 1) invalidations in cyclic scan order and
  * hidden singles are located by scanning the whole line. Random sequences of
- * assignments, single removals and removal batches, including conflicting
- * ones, are applied to a reference node and a candidate node.
+ * assignments, single removals, removal batches and assignment batches,
+ * including conflicting ones, are applied to a reference node and a
+ * candidate node.
  *
  * The candidate removes candidates through its masks and places the singles
  * they create from a queue, so it visits them in a different order. The
@@ -22,6 +23,8 @@
  */
 #include "puzzle_init.h"
 #include "grid_manipulation.h"
+#include "grid_interface.h"
+#include "strategy_config.h"
 #include "singles_queue.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
@@ -294,6 +297,35 @@ static void run_batch(int size, int cell, int val)
     drain_singles(&g_new);
 }
 
+/* An assignment batch goes through set_cell_vals_batch, which leaves the
+ * singles of each assignment pending until one drain at the end; the
+ * reference propagates after every assignment. Both skip a cell that already
+ * holds the value and reject one that holds another. */
+static void run_assign_batch(int size, int cell, int val)
+{
+    t_grid_update updates[6];
+    int i, count;
+
+    count = 2 + (int)(next_rand() % 5);
+    for (i = 0; i < count; i++)
+    {
+        updates[i].cell_idx = cell;
+        updates[i].val = val;
+        if (!g_ref.domain.is_invalid && g_ref.domain.vals[cell] != val)
+        {
+            if (g_ref.domain.vals[cell] != 0)
+                g_ref.domain.is_invalid = 1;
+            else
+                ref_set_val(&g_ref, cell, val);
+        }
+        cell = (int)(next_rand() % (unsigned int)(size * size));
+        val = (int)(next_rand() % (unsigned int)size) + 1;
+    }
+    g_puzzle.cur_node = &g_new;
+    set_cell_vals_batch(&g_puzzle, updates, count, g_check_none);
+    g_puzzle.cur_node = &g_puzzle.node_stack[0];
+}
+
 static void run_sequence(int size, int ops)
 {
     int step, cell, val, line, kind;
@@ -319,7 +351,7 @@ static void run_sequence(int size, int ops)
     {
         cell = (int)(next_rand() % (unsigned int)(size * size));
         val = (int)(next_rand() % (unsigned int)size) + 1;
-        kind = (int)(next_rand() % 6);
+        kind = (int)(next_rand() % 7);
         if (kind < 2)
         {
             /* Includes assignments to filled cells and removed values. */
@@ -331,8 +363,10 @@ static void run_sequence(int size, int ops)
             ref_set_invalid(&g_ref, cell, val);
             set_value_invalid_internal(&g_new, cell, val);
         }
-        else
+        else if (kind < 6)
             run_batch(size, cell, val);
+        else
+            run_assign_batch(size, cell, val);
         compare(size, step);
     }
 }
