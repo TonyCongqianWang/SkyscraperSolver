@@ -61,10 +61,9 @@ either progress signal and beyond the nominal schedule interval.
 
 The existing nonnegative floor on schedule outputs is preserved. Integer
 schedules round to nearest integer and now saturate at `INT_MAX` to avoid an
-undefined conversion after extreme cubic extrapolation. Scaled global cutoffs
-truncate to integers and use the same representational saturation. Double
-schedules keep their existing nonnegative floor. There is no entropy-dependent
-runtime cap and no runtime requirement that a pruning gate remain reachable.
+undefined conversion after extreme cubic extrapolation. Double schedules keep
+their existing nonnegative floor. There is no entropy-dependent runtime cap
+and no runtime requirement that a pruning gate remain reachable.
 
 ## Entropy units and parameter migration
 
@@ -99,12 +98,6 @@ entropy below which the check does not propagate, `*_PROP_LINE_*` and the local
 maximum bound the relative line entropy, and `*_PROP_CONT_*` with the slope
 decides whether rounds after the first keep propagating. Each search node
 carries the check settings of its context.
-
-Old winner files stored the grid thresholds in millionths of empty-grid
-entropy, scaled by a per-size multiplier that no longer exists. Multiply such
-values by that multiplier and by `compute_max_entropy(size)` / 1,000,000 before
-reuse. The former global threshold is the D1 threshold; the former initial
-constraint threshold is retired.
 
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`

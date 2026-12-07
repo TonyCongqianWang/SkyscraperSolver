@@ -64,10 +64,13 @@ python3 python_scripts/compare_performance.py --size 8 \
   --win-tolerance 0.10 --log scratch/comparison.log
 ```
 
-The standalone baseline uses `--baseline`; post-tuning comparisons use the same
-tunable binary with default versus tuned environments. Baseline environments
-exclude inherited parameter overrides. Use the same binary without overrides for
-an A/A control. `--no-use-stdin` selects the subprocess-per-instance mode.
+The standalone baseline uses `--baseline`. With winners and no `--tunable`, the
+tuned side is a temporary build of the current `src/` that reads parameter
+overrides from the environment; a plain `make` build compiles the parameters in
+and ignores them. Post-tuning comparisons use that override build on both sides
+with default versus tuned environments. Baseline environments exclude inherited
+parameter overrides. Use the same binary without overrides for an A/A control.
+`--no-use-stdin` selects the subprocess-per-instance mode.
 
 Each comparison writes per-instance JSONL and a JSON summary alongside its log
 (or to `scratch/` if no log is supplied). `--records` selects the standalone JSONL
@@ -203,7 +206,9 @@ Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 
 D3 lookahead is off by default, so its five thresholds and five period-matrix
 entries are outside `strategy` and its subsections; `--mode d3-lookahead`
-sweeps them alone.
+sweeps them alone. It is only meaningful once D3 is enabled in `g_probe_depths`
+(`src/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
+change the search.
 
 The SPSA `--tune-mode strategy` also includes effective depth;
 `--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
@@ -279,16 +284,18 @@ The next cache access consumes those scores even if periodic maintenance is
 suppressed; it does not force compaction, base rescoring or transition sorting.
 Base-score refresh likewise dirties the blend. Lookahead
 observations do not age: they keep their full weight until a later D1 probe
-overwrites them. The blend period only refreshes the current-entropy fallback of
-unobserved sides, not whether newly recorded results are consumed.
+overwrites them. Every side is scored against the current entropy: an observed
+side as `current/max − drop/max`, with the drop its probe recorded, and an
+unobserved side as `current/max`. The blend period therefore refreshes both
+kinds of side; it does not decide whether newly recorded results are consumed.
 Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.
 
 Within a branch domains shrink, so initial candidate collection is sufficient:
 subsequent compaction removes candidates without scanning for new ones or
-reconciling old metadata. Cache mutations use copy-on-write with matching
-line-order frames, preserving parent cache state across children and probes.
+reconciling old metadata. Cache mutations use branch-local copy-on-write,
+preserving parent cache state across children and probes.
 Cache state is bundled separately from candidate storage: cloning assigns the
 state struct and copies only the retained candidate/metadata prefix. Cloning
 does not compact that prefix; inactive array capacity is left untouched.

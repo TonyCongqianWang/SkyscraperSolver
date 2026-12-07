@@ -34,8 +34,22 @@ static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 }
 
 /*
-** Nothing can run below the lowest method threshold, so most deep nodes
-** skip the line schedule altogether.
+** A lookahead method cannot run without a probe depth at this nesting,
+** which also rules it out at the maximum nesting.
+*/
+static int	can_run(int method, int nesting)
+{
+	t_probe_depth	depth;
+
+	if (method == PRUNE_CONSTR)
+		return (1);
+	depth = get_probe_depth(method, nesting);
+	return (depth.positive > 0 || depth.negative > 0);
+}
+
+/*
+** Nothing can run below the lowest threshold of the methods that can run
+** at all, so most deep nodes skip the line schedule altogether.
 */
 static int	is_prunable(const t_node_state *node, int b)
 {
@@ -48,7 +62,8 @@ static int	is_prunable(const t_node_state *node, int b)
 	while (++method < PRUNE_METHOD_COUNT)
 	{
 		if (node->domain.remaining_entropy
-			>= g_depth_prune_min_entropy[method][b])
+			>= g_depth_prune_min_entropy[method][b]
+			&& can_run(method, node->tree.lookahead_depth))
 			return (1);
 	}
 	return (0);

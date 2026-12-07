@@ -31,7 +31,6 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 	work_add(WORK_ASSIGNMENT, 1);
 	state->domain.vals[cell_idx] = val;
 	state->domain.num_unset--;
-	state->last_set_idx = cell_idx;
 	if (state->domain.num_unset == 0)
 		state->domain.is_complete = 1;
 	drop_other_values(state, cell_idx, val);

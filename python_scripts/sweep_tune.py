@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import spsa_tune as spsa
 from compare_performance import default_environment
 from comparison_statistics import validate_policy
-from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, PARAMETER_ALIASES,
+from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES)
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE,
@@ -49,7 +49,11 @@ def active_parameters(mode):
 
 
 def mode_sizes(mode):
-    return [int(mode[-1])] if mode.startswith('math') else [8, 9]
+    """Sizes a mode tunes; every part of a '+'-joined mode must agree."""
+    sizes = {(int(m[-1]),) if m.startswith('math') else (8, 9) for m in mode.split('+')}
+    if len(sizes) > 1:
+        raise ValueError(f'Combined modes must tune the same sizes: {mode}')
+    return list(sizes.pop())
 
 
 def affected_sizes(name, sizes):
@@ -106,8 +110,6 @@ def sample_panels(datasets, sizes, counts, rng):
 def environment(values):
     env = default_environment()
     env.update({n: str(v) for n, v in values.items()})
-    for old, name in PARAMETER_ALIASES.items():
-        env[old] = env[name]
     return env
 
 
@@ -238,9 +240,11 @@ def parse_args(argv=None):
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0)
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10)
     args = parser.parse_args(argv)
-    if len({mode_sizes(m)[0] for m in args.mode}) > 1:
-        parser.error('Combined modes must tune the same sizes')
     args.mode = '+'.join(dict.fromkeys(args.mode))
+    try:
+        mode_sizes(args.mode)
+    except ValueError as error:
+        parser.error(str(error))
     if args.sweep_grid is None:
         args.sweep_grid = MULTIPLIERS
     else:
@@ -352,7 +356,7 @@ def main(argv=None):
     try:
         return _main_impl(argv)
     finally:
-        spsa.configure_objective(SimpleNamespace(objective=TIME_NODES))
+        spsa.reset_objective()
 
 
 if __name__ == '__main__':

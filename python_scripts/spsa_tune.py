@@ -66,14 +66,24 @@ def native_binary():
     """Native solver that reads parameter overrides from the environment.
 
     A plain `make` build compiles the parameters in and ignores them.
+    Built once per process; configure_objective builds it up front.
     """
     global BIN_NATIVE, NATIVE_BUILD_DIRECTORY
     with NATIVE_BUILD_LOCK:  # sweep workers reach the first call concurrently
         if BIN_NATIVE is None:
-            NATIVE_BUILD_DIRECTORY = tempfile.TemporaryDirectory(prefix="sky_native_tuning_")
-            BIN_NATIVE = str(build_solver(Path(NATIVE_BUILD_DIRECTORY.name),
-                                          {"name": "skyscraper_solver_tuning"}, False,
-                                          os.environ.get("CC", "gcc"), [])[0])
+            directory = tempfile.TemporaryDirectory(prefix="sky_native_tuning_")
+            try:
+                binary, _ = build_solver(Path(directory.name),
+                                         {"name": "skyscraper_solver_tuning"}, False,
+                                         os.environ.get("CC", "gcc"), [])
+            except subprocess.CalledProcessError as error:
+                directory.cleanup()
+                stderr = (error.stderr or b"").decode(errors="replace").strip()
+                raise RuntimeError(f"Native override solver build failed:\n{stderr}") from error
+            except Exception:
+                directory.cleanup()
+                raise
+            NATIVE_BUILD_DIRECTORY, BIN_NATIVE = directory, str(binary)
     return BIN_NATIVE
 
 
@@ -88,16 +98,33 @@ def validate_work_timeouts(budget, watchdog):
         raise ValueError("Work timeout must be positive and finite; watchdog must exceed it")
 
 
-def configure_objective(args):
-    """Select the tuner binary and validate its calibration before tuning."""
+def reset_objective():
+    """Restore the time + nodes defaults and drop any work-tuning build."""
     global BIN_CURR, ACTIVE_OBJECTIVE, WORK_MODEL, WORK_MODEL_SHA256
     global WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS, WORK_BUILD_DIRECTORY
     if WORK_BUILD_DIRECTORY is not None:
         WORK_BUILD_DIRECTORY.cleanup()
         WORK_BUILD_DIRECTORY = None
+    BIN_CURR = WORK_MODEL = WORK_MODEL_SHA256 = None
+    ACTIVE_OBJECTIVE = TIME_NODES
+    WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS = 60.0, 10.0
+
+
+def configure_objective(args):
+    """Select the tuner binary and validate its calibration before tuning.
+
+    Every solver this run can use is built here, so a build failure stops the
+    run at startup and later solves use the sources as they are now.
+    """
+    global BIN_CURR, ACTIVE_OBJECTIVE, WORK_MODEL, WORK_MODEL_SHA256
+    global WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS, WORK_BUILD_DIRECTORY
+    objective = getattr(args, "objective", TIME_NODES)
+    if objective not in (WORK, TIME_NODES):
+        raise ValueError("Unknown tuning objective")
+    reset_objective()
     WORK_WATCHDOG_SECONDS = getattr(args, "work_watchdog", 60.0)
     WORK_TIMEOUT_SECONDS = getattr(args, "work_timeout", 10.0)
-    ACTIVE_OBJECTIVE = getattr(args, "objective", TIME_NODES)
+    ACTIVE_OBJECTIVE = objective
     if ACTIVE_OBJECTIVE == WORK:
         validate_work_timeouts(WORK_TIMEOUT_SECONDS, WORK_WATCHDOG_SECONDS)
         WORK_MODEL, WORK_MODEL_SHA256 = load_model(
@@ -110,11 +137,9 @@ def configure_objective(args):
             WORK_BUILD_DIRECTORY.cleanup()
             WORK_BUILD_DIRECTORY = None
             raise
-    elif ACTIVE_OBJECTIVE == TIME_NODES:
-        WORK_MODEL = WORK_MODEL_SHA256 = None
-        BIN_CURR = None
-    else:
-        raise ValueError("Unknown tuning objective")
+    # Time + nodes training and every post-tuning comparison run natively.
+    if ACTIVE_OBJECTIVE == TIME_NODES or not getattr(args, "no_compare", False):
+        native_binary()
 
 
 BIN_BASELINE = resolve_binary_path(os.path.join(ROOT_DIR, "skyscraper_solver_main"))
@@ -222,10 +247,11 @@ def run_solver_instance(env, opt, clue, timeout=None):
     if timeout is None:
         timeout = WORK_WATCHDOG_SECONDS if WORK_MODEL is not None else TRAINING_TIMEOUT
     env = training_environment(env)
+    binary = current_binary()  # a build failure must not score as a timeout
     t_start = time.perf_counter()
     try:
         proc = subprocess.Popen(
-            [current_binary()] + opt.split() + [clue],
+            [binary] + opt.split() + [clue],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -1025,7 +1051,7 @@ def main():
     try:
         return _main_impl()
     finally:
-        configure_objective(argparse.Namespace(objective=TIME_NODES))
+        reset_objective()
 
 
 if __name__ == "__main__":

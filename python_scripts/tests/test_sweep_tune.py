@@ -1,5 +1,5 @@
 """Coordinate search, objective weights, frozen parameters and CLI integration."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -61,8 +61,16 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(set(sweep.active_parameters(args.mode)),
                          STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
-        with self.assertRaises(SystemExit):
-            sweep.parse_args(['--mode', 'math7', '--mode', 'check-main'])
+        self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
+        # math8 tunes [8] only; strategy groups tune [8, 9], in either order.
+        for modes in (['math7', 'check-main'], ['math8', 'check-main'],
+                      ['check-main', 'math8'], ['strategy', 'math9'], ['math7', 'math8']):
+            with self.subTest(modes=modes), self.assertRaises(SystemExit), \
+                 redirect_stderr(io.StringIO()):
+                sweep.parse_args([arg for mode in modes for arg in ('--mode', mode)])
+        for mode in ('math8+check-main', 'check-main+math8'):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, 'same sizes'):
+                sweep.mode_sizes(mode)
 
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
@@ -185,6 +193,7 @@ class SweepTests(unittest.TestCase):
                      patch.object(sweep, 'active_parameters', return_value=['WEIGHT_CELL_CONSTR_RATIO_LE7']), \
                      patch.object(sweep.spsa, 'load_datasets', return_value=data) as load, \
                      patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.01] * len(tasks), [500] * len(tasks))), \
+                     patch.object(sweep.spsa, 'native_binary', return_value='solver'), \
                      patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
                     sweep.main(argv)
                 load.assert_called_once_with(7)
@@ -251,6 +260,7 @@ class SweepTests(unittest.TestCase):
                      patch.object(sweep, 'active_parameters', return_value=[name]), \
                      patch.object(sweep.spsa, 'load_datasets', return_value=data), \
                      patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.1] * len(tasks), [100] * len(tasks))), \
+                     patch.object(sweep.spsa, 'native_binary', return_value='solver'), \
                      patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
                     sweep.main(argv)
                 metadata = json.loads(path.with_suffix('.json').read_text())
