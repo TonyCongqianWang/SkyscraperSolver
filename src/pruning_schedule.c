@@ -19,11 +19,9 @@
 */
 void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 {
-	double	weight;
-	int		line;
-	int		entropy;
+	int	line;
+	int	entropy;
 
-	weight = 2.0 * node->size * get_sched_local_weight();
 	sched->open = 0;
 	line = -1;
 	while (++line < 2 * node->size)
@@ -31,8 +29,7 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 		entropy = line_entropy(node, line);
 		if (entropy > 0)
 			sched->open |= 1u << line;
-		sched->potential[line] = node->domain.remaining_entropy
-			+ (int)(weight * entropy);
+		sched->potential[line] = entropy_potential(node, entropy);
 	}
 }
 
@@ -80,8 +77,11 @@ unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
 }
 
 /*
-** Checkpoints are taken before the method runs, so whatever it prunes
-** already counts towards its next run.
+** Checkpoints are taken before the method runs. A lookahead method keeps
+** them, so whatever it prunes counts towards its next run. Visibility
+** propagation re-marks each line when its DP starts (process_constraint),
+** after earlier lines of the same run may have pruned; a scheduled line
+** whose DP does not run keeps this checkpoint.
 */
 void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 			int method, unsigned int lines)
