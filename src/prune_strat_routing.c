@@ -17,9 +17,9 @@
 
 /*
 ** Main-search nodes check their operations with the main check mode of
-** their depth bucket.
+** their depth bucket, from entering the node on.
 */
-int	prune_current_step(t_solver_state *puzzle)
+int	refresh_main_check(t_solver_state *puzzle)
 {
 	int	d;
 
@@ -27,5 +27,10 @@ int	prune_current_step(t_solver_state *puzzle)
 		+ puzzle->squared_size - puzzle->cur_node->domain.num_unset;
 	if (puzzle->cur_node->tree.lookahead_depth == 0)
 		puzzle->cur_node->search_policy.check = main_check_mode(d);
-	return (prune_strat_depth_bucket(puzzle, d));
+	return (d);
+}
+
+int	prune_current_step(t_solver_state *puzzle)
+{
+	return (prune_strat_depth_bucket(puzzle, refresh_main_check(puzzle)));
 }
