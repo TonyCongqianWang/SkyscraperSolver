@@ -15,7 +15,7 @@
 
 # include "puzzle_structs.h"
 
-/* Nesting rows: light, medium, heavy, extra {positive, negative} pairs. */
+/* Rows: nesting level; columns: pruning method; {positive, negative}. */
 /* Zero disables only the corresponding probe direction. */
 extern const t_probe_depth	g_probe_depths[][PRUNE_METHOD_COUNT];
 

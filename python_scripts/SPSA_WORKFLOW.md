@@ -256,7 +256,7 @@ five operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
 - `SEL_CACHE_RESCORE_PERIOD_*`: refresh the base branch-selection scores.
-- `SEL_CACHE_BLEND_PERIOD_*`: age the blended lookahead scores.
+- `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 - `SEL_CACHE_LINE_SORT_PERIOD_*`: refresh the constraint-line order.
 
@@ -273,8 +273,10 @@ The next cache access consumes those scores even if periodic maintenance is
 suppressed; it does not force compaction, base rescoring, transition sorting, or
 line sorting. Base-score refresh likewise dirties the blend. Lookahead
 observations do not age: they keep their full weight until a later D1 probe
-overwrites them. The blend period only refreshes the current-entropy fallback of
-unobserved sides, not whether newly recorded results are consumed.
+overwrites them. Every side is scored against the current entropy: an observed
+side as `current/max − drop/max`, with the drop its probe recorded, and an
+unobserved side as `current/max`. The blend period therefore refreshes both
+kinds of side; it does not decide whether newly recorded results are consumed.
 Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.
