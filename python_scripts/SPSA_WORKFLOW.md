@@ -171,28 +171,30 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode effective-depth --seed 42
 ./setup_and_tune.sh --sweep --mode prune-line --seed 42
 ./setup_and_tune.sh --sweep --mode period-base --seed 42
-./setup_and_tune.sh --sweep --mode prune-global --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
+./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the 22 size-specific math parameters (16 existing math parameters
-plus six cache-period controls).
+`math7`, `math8` and `math9` each tune only the 19 size-specific math parameters (14 existing math parameters
+plus five cache-period controls).
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all 74 shared parameters. For shorter tuning sessions,
+`strategy` still tunes all 103 shared parameters. For shorter tuning sessions,
 select a disjoint strategy subsection with `--mode`:
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-global` | 5 | Global entropy pruning thresholds |
-| `prune-grid` | 11 | Initial, constraint and lookahead grid-pruning thresholds |
-| `prune-line` | 20 | Constraint and lookahead line thresholds, including their paired bounds |
-| `lookahead-continue` | 10 | Lookahead continuation thresholds and slopes |
+| `prune-method` | 15 | Entropy thresholds of the three pruning methods |
+| `prune-line` | 10 | Visibility-propagation line thresholds and their paired bounds |
+| `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
+| `check-main` | 15 | Main-search check: grid threshold and line bounds |
+| `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
+| `main-continue` | 10 | Main-search check continuation thresholds and slopes |
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
 | `period-matrix` | 10 | Line-scheduling local weight and method period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
 
-The seven subsections are derived in `param_metadata.py`, alongside the existing
+The nine subsections are derived in `param_metadata.py`, alongside the existing
 `effective-depth` group, and cover every strategy parameter exactly once. A subsection
 sweep holds all other parameters at their current defaults; it does not
 automatically inherit winners from another sweep. Apply desired winners before
@@ -252,13 +254,12 @@ comparison failure does not discard completed tuning.
 ## Independent selection-cache periods
 
 Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
-five operation-specific factors:
+four operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
 - `SEL_CACHE_RESCORE_PERIOD_*`: refresh the base branch-selection scores.
 - `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
-- `SEL_CACHE_LINE_SORT_PERIOD_*`: refresh the constraint-line order.
 
 These factors default to 1, have bounds 0–16, and belong to the corresponding
 math tuning group, including math7. A larger factor allows more reuse. The
@@ -270,8 +271,8 @@ cache access. Initial cache construction still populates all scores/orders.
 
 Completing a main-level two-sided D1 lookahead pass marks blended scores dirty.
 The next cache access consumes those scores even if periodic maintenance is
-suppressed; it does not force compaction, base rescoring, transition sorting, or
-line sorting. Base-score refresh likewise dirties the blend. Lookahead
+suppressed; it does not force compaction, base rescoring or transition sorting.
+Base-score refresh likewise dirties the blend. Lookahead
 observations do not age: they keep their full weight until a later D1 probe
 overwrites them. Every side is scored against the current entropy: an observed
 side as `current/max − drop/max`, with the drop its probe recorded, and an
@@ -283,8 +284,8 @@ the current order. The refresh stamp still advances, preserving the schedule.
 
 Within a branch domains shrink, so initial candidate collection is sufficient:
 subsequent compaction removes candidates without scanning for new ones or
-reconciling old metadata. Cache mutations use copy-on-write with matching
-line-order frames, preserving parent cache state across children and probes.
+reconciling old metadata. Cache mutations use branch-local copy-on-write,
+preserving parent cache state across children and probes.
 Cache state is bundled separately from candidate storage: cloning assigns the
 state struct and copies only the retained candidate/metadata prefix. Cloning
 does not compact that prefix; inactive array capacity is left untouched.

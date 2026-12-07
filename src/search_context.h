@@ -35,7 +35,7 @@ int		enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 void	init_root_search_policy(t_node_state *node);
 void	leave_probe(t_solver_state *puzzle, const t_node_state *saved);
 void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
-			t_check_mode mode, int is_neg);
+			int is_neg);
 void	enter_search_child(t_solver_state *puzzle, t_node_transition next,
 			t_sol_count solutions_found);
 void	leave_search_child(t_solver_state *puzzle);

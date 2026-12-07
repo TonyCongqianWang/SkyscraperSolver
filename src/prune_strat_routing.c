@@ -13,12 +13,24 @@
 #include "strategy_routing.h"
 #include "prune_strat_bucket.h"
 #include "params_depth_arrays.h"
+#include "pruning_configs.h"
 
-int	prune_current_step(t_solver_state *puzzle)
+/*
+** Main-search nodes check their operations with the main check mode of
+** their depth bucket, from entering the node on.
+*/
+int	refresh_main_check(t_solver_state *puzzle)
 {
 	int	d;
 
 	d = puzzle->cur_node->tree.depth * DEPTH_STRIDE
 		+ puzzle->squared_size - puzzle->cur_node->domain.num_unset;
-	return (prune_strat_depth_bucket(puzzle, d));
+	if (puzzle->cur_node->tree.lookahead_depth == 0)
+		puzzle->cur_node->search_policy.check = main_check_mode(d);
+	return (d);
+}
+
+int	prune_current_step(t_solver_state *puzzle)
+{
+	return (prune_strat_depth_bucket(puzzle, refresh_main_check(puzzle)));
 }

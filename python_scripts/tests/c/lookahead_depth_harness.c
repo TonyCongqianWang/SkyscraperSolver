@@ -10,7 +10,6 @@
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"
 #include "prune_method_lines.h"
-#include "prune_strat_cfg_setup.h"
 #include "entropy.h"
 #include "prune_lookahead.h"
 #include "solution_storage.h"
@@ -20,6 +19,7 @@
 #include "params_double.h"
 #include "tree_search.h"
 #include "solution_info.h"
+#include "prune_check_constr.h"
 
 static t_solver_state puzzle;
 
@@ -152,9 +152,9 @@ static void check_line_schedule(void)
     potential = sched.potential[0];
     assert(potential > node->domain.remaining_entropy);
     /* A resolved line has no entropy left and is closed. */
-    assert(set_cell_val(&puzzle, 0, 1, g_check_none));
-    assert(set_cell_val(&puzzle, 4, 2, g_check_none));
-    assert(set_cell_val(&puzzle, 8, 3, g_check_none));
+    assert(set_cell_val(&puzzle, 0, 1));
+    assert(set_cell_val(&puzzle, 4, 2));
+    assert(set_cell_val(&puzzle, 8, 3));
     compute_line_sched(node, &sched);
     assert(!(sched.open & 1u) && (sched.open & 2u));
     assert(sched.potential[0] == node->domain.remaining_entropy);
@@ -187,6 +187,48 @@ static void check_line_schedule(void)
     free_solution_storage(&puzzle);
 }
 
+/* Lets every method run in bucket b, whatever the entropy. */
+static void save_min_entropy(int b, int *saved)
+{
+    int method;
+
+    for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
+    {
+        saved[method] = g_depth_prune_min_entropy[method][b];
+        g_depth_prune_min_entropy[method][b] = 0;
+    }
+}
+
+static void restore_min_entropy(int b, const int *saved)
+{
+    int method;
+
+    for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
+        g_depth_prune_min_entropy[method][b] = saved[method];
+}
+
+/* Any visibility-DP run restarts the propagation clock of its line; a line
+ * the entropy limits reject keeps its clock. */
+static void check_dp_run_resets_clock(void)
+{
+    t_constr_limits limits = {0.0, 1.0, 0};
+    int before;
+
+    memset(&puzzle, 0, sizeof(puzzle));
+    assert(init_puzzle(&puzzle, 4, 0));
+    puzzle.constraint_pairs[1].fwd_val = 4;
+    before = line_potential(puzzle.cur_node, 1);
+    limits.global_min_entropy = INT_MAX;
+    process_constraint(&puzzle, 1, 4, &limits);
+    assert(puzzle.cur_node->sched_marks[PRUNE_CONSTR][1] == SCHED_MARK_UNSET);
+    limits.global_min_entropy = 0;
+    process_constraint(&puzzle, 1, 4, &limits);
+    assert(puzzle.cur_node->sched_marks[PRUNE_CONSTR][1] == before);
+    assert(line_potential(puzzle.cur_node, 1) < before);
+    assert(puzzle.cur_node->sched_marks[PRUNE_D1][1] == SCHED_MARK_UNSET);
+    free_solution_storage(&puzzle);
+}
+
 static int expected_methods(int *methods)
 {
     int count = 0, method;
@@ -206,7 +248,7 @@ static void check_pruning_before_branch(int depth)
 {
     t_search_frame frame;
     int d = 0, i, b = depth * DEPTH_STRIDE, expected[PRUNE_METHOD_COUNT], count;
-    int saved_depth_min;
+    int saved_depth_min[PRUNE_METHOD_COUNT];
     double saved_depth_scale, saved_depth_unset;
     t_node_count visited;
 
@@ -216,10 +258,9 @@ static void check_pruning_before_branch(int depth)
     init_sol_info(&frame.node_sols, 1, 0);
     puzzle.cur_node->tree.depth = depth;
     b += puzzle.squared_size - puzzle.cur_node->domain.num_unset;
-    saved_depth_min = g_depth_min_entropy[b];
+    save_min_entropy(b, saved_depth_min);
     saved_depth_scale = g_depth_period_coef_scale[b];
     saved_depth_unset = g_depth_period_coef_unset[b];
-    g_depth_min_entropy[b] = 0;
     g_depth_period_coef_scale[b] = g_depth_period_coef_unset[b] = 0;
     visited = puzzle.nodes_visited;
     count = expected_methods(expected);
@@ -239,7 +280,7 @@ static void check_pruning_before_branch(int depth)
     assert(puzzle.cur_node->sched_marks[PRUNE_CONSTR][0] == SCHED_MARK_UNSET);
     assert(puzzle.nodes_visited == visited);
     checking_schedule = 0;
-    g_depth_min_entropy[b] = saved_depth_min;
+    restore_min_entropy(b, saved_depth_min);
     g_depth_period_coef_scale[b] = saved_depth_scale;
     g_depth_period_coef_unset[b] = saved_depth_unset;
     free_solution_storage(&puzzle);
@@ -250,16 +291,15 @@ static void check_extra_dispatch(void)
 #ifdef MARKING_LOOKAHEAD_DEPTH
     t_line_sched sched;
     double saved_scale, saved_unset;
-    int saved_min, b, line;
+    int saved_min[PRUNE_METHOD_COUNT], b, line;
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
-    set_cell_invalid(&puzzle, 0, 4, g_check_constr);
+    set_cell_invalid(&puzzle, 0, 4);
     b = puzzle.cur_node->tree.depth * DEPTH_STRIDE
         + puzzle.squared_size - puzzle.cur_node->domain.num_unset;
-    saved_min = g_depth_min_entropy[b];
+    save_min_entropy(b, saved_min);
     saved_scale = g_depth_period_coef_scale[b];
     saved_unset = g_depth_period_coef_unset[b];
-    g_depth_min_entropy[b] = 0;
     g_depth_period_coef_scale[b] = 0;
     g_depth_period_coef_unset[b] = 0;
     /* D1 has just run everywhere, so the deeper method is next. */
@@ -271,7 +311,7 @@ static void check_extra_dispatch(void)
     checking_extra = 1;
     assert(prune_strat_depth_bucket(&puzzle, b) == 1);
     checking_extra = 0;
-    g_depth_min_entropy[b] = saved_min;
+    restore_min_entropy(b, saved_min);
     g_depth_period_coef_scale[b] = saved_scale;
     g_depth_period_coef_unset[b] = saved_unset;
     assert(positive_calls > 0 && negative_calls == 0);
@@ -310,36 +350,48 @@ static void check_negative_clamped(void)
     free_solution_storage(&puzzle);
 }
 
+/* Local bounds of bucket 0 through init_prune_cfg, with no entropy floor. */
+static void constr_cfg(t_prune_routine_cfg *config, double lo, double hi)
+{
+    g_depth_constr_local_min_entropy[0] = lo;
+    g_depth_constr_local_max_entropy[0] = hi;
+    init_prune_cfg(config, PRUNE_CONSTR, 0, 0);
+}
+
 /* Visibility propagation admits a clued line at partial entropy only when
- * its ratio lies within fractional local bounds; the bounds must survive
- * t_prune_limits as doubles. */
+ * its ratio lies within fractional local bounds; init_prune_cfg must keep
+ * them as doubles in cfg->constr. */
 static void check_constr_lines(void)
 {
     t_prune_routine_cfg config;
-    t_prune_limits limits;
-    double ratio;
+    t_grid_update updates[2];
+    int saved[PRUNE_METHOD_COUNT];
+    double saved_lo, saved_hi, ratio;
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     puzzle.constraint_pairs[0].fwd_val = 2;
-    assert(set_cell_val(&puzzle, 0, 4, g_check_none));
-    assert(set_cell_val(&puzzle, 1, 3, g_check_none));
+    updates[0].cell_idx = 0;
+    updates[0].val = 4;
+    updates[1].cell_idx = 1;
+    updates[1].val = 3;
+    update_domains(puzzle.cur_node, GRID_ASSIGN, updates, 2);
+    assert(!puzzle.cur_node->domain.is_invalid);
     ratio = get_relative_constr_entropy(puzzle.cur_node, 0, puzzle.size);
     assert(ratio > 0.2 && ratio < 0.8);
-    memset(&config, 0, sizeof(config));
-    memset(&limits, 0, sizeof(limits));
-    limits.constr_local_min_entropy = 0.2;
-    limits.constr_local_max_entropy = 0.8;
-    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    save_min_entropy(0, saved);
+    saved_lo = g_depth_constr_local_min_entropy[0];
+    saved_hi = g_depth_constr_local_max_entropy[0];
+    constr_cfg(&config, 0.2, 0.8);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 1u);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES & ~1u) == 0);
-    limits.constr_local_min_entropy = (ratio + 0.8) / 2;
-    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    constr_cfg(&config, (ratio + 0.8) / 2, 0.8);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
-    limits.constr_local_min_entropy = 0.2;
-    limits.constr_local_max_entropy = (ratio + 0.2) / 2;
-    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    constr_cfg(&config, 0.2, (ratio + 0.2) / 2);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
+    g_depth_constr_local_min_entropy[0] = saved_lo;
+    g_depth_constr_local_max_entropy[0] = saved_hi;
+    restore_min_entropy(0, saved);
     free_solution_storage(&puzzle);
 }
 
@@ -392,6 +444,7 @@ int main(void)
     check_sides(0, 1);
     check_sides(2, 1);
     check_line_schedule();
+    check_dp_run_resets_clock();
     check_extra_dispatch();
     check_pruning_before_branch(0);
     check_pruning_before_branch(1);

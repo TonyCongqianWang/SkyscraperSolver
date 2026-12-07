@@ -38,7 +38,7 @@ static void test_leaf_depths(void)
     free_solution_storage(&puzzle);
 
     reset(2, 1, 3);
-    set_cell_val(&puzzle, 0, 1, g_check_constr);
+    set_cell_val(&puzzle, 0, 1);
     assert(puzzle.cur_node->domain.is_complete);
     result = tree_search(&puzzle);
     assert(result.min_valid_depth == 3 && result.solutions_registered == 1);
@@ -53,7 +53,7 @@ static void test_failed_transitions(void)
 
     reset(4, 9, 5);
     /* Forbid a hypothesis without making the parent invalid. */
-    set_cell_invalid(&puzzle, 0, 1, g_check_constr);
+    set_cell_invalid(&puzzle, 0, 1);
     memset(&next, 0, sizeof(next));
     next.cell_val = 1;
     before = *puzzle.cur_node;
@@ -65,7 +65,7 @@ static void test_failed_transitions(void)
     free_solution_storage(&puzzle);
 
     reset(4, 0, 5);
-    set_cell_val(&puzzle, 0, 1, g_check_constr);
+    set_cell_val(&puzzle, 0, 1);
     before = *puzzle.cur_node;
     result = probe_exclusion(&puzzle, next, 2, g_check_constr);
     assert(result.status == DIVE_FAIL);
@@ -93,7 +93,7 @@ static void test_budget_inheritance_and_nested_restoration(void)
         assert(enter_probe(&puzzle, &request, &outer));
         assert(puzzle.cur_node->search_policy.limits.max_solutions == (t_sol_count)limit);
         assert(puzzle.cur_node->tree.depth == 4);
-        set_cell_invalid(&puzzle, 1, 4, g_check_constr);
+        set_cell_invalid(&puzzle, 1, 4);
         assert(!puzzle.cur_node->domain.is_invalid);
         request.next.cell_idx = 1;
         request.next.cell_val = 4;

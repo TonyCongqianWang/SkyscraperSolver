@@ -313,9 +313,9 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         from work_micro_probe import controlled_microbench
         report = controlled_microbench(repeats=1000, rounds=1)
         self.assertEqual(set(report["sections"]), {
-            "cache_pair_copy_call", "line_score", "index_copy_call",
+            "cache_pair_copy_call", "index_copy_call",
             "constraint_check_call", "dp_init_call", "dp_suffix_candidate_scan"})
-        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 33)
+        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 28)
         assignment = [r for r in report["raw_measurements"]
                       if r.get("counter") == "assignment"]
         self.assertEqual(len(assignment), 1)
@@ -328,14 +328,14 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             assignment[0]["cpu_seconds"], delta=1e-9)
         self.assertEqual(assignment[0]["nested_invalidation_attempts_per_unit"], 0)
         self.assertEqual(assignment[0]["nested_dirty_enqueues_per_unit"], 2)
-        self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 28)
+        self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 25)
         counters = {r.get("counter") for r in report["raw_measurements"]
                     if r["kind"] == "individual"}
         self.assertTrue({"lookahead_scan", "resume_scan", "rescore_scan",
                          "base_score", "rel_entropy_value", "node_copy",
                          "solution_copy", "lookahead_blend",
-                         "provisional_solution_rollback", "domain_invalidation",
-                         "line_score"} <= counters)
+                         "provisional_solution_rollback",
+                         "domain_invalidation"} <= counters)
         self.assertEqual(report["coverage"]["expected_counters"], 48)
         self.assertNotIn("lookahead_scan", report["coverage"]["not_benchmarked"])
         for name in ("dp_init_call", "dp_init_write", "propagate_dp_update"):

@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from param_metadata import PARAMETER_ALIASES
+from param_metadata import PARAMETER_MAPPING
 
 CACHE_PERIOD_VARS = [
     ('g_sel_period_scale_le7', 'SEL_PERIOD_SCALE_LE7', 'double'),
@@ -23,24 +23,18 @@ CACHE_PERIOD_VARS = [
     ('g_sel_sort_period_le7', 'SEL_CACHE_SORT_PERIOD_LE7', 'double'),
     ('g_sel_sort_period_s8', 'SEL_CACHE_SORT_PERIOD_S8', 'double'),
     ('g_sel_sort_period_s9', 'SEL_CACHE_SORT_PERIOD_S9', 'double'),
-    ('g_sel_line_sort_period_le7', 'SEL_CACHE_LINE_SORT_PERIOD_LE7', 'double'),
-    ('g_sel_line_sort_period_s8', 'SEL_CACHE_LINE_SORT_PERIOD_S8', 'double'),
-    ('g_sel_line_sort_period_s9', 'SEL_CACHE_LINE_SORT_PERIOD_S9', 'double'),
 ]
 
 MATH_VARS = [
     ("g_num_set_warp_0_le7", "NUM_SET_WARP_0_LE7", "double"),
     ("g_num_set_warp_1_le7", "NUM_SET_WARP_1_LE7", "double"),
     ("g_num_set_warp_2_le7", "NUM_SET_WARP_2_LE7", "double"),
-    ("g_global_entropy_multiplier_le7", "GLOBAL_ENTROPY_MULTIPLIER_LE7", "double"),
     ("g_num_set_warp_0_s8", "NUM_SET_WARP_0_S8", "double"),
     ("g_num_set_warp_1_s8", "NUM_SET_WARP_1_S8", "double"),
     ("g_num_set_warp_2_s8", "NUM_SET_WARP_2_S8", "double"),
-    ("g_global_entropy_multiplier_s8", "GLOBAL_ENTROPY_MULTIPLIER_S8", "double"),
     ("g_num_set_warp_0_s9", "NUM_SET_WARP_0_S9", "double"),
     ("g_num_set_warp_1_s9", "NUM_SET_WARP_1_S9", "double"),
     ("g_num_set_warp_2_s9", "NUM_SET_WARP_2_S9", "double"),
-    ("g_global_entropy_multiplier_s9", "GLOBAL_ENTROPY_MULTIPLIER_S9", "double"),
     ("g_effective_depth_c0", "EFFECTIVE_DEPTH_C0", "double"),
     ("g_effective_depth_cd", "EFFECTIVE_DEPTH_CD", "double"),
     ("g_effective_depth_cs", "EFFECTIVE_DEPTH_CS", "double"),
@@ -86,15 +80,16 @@ MATH_VARS = [
 KNOT_NAMES = ["p00", "p1_64", "p25", "p50", "p100"]
 
 INT_BASE_VARS = [
-    "min_entropy",
+    "prune_min_entropy_constr",
+    "prune_min_entropy_d1",
+    "prune_min_entropy_d3",
     "lookahead_continue_min_entropy",
-    "constr_global_min_entropy",
     "lookahead_constr_global_min_entropy",
+    "main_continue_min_entropy",
+    "main_constr_global_min_entropy",
 ]
 
-INT_VARS = [
-    ("g_initial_constr_global_min_entropy", "INITIAL_CONSTR_GLOBAL_MIN_ENTROPY", "int"),
-]
+INT_VARS = []
 for base in INT_BASE_VARS:
     for k in KNOT_NAMES:
         INT_VARS.append((f"g_{base}_{k}", f"{base.upper()}_{k.upper()}", "int"))
@@ -107,6 +102,9 @@ DOUBLE_BASE_VARS = [
     "constr_local_max_entropy",
     "lookahead_constr_local_min_entropy",
     "lookahead_constr_local_max_entropy",
+    "main_continue_slope",
+    "main_constr_local_min_entropy",
+    "main_constr_local_max_entropy",
 ]
 
 DOUBLE_VARS = [
@@ -130,9 +128,9 @@ FILES_CONFIGS = [
     ("src/params_int.c", INT_VARS, "init_params_int_env"),
     ("src/params_double.c", DOUBLE_VARS, "init_params_double_env"),
 ]
-LEGACY_ENV_NAMES = {name: old for old, name in PARAMETER_ALIASES.items()}
+TUNED_ENV_NAMES = {var: name for name, (_, var, _) in PARAMETER_MAPPING.items()}
 for _, variables, _ in FILES_CONFIGS:
-    variables[:] = [(var, PARAMETER_ALIASES.get(name, name), kind)
+    variables[:] = [(var, TUNED_ENV_NAMES.get(var, name), kind)
                     for var, name, kind in variables]
 
 def apply_overrides_to_file(filepath, var_list, func_name):
@@ -162,8 +160,6 @@ def apply_overrides_to_file(filepath, var_list, func_name):
         decl_lines.append(f"{var_type}{tabs}{var_name} = {val};")
         conv = "atoi" if var_type == "int" else "atof"
         env_lines.append(f'\tval = getenv("{env_name}");')
-        if env_name in LEGACY_ENV_NAMES:
-            env_lines.append(f'\tif (!val)\n\t\tval = getenv("{LEGACY_ENV_NAMES[env_name]}");')
         env_lines.append(f'\tif (val)\n\t\t{var_name} = {conv}(val);')
 
     env_body = "\n".join(env_lines)

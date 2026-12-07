@@ -5,6 +5,8 @@
 #include "search_context.h"
 #include "solution_storage.h"
 #include "prune_check_constr.h"
+#include "pruning_configs.h"
+#include "params_depth_arrays.h"
 
 static t_solver_state puzzle;
 static int propagation_calls, constraint_calls;
@@ -18,7 +20,7 @@ int __wrap_check_active_constr(t_solver_state *solver)
 
 /* Observe optional analysis without letting it alter the test's branch path. */
 int __wrap_process_constraint(t_solver_state *solver, int idx, int size,
-                             t_constr_limits *limits)
+                             const t_constr_limits *limits)
 {
     (void)solver; (void)idx; (void)size; (void)limits;
     ++propagation_calls;
@@ -120,9 +122,61 @@ static void test_depth_one_and_ordinary_checks(void)
     assert_checked(1);
     leave_probe(&puzzle, &saved);
     free_solution_storage(&puzzle);
+    /* The main search checks with the node's check mode: validity only at
+     * the root, propagation once the node carries a propagating mode. */
     request = reset(3);
-    set_cell_val(&puzzle, 0, 1, request.check_mode);
+    set_cell_val(&puzzle, 0, 1);
+    assert_checked(0);
+    free_solution_storage(&puzzle);
+    request = reset(3);
+    puzzle.cur_node->search_policy.check = request.check_mode;
+    set_cell_val(&puzzle, 0, 1);
     assert_checked(1);
+    free_solution_storage(&puzzle);
+}
+
+static int same_check(t_check_mode a, t_check_mode b)
+{
+    return a.run_constr == b.run_constr && a.run_prop == b.run_prop
+        && a.continue_min_entropy == b.continue_min_entropy
+        && a.continue_slope == b.continue_slope
+        && a.constr.min_entropy == b.constr.min_entropy
+        && a.constr.max_entropy == b.constr.max_entropy
+        && a.constr.global_min_entropy == b.constr.global_min_entropy;
+}
+
+/* Bucket a child of the current node enters with: its depth and the cells
+ * assigned before its own transition. */
+static int child_bucket(void)
+{
+    return (puzzle.cur_node->tree.depth + 1) * DEPTH_STRIDE
+        + puzzle.squared_size - puzzle.cur_node->domain.num_unset;
+}
+
+/* A main-search child takes the main check mode of its bucket on entry; a
+ * probe child keeps the lookahead check mode it was entered with. */
+static void test_child_check_modes(void)
+{
+    t_probe_request request = reset(3);
+    t_node_state saved;
+    t_check_mode main_mode;
+    int d;
+
+    d = child_bucket();
+    main_mode = main_check_mode(d);
+    enter_search_child(&puzzle, next_value(4, 2), 0);
+    assert(same_check(puzzle.cur_node->search_policy.check, main_mode));
+    d = child_bucket();
+    request.check_mode = lookahead_check_mode(d);
+    assert(!same_check(request.check_mode, main_check_mode(d)));
+    assert(enter_probe(&puzzle, &request, &saved));
+    assert(same_check(puzzle.cur_node->search_policy.check, request.check_mode));
+    enter_search_child(&puzzle, next_value(8, 3), 0);
+    assert(same_check(puzzle.cur_node->search_policy.check, request.check_mode));
+    leave_search_child(&puzzle);
+    leave_probe(&puzzle, &saved);
+    assert(same_check(puzzle.cur_node->search_policy.check, main_mode));
+    leave_search_child(&puzzle);
     free_solution_storage(&puzzle);
 }
 
@@ -132,5 +186,6 @@ int main(void)
     test_progress_boundary();
     test_nested_boundary();
     test_depth_one_and_ordinary_checks();
+    test_child_check_modes();
     return 0;
 }

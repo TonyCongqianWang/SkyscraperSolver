@@ -15,65 +15,54 @@
 #include "singles_queue.h"
 #include "check_node_validity.h"
 
-const t_check_mode	g_check_none = {
-	0, 0, 0, 0.0, {0.35, 0.70, 0}};
-const t_check_mode	g_check_constr = {
-	1, 0, 0, 0.0, {0.35, 0.70, 0}};
-
-int	set_cell_val(t_solver_state *puzzle, int cell_idx, int val,
-		t_check_mode mode)
-{
-	set_grid_val_internal(puzzle->cur_node, cell_idx, val);
-	if (mode.run_constr)
-		return (check_node_validity(puzzle, mode));
-	return (!puzzle->cur_node->domain.is_invalid);
-}
-
-int	set_cell_invalid(t_solver_state *puzzle, int cell_idx, int val,
-		t_check_mode mode)
-{
-	set_value_invalid_internal(puzzle->cur_node, cell_idx, val);
-	if (mode.run_constr)
-		return (check_node_validity(puzzle, mode));
-	return (!puzzle->cur_node->domain.is_invalid);
-}
-
-int	set_cell_vals_batch(t_solver_state *puzzle, const t_grid_update *updates,
-		int count, t_check_mode mode)
+/*
+** Domain propagation: applies every update, then places the Latin singles
+** they created. Assigning a cell its current value is a no-op; any other
+** value of an assigned cell invalidates the node.
+*/
+void	update_domains(t_node_state *node, t_grid_op op,
+			const t_grid_update *updates, int count)
 {
 	int	i;
+	int	cell;
 
-	i = 0;
-	while (i < count && !puzzle->cur_node->domain.is_invalid)
+	i = -1;
+	while (++i < count && !node->domain.is_invalid)
 	{
-		if (puzzle->cur_node->domain.vals[updates[i].cell_idx] == 0)
-			assign_value(puzzle->cur_node, updates[i].cell_idx,
-				updates[i].val);
-		else if (puzzle->cur_node->domain.vals[updates[i].cell_idx]
-			!= updates[i].val)
-			puzzle->cur_node->domain.is_invalid = 1;
-		i++;
+		cell = updates[i].cell_idx;
+		if (op == GRID_REMOVE)
+			remove_value(node, cell, updates[i].val);
+		else if (node->domain.vals[cell] != updates[i].val)
+			assign_value(node, cell, updates[i].val);
 	}
-	drain_singles(puzzle->cur_node);
-	if (mode.run_constr)
-		return (check_node_validity(puzzle, mode));
-	return (!puzzle->cur_node->domain.is_invalid);
+	drain_singles(node);
 }
 
-int	set_cells_invalid_batch(t_solver_state *puzzle,
-		const t_grid_update *updates,
-		int count, t_check_mode mode)
+/*
+** Domain propagation followed by the node's validity check, which may
+** propagate visibility on the lines that gained assignments.
+*/
+int	update_grid(t_solver_state *puzzle, t_grid_op op,
+		const t_grid_update *updates, int count)
 {
-	int	i;
+	update_domains(puzzle->cur_node, op, updates, count);
+	return (check_node_validity(puzzle));
+}
 
-	i = 0;
-	while (i < count && !puzzle->cur_node->domain.is_invalid)
-	{
-		remove_value(puzzle->cur_node, updates[i].cell_idx, updates[i].val);
-		i++;
-	}
-	drain_singles(puzzle->cur_node);
-	if (mode.run_constr)
-		return (check_node_validity(puzzle, mode));
-	return (!puzzle->cur_node->domain.is_invalid);
+int	set_cell_val(t_solver_state *puzzle, int cell_idx, int val)
+{
+	t_grid_update	update;
+
+	update.cell_idx = cell_idx;
+	update.val = val;
+	return (update_grid(puzzle, GRID_ASSIGN, &update, 1));
+}
+
+int	set_cell_invalid(t_solver_state *puzzle, int cell_idx, int val)
+{
+	t_grid_update	update;
+
+	update.cell_idx = cell_idx;
+	update.val = val;
+	return (update_grid(puzzle, GRID_REMOVE, &update, 1));
 }

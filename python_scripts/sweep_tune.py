@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import spsa_tune as spsa
 from compare_performance import default_environment
 from comparison_statistics import validate_policy
-from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, PARAMETER_ALIASES,
+from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS)
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE,
@@ -99,8 +99,6 @@ def sample_panels(datasets, sizes, counts, rng):
 def environment(values):
     env = default_environment()
     env.update({n: str(v) for n, v in values.items()})
-    for old, name in PARAMETER_ALIASES.items():
-        env[old] = env[name]
     return env
 
 

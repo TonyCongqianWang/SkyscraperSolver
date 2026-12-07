@@ -13,20 +13,17 @@
 #include "node_selection_cache.h"
 #include "node_selection_eval.h"
 #include "node_selection_score.h"
-#include "line_order.h"
 #include <stdlib.h>
 
 void	isolate_node_order(t_solver_state *puzzle)
 {
 	t_node_state	*n;
 	t_node_order	*parent;
-	int				idx;
 
 	n = puzzle->cur_node;
 	parent = n->order_cache;
 	if (parent->state.build_depth == n->tree.depth)
 		return ;
-	idx = parent - puzzle->order_stack.orders;
 	if (++puzzle->order_stack.top_idx >= MAX_STACK_DEPTH)
 		exit(1);
 	n->order_cache = &puzzle->order_stack
@@ -35,7 +32,6 @@ void	isolate_node_order(t_solver_state *puzzle)
 	n->order_cache->state.build_depth = n->tree.depth;
 	if (puzzle->order_stack.top_idx > puzzle->order_stack.built_top)
 		puzzle->order_stack.built_top = puzzle->order_stack.top_idx;
-	copy_line_order(puzzle, idx);
 }
 
 void	build_node_order(t_solver_state *puzzle, t_node_select_config *config)
@@ -54,7 +50,6 @@ void	build_node_order(t_solver_state *puzzle, t_node_select_config *config)
 	rescore_cache_entries(node, cache);
 	recalculate_cache_scores(node, cache);
 	sort_cached_orders(node, cache, config->criterion);
-	sort_line_order(node);
 	cache->state.scores_dirty = 0;
 	i = -1;
 	while (++i < ORDER_REFRESH_COUNT)

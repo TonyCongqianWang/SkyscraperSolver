@@ -6,7 +6,6 @@
 #include "node_selection_cache.h"
 #include "node_selection_transition.h"
 #include "node_selection_score.h"
-#include "line_order.h"
 #include "grid_interface.h"
 #include "strategy_routing.h"
 #include "params_cache_period.h"
@@ -91,7 +90,7 @@ static void test_independent_compact_and_score_clocks(void)
     cache = puzzle.cur_node->order_cache;
     old_count = cache->items.count;
     memcpy(stamps, cache->state.refresh_entropy, sizeof(stamps));
-    set_cell_val(&puzzle, 0, 1, g_check_constr);
+    set_cell_val(&puzzle, 0, 1);
     config.refresh_period[ORDER_COMPACT] = 0;
     rebuild_cache_if_stale(&puzzle, &config, 1);
     assert(cache->items.count < old_count);
@@ -108,17 +107,14 @@ static void test_independent_compact_and_score_clocks(void)
     assert(cache->state.refresh_entropy[ORDER_RESCORE] == puzzle.cur_node->domain.remaining_entropy);
     assert(cache->state.refresh_entropy[ORDER_BLEND] == puzzle.cur_node->domain.remaining_entropy);
     assert(cache->state.refresh_entropy[ORDER_SORT] == stamps[ORDER_SORT]);
-    assert(cache->state.refresh_entropy[ORDER_LINES] == stamps[ORDER_LINES]);
     free_solution_storage(&puzzle);
 }
 
 static void test_dirty_score_update_preserves_parent_cache(void)
 {
     t_node_order parent;
-    t_line_order lines;
     reset();
     parent = *puzzle.cur_node->order_cache;
-    lines = *get_line_order(puzzle.cur_node);
     puzzle.node_stack[1] = puzzle.node_stack[0];
     puzzle.cur_node = &puzzle.node_stack[1];
     puzzle.cur_node->tree.depth = 1;
@@ -129,7 +125,6 @@ static void test_dirty_score_update_preserves_parent_cache(void)
     rebuild_cache_if_stale(&puzzle, &config, 0);
     assert(!puzzle.cur_node->order_cache->state.scores_dirty);
     assert(memcmp(&puzzle.order_stack.orders[1], &parent, sizeof(parent)) == 0);
-    assert(memcmp(&puzzle.line_order_stack.orders[1], &lines, sizeof(lines)) == 0);
     puzzle.cur_node = &puzzle.node_stack[0];
     puzzle.node_stack_top = 0;
     sync_cache_stacks(&puzzle);
@@ -138,36 +133,17 @@ static void test_dirty_score_update_preserves_parent_cache(void)
     free_solution_storage(&puzzle);
 }
 
-static void test_line_order_has_its_own_period(void)
-{
-    t_node_order before;
-    t_line_order lines;
-    int i;
-    reset();
-    before = *puzzle.cur_node->order_cache;
-    lines = *get_line_order(puzzle.cur_node);
-    for (i = 0; i < 4; i++)
-        puzzle.cur_node->domain.constrs.positions[5][i] = 1;
-    rebuild_cache_if_stale(&puzzle, &config, 1);
-    assert(memcmp(get_line_order(puzzle.cur_node), &lines, sizeof(lines)) == 0);
-    config.refresh_period[ORDER_LINES] = 0;
-    rebuild_cache_if_stale(&puzzle, &config, 1);
-    assert(get_line_order(puzzle.cur_node)->entries[0].constr_idx == 5);
-    assert(memcmp(puzzle.cur_node->order_cache->items.entries, before.items.entries, sizeof(before.items.entries)) == 0);
-    free_solution_storage(&puzzle);
-}
-
 static void test_period_scales_are_size_specific(void)
 {
     t_node_select_config other;
     double *controls[] = {&g_sel_period_scale_le7, &g_sel_compact_period_le7,
         &g_sel_rescore_period_le7, &g_sel_blend_period_le7, &g_sel_sort_period_le7,
-        &g_sel_line_sort_period_le7, &g_sel_period_scale_s8, &g_sel_sort_period_s9};
-    double saved[8];
+        &g_sel_period_scale_s8, &g_sel_sort_period_s9};
+    double saved[7];
     int i;
 
     /* Routing checks use fixtures rather than optimizer-controlled defaults. */
-    for (i = 0; i < 8; i++)
+    for (i = 0; i < 7; i++)
     {
         saved[i] = *controls[i];
         *controls[i] = 1;
@@ -192,7 +168,7 @@ static void test_period_scales_are_size_specific(void)
     select_node_select_config(&puzzle, &other);
     assert(other.refresh_period[ORDER_COMPACT] == INT_MAX);
     assert(other.refresh_period[ORDER_SORT] == INT_MAX);
-    for (i = 0; i < 8; i++)
+    for (i = 0; i < 7; i++)
         *controls[i] = saved[i];
     free_solution_storage(&puzzle);
 }
@@ -200,7 +176,7 @@ static void test_period_scales_are_size_specific(void)
 static void test_solution_counts_with_independent_reuse(void)
 {
     double *scales[] = {&g_sel_compact_period_le7, &g_sel_rescore_period_le7,
-        &g_sel_blend_period_le7, &g_sel_sort_period_le7, &g_sel_line_sort_period_le7};
+        &g_sel_blend_period_le7, &g_sel_sort_period_le7};
     int trial;
     int i;
     for (trial = 0; trial < 4; trial++)
@@ -215,7 +191,6 @@ static void test_solution_counts_with_independent_reuse(void)
         if (trial == 3)
         {
             g_sel_compact_period_le7 = 0;
-            g_sel_line_sort_period_le7 = 0;
         }
         solve_puzzle(&puzzle, -1);
         assert(puzzle.solutions_found == 576);
@@ -321,7 +296,6 @@ int main(void)
     test_probe_scores_do_not_reorder_or_recollect();
     test_independent_compact_and_score_clocks();
     test_dirty_score_update_preserves_parent_cache();
-    test_line_order_has_its_own_period();
     test_period_scales_are_size_specific();
     test_solution_counts_with_independent_reuse();
     test_probe_record_uses_scan_index_with_fallback();

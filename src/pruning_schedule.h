@@ -28,5 +28,9 @@ unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
 void			checkpoint_lines(t_node_state *node,
 					const t_line_sched *sched, int method,
 					unsigned int lines);
+int				line_entropy(const t_node_state *node, int line);
+int				entropy_potential(const t_node_state *node, int entropy);
+int				line_potential(const t_node_state *node, int line);
+void			mark_line_run(t_node_state *node, int method, int line);
 
 #endif

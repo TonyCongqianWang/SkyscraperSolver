@@ -64,7 +64,7 @@ static int	insert_initial_grid(t_solver_state *puzzle)
 		return (0);
 	if (count > 0)
 	{
-		if (!set_cell_vals_batch(puzzle, updates, count, g_check_constr))
+		if (!update_grid(puzzle, GRID_ASSIGN, updates, count))
 			return (0);
 	}
 	return (1);

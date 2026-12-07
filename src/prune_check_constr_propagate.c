@@ -47,7 +47,7 @@ int	propagate_single_direction(t_prune_args *args)
 }
 
 int	check_ratios(t_solver_state *puzzle, int constr_idx, int size,
-		t_constr_limits *limits)
+		const t_constr_limits *limits)
 {
 	double	local_ratio;
 

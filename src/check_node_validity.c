@@ -38,7 +38,8 @@ static void	process_dirty_line(t_solver_state *puzzle, int line,
 		node->domain.is_invalid = 1;
 	if (node->domain.is_invalid)
 		return ;
-	if (mode.run_prop)
+	if (mode.run_prop
+		&& node->domain.remaining_entropy >= mode.constr.global_min_entropy)
 		process_constraint(puzzle, line, node->size, &mode.constr);
 }
 
@@ -63,18 +64,22 @@ static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
 
 	if (iter == 0)
 		return (mode);
-	req_entropy = (int)((double)mode.lookahead_continue_min_entropy
-			* (1.0 + mode.lookahead_continue_slope * (double)iter));
+	req_entropy = (int)((double)mode.continue_min_entropy
+			* (1.0 + mode.continue_slope * (double)iter));
 	if (puzzle->cur_node->domain.remaining_entropy >= req_entropy)
 		return (mode);
 	return (g_check_constr);
 }
 
+const t_check_mode	g_check_constr = {
+	1, 0, 0, 0.0, {0.35, 0.70, 0}};
+
 /*
-** Each round takes the lines queued so far, in ascending order; lines
-** queued while it runs form the next round.
+** Visibility propagation over the dirty lines: each round takes the lines
+** queued so far, in ascending order; lines that gain assignments while it
+** runs form the next round. Returns whether the node is still valid.
 */
-static void	drain_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
+int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 {
 	unsigned int	lines;
 	int				iter;
@@ -94,11 +99,11 @@ static void	drain_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 			lines &= lines - 1;
 		}
 	}
+	return (!puzzle->cur_node->domain.is_invalid);
 }
 
-int	check_node_validity(t_solver_state *puzzle, t_check_mode mode)
+int	check_node_validity(t_solver_state *puzzle)
 {
-	mode = select_search_check_mode(puzzle->cur_node, mode);
-	drain_dirty_lines(puzzle, mode);
-	return (!puzzle->cur_node->domain.is_invalid);
+	return (propagate_dirty_lines(puzzle,
+			select_search_check_mode(puzzle->cur_node)));
 }
