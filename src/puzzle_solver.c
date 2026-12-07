@@ -62,6 +62,7 @@ static int	insert_initial_grid(t_solver_state *puzzle)
 	clear_grid(puzzle);
 	if (!collect_initial_updates(puzzle, &input_state, updates, &count))
 		return (0);
+	puzzle->given_count = count;
 	if (count > 0)
 	{
 		if (!update_grid(puzzle, GRID_ASSIGN, updates, count))

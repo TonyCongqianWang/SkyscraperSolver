@@ -25,6 +25,13 @@ The levels are heuristic solver-search thresholds, not human-tested ratings.
 `curate.py` contains the shared grading policy, and
 `fill_curated.py` is the primary curation path.
 
+For a fresh bank, set `"difficulty_policy": "quadratic_main_nodes"` in its
+quota config and point `--output` to a separate directory. This policy adds
+`100 * (main_nodes - 1) * main_nodes` to total nodes. The inclusive caps
+are 25, 50, 100, 200, 400, 1,200, 3,600, 10,800, 32,400, and 97,200.
+Scores above 97,200 are Extreme+++++. Set unused tiers to zero or omit
+them. The v1 website exporter reads the legacy bank format.
+
 The GitHub Pages builder `web/build_site.py` validates the hydrated banks,
 publishes curated records sharded by size and difficulty under
 `/assets/puzzles/curated/v1/`, and computes percentiles and histograms for

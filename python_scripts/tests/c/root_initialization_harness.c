@@ -1,4 +1,5 @@
 #include "puzzle_init.h"
+#include "params_depth_arrays.h"
 #include "puzzle_solver.h"
 #include "solution_storage.h"
 #include "string_interface.h"
@@ -12,6 +13,7 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 
 	assert(puzzle->cur_node == &puzzle->node_stack[0]);
 	assert(puzzle->cur_node->solver == puzzle);
+	assert(puzzle->given_count == 0);
 	assert(puzzle->cur_node->dirty_lines == 0);
 	assert(puzzle->cur_node->lookahead_ctx == NULL);
 	assert(puzzle->cur_node->tree.neg_lookahead_depth == 0);
@@ -57,6 +59,15 @@ int	main(void)
 	assert(puzzle->constraint_pairs[0].fwd_val == 1);
 	assert(puzzle->constraint_pairs[0].bwd_val == 0);
 	assert(solve_puzzle(puzzle, -1) == 1);
+	free_solution_storage(puzzle);
+	memset(puzzle, 0, sizeof(*puzzle));
+	assert(init_puzzle(puzzle, 4, 1));
+	grid[30] = '0';
+	assert(set_puzzle_grid_to_str_vals(puzzle, grid));
+	assert(solve_puzzle(puzzle, -1) == 1);
+	assert(puzzle->given_count == 15);
+	assert(puzzle->cur_node->domain.num_unset == 0);
+	assert(effective_depth_bucket(puzzle) == 1);
 	free_solution_storage(puzzle);
 	free(puzzle);
 	return (0);

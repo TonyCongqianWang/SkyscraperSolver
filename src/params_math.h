@@ -83,6 +83,7 @@ double			get_lookahead_entropy_weight(int size);
 double			get_depth_warp(int size, int idx);
 
 double			get_num_set_warp(int size, int idx);
-double			effective_depth(int size, int depth, int num_unset);
+double			effective_depth(int size, int depth, int num_unset,
+					int given_count);
 
 #endif

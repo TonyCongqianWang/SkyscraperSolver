@@ -17,37 +17,48 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from python_scripts.puzzle_bank.curate import LEVELS, difficulty
+from python_scripts.puzzle_bank.curate import (
+    LEGACY_POLICY, LEVELS, SCORE_LEVELS, SCORE_POLICY, difficulty, score_difficulty,
+)
 from python_scripts.puzzle_bank.generate_unique import clues_for, verify
 
 
-def fill_size(size, quotas, source, target, solver, timeout, seed, attempts, workers=4, stall_limit=10000):
+def fill_size(size, quotas, source, target, solver, timeout, seed, attempts,
+              workers=4, stall_limit=10000, *, policy=LEGACY_POLICY, version="v1"):
+    scored = policy == SCORE_POLICY
+    if not scored and policy != LEGACY_POLICY:
+        raise ValueError(f"unknown difficulty policy: {policy}")
+    levels, grade_puzzle = (SCORE_LEVELS, score_difficulty) if scored else (LEVELS, difficulty)
+    if target.exists():
+        existing = json.loads(target.read_text(encoding="utf-8"))
+        if (scored or existing.get("difficulty_policy") == SCORE_POLICY) and (
+            existing.get("difficulty_policy") != policy
+            or existing.get("curated_version") != version
+        ):
+            raise ValueError(f"use a fresh output directory for {policy} {version}: {target}")
+    else:
+        existing = {}
     with source.open(encoding="utf-8") as file:
         bank = json.load(file)
     rng = random.Random(seed + size)
-    existing = json.loads(target.read_text()) if target.exists() else {}
-    buckets = existing.get("difficulties", {name: [] for name in LEVELS})
-    for name in LEVELS:
-        buckets.setdefault(name, [])
-    # Regrade existing puzzles, including those formerly classified as impossible.
-    # Preserve the per-grade cap when migrating old entries.
-    regraded = {name: [] for name in LEVELS}
-    for rows in buckets.values():
-        for puzzle in rows:
-            grade = difficulty(puzzle["nodes_visited"], puzzle["main_nodes_visited"])
-            if len(regraded[grade]) < 15000:
-                regraded[grade].append(puzzle)
-    buckets = regraded
-    seen = {(tuple(v["clues"]), tuple(v["givens"]), v["solution_group_id"])
-            for rows in buckets.values() for v in rows}
-    wanted = {name: quotas.get(name, 0) for name in LEVELS}
-    cap = 15000
+    wanted = {name: quotas.get(name, 0) for name in levels}
     for name, count in wanted.items():
         if not isinstance(count, int) or count < 0:
             raise ValueError(f"invalid quota {size}/{name}: {count}")
+    cap = max(wanted.values()) if scored else 15000
+    caps = wanted if scored else dict.fromkeys(levels, cap)
+    # Regrade existing puzzles, including those formerly classified as impossible.
+    buckets = {name: [] for name in levels}
+    for rows in existing.get("difficulties", {}).values():
+        for puzzle in rows:
+            grade = grade_puzzle(puzzle["nodes_visited"], puzzle["main_nodes_visited"])
+            if len(buckets[grade]) < caps[grade]:
+                buckets[grade].append(puzzle)
+    seen = {(tuple(v["clues"]), tuple(v["givens"]), v["solution_group_id"])
+            for rows in buckets.values() for v in rows}
 
     def done():
-        return all(len(buckets[name]) >= wanted[name] for name in LEVELS)
+        return all(len(buckets[name]) >= wanted[name] for name in levels)
 
     # A single coordinator owns seen, quotas, and the stall counter.
     # Workers only run the independent native solver subprocesses.
@@ -55,14 +66,14 @@ def fill_size(size, quotas, source, target, solver, timeout, seed, attempts, wor
     pool = [(group, base) for group in bank["groups"]
             for base in group["puzzles"]]
     last_report = time.monotonic()
-    met = {name for name in LEVELS
+    met = {name for name in levels
            if wanted[name] > 0 and len(buckets[name]) >= wanted[name]}
 
     def report(reason):
         nonlocal last_report
         print(f"size {size}: {reason}; " +
               ", ".join(f"{name}={len(buckets[name])}/{wanted[name]}"
-                        for name in LEVELS) +
+                        for name in levels) +
               f"; stalled={stalled}/{stall_limit}", flush=True)
         last_report = time.monotonic()
 
@@ -126,8 +137,8 @@ def fill_size(size, quotas, source, target, solver, timeout, seed, attempts, wor
                     if result is not None and result[0] == 1:
                         group, base, solution, clues, givens, key = item
                         nodes, main_nodes = result[1:3]
-                        grade = difficulty(nodes, main_nodes)
-                        if len(buckets[grade]) < cap:
+                        grade = grade_puzzle(nodes, main_nodes)
+                        if len(buckets[grade]) < caps[grade]:
                             counts_as_progress = (wanted[grade] > 0 and
                                 2 * len(buckets[grade]) < 3 * wanted[grade])
                             digest = hashlib.sha256(
@@ -155,18 +166,18 @@ def fill_size(size, quotas, source, target, solver, timeout, seed, attempts, wor
     report("finished" if done() else "stopped")
     if stalled >= stall_limit and not done():
         missing_quotas = {name: wanted[name] - len(buckets[name])
-                          for name in LEVELS if len(buckets[name]) < wanted[name]}
+                          for name in levels if len(buckets[name]) < wanted[name]}
         print(f"size {size}: stopped after {stall_limit} draws without "
               f"progress towards unmet quotas: {missing_quotas}",
               file=sys.stderr)
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"schema_version": 1, "size": size, "curated_version": "v1",
-               "source_bank": "unique/v1/minimal", "difficulty_policy": "main_node_override_v2",
+    payload = {"schema_version": 1, "size": size, "curated_version": version,
+               "source_bank": "unique/v1/minimal", "difficulty_policy": policy,
                "quotas": wanted, "max_per_difficulty": cap, "difficulties": buckets}
     target.write_text(json.dumps(payload, separators=(",", ":")) + "\n",
                       encoding="utf-8")
     return {name: {"selected": len(buckets[name]), "quota": wanted[name]}
-            for name in LEVELS}
+            for name in levels}
 
 
 def main():
@@ -185,17 +196,22 @@ def main():
     if args.workers < 1:
         parser.error("--workers must be positive")
     cfg = json.loads(args.config.read_text(encoding="utf-8"))
+    policy = cfg.get("difficulty_policy", LEGACY_POLICY)
+    if policy not in (LEGACY_POLICY, SCORE_POLICY):
+        parser.error(f"unknown difficulty policy: {policy}")
     limits = cfg["sizes"]
     if not 1 <= cfg["max_attempts_per_minimal"] <= 100000:
         parser.error("max_attempts_per_minimal must be 1..100000")
-    summary = {"schema_version": 1, "curated_version": cfg["version"], "sizes": {}}
+    summary = {"schema_version": 1, "curated_version": cfg["version"],
+               "difficulty_policy": policy, "sizes": {}}
     for size in args.sizes:
         if str(size) not in limits:
             parser.error(f"missing quotas for size {size}")
         summary["sizes"][str(size)] = fill_size(
             size, limits[str(size)], args.source / f"size_{size}.json",
             args.output / f"size_{size}.json", args.solver, args.timeout,
-            cfg["seed"], cfg["max_attempts_per_minimal"], args.workers, args.stall_limit)
+            cfg["seed"], cfg["max_attempts_per_minimal"], args.workers, args.stall_limit,
+            policy=policy, version=cfg["version"])
         print(f"size {size}: " + ", ".join(
             f"{name}={s['selected']}/{s['quota']}"
             for name, s in summary["sizes"][str(size)].items()), flush=True)

@@ -50,6 +50,7 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 {
 	puzzle->size = size;
 	puzzle->squared_size = size * size;
+	puzzle->given_count = 0;
 	puzzle->selection_lut = make_selection_lut(size, get_sel_power_cell(size),
 			get_sel_power_constr(size),
 			get_sel_weight_cell_constr_ratio(size));

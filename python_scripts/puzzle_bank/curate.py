@@ -7,11 +7,28 @@ selected variants and source references, never the complete candidate corpus.
 import argparse
 import json
 import random
+from bisect import bisect_left
 from collections import Counter
 from pathlib import Path
 
 LEVELS = ("very_easy", "easy", "medium", "hard", "very_hard", "extreme", "extreme_plus", "extreme_plus_plus")
+LEGACY_POLICY = "main_node_override_v2"
+SCORE_POLICY = "quadratic_main_nodes"
+SCORE_LEVELS = LEVELS + (
+    "extreme_plus_plus_plus",
+    "extreme_plus_plus_plus_plus",
+    "extreme_plus_plus_plus_plus_plus",
+)
+SCORE_LIMITS = (25, 50, 100, 200, 400, 1200, 3600, 10800, 32400, 97200)
 SCHEMA = 1
+
+
+def score_difficulty(nodes, main_nodes):
+    """Grade fresh puzzles by total nodes plus the main-search surcharge."""
+    if nodes < 0 or main_nodes < 1:
+        raise ValueError("node counts must be nonnegative, main nodes >= 1")
+    score = nodes + 100 * (main_nodes - 1) * main_nodes
+    return SCORE_LEVELS[bisect_left(SCORE_LIMITS, score)]
 
 
 def difficulty(nodes, main_nodes):
@@ -112,7 +129,7 @@ def curate_size(path, output, limit, seed):
     public = {
         "schema_version": SCHEMA,
         "size": n,
-        "difficulty_policy": "main_node_override_v2",
+        "difficulty_policy": LEGACY_POLICY,
         "source_bank": "unique/v1/candidates",
         "curated_version": "v1",
         "max_per_difficulty": limit,
@@ -144,7 +161,7 @@ def main():
     if args.max_per_band < 1:
         parser.error("--max-per-band must be positive")
     report = {"schema_version": SCHEMA, "curated_version": "v1",
-              "difficulty_policy": "main_node_override_v2", "sizes": {}}
+              "difficulty_policy": LEGACY_POLICY, "sizes": {}}
     for size in args.sizes:
         path = args.source / f"size_{size}.json"
         print(f"Curating {path}", flush=True)

@@ -15,22 +15,17 @@
 #include "params_depth_arrays.h"
 #include "pruning_configs.h"
 
-/*
-** Main-search nodes check their operations with the main check mode of
-** their depth bucket, from entering the node on.
-*/
-int	refresh_main_check(t_solver_state *puzzle)
+void	set_main_search_check_mode(t_node_state *node, int bucket)
 {
-	int	d;
-
-	d = puzzle->cur_node->tree.depth * DEPTH_STRIDE
-		+ puzzle->squared_size - puzzle->cur_node->domain.num_unset;
-	if (puzzle->cur_node->tree.lookahead_depth == 0)
-		puzzle->cur_node->search_policy.check = main_check_mode(d);
-	return (d);
+	if (node->tree.lookahead_depth == 0)
+		node->search_policy.check = main_check_mode(bucket);
 }
 
 int	prune_current_step(t_solver_state *puzzle)
 {
-	return (prune_strat_depth_bucket(puzzle, refresh_main_check(puzzle)));
+	int	bucket;
+
+	bucket = effective_depth_bucket(puzzle);
+	set_main_search_check_mode(puzzle->cur_node, bucket);
+	return (prune_strat_depth_bucket(puzzle, bucket));
 }

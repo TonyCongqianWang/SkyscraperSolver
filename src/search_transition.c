@@ -16,6 +16,7 @@
 #include "grid_interface.h"
 #include "node_selection_transition.h"
 #include "strategy_routing.h"
+#include "params_depth_arrays.h"
 
 void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
 			int is_neg)
@@ -24,7 +25,8 @@ void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
 	puzzle->cur_node->tree.depth++;
 	if (puzzle->cur_node->tree.lookahead_depth == 0)
 		puzzle->cur_node->tree.unbounded_depth = puzzle->cur_node->tree.depth;
-	refresh_main_check(puzzle);
+	set_main_search_check_mode(puzzle->cur_node,
+		effective_depth_bucket(puzzle));
 	if (is_neg)
 		set_cell_invalid(puzzle, next.cell_idx, next.cell_val);
 	else

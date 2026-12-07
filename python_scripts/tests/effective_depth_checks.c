@@ -54,7 +54,7 @@ static void check_model(void)
 				d = (double)depth / (size * size);
 				s = (double)set / (size * size);
 				alpha = .5 + .1 * d - .1 * s;
-				near(effective_depth(size, depth, size * size - set),
+				near(effective_depth(size, depth, size * size - set, 0),
 					(1 - alpha) * d + alpha * s);
 			}
 		for (set = 0; set < 3; set++)
@@ -69,14 +69,15 @@ static void check_model(void)
 	d = .25;
 	s = .75;
 	alpha = .5 + .1*d - .1*s + .7*d*d - .3*d*s + .2*s*s;
-	near(effective_depth(8, 16, 16), (1 - alpha)*d + alpha*s);
+	near(effective_depth(8, 16, 16, 0), (1 - alpha)*d + alpha*s);
+	near(effective_depth(8, 16, 12, 4), (1 - alpha)*d + alpha*s);
 	g_effective_depth_cdd = 0;
 	g_effective_depth_cds = 0;
 	g_effective_depth_css = 0;
 	g_num_set_warp_0_s8 = .8;
 	g_num_set_warp_1_s8 = .2; /* Deliberately nonmonotone. */
 	alpha = .5 + .1*.25 - .1*.8;
-	near(effective_depth(8, 16, 48), (1-alpha)*.25 + alpha*.8);
+	near(effective_depth(8, 16, 48, 0), (1-alpha)*.25 + alpha*.8);
 	g_num_set_warp_0_s8 = .25;
 	g_num_set_warp_1_s8 = .5;
 }
@@ -128,9 +129,9 @@ static void check_boundaries(void)
 	g_effective_depth_cd = 0;
 	g_effective_depth_cs = 0;
 	g_effective_depth_c0 = 2;
-	near(effective_depth(8, 16, 16), 1.25);
+	near(effective_depth(8, 16, 16, 0), 1.25);
 	g_effective_depth_c0 = -2;
-	near(effective_depth(8, 16, 16), -.75);
+	near(effective_depth(8, 16, 16, 0), -.75);
 	g_prune_min_entropy_d1_p00 = 0;
 	g_prune_min_entropy_d1_p1_64 = 15625;
 	g_prune_min_entropy_d1_p25 = 250000;
@@ -169,7 +170,7 @@ static void check_node_schedules(void)
 	assert(a == 16 * DEPTH_STRIDE + 16);
 	assert(b == 16 * DEPTH_STRIDE + 48);
 	assert(g_depth_prune_min_entropy[PRUNE_D1][a] != g_depth_prune_min_entropy[PRUNE_D1][b]);
-	t = effective_depth(8, 16, 16);
+	t = effective_depth(8, 16, 16, 0);
 	assert(g_depth_prune_min_entropy[PRUNE_D1][b] == (int)(1000000*t + .5));
 	assert(node.tree.depth == 16);
 	node.tree.depth = 0;
@@ -177,6 +178,10 @@ static void check_node_schedules(void)
 	node.domain.num_unset = 64;
 	assert(prune_current_step(&p) == 0);
 	node.domain.num_unset = 62;
+	assert(prune_current_step(&p) == 2);
+	p.given_count = 2;
+	assert(prune_current_step(&p) == 0);
+	node.domain.num_unset = 60;
 	assert(prune_current_step(&p) == 2);
 	assert(g_depth_prune_min_entropy[PRUNE_D1][0] != g_depth_prune_min_entropy[PRUNE_D1][2]);
 }

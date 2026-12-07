@@ -36,18 +36,18 @@ void	init_depth_arrays(int size, int squared_size)
 {
 	int		b;
 	int		d;
-	int		n;
+	int		assigned;
 	double	w[SCHEDULE_KNOT_COUNT];
 
 	d = -1;
 	while (++d <= squared_size)
 	{
-		n = -1;
-		while (++n <= squared_size)
+		assigned = -1;
+		while (++assigned <= squared_size)
 		{
-			b = d * DEPTH_STRIDE + n;
+			b = d * DEPTH_STRIDE + assigned;
 			compute_catmull_weights(effective_depth(size, d,
-					squared_size - n), w);
+					squared_size - assigned, 0), w);
 			init_depth_schedules_at(b, w);
 		}
 	}
@@ -55,8 +55,8 @@ void	init_depth_arrays(int size, int squared_size)
 }
 
 /*
-** The schedules depend only on the size and the compiled parameters, so a
-** batch of same-size instances computes them once.
+** Columns count solver assignments, so one table serves every given count
+** at the same board size.
 */
 void	ensure_depth_arrays(int size, int squared_size)
 {

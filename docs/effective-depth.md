@@ -12,7 +12,7 @@ For each node, with `N = size * size`:
 
 ```
 d = tree.depth / N
-s = (N - num_unset) / N
+s = (N - num_unset - given_count) / N
 D = depth_warp[size](d)
 S = num_set_warp[size](s)
 alpha = c0 + cD*D + cS*S + cDD*D*D + cDS*D*S + cSS*S*S
@@ -32,12 +32,16 @@ The shared coefficients initialize to `(.5, .1, -.1, 0, 0, 0)` in the order abov
 Neither alpha nor the warp ordinates are required to be monotone; the old depth
 warp ordering constraints are removed from SPSA.
 
-All schedule tables now contain `(physical_depth, num_set)` pairs. The lookup
-index is `physical_depth * 82 + num_set`, recomputed at each pruning entry,
+All schedule tables contain `(physical_depth, solver_assigned)` pairs. The lookup
+index is `physical_depth * 82 + solver_assigned`, recomputed at each pruning entry,
 including entries from lookahead. A propagation assignment therefore changes
-the schedule even when physical depth stays fixed. The tables occupy about
+the schedule even when physical depth stays fixed. The formula and the
+lookup share the same count of solver assignments, which excludes input
+givens. Givens still reduce remaining entropy and contribute to the per-line
+pruning periods. For a given board size, the same table works across all
+given counts. The tables occupy about
 893 KiB, versus about 11 KiB previously; at most 6,724 coordinate pairs are
-initialized per puzzle. This retains constant-time lookup without mutable
+initialized per board size. This retains constant-time lookup without mutable
 per-node schedule caches. There is no separate root schedule or rounded root
 bucket. Actual tree depth zero uses the same table as every other node, so
 propagation at the physical root can move its scheduling coordinate.

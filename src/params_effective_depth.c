@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 #include "params_math.h"
+#include "params_depth_arrays.h"
 
 double	get_num_set_warp(int size, int idx)
 {
@@ -44,16 +45,35 @@ static double	warp_progress(double u, double w0, double w1, double w2)
 	return (w2 + 4.0 * (u - 0.75) * (1.0 - w2));
 }
 
-double	effective_depth(int size, int depth, int num_unset)
+static int	solver_assigned_cells(int area, int num_unset, int given_count)
+{
+	return (area - num_unset - given_count);
+}
+
+int	effective_depth_bucket(const t_solver_state *puzzle)
+{
+	const t_node_state	*node;
+	int					assigned;
+
+	node = puzzle->cur_node;
+	assigned = solver_assigned_cells(puzzle->squared_size,
+			node->domain.num_unset, puzzle->given_count);
+	return (node->tree.depth * DEPTH_STRIDE + assigned);
+}
+
+double	effective_depth(int size, int depth, int num_unset, int given_count)
 {
 	double	d;
 	double	s;
 	double	alpha;
+	int		area;
 
-	d = warp_progress((double)depth / (size * size),
+	area = size * size;
+	d = warp_progress((double)depth / area,
 			get_depth_warp(size, 0), get_depth_warp(size, 1),
 			get_depth_warp(size, 2));
-	s = warp_progress((double)(size * size - num_unset) / (size * size),
+	s = warp_progress((double)solver_assigned_cells(area, num_unset,
+				given_count) / area,
 			get_num_set_warp(size, 0), get_num_set_warp(size, 1),
 			get_num_set_warp(size, 2));
 	alpha = g_effective_depth_c0 + g_effective_depth_cd * d

@@ -223,6 +223,7 @@ typedef struct s_solver_state
 {
 	int						size;
 	int						squared_size;
+	int						given_count;
 	int						max_entropy;
 	int						constr_max_entropy;
 	int						cell_entropy_cum[MAX_SIZE + 1];
