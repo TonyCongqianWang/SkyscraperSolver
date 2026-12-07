@@ -20,7 +20,7 @@
 ** may share a single drain, but the caller must run drain_singles on that
 ** node before any grid operation outside the batch and before cur_node
 ** changes. Otherwise stale singles reach another node and the queue may
-** overflow. The _internal wrappers drain on their own.
+** overflow. update_domains drains on its own.
 */
 void	assign_value(t_node_state *state, int cell_idx, int val);
 void	remove_value(t_node_state *state, int cell_idx, int val);

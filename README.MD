@@ -32,10 +32,10 @@ Or compile directly:
 cc -Wall -Wextra -Werror -O2 -o skyscraper_solver src/*.c
 ```
 
-Lookahead probe depths are defined per nesting level and pruning method
-(visibility propagation, D1, D3) in `src/lookahead_depth.c`, using the extern
-array declared in `lookahead_depth.h`. Visibility propagation never probes, D1
-probes one assignment deep on both sides at every nesting level, and D3 is
+Lookahead probe depths are defined per nesting level and lookahead method
+(D1, D3) in `src/lookahead_depth.c`, using the extern array declared in
+`lookahead_depth.h`. Visibility propagation does not probe and has no column.
+D1 probes one assignment deep on both sides at every nesting level, and D3 is
 disabled.
 
 CI enables D3 at depths `{3, 2, 0}` for nesting levels 0, 1 and 2, keeping D1

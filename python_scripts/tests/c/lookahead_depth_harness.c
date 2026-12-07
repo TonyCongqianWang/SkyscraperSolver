@@ -10,7 +10,6 @@
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"
 #include "prune_method_lines.h"
-#include "prune_strat_cfg_setup.h"
 #include "entropy.h"
 #include "prune_lookahead.h"
 #include "solution_storage.h"
@@ -351,36 +350,48 @@ static void check_negative_clamped(void)
     free_solution_storage(&puzzle);
 }
 
+/* Local bounds of bucket 0 through init_prune_cfg, with no entropy floor. */
+static void constr_cfg(t_prune_routine_cfg *config, double lo, double hi)
+{
+    g_depth_constr_local_min_entropy[0] = lo;
+    g_depth_constr_local_max_entropy[0] = hi;
+    init_prune_cfg(config, PRUNE_CONSTR, 0, 0);
+}
+
 /* Visibility propagation admits a clued line at partial entropy only when
- * its ratio lies within fractional local bounds; the bounds must survive
- * t_prune_limits as doubles. */
+ * its ratio lies within fractional local bounds; init_prune_cfg must keep
+ * them as doubles in cfg->constr. */
 static void check_constr_lines(void)
 {
     t_prune_routine_cfg config;
-    t_prune_limits limits;
-    double ratio;
+    t_grid_update updates[2];
+    int saved[PRUNE_METHOD_COUNT];
+    double saved_lo, saved_hi, ratio;
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     puzzle.constraint_pairs[0].fwd_val = 2;
-    assert(set_cell_val(&puzzle, 0, 4, g_check_none));
-    assert(set_cell_val(&puzzle, 1, 3, g_check_none));
+    updates[0].cell_idx = 0;
+    updates[0].val = 4;
+    updates[1].cell_idx = 1;
+    updates[1].val = 3;
+    update_domains(puzzle.cur_node, GRID_ASSIGN, updates, 2);
+    assert(!puzzle.cur_node->domain.is_invalid);
     ratio = get_relative_constr_entropy(puzzle.cur_node, 0, puzzle.size);
     assert(ratio > 0.2 && ratio < 0.8);
-    memset(&config, 0, sizeof(config));
-    memset(&limits, 0, sizeof(limits));
-    limits.constr_local_min_entropy = 0.2;
-    limits.constr_local_max_entropy = 0.8;
-    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    save_min_entropy(0, saved);
+    saved_lo = g_depth_constr_local_min_entropy[0];
+    saved_hi = g_depth_constr_local_max_entropy[0];
+    constr_cfg(&config, 0.2, 0.8);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 1u);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES & ~1u) == 0);
-    limits.constr_local_min_entropy = (ratio + 0.8) / 2;
-    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    constr_cfg(&config, (ratio + 0.8) / 2, 0.8);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
-    limits.constr_local_min_entropy = 0.2;
-    limits.constr_local_max_entropy = (ratio + 0.2) / 2;
-    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    constr_cfg(&config, 0.2, (ratio + 0.2) / 2);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
+    g_depth_constr_local_min_entropy[0] = saved_lo;
+    g_depth_constr_local_max_entropy[0] = saved_hi;
+    restore_min_entropy(0, saved);
     free_solution_storage(&puzzle);
 }
 

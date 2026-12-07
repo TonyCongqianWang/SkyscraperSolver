@@ -24,7 +24,6 @@
 #include "puzzle_init.h"
 #include "grid_manipulation.h"
 #include "grid_interface.h"
-#include "strategy_config.h"
 #include "singles_queue.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
@@ -302,7 +301,7 @@ static void run_batch(int size, int cell, int val)
     update_domains(&g_new, GRID_REMOVE, batch, count);
 }
 
-/* An assignment batch goes through set_cell_vals_batch, which leaves the
+/* An assignment batch goes through update_domains, which leaves the
  * singles of each assignment pending until one drain at the end; the
  * reference propagates after every assignment. Both skip a cell that already
  * holds the value and reject one that holds another. */
@@ -326,9 +325,7 @@ static void run_assign_batch(int size, int cell, int val)
         cell = (int)(next_rand() % (unsigned int)(size * size));
         val = (int)(next_rand() % (unsigned int)size) + 1;
     }
-    g_puzzle.cur_node = &g_new;
-    set_cell_vals_batch(&g_puzzle, updates, count, g_check_none);
-    g_puzzle.cur_node = &g_puzzle.node_stack[0];
+    update_domains(&g_new, GRID_ASSIGN, updates, count);
 }
 
 static void run_sequence(int size, int ops)
