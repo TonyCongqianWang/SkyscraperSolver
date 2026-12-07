@@ -32,6 +32,7 @@ void	node_order_record_probe(t_node_state *node, t_node_transition next,
 {
 	t_node_order	*cache;
 	int				i;
+	int				drop;
 
 	cache = node->order_cache;
 	if (!cache || !node->lookahead_ctx || !node->lookahead_ctx->records_scores)
@@ -45,11 +46,11 @@ void	node_order_record_probe(t_node_state *node, t_node_transition next,
 		if (i == cache->items.count)
 			return ;
 	}
-	entropy = node->domain.remaining_entropy - entropy;
+	drop = node->domain.remaining_entropy - entropy;
 	if (pass == LOOKAHEAD_NEG)
-		cache->items.meta[i].drop_neg = entropy;
+		cache->items.meta[i].drop_neg = drop;
 	else
-		cache->items.meta[i].drop_pos = entropy;
+		cache->items.meta[i].drop_pos = drop;
 }
 
 void	node_order_finish_lookahead(t_node_state *node,

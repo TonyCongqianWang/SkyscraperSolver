@@ -32,12 +32,14 @@ Or compile directly:
 cc -Wall -Wextra -Werror -O2 -o skyscraper_solver src/*.c
 ```
 
-Lookahead probe depths are defined per pruning tier (light, medium, heavy) in
-`src/lookahead_depth.c`, using the extern array declared in `lookahead_depth.h`.
-All three default to depth 1; initial pruning uses the heavy tier.
+Lookahead probe depths are defined per nesting level and lookahead method
+(D1, D3) in `src/lookahead_depth.c`, using the extern array declared in
+`lookahead_depth.h`. Visibility propagation does not probe and has no column.
+D1 probes one assignment deep on both sides at every nesting level, and D3 is
+disabled.
 
-CI tests depths `{3, 2, 1}` for light, medium, and heavy tiers by replacing that
-definition before building the normal solver.
+CI enables D3 at depths `{3, 2, 0}` for nesting levels 0, 1 and 2, keeping D1
+unchanged, by replacing that definition before building the normal solver.
 To reproduce in a separate checkout:
 
 ```sh

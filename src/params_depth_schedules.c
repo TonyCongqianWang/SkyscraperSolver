@@ -10,11 +10,12 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+#include <stddef.h>
 #include "params_depth_arrays.h"
 #include "params_int.h"
 #include "params_double.h"
 
-static const t_int_schedule		g_int_schedules[DEPTH_INT_SCHEDULES] = {
+static const t_int_schedule		g_int_schedules[] = {
 {g_depth_prune_min_entropy[PRUNE_CONSTR],
 {&g_prune_min_entropy_constr_p00, &g_prune_min_entropy_constr_p1_64,
 	&g_prune_min_entropy_constr_p25, &g_prune_min_entropy_constr_p50,
@@ -49,7 +50,7 @@ static const t_int_schedule		g_int_schedules[DEPTH_INT_SCHEDULES] = {
 	&g_main_constr_global_min_entropy_p100}}
 };
 
-static const t_double_schedule	g_double_schedules[DEPTH_DOUBLE_SCHEDULES] = {
+static const t_double_schedule	g_double_schedules[] = {
 {g_depth_lookahead_continue_slope,
 {&g_lookahead_continue_slope_p00, &g_lookahead_continue_slope_p1_64,
 	&g_lookahead_continue_slope_p25, &g_lookahead_continue_slope_p50,
@@ -125,18 +126,25 @@ static double	knot_value_double(const t_double_schedule *schedule,
 
 /*
 ** Clamps every interpolated schedule at zero; integer schedules round to
-** the nearest entropy unit.
+** the nearest entropy unit. The tables are sized by their entries, so no
+** count can disagree with them.
 */
 void	init_depth_schedules_at(int d, const double *w)
 {
-	int	i;
+	size_t	i;
 
-	i = -1;
-	while (++i < DEPTH_INT_SCHEDULES)
+	i = 0;
+	while (i < sizeof(g_int_schedules) / sizeof(*g_int_schedules))
+	{
 		g_int_schedules[i].depth[d]
 			= schedule_int(knot_value_int(&g_int_schedules[i], w) + 0.5);
-	i = -1;
-	while (++i < DEPTH_DOUBLE_SCHEDULES)
+		i++;
+	}
+	i = 0;
+	while (i < sizeof(g_double_schedules) / sizeof(*g_double_schedules))
+	{
 		g_double_schedules[i].depth[d]
 			= knot_value_double(&g_double_schedules[i], w);
+		i++;
+	}
 }

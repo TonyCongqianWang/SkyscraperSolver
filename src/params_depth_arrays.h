@@ -17,8 +17,6 @@
 # define SCHEDULE_KNOT_COUNT 5
 # define DEPTH_STRIDE 82
 # define DEPTH_ARRAY_SIZE 6724
-# define DEPTH_INT_SCHEDULES 7
-# define DEPTH_DOUBLE_SCHEDULES 10
 
 /*
 ** A depth schedule interpolates five knot parameters into one value per

@@ -284,16 +284,18 @@ The next cache access consumes those scores even if periodic maintenance is
 suppressed; it does not force compaction, base rescoring or transition sorting.
 Base-score refresh likewise dirties the blend. Lookahead
 observations do not age: they keep their full weight until a later D1 probe
-overwrites them. The blend period only refreshes the current-entropy fallback of
-unobserved sides, not whether newly recorded results are consumed.
+overwrites them. Every side is scored against the current entropy: an observed
+side as `current/max − drop/max`, with the drop its probe recorded, and an
+unobserved side as `current/max`. The blend period therefore refreshes both
+kinds of side; it does not decide whether newly recorded results are consumed.
 Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.
 
 Within a branch domains shrink, so initial candidate collection is sufficient:
 subsequent compaction removes candidates without scanning for new ones or
-reconciling old metadata. Cache mutations use copy-on-write with matching
-line-order frames, preserving parent cache state across children and probes.
+reconciling old metadata. Cache mutations use branch-local copy-on-write,
+preserving parent cache state across children and probes.
 Cache state is bundled separately from candidate storage: cloning assigns the
 state struct and copies only the retained candidate/metadata prefix. Cloning
 does not compact that prefix; inactive array capacity is left untouched.

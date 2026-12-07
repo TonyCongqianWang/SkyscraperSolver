@@ -30,13 +30,18 @@ int	line_entropy(const t_node_state *node, int line)
 /*
 ** Line potential: global entropy plus the line's own entropy, weighted by
 ** the number of lines so that a line carrying its share of the reduction
-** counts about as much as the global term.
+** counts about as much as the global term. Marks and the potentials they
+** are compared with both come from here.
 */
-int	line_potential(const t_node_state *node, int line)
+int	entropy_potential(const t_node_state *node, int entropy)
 {
 	return (node->domain.remaining_entropy
-		+ (int)(2.0 * node->size * get_sched_local_weight()
-		* line_entropy(node, line)));
+		+ (int)(2.0 * node->size * get_sched_local_weight() * entropy));
+}
+
+int	line_potential(const t_node_state *node, int line)
+{
+	return (entropy_potential(node, line_entropy(node, line)));
 }
 
 /*

@@ -4,16 +4,16 @@
  * that assigning a cell its current value is a no-op, as in update_domains): every
  * assignment attempts all 3 * (N - 1) invalidations in cyclic scan order and
  * hidden singles are located by scanning the whole line. Random sequences of
- * assignments, single removals and removal batches, including conflicting
- * ones, are applied to a reference node and a candidate node.
+ * assignments, single removals, removal batches and assignment batches,
+ * including conflicting ones, are applied to a reference node and a
+ * candidate node.
  *
  * The candidate removes candidates through its masks and places the singles
  * they create from a queue, so it visits them in a different order. The
  * singles closure does not depend on that order: after each operation both
  * nodes must agree on validity, and a valid candidate must match every
- * domain field, entropy and dirty line.
- * last_set_idx is order-dependent and not compared. The candidate's position
- * masks must equal the transposed cell domains for every line and digit.
+ * domain field, entropy and dirty line. The candidate's position masks must
+ * equal the transposed cell domains for every line and digit.
  *
  * The reference also keeps the former stored cell bounds, updated by a scalar
  * scan after every removal, the former per-removal entropy arithmetic (#78)
@@ -142,7 +142,6 @@ static void ref_set_val(t_node_state *s, int cell, int val)
     }
     s->domain.vals[cell] = val;
     s->domain.num_unset--;
-    s->last_set_idx = cell;
     for (counter = 0; counter < n - 1; counter++)
         ref_set_invalid(s, cell, ((val + counter) % n) + 1);
     for (counter = 1; counter < n; counter++)
@@ -302,6 +301,33 @@ static void run_batch(int size, int cell, int val)
     update_domains(&g_new, GRID_REMOVE, batch, count);
 }
 
+/* An assignment batch goes through update_domains, which leaves the
+ * singles of each assignment pending until one drain at the end; the
+ * reference propagates after every assignment. Both skip a cell that already
+ * holds the value and reject one that holds another. */
+static void run_assign_batch(int size, int cell, int val)
+{
+    t_grid_update updates[6];
+    int i, count;
+
+    count = 2 + (int)(next_rand() % 5);
+    for (i = 0; i < count; i++)
+    {
+        updates[i].cell_idx = cell;
+        updates[i].val = val;
+        if (!g_ref.domain.is_invalid && g_ref.domain.vals[cell] != val)
+        {
+            if (g_ref.domain.vals[cell] != 0)
+                g_ref.domain.is_invalid = 1;
+            else
+                ref_set_val(&g_ref, cell, val);
+        }
+        cell = (int)(next_rand() % (unsigned int)(size * size));
+        val = (int)(next_rand() % (unsigned int)size) + 1;
+    }
+    update_domains(&g_new, GRID_ASSIGN, updates, count);
+}
+
 static void run_sequence(int size, int ops)
 {
     int step, cell, val, line, kind;
@@ -327,7 +353,7 @@ static void run_sequence(int size, int ops)
     {
         cell = (int)(next_rand() % (unsigned int)(size * size));
         val = (int)(next_rand() % (unsigned int)size) + 1;
-        kind = (int)(next_rand() % 6);
+        kind = (int)(next_rand() % 7);
         if (kind < 2)
         {
             /* Includes assignments to filled cells and removed values. */
@@ -339,8 +365,10 @@ static void run_sequence(int size, int ops)
             ref_set_invalid(&g_ref, cell, val);
             apply_one(GRID_REMOVE, cell, val);
         }
-        else
+        else if (kind < 6)
             run_batch(size, cell, val);
+        else
+            run_assign_batch(size, cell, val);
         compare(size, step);
     }
 }

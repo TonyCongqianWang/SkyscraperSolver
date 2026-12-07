@@ -1,4 +1,4 @@
-"""Exercise real C line-order frames and cache lifecycle without a tuning run."""
+"""Exercise the real C cache lifecycle without a tuning run."""
 from pathlib import Path
 import shutil
 import subprocess
