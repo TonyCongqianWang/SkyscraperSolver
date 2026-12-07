@@ -37,7 +37,6 @@ static void	init_root_search_state(t_node_state *node, int size)
 	node->tree.neg_lookahead_depth = 0;
 	node->tree.depth = 0;
 	node->tree.unbounded_depth = 0;
-	node->last_set_idx = -1;
 	node->domain.num_unset = size * size;
 	node->domain.remaining_entropy = 0;
 	init_root_search_policy(node);
@@ -54,8 +53,7 @@ static void	init_root_pruning_state(t_node_state *node)
 	node->cols_changed_since_prune = 0xffff;
 	node->rows_invalid_since_prune = 0xffff;
 	node->cols_invalid_since_prune = 0xffff;
-	node->dirty_constrs.count = 0;
-	node->dirty_constrs.in_stack_bmp = 0;
+	node->dirty_lines = 0;
 }
 
 static void	init_root_selection_state(t_node_state *node)

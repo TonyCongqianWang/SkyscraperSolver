@@ -40,9 +40,13 @@ class CalibrationModelTests(unittest.TestCase):
             self.assertGreaterEqual(
                 counts["constraint_check_cell"],
                 counts["constraint_check_call"])
-            self.assertGreaterEqual(
-                counts["domain_invalidation_attempt"],
-                counts["domain_invalidation"])
+            # An attempt removes at most one candidate; an assignment removes
+            # at most size - 1 from its cell and from each of its two lines.
+            self.assertGreater(counts["domain_invalidation_attempt"], 0)
+            self.assertLessEqual(
+                counts["domain_invalidation"],
+                counts["domain_invalidation_attempt"]
+                + 3 * (puzzles[0]["size"] - 1) * counts["assignment"])
             self.assertEqual(
                 counts["line_score_value"],
                 counts["line_score"] * puzzles[0]["size"])

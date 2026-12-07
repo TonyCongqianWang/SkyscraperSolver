@@ -19,8 +19,8 @@
 # define MAX_CELL_COUNT 81
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
-# define MAX_DIRTY_CONSTRS 36
 # define PRUNE_TIER_COUNT 4
+# define MAX_PENDING_SINGLES 256
 
 typedef struct s_solver_state		t_solver_state;
 
@@ -116,13 +116,6 @@ typedef struct s_domain_state
 	t_constrs_state	constrs;
 }		t_domain_state;
 
-typedef struct s_dirty_constr_stack
-{
-	char	entries[MAX_DIRTY_CONSTRS];
-	char	count;
-	t_u64	in_stack_bmp;
-}		t_dirty_constr_stack;
-
 typedef struct s_lookahead_ctx
 {
 	struct s_lookahead_ctx	*parent;
@@ -191,7 +184,6 @@ typedef struct s_tree_context
 typedef struct s_node_state
 {
 	int						size;
-	int						last_set_idx;
 	t_u16					rows_changed_since_prune;
 	t_u16					cols_changed_since_prune;
 	t_u16					rows_invalid_since_prune;
@@ -202,7 +194,7 @@ typedef struct s_node_state
 	t_tree_context			tree;
 	t_search_policy			search_policy;
 	t_domain_state			domain;
-	t_dirty_constr_stack	dirty_constrs;
+	unsigned int			dirty_lines;
 	t_solver_state			*solver;
 }		t_node_state;
 
@@ -247,8 +239,8 @@ typedef struct s_solver_state
 	int						squared_size;
 	int						max_entropy;
 	int						constr_max_entropy;
-	int						cell_entropy_delta[MAX_SIZE + 1];
-	int						constr_entropy_delta[MAX_SIZE + 1];
+	int						cell_entropy_cum[MAX_SIZE + 1];
+	int						constr_entropy_cum[MAX_SIZE + 1];
 	t_sol_count				max_solutions;
 	t_sol_count				solutions_found;
 	int						provisional_solution;
@@ -268,6 +260,8 @@ typedef struct s_solver_state
 	int						node_stack_top;
 	int						cell_distance_order[MAX_CELL_COUNT];
 	t_selection_lut			selection_lut;
+	short					pending_singles[MAX_PENDING_SINGLES];
+	int						pending_count;
 }		t_solver_state;
 
 #endif

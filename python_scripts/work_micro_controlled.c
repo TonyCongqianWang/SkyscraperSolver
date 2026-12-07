@@ -12,6 +12,8 @@
 #include "constraint_selection.h"
 #include "constraint_update.h"
 #include "grid_manipulation.h"
+#include "grid_update.h"
+#include "singles_queue.h"
 #include "grid_interface.h"
 #include "check_node_validity.h"
 #include "push_dirty_constraints.h"
@@ -391,8 +393,7 @@ static void check_assignment_batch(const char *path, int units,
     check_work_units(label, WORK_ASSIGNMENT, before[0],
                      assignments ? n : 0ULL);
     snprintf(label, sizeof(label), "%s_invalidation_attempts", path);
-    check_work_units(label, WORK_DOMAIN_INVALIDATION_ATTEMPT, before[1],
-                     18ULL * n);
+    check_work_units(label, WORK_DOMAIN_INVALIDATION_ATTEMPT, before[1], 0ULL);
     snprintf(label, sizeof(label), "%s_domain_invalidations", path);
     check_work_units(label, WORK_DOMAIN_INVALIDATION, before[2], 18ULL * n);
     snprintf(label, sizeof(label), "%s_dirty_enqueues", path);
@@ -407,38 +408,31 @@ static void snapshot_assignment_counters(unsigned long long before[4])
     before[3] = work_get(WORK_DIRTY_CONSTRAINT_ENQUEUE);
 }
 
-/* Control: same 18 actual invalidations and two enqueues, without the
- * successful assignment itself. Leave the assigned cell unset, but its
- * candidate value and adjacent domain state are otherwise identical.
+/* Control: the bulk removals, enqueues and drain of the real path, without
+ * the assignment itself (admissibility check, value write, counters). The
+ * assigned cell stays unset; the drain finds no singles in either path.
  */
 static double time_nested_batch(int units)
 {
     unsigned long long before[4];
     double start, seconds;
-    int i, j;
+    int i;
 
     snapshot_assignment_counters(before);
     start = clock_seconds();
     for (i = 0; i < units; i++)
     {
         node = assignment_clean;
-        /* The assigned cell is already occupied in the real path.
-         * Replicate that state without calling the assignment function:
-         * otherwise the last invalidation would trigger forced assignment.
-         */
-        node.domain.vals[0] = 1;
-        for (j = 2; j <= 7; j++)
-            set_value_invalid_internal(&node, 0, j);
-        for (j = 1; j < 7; j++)
-            set_value_invalid_internal(&node, j * 7, 1);
-        for (j = 1; j < 7; j++)
-            set_value_invalid_internal(&node, j, 1);
+        drop_other_values(&node, 0, 1);
+        drop_line_peers(&node, 0, 0, 1);
+        drop_line_peers(&node, 7, 0, 1);
         push_dirty_constraints(&node, 0);
+        drain_singles(&node);
         barrier(&node);
         sink += (unsigned long long)node.domain.num_unset;
     }
     seconds = clock_seconds() - start;
-    if (node.domain.is_invalid || node.dirty_constrs.count != 2)
+    if (node.domain.is_invalid || node.dirty_lines != ((1u << 0) | (1u << 7)))
     {
         fprintf(stderr, "Nested assignment control invalid state\n");
         exit(3);
@@ -458,13 +452,13 @@ static double time_gross_batch(int units)
     for (i = 0; i < units; i++)
     {
         node = assignment_clean;
-        set_grid_val_internal(&node, 0, 1, 0);
+        set_grid_val_internal(&node, 0, 1);
         barrier(&node);
         sink += (unsigned long long)node.domain.vals[0];
     }
     seconds = clock_seconds() - start;
     if (node.domain.vals[0] != 1 || node.domain.num_unset != 48
-        || node.domain.is_invalid || node.dirty_constrs.count != 2)
+        || node.domain.is_invalid || node.dirty_lines != ((1u << 0) | (1u << 7)))
     {
         fprintf(stderr, "Assignment microbenchmark invalid final state\n");
         exit(3);
@@ -483,8 +477,7 @@ static void bench_assignment(int repeats, int round)
     node.domain.is_invalid = 0;
     node.domain.is_complete = 0;
     node.domain.remaining_entropy = compute_max_entropy(7);
-    node.dirty_constrs.count = 0;
-    node.dirty_constrs.in_stack_bmp = 0;
+    node.dirty_lines = 0;
     for (i = 0; i < 49; i++)
     {
         puzzle.grid_constr_map[i][0] = i % 7;
@@ -532,7 +525,7 @@ static void bench_assignment(int repeats, int round)
     printf("WORK_BENCH v1 kind=individual counter=assignment round=%d"
            " units=%d cpu_seconds=%.12f gross_cpu_seconds=%.12f"
            " nested_cpu_seconds=%.12f timing_scope=paired_residual"
-           " nested_invalidation_attempts_per_unit=18"
+           " nested_invalidation_attempts_per_unit=0"
            " nested_domain_invalidations_per_unit=18"
            " nested_dirty_enqueues_per_unit=2\n",
            round, repeats, net_seconds, gross_seconds, nested_seconds);
@@ -565,22 +558,19 @@ static void bench_constraint_subtasks(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        node.dirty_constrs.count = 0;
-        node.dirty_constrs.in_stack_bmp = 0;
+        node.dirty_lines = 0;
         push_dirty_constraints(&node, 0);
-        barrier(&node.dirty_constrs);
-        sink += (unsigned long long)node.dirty_constrs.count;
+        barrier(&node.dirty_lines);
+        sink += (unsigned long long)node.dirty_lines;
     }
     emit_individual("dirty_constraint_enqueue", round, repeats, start);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        node.dirty_constrs.count = 1;
-        node.dirty_constrs.entries[0] = 0;
-        node.dirty_constrs.in_stack_bmp = 1;
+        node.dirty_lines = 1;
         check_node_validity(&puzzle, g_check_none);
-        barrier(&node.dirty_constrs);
-        sink += (unsigned long long)node.dirty_constrs.count;
+        barrier(&node.dirty_lines);
+        sink += (unsigned long long)node.dirty_lines;
     }
     emit_individual("dirty_constraint_entry", round, repeats, start);
     node.domain.is_invalid = 1;
