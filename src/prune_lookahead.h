@@ -16,7 +16,10 @@
 # include "puzzle_structs.h"
 # include "strategy_config.h"
 
-void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
-			t_selectivity_level selectivity);
+void				run_lookahead(t_solver_state *puzzle,
+						const t_lookahead_config *config, unsigned int lines,
+						int records_scores);
+t_lookahead_pass	get_enabled_passes(const t_node_state *node,
+						const t_lookahead_config *config);
 
 #endif

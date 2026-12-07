@@ -27,16 +27,12 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
 	t_node_state	*node;
-	int				tier;
 
 	init_depth_arrays(size, puzzle->squared_size);
 	node = puzzle->cur_node;
 	puzzle->max_entropy = compute_max_entropy(size);
 	init_entropy_deltas(puzzle, size);
 	node->domain.remaining_entropy = puzzle->max_entropy;
-	tier = 0;
-	while (tier < PRUNE_TIER_COUNT)
-		node->last_entropy[tier++] = node->domain.remaining_entropy;
 }
 
 static void	init_constraints_all(t_solver_state *puzzle, int size)

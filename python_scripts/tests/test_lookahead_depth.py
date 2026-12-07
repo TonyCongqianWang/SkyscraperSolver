@@ -1,4 +1,4 @@
-"""Check nesting-dependent tier depths and zero-depth skipping."""
+"""Check per-method probe depths, the line schedule and its gates."""
 from pathlib import Path
 import shutil
 import subprocess

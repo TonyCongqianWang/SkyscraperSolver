@@ -233,27 +233,34 @@ static void test_probe_record_uses_scan_index_with_fallback(void)
     t_lookahead_ctx ctx;
     t_node_transition next;
     int k;
+    int e;
     reset();
     cache = puzzle.cur_node->order_cache;
     assert(cache->items.count > 2);
     memcpy(before, cache->items.meta, sizeof(before));
+    e = puzzle.cur_node->domain.remaining_entropy;
     k = cache->items.count - 1;
     next = cache->items.entries[k];
     memset(&ctx, 0, sizeof(ctx));
     puzzle.cur_node->lookahead_ctx = &ctx;
     ctx.curr_index = k;
+    /* Only the scoring method (D1) records observations, as entropy drops. */
     node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 11);
-    assert(cache->items.meta[k].entropy_neg == 11);
+    assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
+    ctx.records_scores = 1;
+    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 11);
+    assert(cache->items.meta[k].drop_neg == e - 11);
     /* A stale scan index falls back to the matching entry. */
     ctx.curr_index = 0;
     node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_POS, 22);
-    assert(cache->items.meta[k].entropy_pos == 22);
+    assert(cache->items.meta[k].drop_pos == e - 22);
     ctx.curr_index = cache->items.count + 5;
     node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 33);
-    assert(cache->items.meta[k].entropy_neg == 33);
+    assert(cache->items.meta[k].drop_neg == e - 33);
+    /* Outside a lookahead nothing is recorded. */
     puzzle.cur_node->lookahead_ctx = NULL;
     node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_POS, 44);
-    assert(cache->items.meta[k].entropy_pos == 44);
+    assert(cache->items.meta[k].drop_pos == e - 22);
     before[k] = cache->items.meta[k];
     assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
     /* An absent transition records nothing. */

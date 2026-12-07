@@ -31,8 +31,6 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 	}
 	work_add(WORK_ASSIGNMENT, 1);
 	state->domain.vals[cell_idx] = val;
-	state->rows_changed_since_prune |= (1 << (cell_idx / state->size));
-	state->cols_changed_since_prune |= (1 << (cell_idx % state->size));
 	state->domain.num_unset--;
 	if (state->domain.num_unset == 0)
 		state->domain.is_complete = 1;

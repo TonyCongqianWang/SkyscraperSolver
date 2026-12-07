@@ -42,17 +42,22 @@ static void	init_root_search_state(t_node_state *node, int size)
 	init_root_search_policy(node);
 }
 
+/*
+** Every method is due on every line at the root: no line has a checkpoint
+** yet, so the marks start far above any line potential.
+*/
 static void	init_root_pruning_state(t_node_state *node)
 {
-	int	tier;
+	int	method;
+	int	line;
 
-	tier = 0;
-	while (tier < PRUNE_TIER_COUNT)
-		node->last_entropy[tier++] = 0;
-	node->rows_changed_since_prune = 0xffff;
-	node->cols_changed_since_prune = 0xffff;
-	node->rows_invalid_since_prune = 0xffff;
-	node->cols_invalid_since_prune = 0xffff;
+	method = -1;
+	while (++method < PRUNE_METHOD_COUNT)
+	{
+		line = -1;
+		while (++line < MAX_N_CONSTR_PAIRS)
+			node->sched_marks[method][line] = SCHED_MARK_UNSET;
+	}
 	node->dirty_lines = 0;
 }
 

@@ -37,12 +37,8 @@ static void	init_select_config(t_solver_state *puzzle,
 
 	node = puzzle->cur_node;
 	select_node_select_config(puzzle, config);
-	if (node->lookahead_ctx)
-	{
-		config->selectivity = node->lookahead_ctx->selectivity;
-		if (g_lh_criterion_defined)
-			config->criterion = g_lh_criterion;
-	}
+	if (node->lookahead_ctx && g_lh_criterion_defined)
+		config->criterion = g_lh_criterion;
 }
 
 int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)

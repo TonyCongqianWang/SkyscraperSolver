@@ -16,7 +16,7 @@
 #include "node_selection_transition.h"
 
 void	enter_lookahead(t_node_state *node, t_lookahead_ctx *ctx,
-			t_selectivity_level selectivity, t_search_scope *saved)
+			unsigned int lines, t_search_scope *saved)
 {
 	saved->policy = node->search_policy;
 	saved->cursor = node->lookahead_ctx;
@@ -24,7 +24,7 @@ void	enter_lookahead(t_node_state *node, t_lookahead_ctx *ctx,
 	node->search_policy.mode = SEARCH_LOOKAHEAD;
 	node->search_policy.branch.cache_refresh = CACHE_REFRESH_REQUIRED;
 	node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
-	ctx->selectivity = selectivity;
+	ctx->lines = lines;
 	node->lookahead_ctx = ctx;
 }
 

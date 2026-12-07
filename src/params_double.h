@@ -15,12 +15,20 @@
 
 extern double	g_sel_period_coef_sqrt;
 extern double	g_sel_period_coef_inv;
+extern double	g_sched_local_weight;
+extern double	g_period_matrix_constr_constr;
+extern double	g_period_matrix_constr_d1;
+extern double	g_period_matrix_constr_d3;
+extern double	g_period_matrix_d1_constr;
+extern double	g_period_matrix_d1_d1;
+extern double	g_period_matrix_d1_d3;
+extern double	g_period_matrix_d3_constr;
+extern double	g_period_matrix_d3_d1;
+extern double	g_period_matrix_d3_d3;
 
 extern double	g_lookahead_continue_slope_p00;
 extern double	g_period_coef_scale_p00;
 extern double	g_period_coef_unset_p00;
-extern double	g_period_tier_medium_mult_p00;
-extern double	g_period_tier_heavy_mult_p00;
 extern double	g_constr_local_min_entropy_p00;
 extern double	g_constr_local_max_entropy_p00;
 extern double	g_lookahead_constr_local_min_entropy_p00;
@@ -40,16 +48,6 @@ extern double	g_period_coef_unset_p1_64;
 extern double	g_period_coef_unset_p25;
 extern double	g_period_coef_unset_p50;
 extern double	g_period_coef_unset_p100;
-
-extern double	g_period_tier_medium_mult_p1_64;
-extern double	g_period_tier_medium_mult_p25;
-extern double	g_period_tier_medium_mult_p50;
-extern double	g_period_tier_medium_mult_p100;
-
-extern double	g_period_tier_heavy_mult_p1_64;
-extern double	g_period_tier_heavy_mult_p25;
-extern double	g_period_tier_heavy_mult_p50;
-extern double	g_period_tier_heavy_mult_p100;
 
 extern double	g_constr_local_min_entropy_p1_64;
 extern double	g_constr_local_min_entropy_p25;

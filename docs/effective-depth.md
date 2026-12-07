@@ -1,6 +1,6 @@
 # Effective-depth scheduling and entropy migration
 
-This ports the methodology onto newer main while preserving four-tier pruning,
+This ports the methodology onto newer main while preserving
 independent positive/negative lookahead and the latest tuned defaults.
 No SPSA campaign or performance claim accompanies it.
 The baseline is main `ad5c908`, including its 2.5× numerical rescaling
@@ -22,8 +22,8 @@ effective_depth = (1 - alpha)*D + alpha*S
 The quadratic produces the blending factor. There is no additional coordinate
 spline after it. Effective depth estimates the useful lifetime of work at the
 node; entropy separately measures remaining domain freedom. All parameter
-schedules intentionally share this coordinate after the one-time initial
-pruning pass, including nodes at actual tree depth zero.
+schedules intentionally share this coordinate, including nodes at actual tree
+depth zero.
 
 Both warps use the existing piecewise-linear convention: fixed endpoints
 `(0, 0)` and `(1, 1)`, with tunable ordinates at `.25`, `.50`, `.75`. The size
@@ -42,7 +42,6 @@ per-node schedule caches. There is no separate root schedule or rounded root
 bucket. Actual tree depth zero uses the same table as every other node, so
 propagation at the physical root can move its scheduling coordinate.
 
-The one-time initial pruning pass remains a separate initialization action.
 Actual tree depth retains all search, transition, nesting, bound, and
 solution-registration semantics.
 

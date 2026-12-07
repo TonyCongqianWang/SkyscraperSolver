@@ -189,7 +189,7 @@ select a disjoint strategy subsection with `--mode`:
 | `prune-line` | 20 | Constraint and lookahead line thresholds, including their paired bounds |
 | `lookahead-continue` | 10 | Lookahead continuation thresholds and slopes |
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
-| `period-tiers` | 10 | Medium and heavy period multipliers |
+| `period-matrix` | 10 | Line-scheduling local weight and method period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
 
 The seven subsections are derived in `param_metadata.py`, alongside the existing
@@ -256,7 +256,7 @@ five operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
 - `SEL_CACHE_RESCORE_PERIOD_*`: refresh the base branch-selection scores.
-- `SEL_CACHE_BLEND_PERIOD_*`: age the blended lookahead scores.
+- `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 - `SEL_CACHE_LINE_SORT_PERIOD_*`: refresh the constraint-line order.
 
@@ -268,11 +268,15 @@ its size's overall scale and its own factor (integer entropy units). Each has
 its own last-refresh entropy stamp. Zero is eager maintenance on each eligible
 cache access. Initial cache construction still populates all scores/orders.
 
-Completing a main-level two-sided lookahead pass marks blended scores dirty.
+Completing a main-level two-sided D1 lookahead pass marks blended scores dirty.
 The next cache access consumes those scores even if periodic maintenance is
 suppressed; it does not force compaction, base rescoring, transition sorting, or
-line sorting. Base-score refresh likewise dirties the blend. The blend period
-controls subsequent score aging, not whether newly recorded results are consumed.
+line sorting. Base-score refresh likewise dirties the blend. Lookahead
+observations do not age: they keep their full weight until a later D1 probe
+overwrites them. Every side is scored against the current entropy: an observed
+side as `current/max − drop/max`, with the drop its probe recorded, and an
+unobserved side as `current/max`. The blend period therefore refreshes both
+kinds of side; it does not decide whether newly recorded results are consumed.
 Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.

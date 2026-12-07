@@ -18,15 +18,13 @@
 
 typedef struct s_prune_routine_config
 {
-	t_selectivity_level	selectivity;
 	double				check_constr_min_entropy;
 	double				check_constr_max_entropy;
 	int					check_constr_global_min_entropy;
 	t_lookahead_config	lookahead;
 }	t_prune_routine_cfg;
 
-/* A processed tier returns 1, even without domain changes or after a skip. */
-int		run_pruning_routine(t_solver_state *puzzle,
-			const t_prune_routine_cfg *cfg, int cfg_idx);
+void	run_pruning_routine(t_solver_state *puzzle,
+			const t_prune_routine_cfg *cfg, int method, unsigned int lines);
 
 #endif
