@@ -174,7 +174,6 @@ typedef struct s_tree_context
 typedef struct s_node_state
 {
 	int						size;
-	int						last_set_idx;
 	t_node_order			*order_cache;
 	t_lookahead_ctx			*lookahead_ctx;
 	int						sched_marks[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
