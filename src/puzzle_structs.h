@@ -19,8 +19,6 @@
 # define MAX_CELL_COUNT 81
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
-# define PRUNE_METHOD_COUNT 3
-# define LOOKAHEAD_METHOD_COUNT 2
 # define SCHED_MARK_UNSET 536870912
 # define MAX_PENDING_SINGLES 256
 
@@ -29,13 +27,17 @@ typedef struct s_solver_state		t_solver_state;
 /*
 ** Pruning methods: visibility propagation over scheduled lines, the
 ** double-sided lookahead that records branching scores (D1) and a deeper
-** pruning-only lookahead (D3). Precedence follows the enum order.
+** pruning-only lookahead (D3). Precedence follows the enum order. The
+** two counts follow the methods: all of them, and the lookahead methods
+** from D1 on.
 */
 typedef enum e_prune_method
 {
 	PRUNE_CONSTR,
 	PRUNE_D1,
-	PRUNE_D3
+	PRUNE_D3,
+	PRUNE_METHOD_COUNT,
+	LOOKAHEAD_METHOD_COUNT = PRUNE_METHOD_COUNT - PRUNE_D1
 }	t_prune_method;
 
 typedef struct s_node_transition
