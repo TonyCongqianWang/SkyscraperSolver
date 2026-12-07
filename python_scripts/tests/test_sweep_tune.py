@@ -1,5 +1,5 @@
 """Coordinate search, objective weights, frozen parameters and CLI integration."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -61,8 +61,16 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(set(sweep.active_parameters(args.mode)),
                          STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
-        with self.assertRaises(SystemExit):
-            sweep.parse_args(['--mode', 'math7', '--mode', 'check-main'])
+        self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
+        # math8 tunes [8] only; strategy groups tune [8, 9], in either order.
+        for modes in (['math7', 'check-main'], ['math8', 'check-main'],
+                      ['check-main', 'math8'], ['strategy', 'math9'], ['math7', 'math8']):
+            with self.subTest(modes=modes), self.assertRaises(SystemExit), \
+                 redirect_stderr(io.StringIO()):
+                sweep.parse_args([arg for mode in modes for arg in ('--mode', mode)])
+        for mode in ('math8+check-main', 'check-main+math8'):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, 'same sizes'):
+                sweep.mode_sizes(mode)
 
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
