@@ -1,6 +1,7 @@
 /* Probe depths per method and nesting, the line-centric pruning schedule and
  * its dispatch: per-line clocks, period-matrix cross terms, gates, one
- * method per step and branching only once no method is due. */
+ * method per step and branching only once no method is due; plus the local
+ * entropy gate of visibility propagation on a clued line. */
 #include <limits.h>
 #include <assert.h>
 #include <string.h>
@@ -8,6 +9,9 @@
 #include "pruning_configs.h"
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"
+#include "prune_method_lines.h"
+#include "prune_strat_cfg_setup.h"
+#include "entropy.h"
 #include "prune_lookahead.h"
 #include "solution_storage.h"
 #include "lookahead_dive.h"
@@ -306,6 +310,39 @@ static void check_negative_clamped(void)
     free_solution_storage(&puzzle);
 }
 
+/* Visibility propagation admits a clued line at partial entropy only when
+ * its ratio lies within fractional local bounds; the bounds must survive
+ * t_prune_limits as doubles. */
+static void check_constr_lines(void)
+{
+    t_prune_routine_cfg config;
+    t_prune_limits limits;
+    double ratio;
+
+    memset(&puzzle, 0, sizeof(puzzle));
+    assert(init_puzzle(&puzzle, 4, 0));
+    puzzle.constraint_pairs[0].fwd_val = 2;
+    assert(set_cell_val(&puzzle, 0, 4, g_check_none));
+    assert(set_cell_val(&puzzle, 1, 3, g_check_none));
+    ratio = get_relative_constr_entropy(puzzle.cur_node, 0, puzzle.size);
+    assert(ratio > 0.2 && ratio < 0.8);
+    memset(&config, 0, sizeof(config));
+    memset(&limits, 0, sizeof(limits));
+    limits.constr_local_min_entropy = 0.2;
+    limits.constr_local_max_entropy = 0.8;
+    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 1u);
+    assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES & ~1u) == 0);
+    limits.constr_local_min_entropy = (ratio + 0.8) / 2;
+    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
+    limits.constr_local_min_entropy = 0.2;
+    limits.constr_local_max_entropy = (ratio + 0.2) / 2;
+    setup_scheduled_prune_cfg(&config, &limits, puzzle.size);
+    assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
+    free_solution_storage(&puzzle);
+}
+
 int main(void)
 {
 #ifdef CI_LOOKAHEAD_DEPTH
@@ -359,5 +396,6 @@ int main(void)
     check_pruning_before_branch(0);
     check_pruning_before_branch(1);
     check_negative_clamped();
+    check_constr_lines();
     return 0;
 }
