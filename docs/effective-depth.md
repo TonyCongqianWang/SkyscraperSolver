@@ -102,12 +102,6 @@ carries the check settings of its context. The main-search grid threshold
 starts above any reachable entropy, which keeps main-search checks to
 validity until it is tuned.
 
-Old winner files stored the grid thresholds in millionths of empty-grid
-entropy, scaled by a per-size multiplier that no longer exists. Multiply such
-values by that multiplier and by `compute_max_entropy(size)` / 1,000,000 before
-reuse. The former global threshold is the D1 threshold; the former initial
-constraint threshold is retired.
-
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`
 (coordinate 1/64). The `.25`, `.50`, and `1` parameters retain their names and

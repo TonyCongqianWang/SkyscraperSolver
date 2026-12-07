@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from param_metadata import PARAMETER_ALIASES
+from param_metadata import PARAMETER_MAPPING
 
 CACHE_PERIOD_VARS = [
     ('g_sel_period_scale_le7', 'SEL_PERIOD_SCALE_LE7', 'double'),
@@ -128,9 +128,9 @@ FILES_CONFIGS = [
     ("src/params_int.c", INT_VARS, "init_params_int_env"),
     ("src/params_double.c", DOUBLE_VARS, "init_params_double_env"),
 ]
-LEGACY_ENV_NAMES = {name: old for old, name in PARAMETER_ALIASES.items()}
+TUNED_ENV_NAMES = {var: name for name, (_, var, _) in PARAMETER_MAPPING.items()}
 for _, variables, _ in FILES_CONFIGS:
-    variables[:] = [(var, PARAMETER_ALIASES.get(name, name), kind)
+    variables[:] = [(var, TUNED_ENV_NAMES.get(var, name), kind)
                     for var, name, kind in variables]
 
 def apply_overrides_to_file(filepath, var_list, func_name):
@@ -160,8 +160,6 @@ def apply_overrides_to_file(filepath, var_list, func_name):
         decl_lines.append(f"{var_type}{tabs}{var_name} = {val};")
         conv = "atoi" if var_type == "int" else "atof"
         env_lines.append(f'\tval = getenv("{env_name}");')
-        if env_name in LEGACY_ENV_NAMES:
-            env_lines.append(f'\tif (!val)\n\t\tval = getenv("{LEGACY_ENV_NAMES[env_name]}");')
         env_lines.append(f'\tif (val)\n\t\t{var_name} = {conv}(val);')
 
     env_body = "\n".join(env_lines)
