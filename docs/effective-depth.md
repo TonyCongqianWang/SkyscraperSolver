@@ -61,10 +61,9 @@ either progress signal and beyond the nominal schedule interval.
 
 The existing nonnegative floor on schedule outputs is preserved. Integer
 schedules round to nearest integer and now saturate at `INT_MAX` to avoid an
-undefined conversion after extreme cubic extrapolation. Scaled global cutoffs
-truncate to integers and use the same representational saturation. Double
-schedules keep their existing nonnegative floor. There is no entropy-dependent
-runtime cap and no runtime requirement that a pruning gate remain reachable.
+undefined conversion after extreme cubic extrapolation. Double schedules keep
+their existing nonnegative floor. There is no entropy-dependent runtime cap
+and no runtime requirement that a pruning gate remain reachable.
 
 ## Entropy units and parameter migration
 

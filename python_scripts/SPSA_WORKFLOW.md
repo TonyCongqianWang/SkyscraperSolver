@@ -282,8 +282,8 @@ the current order. The refresh stamp still advances, preserving the schedule.
 
 Within a branch domains shrink, so initial candidate collection is sufficient:
 subsequent compaction removes candidates without scanning for new ones or
-reconciling old metadata. Cache mutations use copy-on-write with matching
-line-order frames, preserving parent cache state across children and probes.
+reconciling old metadata. Cache mutations use branch-local copy-on-write,
+preserving parent cache state across children and probes.
 Cache state is bundled separately from candidate storage: cloning assigns the
 state struct and copies only the retained candidate/metadata prefix. Cloning
 does not compact that prefix; inactive array capacity is left untouched.
