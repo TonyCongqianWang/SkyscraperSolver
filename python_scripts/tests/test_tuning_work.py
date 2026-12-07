@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -29,6 +30,11 @@ def example_record(model):
 
 
 class WorkTuningTests(unittest.TestCase):
+    def setUp(self):
+        binary = patch.object(spsa_tune, "BIN_NATIVE", "skyscraper_solver")
+        binary.start()
+        self.addCleanup(binary.stop)
+
     def _fixture_model(self):
         fixture = {
             "format": "skyscraper-work-model",
@@ -273,9 +279,78 @@ class WorkTuningTests(unittest.TestCase):
         self.assertAlmostEqual(result[0][1], model["intercept_seconds"]
                                + 4 * model["seconds_per_count"]["assignment"])
 
-    def test_regular_comparison_binaries_stay_native(self):
-        self.assertTrue(spsa_tune.BIN_NATIVE.endswith("skyscraper_solver"))
+    def test_native_binary_is_one_cached_plain_override_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(spsa_tune, "BIN_NATIVE", None), \
+                 patch.object(spsa_tune, "NATIVE_BUILD_DIRECTORY", None), \
+                 patch.object(spsa_tune.tempfile, "TemporaryDirectory",
+                              return_value=SimpleNamespace(name=directory)), \
+                 patch.object(spsa_tune, "build_solver",
+                              return_value=(Path(directory) / "solver", [])) as build:
+                self.assertEqual(spsa_tune.native_binary(), str(Path(directory) / "solver"))
+                self.assertEqual(spsa_tune.current_binary(), str(Path(directory) / "solver"))
+        build.assert_called_once()
+        instrument, flags = build.call_args.args[2], build.call_args.args[4]
+        self.assertFalse(instrument)
+        self.assertEqual(flags, [])
 
+    def test_native_build_failure_reports_compiler_output(self):
+        error = subprocess.CalledProcessError(1, ["gcc"], stderr=b"solver.c:1: error: boom")
+        with patch.object(spsa_tune, "BIN_NATIVE", None), \
+             patch.object(spsa_tune, "NATIVE_BUILD_DIRECTORY", None), \
+             patch.object(spsa_tune, "build_solver", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "error: boom"):
+                spsa_tune.native_binary()
+            # A failed build is an error, not a timeout-penalty score.
+            with self.assertRaisesRegex(RuntimeError, "error: boom"):
+                spsa_tune.run_solver_instance({}, "-s 1", "clue")
+            self.assertIsNone(spsa_tune.BIN_NATIVE)
+
+    def test_native_binary_is_built_when_configured_if_it_can_run(self):
+        model, digest = self._fixture_model()
+        cases = [(SimpleNamespace(objective=TIME_NODES), True),
+                 (SimpleNamespace(objective=TIME_NODES, no_compare=True), True),
+                 (SimpleNamespace(objective=WORK, no_compare=False), True),
+                 (SimpleNamespace(objective=WORK, no_compare=True), False)]
+        for args, expected in cases:
+            with self.subTest(args=args), \
+                 patch.object(spsa_tune, "native_binary") as native, \
+                 patch.object(spsa_tune, "load_model", return_value=(model, digest)), \
+                 patch.object(spsa_tune, "build_tuning_solver", return_value="work_solver"):
+                try:
+                    spsa_tune.configure_objective(args)
+                finally:
+                    spsa_tune.reset_objective()
+                self.assertEqual(native.called, expected)
+        self.assertIsNone(spsa_tune.BIN_CURR)
+        self.assertIsNone(spsa_tune.WORK_BUILD_DIRECTORY)
+
+
+class NativeOverrideBuildTests(unittest.TestCase):
+    """Compile the real override build: a plain build ignores the environment."""
+
+    def test_native_binary_reads_parameter_overrides(self):
+        from compare_performance import default_environment
+        root = Path(__file__).resolve().parents[2]
+        clue = read_puzzles([root / "puzzle_bank/spsa_datasets/size8_train.txt"], 1)[0]["clue"]
+
+        def nodes(binary, overrides):
+            env = default_environment()
+            env.update(overrides)
+            result = subprocess.run([binary, "-s", "1", clue], env=env, capture_output=True,
+                                    text=True, check=True, timeout=60)
+            return int(result.stdout.split("Nodes visited:")[1].split()[0])
+
+        with patch.object(spsa_tune, "BIN_NATIVE", None), \
+             patch.object(spsa_tune, "NATIVE_BUILD_DIRECTORY", None):
+            try:
+                binary = spsa_tune.native_binary()
+                low = {f"PRUNE_MIN_ENTROPY_CONSTR_{p}": "0"
+                       for p in ("P00", "P1_64", "P25", "P50", "P100")}
+                self.assertNotEqual(nodes(binary, {}), nodes(binary, low))
+            finally:
+                if spsa_tune.NATIVE_BUILD_DIRECTORY is not None:
+                    spsa_tune.NATIVE_BUILD_DIRECTORY.cleanup()
 
 if __name__ == "__main__":
     unittest.main()

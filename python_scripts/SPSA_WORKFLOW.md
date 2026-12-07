@@ -64,10 +64,13 @@ python3 python_scripts/compare_performance.py --size 8 \
   --win-tolerance 0.10 --log scratch/comparison.log
 ```
 
-The standalone baseline uses `--baseline`; post-tuning comparisons use the same
-tunable binary with default versus tuned environments. Baseline environments
-exclude inherited parameter overrides. Use the same binary without overrides for
-an A/A control. `--no-use-stdin` selects the subprocess-per-instance mode.
+The standalone baseline uses `--baseline`. With winners and no `--tunable`, the
+tuned side is a temporary build of the current `src/` that reads parameter
+overrides from the environment; a plain `make` build compiles the parameters in
+and ignores them. Post-tuning comparisons use that override build on both sides
+with default versus tuned environments. Baseline environments exclude inherited
+parameter overrides. Use the same binary without overrides for an A/A control.
+`--no-use-stdin` selects the subprocess-per-instance mode.
 
 Each comparison writes per-instance JSONL and a JSON summary alongside its log
 (or to `scratch/` if no log is supplied). `--records` selects the standalone JSONL
@@ -179,19 +182,19 @@ plus five cache-period controls).
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all 103 shared parameters. For shorter tuning sessions,
+`strategy` still tunes all 93 shared parameters. For shorter tuning sessions,
 select a disjoint strategy subsection with `--mode`:
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 15 | Entropy thresholds of the three pruning methods |
+| `prune-method` | 10 | Entropy thresholds of visibility propagation and D1 lookahead |
 | `prune-line` | 10 | Visibility-propagation line thresholds and their paired bounds |
 | `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
 | `check-main` | 15 | Main-search check: grid threshold and line bounds |
 | `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
 | `main-continue` | 10 | Main-search check continuation thresholds and slopes |
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
-| `period-matrix` | 10 | Line-scheduling local weight and method period matrix |
+| `period-matrix` | 5 | Line-scheduling local weight and the propagation/D1 period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
 
 The nine subsections are derived in `param_metadata.py`, alongside the existing
@@ -199,6 +202,13 @@ The nine subsections are derived in `param_metadata.py`, alongside the existing
 sweep holds all other parameters at their current defaults; it does not
 automatically inherit winners from another sweep. Apply desired winners before
 starting a later session. Each mode writes its own uniquely named winner files.
+Repeating `--mode` sweeps the union of several groups that tune the same sizes.
+
+D3 lookahead is off by default, so its five thresholds and five period-matrix
+entries are outside `strategy` and its subsections; `--mode d3-lookahead`
+sweeps them alone. It is only meaningful once D3 is enabled in `g_probe_depths`
+(`src/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
+change the search.
 
 The SPSA `--tune-mode strategy` also includes effective depth;
 `--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects

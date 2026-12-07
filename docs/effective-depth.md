@@ -116,7 +116,8 @@ preserved, but the curves between them intentionally change.
 The extern variables, metadata/defaults, winner mapping, physical/environment
 serialization, and override generator include the full model. Default
 `tune-mode=all` jointly exposes both warps, all six shared coefficients and
-every existing schedule for the chosen size. No separate campaigns are needed.
+every schedule for the chosen size except the D3-lookahead ones, which stay
+out while D3 is off. No separate campaigns are needed.
 Warp bounds are `.05–.95`, without ordering constraints; coefficient bounds are
 `-2–2`, including zero and negative interactions; entropy thresholds range over
 `0–2,567,700`, which allows thresholds above empty entropy. With default SPSA

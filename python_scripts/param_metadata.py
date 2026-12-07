@@ -353,6 +353,10 @@ PARAM_CONSTRAINTS = [
 
 STRATEGY_PARAM_NAMES = set()
 EFFECTIVE_DEPTH_PARAM_NAMES = set()
+# D3 lookahead is off by default (src/lookahead_depth.c). Its thresholds and
+# period-matrix entries stay out of the strategy groups; sweep them on their
+# own once D3 is enabled.
+D3_PARAM_NAMES = set()
 # Subsection membership is classified here, alongside the existing
 # effective-depth and math groups, from the parameter metadata below.
 STRATEGY_PARAM_GROUPS = {
@@ -375,7 +379,9 @@ MATH_PARAM_GROUPS = {
 
 for name, *etc in PARAM_METADATA:
     filepath, _, _ = PARAMETER_MAPPING.get(name, ("", "", ""))
-    if name.startswith("EFFECTIVE_DEPTH_"):
+    if re.search(r"(^|_)D3(_|$)", name):
+        D3_PARAM_NAMES.add(name)
+    elif name.startswith("EFFECTIVE_DEPTH_"):
         EFFECTIVE_DEPTH_PARAM_NAMES.add(name)
         STRATEGY_PARAM_NAMES.add(name)
     elif filepath in ("src/params_math.c", "src/params_cache_period.c"):
@@ -389,7 +395,7 @@ for name, *etc in PARAM_METADATA:
             MATH_PARAM_GROUPS["all"].add(name)
     else:
         STRATEGY_PARAM_NAMES.add(name)
-        if re.fullmatch(r"PRUNE_MIN_ENTROPY_(CONSTR|D1|D3)_P(00|1_64|25|50|100)",
+        if re.fullmatch(r"PRUNE_MIN_ENTROPY_(CONSTR|D1)_P(00|1_64|25|50|100)",
                         name):
             STRATEGY_PARAM_GROUPS["prune-method"].add(name)
         elif name.startswith(("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_",

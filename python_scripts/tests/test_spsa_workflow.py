@@ -96,6 +96,9 @@ class WorkflowTests(unittest.TestCase):
     def test_training_timeout_charges_par4_in_standalone_and_stdin_modes(self):
         from unittest.mock import MagicMock
         import subprocess
+        binary = patch.object(tuning, 'BIN_NATIVE', 'solver')
+        binary.start()
+        self.addCleanup(binary.stop)
         with patch.object(tuning.subprocess, 'Popen') as popen:
             proc = popen.return_value
             proc.communicate.side_effect = [subprocess.TimeoutExpired('solver', 10), ('', '')]
@@ -192,6 +195,7 @@ class WorkflowTests(unittest.TestCase):
                                   iterations=1, no_compare=True)
         with patch.object(tuning, 'parse_args', return_value=args), \
              patch.object(tuning, 'load_datasets', return_value={}), \
+             patch.object(tuning, 'native_binary', return_value='solver'), \
              patch.object(tuning, 'run_spsa', side_effect=lambda *args: observed.append(random.random())), \
              redirect_stdout(io.StringIO()):
             tuning.main()
@@ -502,6 +506,26 @@ else:
         self.assertNotIn('SOLVER_CPU_TIMEOUT', env)
         self.assertNotIn('SOLVER_MAIN_NODE_LIMIT', env)
         self.assertEqual(env['CUSTOM_SPSA_TEST'], 'preserve')
+
+    def test_standalone_winners_default_to_the_override_build(self):
+        winners = self.directory / 'winners.txt'
+        winners.write_text('#define WEIGHT_TOTAL_SCALE_S8 123\n')
+        cases = [(['--winners', str(winners)], 'override_solver'),
+                 (['--winners', str(winners), '--tunable', 'custom'], 'custom'),
+                 ([], comparison.BIN_TUNABLE)]
+        for extra, expected in cases:
+            with self.subTest(extra=extra), \
+                 patch.object(sys, 'argv', ['compare', '--size', '7', *extra]), \
+                 patch.object(comparison, 'read_clues', return_value=['clue']), \
+                 patch.object(tuning, 'native_binary', return_value='override_solver'), \
+                 patch.object(comparison, 'run_comparison', return_value=[]) as run, \
+                 patch('os.path.exists', side_effect=lambda path: str(path) == str(winners)), \
+                 redirect_stdout(io.StringIO()):
+                comparison.main()
+            self.assertEqual(run.call_args.args[2], expected)
+            tuned_env = run.call_args.args[3]
+            self.assertEqual(tuned_env and tuned_env['WEIGHT_TOTAL_SCALE_S8'],
+                             '123' if extra else None)
 
     def test_fetch_preserves_multiple_winners_and_metadata_without_collisions(self):
         api = Mock()
