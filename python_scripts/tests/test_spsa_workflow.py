@@ -96,6 +96,9 @@ class WorkflowTests(unittest.TestCase):
     def test_training_timeout_charges_par4_in_standalone_and_stdin_modes(self):
         from unittest.mock import MagicMock
         import subprocess
+        binary = patch.object(tuning, 'BIN_NATIVE', 'solver')
+        binary.start()
+        self.addCleanup(binary.stop)
         with patch.object(tuning.subprocess, 'Popen') as popen:
             proc = popen.return_value
             proc.communicate.side_effect = [subprocess.TimeoutExpired('solver', 10), ('', '')]
@@ -192,6 +195,7 @@ class WorkflowTests(unittest.TestCase):
                                   iterations=1, no_compare=True)
         with patch.object(tuning, 'parse_args', return_value=args), \
              patch.object(tuning, 'load_datasets', return_value={}), \
+             patch.object(tuning, 'native_binary', return_value='solver'), \
              patch.object(tuning, 'run_spsa', side_effect=lambda *args: observed.append(random.random())), \
              redirect_stdout(io.StringIO()):
             tuning.main()

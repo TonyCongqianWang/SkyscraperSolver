@@ -193,6 +193,7 @@ class SweepTests(unittest.TestCase):
                      patch.object(sweep, 'active_parameters', return_value=['WEIGHT_CELL_CONSTR_RATIO_LE7']), \
                      patch.object(sweep.spsa, 'load_datasets', return_value=data) as load, \
                      patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.01] * len(tasks), [500] * len(tasks))), \
+                     patch.object(sweep.spsa, 'native_binary', return_value='solver'), \
                      patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
                     sweep.main(argv)
                 load.assert_called_once_with(7)
@@ -259,6 +260,7 @@ class SweepTests(unittest.TestCase):
                      patch.object(sweep, 'active_parameters', return_value=[name]), \
                      patch.object(sweep.spsa, 'load_datasets', return_value=data), \
                      patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.1] * len(tasks), [100] * len(tasks))), \
+                     patch.object(sweep.spsa, 'native_binary', return_value='solver'), \
                      patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
                     sweep.main(argv)
                 metadata = json.loads(path.with_suffix('.json').read_text())

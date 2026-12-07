@@ -358,7 +358,7 @@ def main(argv=None):
     try:
         return _main_impl(argv)
     finally:
-        spsa.configure_objective(SimpleNamespace(objective=TIME_NODES))
+        spsa.reset_objective()
 
 
 if __name__ == '__main__':

@@ -289,9 +289,41 @@ class WorkTuningTests(unittest.TestCase):
                               return_value=(Path(directory) / "solver", [])) as build:
                 self.assertEqual(spsa_tune.native_binary(), str(Path(directory) / "solver"))
                 self.assertEqual(spsa_tune.current_binary(), str(Path(directory) / "solver"))
+        build.assert_called_once()
         instrument, flags = build.call_args.args[2], build.call_args.args[4]
         self.assertFalse(instrument)
         self.assertEqual(flags, [])
+
+    def test_native_build_failure_reports_compiler_output(self):
+        error = subprocess.CalledProcessError(1, ["gcc"], stderr=b"solver.c:1: error: boom")
+        with patch.object(spsa_tune, "BIN_NATIVE", None), \
+             patch.object(spsa_tune, "NATIVE_BUILD_DIRECTORY", None), \
+             patch.object(spsa_tune, "build_solver", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "error: boom"):
+                spsa_tune.native_binary()
+            # A failed build is an error, not a timeout-penalty score.
+            with self.assertRaisesRegex(RuntimeError, "error: boom"):
+                spsa_tune.run_solver_instance({}, "-s 1", "clue")
+            self.assertIsNone(spsa_tune.BIN_NATIVE)
+
+    def test_native_binary_is_built_when_configured_if_it_can_run(self):
+        model, digest = self._fixture_model()
+        cases = [(SimpleNamespace(objective=TIME_NODES), True),
+                 (SimpleNamespace(objective=TIME_NODES, no_compare=True), True),
+                 (SimpleNamespace(objective=WORK, no_compare=False), True),
+                 (SimpleNamespace(objective=WORK, no_compare=True), False)]
+        for args, expected in cases:
+            with self.subTest(args=args), \
+                 patch.object(spsa_tune, "native_binary") as native, \
+                 patch.object(spsa_tune, "load_model", return_value=(model, digest)), \
+                 patch.object(spsa_tune, "build_tuning_solver", return_value="work_solver"):
+                try:
+                    spsa_tune.configure_objective(args)
+                finally:
+                    spsa_tune.reset_objective()
+                self.assertEqual(native.called, expected)
+        self.assertIsNone(spsa_tune.BIN_CURR)
+        self.assertIsNone(spsa_tune.WORK_BUILD_DIRECTORY)
 
 
 if __name__ == "__main__":
