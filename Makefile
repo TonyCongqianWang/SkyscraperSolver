@@ -61,6 +61,10 @@ endif
 	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated -I$(SRC_DIR)
 endif
 
+ifeq ($(DEBUG),1)
+	CFLAGS += -fsanitize=address,undefined -g
+endif
+
 all: $(BINARY)
 
 ifeq ($(WORK_TIMEOUT),1)
@@ -88,15 +92,18 @@ clean:
 fclean: clean
 	$(FCLEAN_CMD)
 
-re: fclean all
+# Rebuild in a sub-make after cleaning, so that a parallel build cannot
+# compile into the object directory while fclean removes it.
+re: fclean
+	$(MAKE) all
 
 ifeq ($(NO_WARN),1)
     CFLAGS := $(filter-out -Werror,$(CFLAGS)) -w
 endif
 
 
-debug: CFLAGS += -fsanitize=address,undefined -g
-debug: re
+debug: fclean
+	$(MAKE) DEBUG=1 all
 
 instrumented:
 	$(MAKE) INSTRUMENT=1 all
