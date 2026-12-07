@@ -13,14 +13,14 @@
 #include "params_int.h"
 
 int		g_prune_min_entropy_constr_p00 = 250000;
-int		g_prune_min_entropy_constr_p1_64 = 250000;
-int		g_prune_min_entropy_constr_p25 = 250000;
-int		g_prune_min_entropy_constr_p50 = 250000;
+int		g_prune_min_entropy_constr_p1_64 = 280812;
+int		g_prune_min_entropy_constr_p25 = 234594;
+int		g_prune_min_entropy_constr_p50 = 219188;
 int		g_prune_min_entropy_constr_p100 = 250000;
 int		g_prune_min_entropy_d1_p00 = 151403;
 int		g_prune_min_entropy_d1_p1_64 = 192139;
-int		g_prune_min_entropy_d1_p25 = 206882;
-int		g_prune_min_entropy_d1_p50 = 221585;
+int		g_prune_min_entropy_d1_p25 = 203223;
+int		g_prune_min_entropy_d1_p50 = 206949;
 int		g_prune_min_entropy_d1_p100 = 506788;
 int		g_prune_min_entropy_d3_p00 = 151403;
 int		g_prune_min_entropy_d3_p1_64 = 192139;
@@ -44,6 +44,6 @@ int		g_main_continue_min_entropy_p50 = 401646;
 int		g_main_continue_min_entropy_p100 = 787995;
 int		g_main_constr_global_min_entropy_p00 = 250000;
 int		g_main_constr_global_min_entropy_p1_64 = 250000;
-int		g_main_constr_global_min_entropy_p25 = 250000;
-int		g_main_constr_global_min_entropy_p50 = 250000;
+int		g_main_constr_global_min_entropy_p25 = 219188;
+int		g_main_constr_global_min_entropy_p50 = 219188;
 int		g_main_constr_global_min_entropy_p100 = 250000;
