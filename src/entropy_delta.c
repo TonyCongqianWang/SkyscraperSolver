@@ -26,7 +26,6 @@ int	entropy_delta_constr(int old_count, int size)
 		* get_weight_constr(size) / ENTROPY_SCALE);
 }
 
-/* Per-count deltas, so removals need no weight lookups or arithmetic. */
 /*
 ** Entropy of a cell or line digit with count candidates, as the sum of the
 ** rounded per-removal deltas, so that removing several candidates at once
