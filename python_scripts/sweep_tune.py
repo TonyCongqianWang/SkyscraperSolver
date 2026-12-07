@@ -13,7 +13,7 @@ from compare_performance import default_environment
 from comparison_statistics import validate_policy
 from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, PARAMETER_ALIASES,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
-                            STRATEGY_PARAM_GROUPS)
+                            STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES)
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE,
                               SWEEP_MODE_WEIGHTS, MODE_WEIGHTS as WORK_MODE_WEIGHTS,
                               SWEEP_TIME_WEIGHTS, REFERENCES,
@@ -28,16 +28,23 @@ TIME_WEIGHTS = SWEEP_TIME_WEIGHTS
 MODE_WEIGHTS = SWEEP_MODE_WEIGHTS  # public sweep weighting
 
 
-SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', *STRATEGY_PARAM_GROUPS)
+SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', 'd3-lookahead',
+               *STRATEGY_PARAM_GROUPS)
+
+
+def mode_names(mode):
+    if mode in ('math7', 'math8', 'math9'):
+        return MATH_PARAM_GROUPS[mode[-1]]
+    if mode == 'strategy':
+        return STRATEGY_PARAM_NAMES | MATH_PARAM_GROUPS['all']
+    if mode == 'd3-lookahead':
+        return D3_PARAM_NAMES
+    return STRATEGY_PARAM_GROUPS[mode]
 
 
 def active_parameters(mode):
-    if mode in ('math7', 'math8', 'math9'):
-        names = MATH_PARAM_GROUPS[mode[-1]]
-    elif mode == 'strategy':
-        names = STRATEGY_PARAM_NAMES | MATH_PARAM_GROUPS['all']
-    else:
-        names = STRATEGY_PARAM_GROUPS[mode]
+    """A '+'-joined mode sweeps the union of its groups."""
+    names = set().union(*(mode_names(m) for m in mode.split('+')))
     return sorted(n for n in names if PARAMETERS[n][2] > PARAMETERS[n][1])
 
 
@@ -198,7 +205,8 @@ def save_checkpoint(path, values, names, metadata, label):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=SWEEP_MODES, required=True)
+    parser.add_argument('--mode', choices=SWEEP_MODES, required=True, action='append',
+                        help='Repeat to sweep the union of several groups in one pass')
     parser.add_argument('--nodes-time', action='store_const', dest='objective',
                         const=TIME_NODES, help='Tune with measured wall time + search nodes instead of calibrated work')
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
@@ -230,6 +238,9 @@ def parse_args(argv=None):
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0)
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10)
     args = parser.parse_args(argv)
+    if len({mode_sizes(m)[0] for m in args.mode}) > 1:
+        parser.error('Combined modes must tune the same sizes')
+    args.mode = '+'.join(dict.fromkeys(args.mode))
     if args.sweep_grid is None:
         args.sweep_grid = MULTIPLIERS
     else:

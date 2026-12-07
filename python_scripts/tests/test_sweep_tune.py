@@ -13,7 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python_scripts'))
 import sweep_tune as sweep
-from param_metadata import (EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
+from param_metadata import (D3_PARAM_NAMES, EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS,
                             get_active_param_names)
 from spsa_metrics import get_sgm_shifts, mean_log_shifted
@@ -23,14 +23,14 @@ class SweepTests(unittest.TestCase):
     def test_strategy_subsections_are_disjoint_complete_and_at_most_20(self):
         groups = STRATEGY_PARAM_GROUPS
         expected_counts = {
-            'prune-method': 15,
+            'prune-method': 10,
             'prune-line': 10,
             'check-lookahead': 15,
             'check-main': 15,
             'lookahead-continue': 10,
             'main-continue': 10,
             'period-base': 12,
-            'period-matrix': 10,
+            'period-matrix': 5,
             'effective-depth': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
@@ -45,12 +45,24 @@ class SweepTests(unittest.TestCase):
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
         self.assertEqual(seen, set(sweep.active_parameters('strategy')))
+        self.assertEqual(len(D3_PARAM_NAMES), 10)
+        self.assertFalse(D3_PARAM_NAMES & seen)
+        self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
 
         # Both sides of a constrained threshold pair should be tunable together.
         for lower, upper, _ in PARAM_CONSTRAINTS:
             if lower in seen:
                 self.assertEqual([mode for mode, names in groups.items() if lower in names],
                                  [mode for mode, names in groups.items() if upper in names])
+
+    def test_repeated_modes_sweep_the_union_of_groups(self):
+        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'period-matrix'])
+        self.assertEqual(args.mode, 'check-main+period-matrix')
+        self.assertEqual(set(sweep.active_parameters(args.mode)),
+                         STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+        self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
+        with self.assertRaises(SystemExit):
+            sweep.parse_args(['--mode', 'math7', '--mode', 'check-main'])
 
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
