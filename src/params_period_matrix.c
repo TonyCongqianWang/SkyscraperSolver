@@ -26,12 +26,20 @@ static double *const	g_period_matrix[PRUNE_METHOD_COUNT][PRUNE_METHOD_COUNT]
 {&g_period_matrix_d3_constr, &g_period_matrix_d3_d1, &g_period_matrix_d3_d3}
 };
 
+/*
+** Negative values from env overrides act as 0: a negative wait would keep
+** a method due forever after a run that pruned nothing.
+*/
 double	get_period_multiplier(int method, int since)
 {
+	if (*g_period_matrix[method][since] < 0)
+		return (0);
 	return (*g_period_matrix[method][since]);
 }
 
 double	get_sched_local_weight(void)
 {
+	if (g_sched_local_weight < 0)
+		return (0);
 	return (g_sched_local_weight);
 }

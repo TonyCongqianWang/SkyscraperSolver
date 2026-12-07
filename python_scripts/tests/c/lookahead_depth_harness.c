@@ -7,6 +7,7 @@
 #include "puzzle_init.h"
 #include "pruning_configs.h"
 #include "pruning_schedule.h"
+#include "params_period_matrix.h"
 #include "prune_lookahead.h"
 #include "solution_storage.h"
 #include "lookahead_dive.h"
@@ -279,6 +280,32 @@ static void check_extra_dispatch(void)
 #endif
 }
 
+/* Negative matrix entries and weights from env overrides act as 0. */
+static void check_negative_clamped(void)
+{
+    t_node_state *node;
+    t_line_sched sched;
+    double saved_weight;
+
+    memset(&puzzle, 0, sizeof(puzzle));
+    assert(init_puzzle(&puzzle, 4, 0));
+    node = puzzle.cur_node;
+    saved_weight = g_sched_local_weight;
+    g_sched_local_weight = -1.0;
+    compute_line_sched(node, &sched);
+    assert(sched.potential[0] == node->domain.remaining_entropy);
+    /* A no-op run must not leave the method due at the same node. */
+    set_matrix(-0.5, -0.5);
+    sched.period = 10.0;
+    assert(get_period_multiplier(PRUNE_D1, PRUNE_D1) == 0);
+    checkpoint_lines(node, &sched, PRUNE_D1, ALL_LINES);
+    assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
+    g_sched_local_weight = saved_weight;
+    set_matrix(3.0, 0.25);
+    g_period_matrix_d3_d3 = 6.0;
+    free_solution_storage(&puzzle);
+}
+
 int main(void)
 {
 #ifdef CI_LOOKAHEAD_DEPTH
@@ -331,5 +358,6 @@ int main(void)
     check_extra_dispatch();
     check_pruning_before_branch(0);
     check_pruning_before_branch(1);
+    check_negative_clamped();
     return 0;
 }
