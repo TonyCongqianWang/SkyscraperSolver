@@ -129,7 +129,7 @@ static void prepare(int size)
         source.entries[i].cell_idx = i % (size * size);
         source.entries[i].cell_val = i % size + 1;
         source.entries[i].score = (double)(i % 17);
-        source.meta[i].entropy_pos = i % 7;
+        source.meta[i].drop_pos = i % 7;
     }
     saved_state.build_depth = size;
     barrier(&node);
@@ -865,8 +865,8 @@ static void bench_extra_counters(int repeats, int round)
     cache->items.count = 1;
     cache->state.lookahead_build_entropy = 100;
     cache->items.meta[0].cached_br_score = 1.0;
-    cache->items.meta[0].entropy_pos = 30;
-    cache->items.meta[0].entropy_neg = 70;
+    cache->items.meta[0].drop_pos = 30;
+    cache->items.meta[0].drop_neg = 70;
     node.domain.remaining_entropy = 100;
     puzzle.max_entropy = 1000;
     before = work_get(WORK_LOOKAHEAD_BLEND);

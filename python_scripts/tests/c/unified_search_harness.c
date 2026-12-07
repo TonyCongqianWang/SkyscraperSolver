@@ -97,8 +97,8 @@ static void test_complete_passes(void)
     assert(cache->state.refresh_entropy[ORDER_COMPACT] == before.domain.remaining_entropy + 1000000);
     for (i = 0; i < cache->items.count; ++i)
     {
-        assert(cache->items.meta[i].entropy_pos >= 0);
-        assert(cache->items.meta[i].entropy_neg >= 0);
+        assert(cache->items.meta[i].drop_pos >= 0);
+        assert(cache->items.meta[i].drop_neg >= 0);
     }
     assert(memcmp(&before.domain, &puzzle.cur_node->domain, sizeof(before.domain)) == 0);
     /* No scheduled line: nothing is probed. */

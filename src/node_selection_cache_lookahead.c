@@ -24,7 +24,8 @@ static int	entry_matches(const t_node_order *cache, int i,
 ** Each (cell, value) occurs at most once in the order, so the lookahead
 ** scan index, which still points at the probed entry, locates it directly.
 ** The linear search is only a fallback if the order changed meanwhile.
-** Only D1, the scoring method, records observations.
+** Only D1, the scoring method, records observations. Each stores the
+** entropy drop of its probe, which later nodes subtract from their own.
 */
 void	node_order_record_probe(t_node_state *node, t_node_transition next,
 			t_lookahead_pass pass, int entropy)
@@ -44,10 +45,11 @@ void	node_order_record_probe(t_node_state *node, t_node_transition next,
 		if (i == cache->items.count)
 			return ;
 	}
+	entropy = node->domain.remaining_entropy - entropy;
 	if (pass == LOOKAHEAD_NEG)
-		cache->items.meta[i].entropy_neg = entropy;
+		cache->items.meta[i].drop_neg = entropy;
 	else
-		cache->items.meta[i].entropy_pos = entropy;
+		cache->items.meta[i].drop_pos = entropy;
 }
 
 void	node_order_finish_lookahead(t_node_state *node,

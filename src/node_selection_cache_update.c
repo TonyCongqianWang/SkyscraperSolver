@@ -29,8 +29,8 @@ static void	add_transition(t_node_order *cache, int cv)
 	tr.cell_val = v;
 	cache->items.entries[cache->items.count] = tr;
 	cache->items.meta[cache->items.count].cached_br_score = tr.score;
-	cache->items.meta[cache->items.count].entropy_pos = -1;
-	cache->items.meta[cache->items.count].entropy_neg = -1;
+	cache->items.meta[cache->items.count].drop_pos = -1;
+	cache->items.meta[cache->items.count].drop_neg = -1;
 	cache->items.count++;
 }
 

@@ -29,13 +29,13 @@ static void check_observations(t_lookahead_pass side, unsigned int lines,
         probed = records && is_scheduled(cache->items.entries[i].cell_idx,
                                          lines);
         if (probed && side != LOOKAHEAD_NEG)
-            assert(cache->items.meta[i].entropy_pos >= 0);
+            assert(cache->items.meta[i].drop_pos >= 0);
         else
-            assert(cache->items.meta[i].entropy_pos == -1);
+            assert(cache->items.meta[i].drop_pos == -1);
         if (probed && side != LOOKAHEAD_POS)
-            assert(cache->items.meta[i].entropy_neg >= 0);
+            assert(cache->items.meta[i].drop_neg >= 0);
         else
-            assert(cache->items.meta[i].entropy_neg == -1);
+            assert(cache->items.meta[i].drop_neg == -1);
     }
 }
 
@@ -72,8 +72,8 @@ static void check_side(t_lookahead_pass side, unsigned int lines, int records)
     /* Each separate invocation must also start a fresh traversal. */
     for (i = 0; i < cache->items.count; i++)
     {
-        cache->items.meta[i].entropy_pos = -1;
-        cache->items.meta[i].entropy_neg = -1;
+        cache->items.meta[i].drop_pos = -1;
+        cache->items.meta[i].drop_neg = -1;
     }
     run_lookahead(&puzzle, &config, lines, records);
     check_observations(side, lines, records);
@@ -98,8 +98,8 @@ static void check_deep_side_not_recorded(void)
     cache = puzzle.cur_node->order_cache;
     for (i = 0; i < cache->items.count; i++)
     {
-        assert(cache->items.meta[i].entropy_pos == -1);
-        assert(cache->items.meta[i].entropy_neg >= 0);
+        assert(cache->items.meta[i].drop_pos == -1);
+        assert(cache->items.meta[i].drop_neg >= 0);
     }
     free_solution_storage(&puzzle);
 }
