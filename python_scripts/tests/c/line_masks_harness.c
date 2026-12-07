@@ -12,8 +12,8 @@
  * singles closure does not depend on that order: after each operation both
  * nodes must agree on validity, and a valid candidate must match every
  * domain field, entropy and dirty line.
- * last_set_idx is order-dependent and not compared. The candidate's position masks must equal the
- * transposed cell domains for every line and digit.
+ * last_set_idx is order-dependent and not compared. The candidate's position
+ * masks must equal the transposed cell domains for every line and digit.
  *
  * The reference also keeps the former stored cell bounds, updated by a scalar
  * scan after every removal, the former per-removal entropy arithmetic (#78)
@@ -273,8 +273,6 @@ static unsigned int next_rand(void)
     return g_rng;
 }
 
-/* A removal batch is propagated once at the end, the way the visibility DP
- * applies its prunes; the reference propagates after every removal. */
 /* One assignment or removal through the domain propagation entry point. */
 static void apply_one(t_grid_op op, int cell, int val)
 {
@@ -285,6 +283,8 @@ static void apply_one(t_grid_op op, int cell, int val)
     update_domains(&g_new, op, &update, 1);
 }
 
+/* A removal batch is propagated once at the end, the way the visibility DP
+ * applies its prunes. */
 static void run_batch(int size, int cell, int val)
 {
     t_grid_update batch[8];

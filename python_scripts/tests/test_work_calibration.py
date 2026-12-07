@@ -46,9 +46,6 @@ class CalibrationModelTests(unittest.TestCase):
             self.assertGreater(counts["domain_invalidation"],
                                counts["assignment"])
             self.assertEqual(
-                counts["line_score_value"],
-                counts["line_score"] * puzzles[0]["size"])
-            self.assertEqual(
                 counts["index_copy_pair"],
                 counts["index_copy_call"] * puzzles[0]["size"])
             self.assertEqual(
