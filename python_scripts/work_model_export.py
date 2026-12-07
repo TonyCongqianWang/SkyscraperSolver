@@ -109,7 +109,7 @@ def make_compact_model(report, source_file=None, created_at=None):
         "warnings": report.get("warnings", []),
         "format_version": FORMAT_VERSION,
         "created_at_utc": created_at,
-        "source_calibration_file": str(source_file) if source_file else None,
+        "source_calibration_file": Path(source_file).name if source_file else None,
         "source_git_commit": provenance.get("git_commit"),
         "counter_schema": provenance["schema"],
         "training_sizes": sorted(int(k) for k, n in
@@ -240,7 +240,7 @@ def make_collinearity_export(report, source_file=None, created_at=None):
         "warnings": compact["warnings"],
         "format_version": 1,
         "created_at_utc": created_at,
-        "source_calibration_file": str(source_file) if source_file else None,
+        "source_calibration_file": Path(source_file).name if source_file else None,
         "source_git_commit": compact["source_git_commit"],
         "counter_schema": report["provenance"]["schema"],
         "counter_names": list(schema),

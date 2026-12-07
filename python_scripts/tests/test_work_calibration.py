@@ -52,9 +52,7 @@ class CalibrationModelTests(unittest.TestCase):
                 counts["index_copy_call"] * puzzles[0]["size"])
             self.assertEqual(
                 counts["dp_init_write"],
-                counts["dp_init_call"]
-                * (4 * (puzzles[0]["size"] + 1) ** 2 + 2
-                   + 2 * (puzzles[0]["size"] + 1)))
+                counts["dp_init_call"] * (4 * (puzzles[0]["size"] + 1) + 2))
 
     def test_shared_cpu_clock_and_micro_clock(self):
         with tempfile.TemporaryDirectory() as tmp:

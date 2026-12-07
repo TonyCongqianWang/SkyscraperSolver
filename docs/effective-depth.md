@@ -97,9 +97,7 @@ settings: `PRUNE_MIN_ENTROPY_LA_PROP_*`, `LOOKAHEAD_CONTINUE_SLOPE_*` and
 entropy below which the check does not propagate, `*_PROP_LINE_*` and the local
 maximum bound the relative line entropy, and `*_PROP_CONT_*` with the slope
 decides whether rounds after the first keep propagating. Each search node
-carries the check settings of its context. The main-search grid threshold
-starts above any reachable entropy, which keeps main-search checks to
-validity until it is tuned.
+carries the check settings of its context.
 
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`
