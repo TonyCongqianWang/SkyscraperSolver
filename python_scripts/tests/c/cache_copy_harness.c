@@ -25,8 +25,8 @@ static void check_copy(int count)
         source.items.entries[i].cell_val = i % 9 + 1;
         source.items.entries[i].score = i * .5;
         source.items.meta[i].cached_br_score = i * .25;
-        source.items.meta[i].entropy_pos = i + 1;
-        source.items.meta[i].entropy_neg = i + 2;
+        source.items.meta[i].drop_pos = i + 1;
+        source.items.meta[i].drop_neg = i + 2;
     }
     before = target;
     copy_order_items(&target.items, &source.items);

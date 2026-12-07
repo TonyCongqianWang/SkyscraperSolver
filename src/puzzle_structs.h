@@ -50,8 +50,8 @@ typedef struct s_node_transition
 typedef struct s_transition_meta
 {
 	double				cached_br_score;
-	int					entropy_pos;
-	int					entropy_neg;
+	int					drop_pos;
+	int					drop_neg;
 }						t_transition_meta;
 
 # define MAX_TRANSITIONS 729

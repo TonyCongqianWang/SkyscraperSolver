@@ -74,8 +74,8 @@ static void test_nested_dispatch_and_context_restore(void)
     assert(cache->state.scores_dirty == 0);
     for (i = 0; i < cache->items.count; ++i)
     {
-        assert(cache->items.meta[i].entropy_pos >= 0);
-        assert(cache->items.meta[i].entropy_neg == -1);
+        assert(cache->items.meta[i].drop_pos >= 0);
+        assert(cache->items.meta[i].drop_neg == -1);
     }
     free_solution_storage(&puzzle);
 }
@@ -125,8 +125,8 @@ static void test_subnode_both_sides_does_not_mark_cache(void)
     assert(cache->state.scores_dirty == 0);
     for (i = 0; i < cache->items.count; ++i)
     {
-        assert(cache->items.meta[i].entropy_pos >= 0);
-        assert(cache->items.meta[i].entropy_neg >= 0);
+        assert(cache->items.meta[i].drop_pos >= 0);
+        assert(cache->items.meta[i].drop_neg >= 0);
     }
     free_solution_storage(&puzzle);
 }

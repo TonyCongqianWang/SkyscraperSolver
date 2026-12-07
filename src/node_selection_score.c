@@ -40,11 +40,15 @@ static void	get_normalized_entropies(t_node_state *node,
 		return ;
 	}
 	*e_pos = (double)node->domain.remaining_entropy / max_e;
-	if (meta->entropy_pos >= 0)
-		*e_pos = (double)meta->entropy_pos / max_e;
-	*e_neg = (double)node->domain.remaining_entropy / max_e;
-	if (meta->entropy_neg >= 0)
-		*e_neg = (double)meta->entropy_neg / max_e;
+	*e_neg = *e_pos;
+	if (meta->drop_pos >= 0)
+		*e_pos -= (double)meta->drop_pos / max_e;
+	if (meta->drop_neg >= 0)
+		*e_neg -= (double)meta->drop_neg / max_e;
+	if (*e_pos < 0.0)
+		*e_pos = 0.0;
+	if (*e_neg < 0.0)
+		*e_neg = 0.0;
 }
 
 /*
