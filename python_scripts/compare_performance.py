@@ -270,7 +270,9 @@ def read_clues(file_path):
 def main():
     parser = argparse.ArgumentParser(description="Compare performance of solver binaries.")
     parser.add_argument("-b", "--baseline", default=BIN_BASELINE, help="Path to baseline binary")
-    parser.add_argument("-t", "--tunable", default=BIN_TUNABLE, help="Path to overrides-enabled tunable binary")
+    parser.add_argument("-t", "--tunable", default=None,
+                        help="Tuned-side binary. Defaults to a temporary build of src/ that reads "
+                             "parameter overrides when winners are loaded, else ./skyscraper_solver")
     parser.add_argument("-s", "--size", type=int, choices=[7, 8, 9], default=None, help="Specific size to evaluate. Defaults to all.")
     parser.add_argument("-w", "--winners", default=None, help="Path to SPSA winners text file to load env overrides from.")
     parser.add_argument("-l", "--log", default=None, help="Optional path to write comparison tables to a log file.")
@@ -308,6 +310,16 @@ def main():
     if winners_file:
         print(f"Loading tuned parameters from: {winners_file}")
         tuned_env = load_tuned_env(winners_file)
+
+    tunable = args.tunable
+    if tunable is None:
+        if tuned_env is not None:
+            # A plain `make` build compiles the parameters in and ignores tuned_env.
+            from spsa_tune import native_binary
+            tunable = native_binary()
+            print(f"Tuned side uses the parameter-override build: {tunable}")
+        else:
+            tunable = BIN_TUNABLE
         
     validation_tasks = []
     
@@ -348,7 +360,7 @@ def main():
         sys.exit(1)
         
     reports = run_comparison(
-        validation_tasks, args.baseline, args.tunable, tuned_env,
+        validation_tasks, args.baseline, tunable, tuned_env,
         log_path=args.log, use_stdin=not args.no_use_stdin,
         max_workers=args.max_workers, repeats=args.repeats, warmup=args.warmup,
         timeout=args.timeout, size=args.size, records_path=args.records,
