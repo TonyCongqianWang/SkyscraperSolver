@@ -42,10 +42,17 @@ static void	process_dirty_line(t_solver_state *puzzle, int line,
 		process_constraint(puzzle, line, node->size, &mode.constr);
 }
 
+/*
+** lowest_bit_idx reads only the low MAX_SIZE bits through its lookup table,
+** so the up to 2 * MAX_SIZE line bits are searched in two halves.
+*/
 static int	lowest_line(unsigned int lines)
 {
-	if (lines & 0x1ff)
-		return (lowest_bit_idx((int)(lines & 0x1ff)));
+	unsigned int	low;
+
+	low = lines & ((1u << MAX_SIZE) - 1);
+	if (low)
+		return (lowest_bit_idx((int)low));
 	return (MAX_SIZE + lowest_bit_idx((int)(lines >> MAX_SIZE)));
 }
 

@@ -326,7 +326,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             assignment[0]["gross_cpu_seconds"]
             - assignment[0]["nested_cpu_seconds"],
             assignment[0]["cpu_seconds"], delta=1e-9)
-        self.assertEqual(assignment[0]["nested_invalidation_attempts_per_unit"], 18)
+        self.assertEqual(assignment[0]["nested_invalidation_attempts_per_unit"], 0)
         self.assertEqual(assignment[0]["nested_dirty_enqueues_per_unit"], 2)
         self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 28)
         counters = {r.get("counter") for r in report["raw_measurements"]
