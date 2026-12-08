@@ -21,7 +21,9 @@ static t_line_support	g_line_support;
 ** Exact line propagation on a line whose entropy passes the limits: every
 ** candidate that no permutation of the line supports, under the cell
 ** domains and both clues together, is removed; a line without any such
-** permutation invalidates the node. Every run restarts the propagation
+** permutation invalidates the node. A line without clues is skipped, as
+** the singles propagation already enforces all-different. Every run
+** restarts the propagation
 ** method's clock on the line, whether it came from the method itself or
 ** from a validity check.
 */
@@ -39,6 +41,8 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	clues[0] = puzzle->constr_bounds.cur_c_pair.fwd_val;
 	clues[1] = puzzle->constr_bounds.cur_c_pair.bwd_val;
 	copy_indices(puzzle, cells, size);
+	if (clues[0] == 0 && clues[1] == 0)
+		return (0);
 	if (!collect_domains(puzzle->cur_node, cells, size, dom))
 		return (0);
 	if (!line_support_solve(&g_line_support, dom, size, clues))

@@ -15,7 +15,13 @@
 
 # include "puzzle_structs.h"
 
-/* Largest number of position sets on one level: C(9, 4). */
+/*
+** Largest number of position sets on one level: C(9, 4). The level lists and
+** the 64-bit count tables (at most (N + 4)^2 / 4 bits) assume N <= 9.
+*/
+# if MAX_SIZE > 9
+#  error "line_support needs wider count tables and level lists above 9"
+# endif
 # define LS_LEVEL_MAX 126
 
 /*

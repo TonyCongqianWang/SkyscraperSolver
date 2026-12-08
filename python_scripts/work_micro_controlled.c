@@ -73,25 +73,27 @@ static double clock_seconds(void)
     return seconds;
 }
 
-static void emit_individual(const char *name, int round, int units,
+static void emit_individual(const char *name, int round, long long units,
                             double start)
 {
     double duration = clock_seconds() - start;
     if (duration <= 0.0)
         duration = 0.0;
     printf("WORK_BENCH v1 kind=individual counter=%s round=%d"
-           " units=%d cpu_seconds=%.12f\n",
+           " units=%lld cpu_seconds=%.12f\n",
            name, round, units, duration);
 }
 
-static void emit_affine(const char *name, int round, int calls, int volume,
-                         double start)
+/* Totals are 64-bit: size-9 line support records 2304 placements per pass,
+ * which overflows int once escalated repeats pass ~932k. */
+static void emit_affine(const char *name, int round, long long calls,
+                        long long volume, double start)
 {
     double duration = clock_seconds() - start;
     if (duration <= 0.0)
         duration = 0.0;
-    printf("WORK_BENCH v1 kind=affine section=%s round=%d calls=%d"
-           " volume=%d cpu_seconds=%.12f\n",
+    printf("WORK_BENCH v1 kind=affine section=%s round=%d calls=%lld"
+           " volume=%lld cpu_seconds=%.12f\n",
            name, round, calls, volume, duration);
 }
 
@@ -597,7 +599,8 @@ static void bench_dp_affine(int repeats, int round)
             line_support_setup(&g_bench_ls, domains, n, clues);
             barrier(&g_bench_ls);
         }
-        emit_affine("dp_init_call", round, repeats, writes * repeats, start);
+        emit_affine("dp_init_call", round, repeats,
+                    (long long)writes * repeats, start);
         check_work_units("dp_init_call", WORK_DP_INIT_CALL, before_call, repeats);
         check_work_units("dp_init_write", WORK_DP_INIT_WRITE, before_volume,
                          (unsigned long long)writes * repeats);
@@ -622,8 +625,9 @@ static void bench_dp_affine(int repeats, int round)
             line_support_backward(&g_bench_ls);
             barrier(&g_bench_ls);
         }
-        emit_affine("dp_suffix_candidate_scan", round, scans * repeats,
-                    updates * repeats, start);
+        emit_affine("dp_suffix_candidate_scan", round,
+                    (long long)scans * repeats, (long long)updates * repeats,
+                    start);
         check_work_units("dp_suffix_candidate_scan", WORK_DP_SUFFIX_CANDIDATE_SCAN,
                          before_call, (unsigned long long)scans * repeats);
         check_work_units("propagate_dp_update", WORK_PROPAGATE_DP_UPDATE,
@@ -670,7 +674,7 @@ static void bench_dp_scans(int repeats, int round)
                      WORK_DP_PREFIX_CANDIDATE_SCAN, before,
                      (unsigned long long)scanned * repeats);
     emit_individual("dp_prefix_candidate_scan", round,
-                    scanned * repeats, start);
+                    (long long)scanned * repeats, start);
 
     /* With complete support nothing is removed, so prune_unsupported
      * must not modify the puzzle between repetitions. */
@@ -693,7 +697,7 @@ static void bench_dp_scans(int repeats, int round)
     }
     check_work_units("dp_prune_value_scan", WORK_DP_PRUNE_VALUE_SCAN,
                      before, 49ULL * repeats);
-    emit_individual("dp_prune_value_scan", round, 49 * repeats, start);
+    emit_individual("dp_prune_value_scan", round, 49LL * repeats, start);
 }
 
 

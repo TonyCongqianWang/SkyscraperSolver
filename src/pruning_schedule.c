@@ -79,9 +79,10 @@ unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
 /*
 ** Checkpoints are taken before the method runs. A lookahead method keeps
 ** them, so whatever it prunes counts towards its next run. Visibility
-** propagation re-marks each line when its DP starts (process_constraint),
-** after earlier lines of the same run may have pruned; a scheduled line
-** whose DP does not run keeps this checkpoint.
+** propagation re-marks each line when its line support starts
+** (process_constraint), after earlier lines of the same run may have
+** pruned; a scheduled line whose line support does not run keeps this
+** checkpoint.
 */
 void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 			int method, unsigned int lines)

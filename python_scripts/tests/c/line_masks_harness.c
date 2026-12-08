@@ -282,7 +282,7 @@ static void apply_one(t_grid_op op, int cell, int val)
     update_domains(&g_new, op, &update, 1);
 }
 
-/* A removal batch is propagated once at the end, the way the visibility DP
+/* A removal batch is propagated once at the end, the way line support
  * applies its prunes. */
 static void run_batch(int size, int cell, int val)
 {
