@@ -64,7 +64,7 @@ class StaticAssetsTests(unittest.TestCase):
                     (directory / "solver.wasm").write_bytes(b"\x00asm")
                 site = EndpointRegistry(root)
                 site.add_asset("/assets/index.json", kind="json")
-                register_solver_assets(site, root)
+                self.assertEqual(register_solver_assets(site, root), "v1.0.0")
                 catalog = site.build()
                 routes = {entry["path"] for entry in catalog["endpoints"]}
                 self.assertIn("/assets/solver/versions.json", routes)
@@ -81,7 +81,7 @@ class StaticAssetsTests(unittest.TestCase):
             root = Path(temp)
             site = EndpointRegistry(root)
             site.add_asset("/assets/index.json", kind="json")
-            register_solver_assets(site, root)
+            self.assertEqual(register_solver_assets(site, root), "Development build")
             manifest = json.loads((root / "assets/solver/versions.json").read_text())
             self.assertEqual(manifest["default"], "development")
             self.assertEqual(manifest["versions"][0]["path"], "solver.js")

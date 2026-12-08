@@ -15,7 +15,8 @@ def register_solver_assets(site, output):
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     versions = manifest["versions"]
-    if not versions or manifest["default"] not in {v["id"] for v in versions}:
+    default = next((v for v in versions if v["id"] == manifest["default"]), None)
+    if default is None:
         raise ValueError("Missing default solver version")
     site.add_asset("/assets/solver/versions.json", description="Available solver versions", kind="json")
     loaders = {"solver.js"}
@@ -26,3 +27,4 @@ def register_solver_assets(site, output):
     for loader in sorted(loaders):
         site.add_asset(f"/assets/solver/{loader}", description="WebAssembly solver loader", kind="javascript")
         site.add_asset(f"/assets/solver/{loader[:-3]}.wasm", description="Compiled WebAssembly solver", kind="wasm")
+    return default["tag"]
