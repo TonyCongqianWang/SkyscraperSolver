@@ -583,10 +583,10 @@ static int count_suffix_merges(const t_dp_tables *dp, const int *domains, int n)
         {
             record = 0;
             for (x = m + 1; x <= n; x++)
-                if ((domains[k] & (1 << (x - 1))) && dp->suff_max[k + 1][x] != -1)
+                if ((domains[k] & (1 << (x - 1))) && dp->suff[k + 1][x] != 0)
                     record = 1;
             merges += record;
-            if ((domains[k] & ((1 << m) - 1)) && dp->suff_max[k + 1][m] != -1)
+            if ((domains[k] & ((1 << m) - 1)) && dp->suff[k + 1][m] != 0)
                 merges++;
         }
     return merges;
@@ -604,7 +604,7 @@ static void bench_dp_affine(int repeats, int round)
 
     for (n = 0; n <= 9; n += 3)
     {
-        writes = 4 * (n + 1) + 2;
+        writes = 2 * (n + 1) + 1;
         before_call = work_get(WORK_DP_INIT_CALL);
         before_volume = work_get(WORK_DP_INIT_WRITE);
         start = clock_seconds();
