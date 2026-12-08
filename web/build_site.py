@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build the complete static website from the current v1 puzzle banks."""
+"""Build the complete static website from the staged puzzle banks."""
 import argparse
+from html import escape
 import json
 from pathlib import Path
 import sys
@@ -27,7 +28,7 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
     site.add_directory(
         "/assets/solver/", footer=ROOT / "web/solver-description.html"
     )
-    register_solver_assets(site, output)
+    solver_tag = register_solver_assets(site, output)
     site.add_asset("/assets/solver/worker.js", ROOT / "web/worker.js",
                    "Worker used by the solver demo", "javascript")
     site.add_asset("/assets/puzzles/puzzles.js", ROOT / "web/puzzles.js",
@@ -46,12 +47,15 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
             f"Unique minimal {size}x{size} puzzles", "json",
         )
 
-    for version, levels in (("v1", LEVELS), ("v2", SCORE_LEVELS)):
+    bank_options = []
+    for version, levels, label in (("v2", SCORE_LEVELS, "v2 Training"),
+                                   ("v1", LEVELS, "v1 Archive")):
         source = bank_root / "curated" / version
         if version == "v2" and not (source / "size_4.json").is_file():
             continue
         base = f"assets/puzzles/curated/{version}"
         metadata, _ = export_curated(source, output / base, version=version, levels=levels)
+        bank_options.append(f'<option value="{version}">{label}</option>')
         site.add_asset(f"/{base}/metadata.json",
                        description="Available counts by size and difficulty", kind="json")
         site.add_asset(f"/{base}/statistics.json",
@@ -64,7 +68,15 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
                         description=f"{size}x{size} {level} curated puzzles ({counts[level]})",
                         kind="json",
                     )
-    return site.build()
+    catalog = site.build()
+    for page, token, value in (
+        ("assets/solver/index.html", "{{SOLVER_TAG}}", escape(solver_tag)),
+        ("curated/index.html", "{{BANK_OPTIONS}}", "".join(bank_options)),
+    ):
+        path = output / page
+        html = path.read_text(encoding="utf-8")
+        path.write_text(html.replace(token, value), encoding="utf-8")
+    return catalog
 
 
 if __name__ == "__main__":

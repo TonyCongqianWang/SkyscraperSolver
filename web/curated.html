@@ -23,6 +23,7 @@ a{color:#00e}a:visited{color:#551a8b}a:hover{text-decoration-thickness:2px}
 <nav><a href="../">../</a></nav><hr>
 <h1>Curated puzzles</h1>
 <div class="controls">
+<label>Puzzle bank<select id="bank">{{BANK_OPTIONS}}</select></label>
 <label>Board size<select id="size"><option value="all">All sizes</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
 <label>Difficulty<select id="difficulty"><option value="all">All difficulties</option></select></label>
 </div>
@@ -42,10 +43,8 @@ a{color:#00e}a:visited{color:#551a8b}a:hover{text-decoration-thickness:2px}
 <div style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Min</th><th>P10</th><th>P25</th><th>Median</th><th>P75</th><th>P90</th><th>Max</th><th>Mean</th></tr></thead><tbody id="percentiles"></tbody></table></div>
 </section>
 <p class="muted" id="note">Select a difficulty for percentiles and histograms.</p>
-<p class="muted"><a id="browse-bank" href="../assets/puzzles/curated/v1/">Browse curated JSON</a></p>
+<p class="muted"><a id="browse-bank" href="../assets/puzzles/curated/">Browse curated JSON</a></p>
 <script>
-const version = new URLSearchParams(location.search).get('bank') === 'v2' ? 'v2' : 'v1';
-const bankPath='../assets/puzzles/curated/'+version+'/';
 function label(tier){
  const numbered=/^extreme_([1-5])plus$/.exec(tier);
  const legacy=/^extreme(_plus)+$/.test(tier);
@@ -55,7 +54,8 @@ function label(tier){
 const $=id=>document.getElementById(id);
 const fmt=n=>n==null?'—':Number(n).toLocaleString();
 let stats,levels=[];
-$('browse-bank').href=bankPath;
+const bank=$('bank');
+let bankRequest;
 function render(){
  if(!stats)return;
  const size=$('size').value,level=$('difficulty').value;
@@ -98,11 +98,47 @@ function render(){
  $('percentiles').replaceChildren(tr);
 }
 ['size','difficulty','metric'].forEach(id=>$(id).addEventListener('change',render));
-fetch(bankPath+'statistics.json').then(async response=>{
- if(!response.ok)throw new Error('HTTP '+response.status);
- stats=await response.json();
- levels=Object.keys(stats.details.all);
- levels.forEach(level=>{const option=document.createElement('option');option.value=level;option.textContent=label(level);$('difficulty').append(option)});
- render();
-}).catch(error=>{$('message').textContent='Unable to load statistics.';console.error(error)});
+async function loadBank(){
+ bankRequest?.abort();
+ const controller=new AbortController();
+ bankRequest=controller;
+ const bankPath='../assets/puzzles/curated/'+bank.value+'/';
+ const difficulty=$('difficulty');
+ stats=null;
+ difficulty.disabled=true;
+ $('browse-bank').href=bankPath;
+ $('message').textContent='Loading statistics…';
+ for(const id of ['overview','details','note'])$(id).hidden=true;
+ try{
+  const response=await fetch(bankPath+'statistics.json',{signal:controller.signal});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const data=await response.json();
+  if(controller.signal.aborted)return;
+  stats=data;
+  levels=Object.keys(stats.details.all);
+  const selected=difficulty.value;
+  difficulty.replaceChildren(difficulty.options[0],...levels.map(level=>new Option(label(level),level)));
+  difficulty.value=levels.includes(selected)?selected:'all';
+  difficulty.disabled=false;
+  render();
+ }catch(error){
+  if(controller.signal.aborted)return;
+  $('message').textContent='Unable to load statistics.';
+  console.error(error);
+ }
+}
+function selectBankFromUrl(){
+ const requested=new URLSearchParams(location.search).get('bank');
+ const available=Array.from(bank.options).some(option=>option.value===requested);
+ bank.value=available?requested:bank.options[0].value;
+ loadBank();
+}
+bank.addEventListener('change',()=>{
+ const url=new URL(location.href);
+ url.searchParams.set('bank',bank.value);
+ history.pushState(null,'',url);
+ loadBank();
+});
+window.addEventListener('popstate',selectBankFromUrl);
+selectBankFromUrl();
 </script></body></html>
