@@ -66,7 +66,7 @@ int	dp_record_supported(t_prune_args *args, int i, int v, int prefix_union)
 {
 	work_add(WORK_DP_CANDIDATE_CHECK, 1);
 	return (dp_counts_sum_to(prefix_union, args->dp->suff[i + 1][v],
-			args->target_clue - 1));
+		args->target_clue - 1));
 }
 
 /* Add the prefix count set of incoming maximum m to the union. */
