@@ -43,6 +43,8 @@ earlier quadratic run.
 ```bash
 python -m python_scripts.puzzle_bank.fill_curated \
   --config puzzle_bank/curated/v2/linear-quotas.json \
+  --source scratch/pages-banks/unique/v1/minimal \
+  --exclude scratch/pages-banks/curated/v1 \
   --output scratch/curated-v2-local
 ```
 
@@ -63,17 +65,20 @@ Scored banks use `extreme_1plus` through `extreme_5plus` as JSON keys.
 
 The GitHub Pages builder `web/build_site.py` validates the hydrated banks,
 publishes curated records sharded by size and difficulty under
-`/assets/puzzles/curated/v1/`, and computes percentiles and histograms for
+`/assets/puzzles/curated/v1/` and `/assets/puzzles/curated/v2/`, and computes percentiles and histograms for
 solver nodes, main nodes, visibility clues and given cells. Published JSON is
 not required to match repository file layout. Historical internal version
-labels in existing LFS payloads are normalized to public v1 by the exporter.
+labels in the v1 archive are normalized to public v1 by the exporter.
 
-Pages builds can read public release assets when the repository variable
-`PUZZLE_BANK_RELEASE_TAG` names a published data release. The build downloads
+Pages builds use public release assets from `puzzle-banks-v2-linear` by
+default. The repository variable `PUZZLE_BANK_RELEASE_TAG` can select
+another published data release. The build downloads
 `puzzle-bank-v1.tar.gz` and `puzzle-bank-v2-training.jsonl.gz`, stages them,
 and serves the resulting JSON shards from the Pages origin. The v1 archive
 includes the published minimal bank. Build that archive with
 `python -m python_scripts.puzzle_bank.release_assets pack-v1 --output <directory>`.
+See the [local Pages build instructions](../../web/README.md) to stage the
+input banks for curation or site development.
 Use the training export for the v2 release asset. Keep the multiplayer
 export and the collection database in private storage. Data-only release
 tags use the `puzzle-banks-` prefix.

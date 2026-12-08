@@ -180,8 +180,6 @@ jobs:
         run: echo "No changes relevant to the ${{ matrix.group }} group."
       - uses: actions/checkout@v5
         if: env.RUN_GROUP == 'true'
-        with:
-          lfs: ${{ matrix.group == 'data' }}
       - uses: actions/setup-python@v6
         if: env.RUN_GROUP == 'true'
         with:

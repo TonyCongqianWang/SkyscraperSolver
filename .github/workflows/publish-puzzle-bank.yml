@@ -18,12 +18,12 @@ permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
 jobs:
   publish:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'release' && !startsWith(github.event.release.tag_name, 'puzzle-banks-'))
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
