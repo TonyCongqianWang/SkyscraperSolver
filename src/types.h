@@ -22,7 +22,7 @@ typedef uint64_t			t_node_count;
 
 # define MAX_SOL_COUNT 18446744073709551615ULL
 
-/* Signed DP bound: -1 denotes an unreachable state. */
-typedef int8_t				t_dp_bound;
+/* Visibility DP count set: bit c = count c reachable, 0 = unreachable. */
+typedef uint16_t			t_dp_mask;
 
 #endif

@@ -15,12 +15,15 @@
 # include "puzzle_structs.h"
 # include "strategy_config.h"
 
+/*
+** pref[k][m]: visible counts reachable over cells 0..k-1 ending at running
+** maximum m; suff[k][m]: counts reachable over cells k..size-1 entering with
+** running maximum m. Bit c set means count c is reachable; 0 = unreachable.
+*/
 typedef struct s_dp_tables
 {
-	t_dp_bound	pref_max[MAX_SIZE + 1][MAX_SIZE + 1];
-	t_dp_bound	pref_min[MAX_SIZE + 1][MAX_SIZE + 1];
-	t_dp_bound	suff_max[MAX_SIZE + 1][MAX_SIZE + 1];
-	t_dp_bound	suff_min[MAX_SIZE + 1][MAX_SIZE + 1];
+	t_dp_mask	pref[MAX_SIZE + 1][MAX_SIZE + 1];
+	t_dp_mask	suff[MAX_SIZE + 1][MAX_SIZE + 1];
 }	t_dp_tables;
 
 typedef struct s_prune_args
@@ -38,12 +41,11 @@ void	prune_check_constr(t_solver_state *puzzle, unsigned int lines,
 void	init_dp_tables(t_dp_tables *dp, int size);
 void	fill_pref_dp(t_dp_tables *dp, int *cell_domains, int size);
 void	fill_suff_dp(t_dp_tables *dp, int *cell_domains, int size);
-void	dp_merge_state(t_dp_bound *dst_max, t_dp_bound *dst_min,
-			int src_max, int src_min);
+void	dp_merge_state(t_dp_mask *dst, int src);
 int		collect_domains(t_node_state *state, int *grid_indices,
 			int size, int *cell_domains);
 int		prune_candidates(t_prune_args *args);
-int		dp_count_range_mask(int lo, int hi, int size);
+int		dp_counts_sum_to(int counts_a, int counts_b, int target);
 int		dp_highest_kept_max(t_prune_args *args, int i);
 int		dp_record_supported(t_prune_args *args, int i, int v,
 			int prefix_union);

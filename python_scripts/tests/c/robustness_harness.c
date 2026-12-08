@@ -16,25 +16,26 @@ static void test_exact_width_types(void)
     assert(sizeof(t_u64) * CHAR_BIT == 64);
     assert(sizeof(t_sol_count) * CHAR_BIT == 64);
     assert(sizeof(t_node_count) * CHAR_BIT == 64);
-    assert(sizeof(t_dp_bound) * CHAR_BIT == 8);
+    assert(sizeof(t_dp_mask) * CHAR_BIT >= MAX_SIZE + 1);
 }
 
-static void test_signed_dp_sentinels(void)
+static void test_dp_unreachable_masks(void)
 {
     t_dp_tables dp;
     int empty_domain[1] = {0};
 
-    /* Only boundary rows are initialised; fills write the unreachable
-     * sentinels for every other row. */
+    /* Only boundary rows are initialised; fills write the empty count set
+     * for every unreachable state in the other rows. */
     init_dp_tables(&dp, 1);
-    assert(dp.pref_max[0][1] == -1);
-    assert(dp.pref_min[0][1] == 100);
+    assert(dp.pref[0][0] == 1);
+    assert(dp.pref[0][1] == 0);
+    assert(dp.suff[1][1] == 1);
     fill_pref_dp(&dp, empty_domain, 1);
     fill_suff_dp(&dp, empty_domain, 1);
-    assert(dp.pref_max[1][1] == -1);
-    assert(dp.suff_max[0][1] == -1);
-    assert(dp.pref_min[1][1] == 100);
-    assert(dp.suff_min[0][1] == 100);
+    assert(dp.pref[1][1] == 0);
+    assert(dp.suff[0][1] == 0);
+    assert(dp.pref[1][0] == 0);
+    assert(dp.suff[0][0] == 0);
 }
 
 static void test_one_cell_scores(void)
@@ -68,7 +69,7 @@ static void test_storage_overflow(void)
 int main(void)
 {
     test_exact_width_types();
-    test_signed_dp_sentinels();
+    test_dp_unreachable_masks();
     test_one_cell_scores();
     test_storage_overflow();
     return (0);
