@@ -30,9 +30,10 @@ PATH_S8_MED = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_all_solutions
 PATH_S8_HARD = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_all_solutions", "benchmarkSet8_hard.txt")
 PATH_S8_XHARD = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_all_solutions", "benchmarkSet8_xhard.txt")
 
-# Size 9 calibrated files
-PATH_S9 = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "benchmarkSet9_calibrated.txt")
-PATH_S9_HARDER = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "benchmarkSet9_calibrated_harder.txt")
+# Size 9 calibrated files. Level 1 (about 9,900 mostly easy instances) is
+# left out of the default comparison; levels 2 and 3 are the harder sets.
+PATH_S9_LVL2 = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "size9_lvl2.txt")
+PATH_S9_LVL3 = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "size9_lvl3.txt")
 
 def resolve_binary_path(path):
     if path and (os.name == 'nt' or sys.platform.startswith('win')):
@@ -260,6 +261,47 @@ def read_clues(file_path):
     with open(file_path, "r") as f:
         return [line.strip().strip('"') for line in f if line.strip()]
 
+def default_validation_tasks(size=None):
+    """Return (tasks, missing paths) for the default datasets of a size.
+
+    A missing default dataset is an error for the caller: silently dropping
+    it would compare fewer instances than the comparison claims to cover.
+    """
+    tasks = []
+    missing = []
+
+    def load(path):
+        if not os.path.exists(path):
+            missing.append(path)
+            return []
+        return read_clues(path)
+
+    if size is None or size == 7:
+        s7_clues = load(PATH_S7)
+        if s7_clues:
+            tasks.append(("Size 7 Complete Set (Single Solution)", "-s 1", s7_clues))
+            tasks.append(("Size 7 Complete Set (Full Enumeration)", "-s 0", s7_clues))
+    if size is None or size == 8:
+        s8_easy = load(PATH_S8_EASY)
+        s8_med = load(PATH_S8_MED)
+        s8_hard = load(PATH_S8_HARD)
+        s8_xhard = load(PATH_S8_XHARD)
+        s8_all = s8_easy + s8_med + s8_hard + s8_xhard
+        s8_easy_med = s8_easy + s8_med
+        if s8_all:
+            tasks.append(("Size 8 Complete Set (Single Solution)", "-s 1", s8_all))
+        if s8_easy_med:
+            tasks.append(("Size 8 Easy/Medium Complete Set (Full Enumeration)", "-s 0", s8_easy_med))
+    if size is None or size == 9:
+        s9_lvl2 = load(PATH_S9_LVL2)
+        s9_lvl3 = load(PATH_S9_LVL3)
+        if s9_lvl2:
+            tasks.append(("Size 9 Level 2 Calibrated Set (Single Solution)", "-s 1", s9_lvl2))
+        if s9_lvl3:
+            tasks.append(("Size 9 Level 3 Calibrated Set (Single Solution)", "-s 1", s9_lvl3))
+    return tasks, missing
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare performance of solver binaries.")
     parser.add_argument("-b", "--baseline", default=BIN_BASELINE, help="Path to baseline binary")
@@ -314,44 +356,15 @@ def main():
         else:
             tunable = BIN_TUNABLE
         
-    validation_tasks = []
-    
-    # 1. Size 7
-    if args.size is None or args.size == 7:
-        s7_clues = read_clues(PATH_S7)
-        if s7_clues:
-            validation_tasks.append(("Size 7 Complete Set (Single Solution)", "-s 1", s7_clues))
-            validation_tasks.append(("Size 7 Complete Set (Full Enumeration)", "-s 0", s7_clues))
-            
-    # 2. Size 8
-    if args.size is None or args.size == 8:
-        s8_easy = read_clues(PATH_S8_EASY)
-        s8_med = read_clues(PATH_S8_MED)
-        s8_hard = read_clues(PATH_S8_HARD)
-        s8_xhard = read_clues(PATH_S8_XHARD)
-        
-        s8_all = s8_easy + s8_med + s8_hard + s8_xhard
-        s8_easy_med = s8_easy + s8_med
-        
-        if s8_all:
-            validation_tasks.append(("Size 8 Complete Set (Single Solution)", "-s 1", s8_all))
-        if s8_easy_med:
-            validation_tasks.append(("Size 8 Easy/Medium Complete Set (Full Enumeration)", "-s 0", s8_easy_med))
-            
-    # 3. Size 9
-    if args.size is None or args.size == 9:
-        s9_calib = read_clues(PATH_S9)
-        s9_harder = read_clues(PATH_S9_HARDER)
-        
-        if s9_calib:
-            validation_tasks.append(("Size 9 Calibrated Complete Set (Single Solution)", "-s 1", s9_calib))
-        if s9_harder:
-            validation_tasks.append(("Size 9 Harder Calibrated Complete Set (Single Solution)", "-s 1", s9_harder))
-            
+    validation_tasks, missing = default_validation_tasks(args.size)
+    if missing:
+        for path in missing:
+            print(f"Error: dataset file not found at {path}", file=sys.stderr)
+        sys.exit(1)
     if not validation_tasks:
         print("Error: No validation sets loaded.", file=sys.stderr)
         sys.exit(1)
-        
+
     reports = run_comparison(
         validation_tasks, args.baseline, tunable, tuned_env,
         log_path=args.log, use_stdin=not args.no_use_stdin,

@@ -516,7 +516,8 @@ else:
         for extra, expected in cases:
             with self.subTest(extra=extra), \
                  patch.object(sys, 'argv', ['compare', '--size', '7', *extra]), \
-                 patch.object(comparison, 'read_clues', return_value=['clue']), \
+                 patch.object(comparison, 'default_validation_tasks',
+                              return_value=([('Size 7', '-s 1', ['clue'])], [])), \
                  patch.object(tuning, 'native_binary', return_value='override_solver'), \
                  patch.object(comparison, 'run_comparison', return_value=[]) as run, \
                  patch('os.path.exists', side_effect=lambda path: str(path) == str(winners)), \
