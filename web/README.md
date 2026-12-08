@@ -52,6 +52,9 @@ const samePuzzle = await getPuzzleById(puzzle.puzzle_id);
 Both filters are optional. Selection is uniform across matching records,
 with replacement. The module downloads only the selected shard, caches
 in-flight and completed requests, and evicts failed requests for retry.
+For the training bank, pass `version: "v2"` with difficulty keys such as
+`extreme_1plus` or `extreme_5plus`. The curated explorer accepts `?bank=v2`
+and displays these tiers as Extreme+ through Extreme+++++.
 Each puzzle includes source metadata, size, difficulty, and a version-tagged `puzzle_id` (`v1:<size>:<difficulty>:<original-id>`), while preserving the original `id`. `getPuzzleById` parses that ID and loads only the corresponding shard; unknown IDs reject with `RangeError`. The API is a
 JavaScript module, not a dynamic HTTP JSON endpoint.
 

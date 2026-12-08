@@ -29,7 +29,7 @@ class RetryTests(unittest.TestCase):
             quotas = {name: 0 for name in fill_curated.LEVELS}
             quotas["easy"] = 1  # Unreachable with fake verification.
             with patch.object(fill_curated, "verify", side_effect=fake_verify), \
-                 patch.object(fill_curated, "clues_for", return_value=[1]*16):
+                 patch("python_scripts.puzzle_bank.variants.clues_for", return_value=[1]*16):
                 stats = fill_curated.fill_size(
                     4, quotas, source, target, None, 1, 123, 2, STALL_LIMIT)
             self.assertEqual(stats["easy"]["selected"], 0)

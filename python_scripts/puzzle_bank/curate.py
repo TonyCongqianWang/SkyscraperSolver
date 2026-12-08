@@ -14,20 +14,26 @@ from pathlib import Path
 LEVELS = ("very_easy", "easy", "medium", "hard", "very_hard", "extreme", "extreme_plus", "extreme_plus_plus")
 LEGACY_POLICY = "main_node_override_v2"
 SCORE_POLICY = "quadratic_main_nodes"
-SCORE_LEVELS = LEVELS + (
-    "extreme_plus_plus_plus",
-    "extreme_plus_plus_plus_plus",
-    "extreme_plus_plus_plus_plus_plus",
-)
+LINEAR_SCORE_POLICY = "linear_main_nodes"
+SCORE_POLICIES = (SCORE_POLICY, LINEAR_SCORE_POLICY)
+SCORE_LEVELS = LEVELS[:6] + tuple(f"extreme_{n}plus" for n in range(1, 6))
+PREVIOUS_SCORE_LEVELS = {
+    "extreme" + "_plus" * n: f"extreme_{n}plus" for n in range(1, 6)
+}
 SCORE_LIMITS = (25, 50, 100, 200, 400, 1200, 3600, 10800, 32400, 97200)
 SCHEMA = 1
 
 
-def score_difficulty(nodes, main_nodes):
-    """Grade fresh puzzles by total nodes plus the main-search surcharge."""
+def score_difficulty(nodes, main_nodes, *, policy=SCORE_POLICY):
+    """Grade a scored bank using its configured main-search weight."""
     if nodes < 0 or main_nodes < 1:
         raise ValueError("node counts must be nonnegative, main nodes >= 1")
-    score = nodes + 100 * (main_nodes - 1) * main_nodes
+    if policy == LINEAR_SCORE_POLICY:
+        score = nodes + 4 * main_nodes
+    elif policy == SCORE_POLICY:
+        score = nodes + 100 * (main_nodes - 1) * main_nodes
+    else:
+        raise ValueError(f"unknown scored difficulty policy: {policy}")
     return SCORE_LEVELS[bisect_left(SCORE_LIMITS, score)]
 
 

@@ -1,15 +1,52 @@
 """Small fixture checks for the static website registry and curated exporter."""
+import gzip
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from python_scripts.puzzle_bank.export_api_metadata import LEVELS, export_curated
+from python_scripts.puzzle_bank.release_assets import stage_training
 from web.endpoint_registry import EndpointRegistry
 from web.solver_assets import register_solver_assets
 
 
 class StaticAssetsTests(unittest.TestCase):
+    def test_release_training_stage_checks_density_and_exports_v2(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            asset = root / "training.jsonl.gz"
+            config = root / "quotas.json"
+            config.write_text(json.dumps({
+                "givens_cap_percent": 40,
+                "sizes": {str(n): {"training": {"very_easy": 1}} for n in range(4, 10)},
+            }))
+            rows = [
+                dict(id=f"v2:sample-{n}", size=n, difficulty="very_easy",
+                     clues=[0] * (4 * n), givens=[0] * (n * n),
+                     canonical_solution=[1] * (n * n), nodes_visited=1, main_nodes_visited=1)
+                for n in range(4, 10)
+            ]
+
+            def write_asset():
+                with gzip.open(asset, "wt", encoding="utf-8") as stream:
+                    stream.writelines(json.dumps(row) + "\n" for row in rows)
+
+            write_asset()
+            stage_training(asset, root / "bank", config)
+            source = root / "bank/curated/v2"
+            bank = json.loads((source / "size_4.json").read_text())
+            dest = root / "site"
+            export_curated(source, dest, version="v2", levels=tuple(bank["difficulties"]))
+            shard = json.loads((dest / "4/very_easy.json").read_text())
+            self.assertEqual(shard["curated_version"], "v2")
+            self.assertEqual(shard["puzzles"][0]["id"], "sample-4")
+
+            rows[0]["givens"] = [1] * 16
+            write_asset()
+            with self.assertRaisesRegex(ValueError, "invalid released training puzzle"):
+                stage_training(asset, root / "bank", config)
+
     def test_solver_versions_are_registered_and_required(self):
         for channels in [("release",), ("prerelease",), ("release", "prerelease")]:
             with self.subTest(channels=channels), tempfile.TemporaryDirectory() as temp:

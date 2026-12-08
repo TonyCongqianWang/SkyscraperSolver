@@ -27,12 +27,16 @@ const { pathToFileURL } = require("node:url");
         puzzles: [puzzle(4, "s4-p1:sample_a"), puzzle(4, "s4-p2:sample_b")] },
       "5/hard.json": { size: 5, difficulty: "hard", curated_version: "v1", schema_version: 1,
         source_bank: "unique/v1/minimal", difficulty_policy: "test",
-        puzzles: [puzzle(5, "s5-p1:sample_c")] }
+        puzzles: [puzzle(5, "s5-p1:sample_c")] },
+      "v2/metadata.json": { schema_version: 1, curated_version: "v2",
+        sizes: { "4": { extreme_5plus: 1 } }, difficulties: ["extreme_5plus"] },
+      "v2/4/extreme_5plus.json": { size: 4, difficulty: "extreme_5plus", curated_version: "v2",
+        schema_version: 1, puzzles: [puzzle(4, "training-a")] }
     };
     const calls = [];
     global.fetch = async url => {
       const pathname = new URL(url).pathname;
-      const key = pathname.replace(/^.*\/curated\/v1\//, "");
+      const key = pathname.replace(/^.*\/curated\/(?:v1\/)?/, "");
       calls.push(key);
       return { ok: Boolean(datasets[key]), status: datasets[key] ? 200 : 404,
         json: async () => datasets[key] };
@@ -57,6 +61,9 @@ const { pathToFileURL } = require("node:url");
       assert.equal(selection.puzzle_id, "v1:5:hard:s5-p1:sample_c");
       assert.equal((await getMetadata()).sizes["5"].hard, 1);
       assert.equal(calls.filter(x => x === "metadata.json").length, 1);
+      const training = await getRandomPuzzle({ version: "v2", size: 4, difficulty: "extreme_5plus" });
+      assert.equal(training.puzzle_id, "v2:4:extreme_5plus:training-a");
+      assert.deepEqual(await getPuzzleById(training.puzzle_id), training);
       await assert.rejects(getRandomPuzzle({ size: 3 }), RangeError);
       await assert.rejects(getRandomPuzzle({ difficulty: "unknown" }), RangeError);
       await assert.rejects(getRandomPuzzle({ size: 4, difficulty: "hard" }), RangeError);

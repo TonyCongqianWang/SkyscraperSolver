@@ -42,15 +42,20 @@ a{color:#00e}a:visited{color:#551a8b}a:hover{text-decoration-thickness:2px}
 <div style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Min</th><th>P10</th><th>P25</th><th>Median</th><th>P75</th><th>P90</th><th>Max</th><th>Mean</th></tr></thead><tbody id="percentiles"></tbody></table></div>
 </section>
 <p class="muted" id="note">Select a difficulty for percentiles and histograms.</p>
-<p class="muted"><a href="../assets/puzzles/curated/v1/">Browse curated JSON</a></p>
+<p class="muted"><a id="browse-bank" href="../assets/puzzles/curated/v1/">Browse curated JSON</a></p>
 <script>
-const levels=['very_easy','easy','medium','hard','very_hard','extreme','extreme_plus','extreme_plus_plus'];
-const names={extreme_plus:'Extreme+',extreme_plus_plus:'Extreme++'};
-const label=s=>names[s]||s.replaceAll('_',' ');
+const version = new URLSearchParams(location.search).get('bank') === 'v2' ? 'v2' : 'v1';
+const bankPath='../assets/puzzles/curated/'+version+'/';
+function label(tier){
+ const numbered=/^extreme_([1-5])plus$/.exec(tier);
+ const legacy=/^extreme(_plus)+$/.test(tier);
+ if(numbered||legacy)return 'Extreme'+'+'.repeat(numbered?Number(numbered[1]):tier.split('_').length-1);
+ return tier.replaceAll('_',' ');
+}
 const $=id=>document.getElementById(id);
 const fmt=n=>n==null?'—':Number(n).toLocaleString();
-let stats;
-levels.forEach(level=>{const option=document.createElement('option');option.value=level;option.textContent=label(level);$('difficulty').append(option)});
+let stats,levels=[];
+$('browse-bank').href=bankPath;
 function render(){
  if(!stats)return;
  const size=$('size').value,level=$('difficulty').value;
@@ -93,8 +98,11 @@ function render(){
  $('percentiles').replaceChildren(tr);
 }
 ['size','difficulty','metric'].forEach(id=>$(id).addEventListener('change',render));
-fetch('../assets/puzzles/curated/v1/statistics.json').then(async response=>{
+fetch(bankPath+'statistics.json').then(async response=>{
  if(!response.ok)throw new Error('HTTP '+response.status);
- stats=await response.json();render();
+ stats=await response.json();
+ levels=Object.keys(stats.details.all);
+ levels.forEach(level=>{const option=document.createElement('option');option.value=level;option.textContent=label(level);$('difficulty').append(option)});
+ render();
 }).catch(error=>{$('message').textContent='Unable to load statistics.';console.error(error)});
 </script></body></html>

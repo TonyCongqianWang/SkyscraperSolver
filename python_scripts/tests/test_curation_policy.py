@@ -1,6 +1,6 @@
 """Regression checks for difficulty grading and curation minima."""
 import unittest
-from python_scripts.puzzle_bank.curate import LEVELS, difficulty, score_difficulty
+from python_scripts.puzzle_bank.curate import LINEAR_SCORE_POLICY, LEVELS, difficulty, score_difficulty
 
 class CurationPolicyTests(unittest.TestCase):
     def test_main_one_thresholds(self):
@@ -30,12 +30,22 @@ class CurationPolicyTests(unittest.TestCase):
             (25, 1, "very_easy"), (26, 1, "easy"), (50, 1, "easy"),
             (51, 1, "medium"), (200, 1, "hard"), (201, 1, "very_hard"),
             (200, 2, "very_hard"), (201, 2, "extreme"),
-            (600, 3, "extreme"), (601, 3, "extreme_plus"),
-            (97200, 1, "extreme_plus_plus_plus_plus"),
-            (97201, 1, "extreme_plus_plus_plus_plus_plus"),
+            (600, 3, "extreme"), (601, 3, "extreme_1plus"),
+            (97200, 1, "extreme_4plus"),
+            (97201, 1, "extreme_5plus"),
         ):
             with self.subTest(nodes=nodes, main=main):
                 self.assertEqual(score_difficulty(nodes, main), level)
+
+    def test_linear_score_cutoffs(self):
+        for nodes, main, level in (
+            (21, 1, "very_easy"), (22, 1, "easy"), (10, 10, "easy"),
+            (11, 11, "medium"), (20, 20, "medium"), (21, 21, "hard"),
+            (40, 40, "hard"), (41, 41, "very_hard"),
+        ):
+            with self.subTest(nodes=nodes, main=main):
+                self.assertEqual(score_difficulty(nodes, main, policy=LINEAR_SCORE_POLICY),
+                                 level)
 
 if __name__ == "__main__":
     unittest.main()

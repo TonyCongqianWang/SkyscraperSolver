@@ -25,12 +25,41 @@ The levels are heuristic solver-search thresholds, not human-tested ratings.
 `curate.py` contains the shared grading policy, and
 `fill_curated.py` is the primary curation path.
 
-For a fresh bank, set `"difficulty_policy": "quadratic_main_nodes"` in its
-quota config and point `--output` to a separate directory. This policy adds
-`100 * (main_nodes - 1) * main_nodes` to total nodes. The inclusive caps
-are 25, 50, 100, 200, 400, 1,200, 3,600, 10,800, 32,400, and 97,200.
+For a fresh bank, set `"difficulty_policy": "linear_main_nodes"` in its
+quota config and point `--output` to a separate directory. This policy
+scores a puzzle as `total_nodes + 4 * main_nodes`. The v2 collection config
+uses the historical `quadratic_main_nodes` policy. Both use inclusive caps
+of 25, 50, 100, 200, 400, 1,200, 3,600, 10,800, 32,400, and 97,200.
 Scores above 97,200 are Extreme+++++. Set unused tiers to zero or omit
 them. The v1 website exporter reads the legacy bank format.
+
+The same filler can collect separate training and multiplayer banks. Use a
+split config with positive soft quotas for each size, pool, and wanted tier.
+The [linear v2 quotas](../../puzzle_bank/curated/v2/linear-quotas.json) specify
+600,000 training and 1,400,000 multiplayer puzzles, with at most 40% of
+each board filled with givens. The original quotas file documents the
+earlier quadratic run.
+
+```bash
+python -m python_scripts.puzzle_bank.fill_curated \
+  --config puzzle_bank/curated/v2/linear-quotas.json \
+  --output scratch/curated-v2-local
+```
+
+Split mode uses NumPy to sample batches of clue and given masks before
+native uniqueness checks. It defaults to eight solver workers and keeps
+up to three batches per worker in flight. Results are committed in draw
+order. Use
+`--workers` to override that count, including when resuming a run made
+with a custom count. Accepted puzzles checkpoint in SQLite. Run the same
+command with the same config, solver, and input banks to resume. Each
+canonical solution group belongs to one pool.
+`--exclude` selects the previous curated bank, which defaults to v1.
+Use `--exclude-checkpoint` to also exclude an earlier split collection.
+The deduplication check accounts for rotations and reflections. The hard
+cap is a per-tier multiple of its soft quota. The local output includes
+two compressed JSON Lines files and a size-and-tier coverage report.
+Scored banks use `extreme_1plus` through `extreme_5plus` as JSON keys.
 
 The GitHub Pages builder `web/build_site.py` validates the hydrated banks,
 publishes curated records sharded by size and difficulty under
@@ -38,5 +67,15 @@ publishes curated records sharded by size and difficulty under
 solver nodes, main nodes, visibility clues and given cells. Published JSON is
 not required to match repository file layout. Historical internal version
 labels in existing LFS payloads are normalized to public v1 by the exporter.
+
+Pages builds can read public release assets when the repository variable
+`PUZZLE_BANK_RELEASE_TAG` names a published data release. The build downloads
+`puzzle-bank-v1.tar.gz` and `puzzle-bank-v2-training.jsonl.gz`, stages them,
+and serves the resulting JSON shards from the Pages origin. The v1 archive
+includes the published minimal bank. Build that archive with
+`python -m python_scripts.puzzle_bank.release_assets pack-v1 --output <directory>`.
+Use the training export for the v2 release asset. Keep the multiplayer
+export and the collection database in private storage. Data-only release
+tags use the `puzzle-banks-` prefix.
 
 Tests: `python3 -m unittest discover -s python_scripts/tests`.

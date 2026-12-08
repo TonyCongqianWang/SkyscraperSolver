@@ -1,0 +1,141 @@
+{
+  "mode": "split",
+  "version": "v2",
+  "difficulty_policy": "quadratic_main_nodes",
+  "seed": 20261208,
+  "hard_cap_multiplier": 3,
+  "sizes": {
+    "4": {
+      "multiplayer": {
+        "very_easy": 4042,
+        "very_hard": 2834,
+        "extreme": 3307,
+        "extreme_1plus": 5411,
+        "extreme_2plus": 3606
+      },
+      "training": {
+        "very_easy": 2733,
+        "very_hard": 1885,
+        "extreme": 2213,
+        "extreme_1plus": 3571,
+        "extreme_2plus": 2398
+      }
+    },
+    "5": {
+      "multiplayer": {
+        "very_easy": 12697,
+        "easy": 2249,
+        "medium": 10851,
+        "hard": 3365,
+        "very_hard": 5043,
+        "extreme": 6583,
+        "extreme_1plus": 14514,
+        "extreme_2plus": 12498
+      },
+      "training": {
+        "very_easy": 8561,
+        "easy": 1748,
+        "medium": 7229,
+        "hard": 2024,
+        "very_hard": 3428,
+        "extreme": 4325,
+        "extreme_1plus": 9605,
+        "extreme_2plus": 8280
+      }
+    },
+    "6": {
+      "multiplayer": {
+        "very_easy": 13700,
+        "easy": 9737,
+        "medium": 19344,
+        "hard": 16846,
+        "very_hard": 4700,
+        "extreme": 3508,
+        "extreme_1plus": 8923,
+        "extreme_2plus": 13242
+      },
+      "training": {
+        "very_easy": 9149,
+        "easy": 6421,
+        "medium": 12929,
+        "hard": 11222,
+        "very_hard": 3136,
+        "extreme": 2405,
+        "extreme_1plus": 6296,
+        "extreme_2plus": 8442
+      }
+    },
+    "7": {
+      "multiplayer": {
+        "very_easy": 18755,
+        "easy": 12876,
+        "medium": 31614,
+        "hard": 29786,
+        "very_hard": 7150,
+        "extreme": 5147,
+        "extreme_1plus": 6684,
+        "extreme_2plus": 7988
+      },
+      "training": {
+        "very_easy": 12494,
+        "easy": 8948,
+        "medium": 21194,
+        "hard": 19687,
+        "very_hard": 4874,
+        "extreme": 3365,
+        "extreme_1plus": 4367,
+        "extreme_2plus": 5071
+      }
+    },
+    "8": {
+      "multiplayer": {
+        "very_easy": 23759,
+        "easy": 26691,
+        "medium": 32649,
+        "hard": 16865,
+        "very_hard": 10845,
+        "extreme": 10517,
+        "extreme_1plus": 10524,
+        "extreme_2plus": 9150
+      },
+      "training": {
+        "very_easy": 15541,
+        "easy": 17491,
+        "medium": 21695,
+        "hard": 11424,
+        "very_hard": 7242,
+        "extreme": 7187,
+        "extreme_1plus": 7105,
+        "extreme_2plus": 6315
+      }
+    },
+    "9": {
+      "multiplayer": {
+        "very_easy": 17735,
+        "easy": 14159,
+        "medium": 26882,
+        "hard": 24371,
+        "very_hard": 10294,
+        "extreme": 8585,
+        "extreme_1plus": 8524,
+        "extreme_2plus": 6843,
+        "extreme_3plus": 8107,
+        "extreme_4plus": 8912,
+        "extreme_5plus": 27588
+      },
+      "training": {
+        "very_easy": 11647,
+        "easy": 9502,
+        "medium": 17633,
+        "hard": 16416,
+        "very_hard": 6489,
+        "extreme": 5903,
+        "extreme_1plus": 5807,
+        "extreme_2plus": 4623,
+        "extreme_3plus": 5386,
+        "extreme_4plus": 5979,
+        "extreme_5plus": 18615
+      }
+    }
+  }
+}

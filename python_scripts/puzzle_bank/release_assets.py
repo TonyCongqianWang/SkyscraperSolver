@@ -1,0 +1,109 @@
+"""Pack the published v1 inputs and stage public banks from release assets."""
+
+import argparse
+import gzip
+from itertools import groupby
+import json
+from pathlib import Path
+import tarfile
+
+from .curate import LINEAR_SCORE_POLICY, PREVIOUS_SCORE_LEVELS, SCORE_LEVELS, score_difficulty
+
+V1_ASSET = "puzzle-bank-v1.tar.gz"
+V2_ASSET = "puzzle-bank-v2-training.jsonl.gz"
+V1_FILES = frozenset(
+    f"{family}/size_{size}.json"
+    for family in ("curated/v1", "unique/v1/minimal")
+    for size in range(4, 10)
+) | {"curated/v1/statistics.json"}
+
+
+def pack_v1(bank_root, output):
+    output.mkdir(parents=True, exist_ok=True)
+    asset = output / V1_ASSET
+    pending = asset.with_suffix(".tmp")
+    with tarfile.open(pending, "w:gz", compresslevel=4) as archive:
+        for name in sorted(V1_FILES):
+            path = bank_root / name
+            if not path.is_file() or path.is_symlink():
+                raise ValueError(f"missing regular bank file: {path}")
+            with path.open("rb") as stream:
+                if stream.read(8).startswith(b"version "):
+                    raise ValueError(f"LFS object is not hydrated: {path}")
+            archive.add(path, arcname=name)
+    pending.replace(asset)
+    return asset
+
+
+def unpack_v1(asset, destination):
+    with tarfile.open(asset, "r:gz") as archive:
+        members = archive.getmembers()
+        if len(members) != len(V1_FILES) or {m.name for m in members} != V1_FILES:
+            raise ValueError("unexpected files in the v1 release archive")
+        if any(not m.isfile() for m in members):
+            raise ValueError("v1 release archive must contain regular files")
+        archive.extractall(destination, members=members, filter="data")
+
+
+def stage_training(asset, destination, quota_config):
+    cfg = json.loads(quota_config.read_text(encoding="utf-8"))
+    cap = cfg["givens_cap_percent"]
+    output = destination / "curated/v2"
+    output.mkdir(parents=True, exist_ok=True)
+    seen_sizes = []
+    with gzip.open(asset, "rt", encoding="utf-8") as stream:
+        for size, rows in groupby(map(json.loads, stream), key=lambda row: row["size"]):
+            if size != 4 + len(seen_sizes) or size not in range(4, 10):
+                raise ValueError(f"unexpected training size: {size}")
+            seen_sizes.append(size)
+            groups = {tier: [] for tier in SCORE_LEVELS}
+            quotas = cfg["sizes"][str(size)]["training"]
+            ids = set()
+            for row in rows:
+                tier = row.pop("difficulty")
+                tier = PREVIOUS_SCORE_LEVELS.get(tier, tier)
+                row.pop("size")
+                row["clue_count"] = sum(map(bool, row["clues"]))
+                row["given_count"] = sum(map(bool, row["givens"]))
+                if (tier not in quotas or row["id"] in ids
+                    or not row["id"].startswith("v2:")
+                    or len(row["clues"]) != 4 * size or len(row["givens"]) != size * size
+                    or len(row["canonical_solution"]) != size * size
+                    or row["given_count"] > size * size * cap // 100
+                    or score_difficulty(row["nodes_visited"], row["main_nodes_visited"],
+                                        policy=LINEAR_SCORE_POLICY) != tier):
+                    raise ValueError(f"invalid released training puzzle: {row['id']}")
+                ids.add(row["id"])
+                row["id"] = row["id"].removeprefix("v2:")
+                groups[tier].append(row)
+            if len(ids) != sum(quotas.values()):
+                raise ValueError(f"wrong number of training puzzles for size {size}")
+            payload = dict(schema_version=1, curated_version="v2", size=size,
+                           difficulty_policy=LINEAR_SCORE_POLICY, quotas=quotas,
+                           difficulties=groups)
+            (output / f"size_{size}.json").write_text(
+                json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+    if seen_sizes != list(range(4, 10)):
+        raise ValueError("incomplete v2 training bank")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    pack = commands.add_parser("pack-v1")
+    pack.add_argument("--bank-root", type=Path, default=Path("puzzle_bank"))
+    pack.add_argument("--output", type=Path, required=True)
+    stage = commands.add_parser("stage")
+    stage.add_argument("--assets", type=Path, required=True)
+    stage.add_argument("--destination", type=Path, required=True)
+    stage.add_argument("--config", type=Path, default=Path("puzzle_bank/curated/v2/linear-quotas.json"))
+    args = parser.parse_args()
+    if args.command == "pack-v1":
+        print(pack_v1(args.bank_root, args.output))
+    else:
+        unpack_v1(args.assets / V1_ASSET, args.destination)
+        stage_training(args.assets / V2_ASSET, args.destination, args.config)
+
+
+if __name__ == "__main__":
+    main()

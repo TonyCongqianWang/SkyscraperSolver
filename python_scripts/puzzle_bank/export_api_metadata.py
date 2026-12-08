@@ -52,17 +52,17 @@ def details(rows):
     }
 
 
-def export_curated(source, destination):
+def export_curated(source, destination, *, version="v1", levels=LEVELS):
     """Return the metadata and statistics for the generated static shards."""
     source, destination = Path(source), Path(destination)
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir(parents=True)
-    metadata = {"schema_version": 1, "curated_version": "v1",
-                "difficulties": list(LEVELS), "sizes": {}}
-    stats = {"schema_version": 1, "curated_version": "v1",
+    metadata = {"schema_version": 1, "curated_version": version,
+                "difficulties": list(levels), "sizes": {}}
+    stats = {"schema_version": 1, "curated_version": version,
              "sizes": {}, "details": {"all": {}}}
-    all_levels = {level: [] for level in LEVELS}
+    all_levels = {level: [] for level in levels}
     report_path = source / "statistics.json"
     report = json.loads(report_path.read_text()) if report_path.is_file() else {}
 
@@ -71,16 +71,17 @@ def export_curated(source, destination):
         bank = json.loads(source_file.read_text(encoding="utf-8"))
         if bank.get("schema_version") != 1 or bank.get("size") != size:
             raise ValueError(f"Invalid curated bank schema or size: {source_file}")
-        if bank.get("curated_version") not in ("v1", "v2"):
+        allowed_versions = ("v1", "v2") if version == "v1" else (version,)
+        if bank.get("curated_version") not in allowed_versions:
             raise ValueError(f"Incorrect curated version: {source_file}")
         groups = bank.get("difficulties")
-        if not isinstance(groups, dict) or set(groups) != set(LEVELS):
+        if not isinstance(groups, dict) or set(groups) != set(levels):
             raise ValueError(f"Incorrect difficulty buckets: {source_file}")
         metadata["sizes"][str(size)] = {}
         stats["sizes"][str(size)] = {}
         stats["details"][str(size)] = {}
 
-        for level in LEVELS:
+        for level in levels:
             puzzles = groups[level]
             if not isinstance(puzzles, list):
                 raise ValueError(f"Invalid {size}/{level} bucket")
@@ -98,7 +99,7 @@ def export_curated(source, destination):
             folder = destination / str(size)
             folder.mkdir(exist_ok=True)
             shard = {
-                "schema_version": 1, "curated_version": "v1",
+                "schema_version": 1, "curated_version": version,
                 "size": size, "difficulty": level,
                 "source_bank": "unique/v1/minimal",
                 "difficulty_policy": bank.get("difficulty_policy"),

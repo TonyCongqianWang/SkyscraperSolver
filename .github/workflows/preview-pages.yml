@@ -6,7 +6,9 @@ on:
     paths:
       - 'web/**'
       - 'puzzle_bank/**'
+      - 'python_scripts/puzzle_bank/curate.py'
       - 'python_scripts/puzzle_bank/export_api_metadata.py'
+      - 'python_scripts/puzzle_bank/release_assets.py'
       - '.github/workflows/preview-pages.yml'
       - '.github/workflows/publish-puzzle-bank.yml'
   workflow_dispatch:
@@ -20,29 +22,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-        with:
-          lfs: true
-      - name: Download puzzle-bank LFS content
-        run: |
-          git lfs install --local
-          git lfs pull --include="puzzle_bank/unique/v1/minimal/size_*.json,puzzle_bank/curated/v1/size_*.json" --exclude=""
-          git lfs checkout
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          for family in ('unique/v1/minimal', 'curated/v1'):
-              for size in range(4, 10):
-                  path = Path('puzzle_bank') / family / f'size_{size}.json'
-                  try:
-                      bank = json.loads(path.read_text(encoding='utf-8'))
-                  except (ValueError, OSError) as exc:
-                      raise RuntimeError(f'LFS content unavailable for {path}') from exc
-                  assert bank.get('size') == size, path
-          PY
+      - name: Prepare public puzzle banks
+        id: banks
+        env:
+          PUZZLE_BANK_RELEASE_TAG: ${{ vars.PUZZLE_BANK_RELEASE_TAG }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash web/prepare_puzzle_banks.sh
       - uses: emscripten-core/setup-emsdk@v15
         with:
           version: latest
       - name: Build static website
+        env:
+          BANK_ROOT: ${{ steps.banks.outputs.bank_root }}
         run: |
           mkdir -p public/assets/solver
           emcc -O3 -flto -Isrc src/*.c web/wasm_api.c \
@@ -52,7 +43,7 @@ jobs:
             -s EXPORTED_RUNTIME_METHODS='["ccall"]' \
             -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864 \
             -o public/assets/solver/solver.js
-          python3 web/build_site.py --output public
+          python3 web/build_site.py --output public --bank-root "$BANK_ROOT"
           test -s public/assets/index.json
           test -s public/assets/puzzles/puzzles.js
           test -s public/assets/puzzles/curated/v1/7/extreme_plus.json

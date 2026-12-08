@@ -39,3 +39,9 @@ test("no published versions produces a clear deployment error", () => {
   assert.throws(() => selectVersions([], null), /No published release or prerelease/);
   assert.throws(() => selectVersions([release("draft", null, true, true)], null), /No published/);
 });
+
+test("dataset releases stay out of the solver version list", () => {
+  const data = release("puzzle-banks-v2-linear", "2026-12-08T12:00:00Z");
+  assert.deepEqual(selectVersions([data, newer, stable], data).versions.map(v => v.tag),
+    [stable.tag_name, newer.tag_name]);
+});

@@ -5,8 +5,11 @@ on:
     paths:
       - 'puzzle_bank/unique/v1/minimal/size_*.json'
       - 'puzzle_bank/curated/v1/**'
+      - 'puzzle_bank/curated/v2/linear-quotas.json'
       - 'web/**'
+      - 'python_scripts/puzzle_bank/curate.py'
       - 'python_scripts/puzzle_bank/export_api_metadata.py'
+      - 'python_scripts/puzzle_bank/release_assets.py'
       - '.github/workflows/publish-puzzle-bank.yml'
   release:
     types: [published]
@@ -20,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'release' && !startsWith(github.event.release.tag_name, 'puzzle-banks-'))
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -29,24 +32,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: main
-          lfs: true
-      - name: Download puzzle-bank LFS content
-        run: |
-          git lfs install --local
-          git lfs pull --include="puzzle_bank/unique/v1/minimal/size_*.json,puzzle_bank/curated/v1/size_*.json" --exclude=""
-          git lfs checkout
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          for family in ('unique/v1/minimal', 'curated/v1'):
-              for size in range(4, 10):
-                  path = Path('puzzle_bank') / family / f'size_{size}.json'
-                  try:
-                      bank = json.loads(path.read_text(encoding='utf-8'))
-                  except (ValueError, OSError) as exc:
-                      raise RuntimeError(f'LFS content unavailable for {path}') from exc
-                  assert bank.get('size') == size, path
-          PY
+      - name: Prepare public puzzle banks
+        id: banks
+        env:
+          PUZZLE_BANK_RELEASE_TAG: ${{ vars.PUZZLE_BANK_RELEASE_TAG }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash web/prepare_puzzle_banks.sh
       - name: Resolve published solver versions
         id: versions
         uses: actions/github-script@v8
@@ -114,8 +105,10 @@ jobs:
           done
           cp "public/assets/solver/$DEFAULT_VERSION/solver.js" "public/assets/solver/$DEFAULT_VERSION/solver.wasm" public/assets/solver/
       - name: Build static website
+        env:
+          BANK_ROOT: ${{ steps.banks.outputs.bank_root }}
         run: |
-          python3 web/build_site.py --output public
+          python3 web/build_site.py --output public --bank-root "$BANK_ROOT"
           test -s public/assets/index.json
           test -s public/assets/puzzles/puzzles.js
           test -s public/assets/puzzles/curated/v1/7/extreme_plus.json

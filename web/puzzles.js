@@ -1,6 +1,7 @@
 /** Static, browser-side curated puzzle API. */
-const root = new URL("./curated/v1/", import.meta.url);
+const root = new URL("./curated/", import.meta.url);
 const cache = new Map();
+const supportedVersions = new Set(["v1", "v2"]);
 
 function readJSON(path) {
   if (!cache.has(path)) {
@@ -14,11 +15,12 @@ function readJSON(path) {
   return cache.get(path);
 }
 
-export async function getMetadata() {
-  const metadata = await readJSON("metadata.json");
+export async function getMetadata(version = "v1") {
+  if (!supportedVersions.has(version)) throw new RangeError("Unknown puzzle bank version");
+  const metadata = await readJSON(version + "/metadata.json");
   if (metadata?.schema_version !== 1 || !Array.isArray(metadata.difficulties) ||
       !metadata.sizes || typeof metadata.sizes !== "object" ||
-      typeof metadata.curated_version !== "string") {
+      metadata.curated_version !== version) {
     throw new Error("Invalid puzzle metadata");
   }
   return metadata;
@@ -27,8 +29,8 @@ export async function getMetadata() {
 function parsePuzzleId(puzzleId) {
   // The final component is the original record ID and may itself contain colons.
   const match = typeof puzzleId === "string" &&
-    /^([^:]+):([4-9]):([a-z_]+):(.+)$/.exec(puzzleId);
-  if (!match || match[1] !== "v1") {
+    /^([^:]+):([4-9]):([a-z0-9_]+):(.+)$/.exec(puzzleId);
+  if (!match || !supportedVersions.has(match[1])) {
     throw new RangeError("Invalid or unsupported puzzle ID");
   }
   return { version: match[1], size: Number(match[2]),
@@ -43,7 +45,7 @@ async function readShard(metadata, size, difficulty) {
   if (!count) {
     throw new RangeError("No curated puzzles for this size and difficulty");
   }
-  const shard = await readJSON(size + "/" + difficulty + ".json");
+  const shard = await readJSON(metadata.curated_version + "/" + size + "/" + difficulty + ".json");
   if (shard?.size !== size || shard?.difficulty !== difficulty ||
       !Array.isArray(shard.puzzles) || shard.puzzles.length !== count ||
       shard.curated_version !== metadata.curated_version) {
@@ -78,11 +80,11 @@ function completePuzzle(shard, puzzle) {
  * Specify size, difficulty, both, or neither. Only the selected shard is
  * downloaded; successful fetches and in-flight requests are cached.
  */
-export async function getRandomPuzzle({ size, difficulty } = {}) {
+export async function getRandomPuzzle({ size, difficulty, version = "v1" } = {}) {
   if (size !== undefined && (!Number.isInteger(size) || size < 4 || size > 9)) {
     throw new RangeError("size must be an integer from 4 to 9");
   }
-  const metadata = await getMetadata();
+  const metadata = await getMetadata(version);
   if (difficulty !== undefined && !metadata.difficulties.includes(difficulty)) {
     throw new RangeError("Unknown difficulty");
   }
@@ -113,7 +115,7 @@ export async function getRandomPuzzle({ size, difficulty } = {}) {
  */
 export async function getPuzzleById(puzzleId) {
   const parsed = parsePuzzleId(puzzleId);
-  const metadata = await getMetadata();
+  const metadata = await getMetadata(parsed.version);
   if (parsed.version !== metadata.curated_version ||
       !metadata.difficulties.includes(parsed.difficulty)) {
     throw new RangeError("Invalid or unsupported puzzle ID");

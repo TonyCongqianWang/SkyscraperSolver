@@ -1,8 +1,12 @@
 // GitHub's latest stable release plus the most recently published prerelease.
 function selectVersions(releases, stable) {
-  const prerelease = releases.filter(release =>
-    !release.draft && release.prerelease && release.published_at
-  ).sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
+  const solverReleases = releases.filter(release =>
+    !release.draft && release.published_at && !release.tag_name.startsWith("puzzle-banks-")
+  ).sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+  if (stable?.tag_name.startsWith("puzzle-banks-")) {
+    stable = solverReleases.find(release => !release.prerelease);
+  }
+  const prerelease = solverReleases.find(release => release.prerelease);
   const versions = [];
   if (stable) versions.push(version(stable, "release"));
   if (prerelease && (!stable ||

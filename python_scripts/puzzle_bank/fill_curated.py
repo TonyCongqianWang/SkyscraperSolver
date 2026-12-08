@@ -6,6 +6,7 @@ Existing curated entries are preserved; newly verified entries are appended.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import hashlib
 import json
 import random
@@ -18,20 +19,22 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from python_scripts.puzzle_bank.curate import (
-    LEGACY_POLICY, LEVELS, SCORE_LEVELS, SCORE_POLICY, difficulty, score_difficulty,
+    LEGACY_POLICY, LEVELS, SCORE_LEVELS, SCORE_POLICIES, difficulty, score_difficulty,
 )
-from python_scripts.puzzle_bank.generate_unique import clues_for, verify
+from python_scripts.puzzle_bank.generate_unique import verify
+from python_scripts.puzzle_bank.variants import VariantSource
 
 
 def fill_size(size, quotas, source, target, solver, timeout, seed, attempts,
               workers=4, stall_limit=10000, *, policy=LEGACY_POLICY, version="v1"):
-    scored = policy == SCORE_POLICY
+    scored = policy in SCORE_POLICIES
     if not scored and policy != LEGACY_POLICY:
         raise ValueError(f"unknown difficulty policy: {policy}")
-    levels, grade_puzzle = (SCORE_LEVELS, score_difficulty) if scored else (LEVELS, difficulty)
+    levels = SCORE_LEVELS if scored else LEVELS
+    grade_puzzle = partial(score_difficulty, policy=policy) if scored else difficulty
     if target.exists():
         existing = json.loads(target.read_text(encoding="utf-8"))
-        if (scored or existing.get("difficulty_policy") == SCORE_POLICY) and (
+        if (scored or existing.get("difficulty_policy") in SCORE_POLICIES) and (
             existing.get("difficulty_policy") != policy
             or existing.get("curated_version") != version
         ):
@@ -87,21 +90,9 @@ def fill_size(size, quotas, source, target, solver, timeout, seed, attempts,
             rng.shuffle(pool)
             for group, base in pool:
                 solution = group["canonical_solution"]
-                n = size
-                grid = [solution[i*n:(i+1)*n] for i in range(n)]
-                full = clues_for(grid)
-                missing = [i for i, x in enumerate(base["clues"]) if not x]
-                empty = [i for i, x in enumerate(base["givens"]) if not x]
-                max_givens = max(0, n*n//3 - sum(bool(x) for x in base["givens"]))
+                variants = VariantSource(solution, base["clues"], base["givens"])
                 for _ in range(attempts):
-                    add_clues = rng.randrange(len(missing) + 1)
-                    add_givens = rng.randrange(min(len(empty), max_givens) + 1)
-                    clues = base["clues"][:]
-                    givens = base["givens"][:]
-                    for i in rng.sample(missing, add_clues):
-                        clues[i] = full[i]
-                    for i in rng.sample(empty, add_givens):
-                        givens[i] = solution[i]
+                    clues, givens = variants.draw(rng, size * size // 3)
                     key = (tuple(clues), tuple(givens), group["id"])
                     yield group, base, solution, clues, givens, key
 
@@ -184,21 +175,43 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=ROOT / "puzzle_bank/curated/v1/quotas.json")
     parser.add_argument("--source", type=Path, default=ROOT / "puzzle_bank/unique/v1/minimal")
-    parser.add_argument("--output", type=Path, default=ROOT / "puzzle_bank/curated/v1")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--solver", type=Path, default=ROOT / "skyscraper_solver")
+    parser.add_argument("--exclude", type=Path, default=ROOT / "puzzle_bank/curated/v1",
+                        help="Existing curated bank to exclude in split mode")
+    parser.add_argument("--exclude-checkpoint", type=Path,
+                        help="Also exclude every puzzle in an earlier split collection")
+    parser.add_argument("--batch-size", type=int, default=200,
+                        help="Number of puzzles per native solver call in split mode")
     parser.add_argument("--timeout", type=float, default=10)
     parser.add_argument("--sizes", nargs="+", type=int, default=list(range(4, 10)))
-    parser.add_argument("--workers", type=int, default=4,
-                        help="Concurrent native solver checks (default: 4)")
+    parser.add_argument("--workers", type=int,
+                        help="Concurrent native solver checks (default: 8 for split mode, 4 otherwise)")
     parser.add_argument("--stall-limit", type=int, default=10000,
                         help="Maximum samples of no progress before stopping (default: 10000)")
     args = parser.parse_args()
+    cfg = json.loads(args.config.read_text(encoding="utf-8"))
+    split = cfg.get("mode") == "split"
+    if args.workers is None:
+        args.workers = 8 if split else 4
     if args.workers < 1:
         parser.error("--workers must be positive")
-    cfg = json.loads(args.config.read_text(encoding="utf-8"))
     policy = cfg.get("difficulty_policy", LEGACY_POLICY)
-    if policy not in (LEGACY_POLICY, SCORE_POLICY):
+    if policy != LEGACY_POLICY and policy not in SCORE_POLICIES:
         parser.error(f"unknown difficulty policy: {policy}")
+    if split:
+        from python_scripts.puzzle_bank.split_curated import collect_split
+
+        if args.output is None:
+            parser.error("split mode requires an explicit --output directory")
+        if policy not in SCORE_POLICIES:
+            parser.error(f"split mode requires a scored policy: {', '.join(SCORE_POLICIES)}")
+        if args.batch_size < 1 or args.stall_limit < 1 or args.timeout <= 0:
+            parser.error("batch size, stall limit and timeout must be positive")
+        collect_split(cfg, args)
+        return
+    if args.output is None:
+        args.output = ROOT / "puzzle_bank/curated/v1"
     limits = cfg["sizes"]
     if not 1 <= cfg["max_attempts_per_minimal"] <= 100000:
         parser.error("max_attempts_per_minimal must be 1..100000")
