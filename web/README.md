@@ -58,10 +58,16 @@ and displays these tiers as Extreme+ through Extreme+++++.
 Each puzzle includes source metadata, size, difficulty, and a version-tagged `puzzle_id` (`v1:<size>:<difficulty>:<original-id>`), while preserving the original `id`. `getPuzzleById` parses that ID and loads only the corresponding shard; unknown IDs reject with `RangeError`. The API is a
 JavaScript module, not a dynamic HTTP JSON endpoint.
 
-Generate the static site from hydrated LFS puzzle banks with:
+Download the public release assets and generate the static site with:
 
 ```sh
-python3 web/build_site.py --output public
+mkdir -p scratch/pages-bank-assets
+gh release download puzzle-banks-v2-linear \
+  --pattern 'puzzle-bank-v1.tar.gz' --pattern 'puzzle-bank-v2-training.jsonl.gz' \
+  --dir scratch/pages-bank-assets
+python3 -m python_scripts.puzzle_bank.release_assets stage \
+  --assets scratch/pages-bank-assets --destination scratch/pages-banks
+python3 web/build_site.py --output public --bank-root scratch/pages-banks
 ```
 
 Compile Emscripten output into `public/assets/solver/solver.js` first. Without a

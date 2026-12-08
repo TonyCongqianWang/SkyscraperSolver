@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ -n "${PUZZLE_BANK_RELEASE_TAG:-}" ]]; then
-  assets=scratch/pages-bank-assets
-  root=scratch/pages-banks
-  mkdir -p "$assets"
-  gh release download "$PUZZLE_BANK_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-    --pattern puzzle-bank-v1.tar.gz --pattern puzzle-bank-v2-training.jsonl.gz --dir "$assets"
-  python3 -m python_scripts.puzzle_bank.release_assets stage --assets "$assets" --destination "$root"
+tag="${PUZZLE_BANK_RELEASE_TAG:-puzzle-banks-v2-linear}"
+assets=scratch/pages-bank-assets
+root=scratch/pages-banks
+mkdir -p "$assets"
+patterns=(--pattern puzzle-bank-v1.tar.gz)
+stage_options=()
+if [[ "${1:-}" == --v1-only ]]; then
+  stage_options+=(--v1-only)
 else
-  root=puzzle_bank
-  git lfs install --local
-  git lfs pull --include="puzzle_bank/unique/v1/minimal/size_*.json,puzzle_bank/curated/v1/size_*.json" --exclude=""
+  patterns+=(--pattern puzzle-bank-v2-training.jsonl.gz)
 fi
+gh release download "$tag" --repo "$GITHUB_REPOSITORY" "${patterns[@]}" --dir "$assets" --clobber
+python3 -m python_scripts.puzzle_bank.release_assets stage \
+  --assets "$assets" --destination "$root" "${stage_options[@]}"
 printf 'bank_root=%s\n' "$root" >> "$GITHUB_OUTPUT"

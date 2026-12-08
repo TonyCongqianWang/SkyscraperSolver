@@ -180,8 +180,6 @@ jobs:
         run: echo "No changes relevant to the ${{ matrix.group }} group."
       - uses: actions/checkout@v5
         if: env.RUN_GROUP == 'true'
-        with:
-          lfs: ${{ matrix.group == 'data' }}
       - uses: actions/setup-python@v6
         if: env.RUN_GROUP == 'true'
         with:
@@ -195,8 +193,16 @@ jobs:
           if [[ "${{ matrix.group }}" == "data" ]]; then
             python -m pip install -r python_scripts/dataset_generation/requirements.txt
           fi
+      - name: Stage the published v1 fixtures
+        if: env.RUN_GROUP == 'true' && matrix.group == 'data'
+        id: banks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash web/prepare_puzzle_banks.sh --v1-only
       - name: Run Python tests
         if: env.RUN_GROUP == 'true'
+        env:
+          PUZZLE_BANK_ROOT: ${{ steps.banks.outputs.bank_root }}
         run: python -m pytest python_scripts/tests -q --group ${{ matrix.group }}
 
   spsa-tuning:

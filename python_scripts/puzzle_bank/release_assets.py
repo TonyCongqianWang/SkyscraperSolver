@@ -97,12 +97,14 @@ def main():
     stage.add_argument("--assets", type=Path, required=True)
     stage.add_argument("--destination", type=Path, required=True)
     stage.add_argument("--config", type=Path, default=Path("puzzle_bank/curated/v2/linear-quotas.json"))
+    stage.add_argument("--v1-only", action="store_true")
     args = parser.parse_args()
     if args.command == "pack-v1":
         print(pack_v1(args.bank_root, args.output))
     else:
         unpack_v1(args.assets / V1_ASSET, args.destination)
-        stage_training(args.assets / V2_ASSET, args.destination, args.config)
+        if not args.v1_only:
+            stage_training(args.assets / V2_ASSET, args.destination, args.config)
 
 
 if __name__ == "__main__":
