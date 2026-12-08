@@ -1,5 +1,6 @@
 """Keep the mixed-clue size-9 verification fixture reproducible."""
 import json
+import os
 from pathlib import Path
 import shlex
 from unittest.mock import Mock, patch
@@ -44,7 +45,12 @@ def test_fixture_matches_minimal_sources(size):
     rows = (directory / f"{name}.txt").read_text().splitlines()
     counts = [int(v) for v in (directory / f"_num_solutions_{name}.txt").read_text().splitlines()]
     provenance = json.loads((directory / f"{name}.json").read_text())
-    bank = json.loads((ROOT / provenance["source"]).read_text())
+    configured_root = os.getenv("PUZZLE_BANK_ROOT")
+    bank_root = Path(configured_root or ROOT / "scratch/pages-banks")
+    bank_path = bank_root / Path(provenance["source"]).relative_to("puzzle_bank")
+    if not configured_root and not bank_path.is_file():
+        bank_path = ROOT / provenance["source"]
+    bank = json.loads(bank_path.read_text())
     sources = {p["id"]: p for g in bank["groups"] for p in g["puzzles"]}
     assert len(rows) == len(counts) == len(provenance["instances"]) == 20
     assert len(set(rows)) == 20
