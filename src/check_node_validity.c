@@ -20,8 +20,8 @@
 #include "bit_ops.h"
 
 /*
-** Checks both clue directions of a dirty line, then runs the visibility DP
-** of the line once.
+** Checks both clue directions of a dirty line, then runs exact line support
+** on the line once.
 */
 static void	process_dirty_line(t_solver_state *puzzle, int line,
 		t_check_mode mode)

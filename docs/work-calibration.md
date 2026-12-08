@@ -274,9 +274,17 @@ tuning mode until separately validated.
 
 ## Work-counter terminology and constraint-checking coverage
 
-`dp_candidate_check` counts previous-maximum state iterations in the **current
-prefix/suffix DP candidate-feasibility checker**; it is unrelated to the
-removed generalized arc consistency algorithm. `cache_build_candidate`
+The `dp_*` and `propagate_dp_update` counters now measure the **exact line
+support** kernel that replaced the visibility DP (#85); the names are kept so
+the 48-counter schema and model file stay valid until the next calibration:
+`dp_init_call`/`dp_init_write` count one setup per line and its position and
+admitted-height writes, `dp_candidate_check` and `dp_prefix_candidate_scan`
+count position sets expanded and placements in the forward pass,
+`propagate_dp_update` and `dp_suffix_candidate_scan` count sets written and
+placements in the backward pass, and `dp_prune_value_scan` counts candidate
+values scanned when removals are applied. Coefficients fitted to the DP are
+stale for these counters until recalibration. The kernel is unrelated to the
+removed all-different subset pruning (#68). `cache_build_candidate`
 counts candidate values examined during cache construction (the candidate
 may also generate a transition). `provisional_solution_rollback` counts
 a reversal of a speculative solution registration, **not** ordinary search

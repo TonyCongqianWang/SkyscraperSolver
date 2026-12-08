@@ -143,7 +143,7 @@ static void benchmark_affine(int repeats, int round)
     int sizes[] = {0, 4, 16, 64, 256};
     int n, i, k;
     double start;
-    int idx[9] = {0}, rev[9] = {0};
+    int idx[9] = {0};
 
     for (k = 0; k < 5; k++)
     {
@@ -166,9 +166,8 @@ static void benchmark_affine(int repeats, int round)
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            copy_indices(&puzzle, idx, rev, n);
+            copy_indices(&puzzle, idx, n);
             barrier(idx);
-            barrier(rev);
             sink += (unsigned long long)idx[0];
         }
         emit_affine("index_copy_call", round, repeats,
@@ -570,70 +569,58 @@ static void bench_cache_traversals(int repeats, int round)
 }
 
 
-/* One suffix-fill merge is counted per reachable source folded into a state:
- * the running record aggregate over admissible x > m, and the kept state m
- * when some admissible height is <= m. Count them from a filled table. */
-static int count_suffix_merges(const t_dp_tables *dp, const int *domains, int n)
-{
-    int k, m, x, merges, record;
+/* Exact line support (#85) with full domains and left clue 2: every set of
+ * positions is reachable, so a size-n backward pass visits 2^n - 1 sets
+ * (propagate_dp_update) and n * 2^(n - 1) placements
+ * (dp_suffix_candidate_scan); their ratio changes with n. */
+static t_line_support g_bench_ls;
 
-    merges = 0;
-    for (k = 0; k < n; k++)
-        for (m = 0; m <= n; m++)
-        {
-            record = 0;
-            for (x = m + 1; x <= n; x++)
-                if ((domains[k] & (1 << (x - 1))) && dp->suff[k + 1][x] != 0)
-                    record = 1;
-            merges += record;
-            if ((domains[k] & ((1 << m) - 1)) && dp->suff[k + 1][m] != 0)
-                merges++;
-        }
-    return merges;
-}
-
-/* Vary initialization volume and update density independently. The suffix
- * scan count is fixed at size * (size + 1) for every density. */
 static void bench_dp_affine(int repeats, int round)
 {
-    t_dp_tables dp;
     int domains[9];
-    int n, i, j, density, writes, scans, updates;
+    int clues[2] = {2, 0};
+    int n, i, j, writes, scans, updates;
     double start;
     unsigned long long before_call, before_volume;
 
     for (n = 0; n <= 9; n += 3)
     {
-        writes = 2 * (n + 1) + 1;
+        /* One write per position and one per admitted height. */
+        writes = n + n * n;
+        for (j = 0; j < n; j++)
+            domains[j] = (1 << n) - 1;
         before_call = work_get(WORK_DP_INIT_CALL);
         before_volume = work_get(WORK_DP_INIT_WRITE);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            init_dp_tables(&dp, n);
-            barrier(&dp);
+            line_support_setup(&g_bench_ls, domains, n, clues);
+            barrier(&g_bench_ls);
         }
         emit_affine("dp_init_call", round, repeats, writes * repeats, start);
         check_work_units("dp_init_call", WORK_DP_INIT_CALL, before_call, repeats);
         check_work_units("dp_init_write", WORK_DP_INIT_WRITE, before_volume,
                          (unsigned long long)writes * repeats);
     }
-    n = 7;
-    scans = n * (n + 1);
-    for (density = 0; density <= n; density++)
+    for (n = 2; n <= 9; n++)
     {
         for (j = 0; j < n; j++)
-            domains[j] = (1 << density) - 1;
-        init_dp_tables(&dp, n);
-        fill_suff_dp(&dp, domains, n);
-        updates = count_suffix_merges(&dp, domains, n);
+            domains[j] = (1 << n) - 1;
+        line_support_setup(&g_bench_ls, domains, n, clues);
+        if (!line_support_forward(&g_bench_ls))
+        {
+            fprintf(stderr, "line support benchmark line is infeasible\n");
+            exit(3);
+        }
+        scans = n << (n - 1);
+        updates = (1 << n) - 1;
         before_call = work_get(WORK_DP_SUFFIX_CANDIDATE_SCAN);
         before_volume = work_get(WORK_PROPAGATE_DP_UPDATE);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            fill_suff_dp(&dp, domains, n);
-            barrier(&dp);
+            line_support_backward(&g_bench_ls);
+            barrier(&g_bench_ls);
         }
         emit_affine("dp_suffix_candidate_scan", round, scans * repeats,
                     updates * repeats, start);
@@ -648,8 +635,8 @@ static void bench_dp_scans(int repeats, int round)
 {
     int i, scanned;
     int domains[9];
-    t_dp_tables dp;
-    t_prune_args args = {0};
+    int clues[2] = {1, 0};
+    int cells[9];
     double start;
     unsigned long long before;
 
@@ -658,27 +645,26 @@ static void bench_dp_scans(int repeats, int round)
     for (i = 0; i < 7; i++)
     {
         /* The first cell is the tallest building; subsequent heights
-         * stay below it, so clue 1 permits every remaining candidate.
+         * stay below it, so clue 1 supports every remaining candidate.
          */
         domains[i] = (i == 0) ? 0x40 : 0x3f;
         node.domain.vals[i] = 0;
         node.domain.valid_val_bmps[i] = domains[i];
-        puzzle.constr_bounds.cur_c_pair.grid_indeces[i] = i;
+        cells[i] = i;
     }
-    /* Warm up the actual DP calculation outside the timed loop. Repeating
-     * the same DP fill is stable; timing init_dp_tables here would attribute
-     * DP initialization writes to the prefix/suffix scan counters.
+    /* Height 7 has one placement; heights 6..1 then fill every subset of
+     * the six other positions: 1 + 6 * 2^5 forward placements. Setup runs
+     * once per pass and is timed by the init experiment instead.
      */
-    init_dp_tables(&dp, 7);
-    fill_pref_dp(&dp, domains, 7);
-    /* The O(N^2) prefix fill visits every (position, maximum) state. */
-    scanned = 7 * 8;
+    scanned = 1 + 6 * 32;
+    line_support_setup(&g_bench_ls, domains, 7, clues);
+    line_support_forward(&g_bench_ls);
     before = work_get(WORK_DP_PREFIX_CANDIDATE_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        fill_pref_dp(&dp, domains, 7);
-        barrier(&dp);
+        line_support_forward(&g_bench_ls);
+        barrier(&g_bench_ls);
     }
     check_work_units("dp_prefix_candidate_scan",
                      WORK_DP_PREFIX_CANDIDATE_SCAN, before,
@@ -686,39 +672,19 @@ static void bench_dp_scans(int repeats, int round)
     emit_individual("dp_prefix_candidate_scan", round,
                     scanned * repeats, start);
 
-    init_dp_tables(&dp, 7);
-    fill_suff_dp(&dp, domains, 7);
-    before = work_get(WORK_DP_SUFFIX_CANDIDATE_SCAN);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
+    /* With complete support nothing is removed, so prune_unsupported
+     * must not modify the puzzle between repetitions. */
+    if (!line_support_solve(&g_bench_ls, domains, 7, clues))
     {
-        fill_suff_dp(&dp, domains, 7);
-        barrier(&dp);
+        fprintf(stderr, "line support benchmark line is infeasible\n");
+        exit(3);
     }
-    check_work_units("dp_suffix_candidate_scan",
-                     WORK_DP_SUFFIX_CANDIDATE_SCAN, before,
-                     7ULL * 8 * repeats);
-    /* Suffix scan cost comes from the density-controlled affine experiment. */
-    (void)start;
-
-    /* Use complete, mutually consistent tables and valid domains. With
-     * clue 1 and these clue-consistent domains, every value is feasible, so
-     * prune_candidates must not modify the puzzle between repetitions.
-     */
-    init_dp_tables(&dp, 7);
-    fill_pref_dp(&dp, domains, 7);
-    fill_suff_dp(&dp, domains, 7);
-    args.solver = &puzzle;
-    args.state = &node;
-    args.size = 7;
-    args.target_clue = 1;
-    args.dp = &dp;
-    args.grid_indices = puzzle.constr_bounds.cur_c_pair.grid_indeces;
     before = work_get(WORK_DP_PRUNE_VALUE_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        if (prune_candidates(&args) != 0 || node.domain.is_invalid)
+        if (prune_unsupported(&node, &g_bench_ls, cells) != 0
+            || node.domain.is_invalid)
         {
             fprintf(stderr, "DP microbenchmark changed its domain state\n");
             exit(3);

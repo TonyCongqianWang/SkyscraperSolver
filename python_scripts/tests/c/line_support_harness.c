@@ -1,0 +1,183 @@
+/* Differential test of exact line support (#85) against brute force.
+ *
+ * The kernel must report exactly the (position, height) pairs that occur in
+ * some permutation of the line respecting the cell domains and both clues
+ * (0 = no clue), and infeasibility exactly when no such permutation exists.
+ * A line without clues is left as it is (all-different alone is handled by
+ * the singles propagation). Sizes 1-4 are exhaustive over every domain
+ * vector (including empty domains) and every clue pair; larger sizes use a
+ * deterministic pseudo-random sample with singleton, full and empty domains
+ * mixed in.
+ */
+#include "line_support.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static t_line_support g_ls;
+static int g_support[MAX_SIZE];
+static int g_perm[MAX_SIZE];
+static int g_feasible;
+static unsigned long long g_cases, g_feasible_cases;
+
+static void enumerate(const int *dom, int n, const int *clues, int k, int used)
+{
+    int h, i, top, lc, rc;
+
+    if (k == n)
+    {
+        for (top = 0, lc = 0, i = 0; i < n; i++)
+            if (g_perm[i] > top) { top = g_perm[i]; lc++; }
+        for (top = 0, rc = 0, i = n - 1; i >= 0; i--)
+            if (g_perm[i] > top) { top = g_perm[i]; rc++; }
+        if ((clues[0] && lc != clues[0]) || (clues[1] && rc != clues[1]))
+            return;
+        for (i = 0; i < n; i++)
+            g_support[i] |= 1 << (g_perm[i] - 1);
+        g_feasible = 1;
+        return;
+    }
+    for (h = 1; h <= n; h++)
+        if (!((used >> h) & 1) && ((dom[k] >> (h - 1)) & 1))
+        {
+            g_perm[k] = h;
+            enumerate(dom, n, clues, k + 1, used | (1 << h));
+        }
+}
+
+static void fail(const char *what, const int *dom, int n, const int *clues)
+{
+    int i;
+
+    fprintf(stderr, "%s mismatch n=%d clues=%d,%d\n", what, n, clues[0],
+            clues[1]);
+    for (i = 0; i < n; i++)
+        fprintf(stderr, "  dom=%03x brute=%03x kernel=%03x\n", dom[i],
+                g_support[i], g_ls.support[i]);
+    exit(1);
+}
+
+static void check(const int *dom, int n, const int *clues)
+{
+    int feasible, i;
+
+    g_cases++;
+    memset(g_support, 0, sizeof(g_support));
+    g_feasible = 0;
+    if (clues[0] || clues[1])
+        enumerate(dom, n, clues, 0, 0);
+    else
+    {
+        g_feasible = 1;
+        memcpy(g_support, dom, (size_t)n * sizeof(int));
+    }
+    feasible = line_support_solve(&g_ls, dom, n, clues);
+    g_feasible_cases += g_feasible;
+    if (feasible != g_feasible)
+        fail("feasibility", dom, n, clues);
+    if (!feasible)
+        return;
+    for (i = 0; i < n; i++)
+        if (g_ls.support[i] != g_support[i])
+            fail("support", dom, n, clues);
+}
+
+static void all_clues(const int *dom, int n)
+{
+    int clues[2];
+
+    for (clues[0] = 0; clues[0] <= n; clues[0]++)
+        for (clues[1] = 0; clues[1] <= n; clues[1]++)
+            check(dom, n, clues);
+}
+
+static void exhaustive(int n)
+{
+    int dom[MAX_SIZE];
+    long long code, total, c;
+    int k, base;
+
+    base = 1 << n;
+    total = 1;
+    for (k = 0; k < n; k++)
+        total *= base;
+    for (code = 0; code < total; code++)
+    {
+        c = code;
+        for (k = 0; k < n; k++)
+        {
+            dom[k] = (int)(c % base);
+            c /= base;
+        }
+        all_clues(dom, n);
+    }
+}
+
+static unsigned int g_rng = 2463534242u;
+
+static unsigned int next_rand(void)
+{
+    g_rng ^= g_rng << 13;
+    g_rng ^= g_rng >> 17;
+    g_rng ^= g_rng << 5;
+    return g_rng;
+}
+
+static void randomized(int n, int samples)
+{
+    int dom[MAX_SIZE], clues[2];
+    int s, k, full, kind, density, x;
+
+    full = (1 << n) - 1;
+    for (s = 0; s < samples; s++)
+    {
+        density = 30 + (int)(next_rand() % 60);
+        for (k = 0; k < n; k++)
+        {
+            kind = (int)(next_rand() % 16);
+            dom[k] = 0;
+            if (kind == 0)
+                dom[k] = full;
+            else if (kind == 1)
+                dom[k] = 1 << (next_rand() % (unsigned int)n);
+            else if (kind != 2 || s % 64 != 0)
+                for (x = 0; x < n; x++)
+                    if ((int)(next_rand() % 100) < density)
+                        dom[k] |= 1 << x;
+        }
+        clues[0] = (int)(next_rand() % (unsigned int)(n + 1));
+        clues[1] = (int)(next_rand() % (unsigned int)(n + 1));
+        check(dom, n, clues);
+    }
+}
+
+/* #85: left clue 3 rules out a first cell of 1 but keeps 4. */
+static void counterexample(void)
+{
+    const int dom[6] = {0x09, 0x22, 0x0C, 0x30, 0x03, 0x28};
+    const int clues[2] = {3, 0};
+
+    if (!line_support_solve(&g_ls, dom, 6, clues)
+        || (g_ls.support[0] & 0x01) || !(g_ls.support[0] & 0x08))
+    {
+        fprintf(stderr, "counterexample from #85 not pruned exactly\n");
+        exit(1);
+    }
+    check(dom, 6, clues);
+}
+
+int main(void)
+{
+    int n;
+    static const int samples[MAX_SIZE + 1] = {0, 0, 0, 0, 0, 20000, 20000,
+                                              8000, 3000, 1000};
+
+    counterexample();
+    for (n = 1; n <= 4; n++)
+        exhaustive(n);
+    for (n = 5; n <= MAX_SIZE; n++)
+        randomized(n, samples[n]);
+    printf("line support differential cases: %llu (%llu feasible)\n",
+           g_cases, g_feasible_cases);
+    return 0;
+}

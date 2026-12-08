@@ -33,7 +33,7 @@ GROUPS = {
         "test_root_initialization", "test_search_outcomes",
         "test_speculative_registration", "test_stdin_mode",
         "test_unified_search",
-        "test_valid_depth", "test_visibility_dp",
+        "test_valid_depth", "test_line_support",
     ),
     "tuning": (
         "test_comparison_datasets", "test_comparison_timeouts",

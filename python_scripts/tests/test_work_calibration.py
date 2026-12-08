@@ -50,9 +50,14 @@ class CalibrationModelTests(unittest.TestCase):
             self.assertEqual(
                 counts["index_copy_pair"],
                 counts["index_copy_call"] * puzzles[0]["size"])
-            self.assertEqual(
+            # Line-support setup writes one entry per position plus one per
+            # admitted height, so between N and N + N^2 per call.
+            size = puzzles[0]["size"]
+            self.assertGreaterEqual(
+                counts["dp_init_write"], counts["dp_init_call"] * size)
+            self.assertLessEqual(
                 counts["dp_init_write"],
-                counts["dp_init_call"] * (2 * (puzzles[0]["size"] + 1) + 1))
+                counts["dp_init_call"] * (size + size * size))
 
     def test_shared_cpu_clock_and_micro_clock(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -22,7 +22,7 @@ typedef struct s_constr_limits
 
 /*
 ** Validity check after a grid operation. With run_prop, dirty lines also run
-** the visibility DP within the constraint limits; rounds after the first
+** exact line support within the constraint limits; rounds after the first
 ** keep propagating while the entropy stays above continue_min_entropy,
 ** raised by continue_slope per round.
 */

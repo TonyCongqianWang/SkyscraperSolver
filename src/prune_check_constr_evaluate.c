@@ -1,12 +1,12 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   prune_check_constr_utils.c                         :+:      :+:    :+:   */
+/*   prune_check_constr_evaluate.c                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/06/21 19:15:00 by towang            #+#    #+#             */
-/*   Updated: 2026/06/21 19:15:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/12/08 12:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,6 +14,7 @@
 #include "prune_check_constr.h"
 #include "grid_availability.h"
 #include "grid_interface.h"
+#include "bit_ops.h"
 
 static int	get_cell_domain(t_node_state *state, int cell_idx, int size)
 {
@@ -44,56 +45,33 @@ int	collect_domains(t_node_state *state, int *grid_indices,
 }
 
 /*
-** Candidates are still enumerated in ascending value order. A value v is
-** supported when an incoming maximum m >= v keeps the clue reachable, or
-** when one of the prefix intervals for m < v meets the record requirement.
+** Removes every candidate of an unassigned cell that the line support
+** left out, in one batch. Returns whether anything was removed.
 */
-static void	collect_cell_prunes(t_prune_args *args, int i,
-				t_grid_update *updates, int *count)
-{
-	int	v;
-	int	cell;
-	int	kept_max;
-	int	prefix_union;
-
-	cell = args->grid_indices[i];
-	kept_max = dp_highest_kept_max(args, i);
-	prefix_union = 0;
-	v = 0;
-	while (++v <= args->size)
-	{
-		work_add(WORK_DP_PRUNE_VALUE_SCAN, 1);
-		prefix_union = dp_extend_prefix_union(args, i, v - 1, prefix_union);
-		if (is_valid_value(args->state, cell, v) && v > kept_max
-			&& !dp_record_supported(args, i, v, prefix_union))
-		{
-			updates[*count].cell_idx = cell;
-			updates[*count].val = v;
-			(*count)++;
-		}
-	}
-}
-
-int	prune_candidates(t_prune_args *args)
+int	prune_unsupported(t_node_state *state, const t_line_support *ls,
+		const int *cells)
 {
 	t_grid_update	updates[MAX_SIZE * MAX_SIZE];
 	int				count;
 	int				i;
-	int				cell;
+	int				lost;
 
 	count = 0;
-	i = 0;
-	while (i < args->size)
+	i = -1;
+	while (++i < ls->size)
 	{
-		cell = args->grid_indices[i];
-		if (args->state->domain.vals[cell] == 0)
-			collect_cell_prunes(args, i, updates, &count);
-		i++;
+		if (state->domain.vals[cells[i]] != 0)
+			continue ;
+		work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+		lost = ls->dom[i] & ~ls->support[i];
+		while (lost)
+		{
+			updates[count].cell_idx = cells[i];
+			updates[count++].val = lowest_bit_idx(lost) + 1;
+			lost &= lost - 1;
+		}
 	}
 	if (count > 0)
-	{
-		update_domains(args->state, GRID_REMOVE, updates, count);
-		return (1);
-	}
-	return (0);
+		update_domains(state, GRID_REMOVE, updates, count);
+	return (count > 0);
 }
