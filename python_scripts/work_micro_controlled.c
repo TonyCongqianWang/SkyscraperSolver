@@ -572,9 +572,12 @@ static void bench_cache_traversals(int repeats, int round)
 
 
 /* Exact line support (#85) with full domains and left clue 2: every set of
- * positions is reachable, so a size-n backward pass visits 2^n - 1 sets
- * (propagate_dp_update) and n * 2^(n - 1) placements
- * (dp_suffix_candidate_scan); their ratio changes with n. */
+ * positions is reachable, so a size-n pass visits 2^n - 1 sets and
+ * n * 2^(n - 1) placements; their ratio changes with n. Forward visits are
+ * dp_candidate_check with dp_prefix_candidate_scan placements, backward
+ * visits propagate_dp_update with dp_suffix_candidate_scan placements. The
+ * two visit counters are equal in every solver call, so only these timed
+ * experiments can split their merged regression coefficient. */
 static t_line_support g_bench_ls;
 
 static void bench_dp_affine(int repeats, int round)
@@ -617,6 +620,21 @@ static void bench_dp_affine(int repeats, int round)
         }
         scans = n << (n - 1);
         updates = (1 << n) - 1;
+        before_call = work_get(WORK_DP_CANDIDATE_CHECK);
+        before_volume = work_get(WORK_DP_PREFIX_CANDIDATE_SCAN);
+        start = clock_seconds();
+        for (i = 0; i < repeats; i++)
+        {
+            line_support_forward(&g_bench_ls);
+            barrier(&g_bench_ls);
+        }
+        emit_affine("dp_candidate_check", round,
+                    (long long)updates * repeats, (long long)scans * repeats,
+                    start);
+        check_work_units("dp_candidate_check", WORK_DP_CANDIDATE_CHECK,
+                         before_call, (unsigned long long)updates * repeats);
+        check_work_units("dp_prefix_candidate_scan", WORK_DP_PREFIX_CANDIDATE_SCAN,
+                         before_volume, (unsigned long long)scans * repeats);
         before_call = work_get(WORK_DP_SUFFIX_CANDIDATE_SCAN);
         before_volume = work_get(WORK_PROPAGATE_DP_UPDATE);
         start = clock_seconds();
@@ -637,7 +655,7 @@ static void bench_dp_affine(int repeats, int round)
 
 static void bench_dp_scans(int repeats, int round)
 {
-    int i, scanned;
+    int i;
     int domains[9];
     int clues[2] = {1, 0};
     int cells[9];
@@ -656,26 +674,6 @@ static void bench_dp_scans(int repeats, int round)
         node.domain.valid_val_bmps[i] = domains[i];
         cells[i] = i;
     }
-    /* Height 7 has one placement; heights 6..1 then fill every subset of
-     * the six other positions: 1 + 6 * 2^5 forward placements. Setup runs
-     * once per pass and is timed by the init experiment instead.
-     */
-    scanned = 1 + 6 * 32;
-    line_support_setup(&g_bench_ls, domains, 7, clues);
-    line_support_forward(&g_bench_ls);
-    before = work_get(WORK_DP_PREFIX_CANDIDATE_SCAN);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        line_support_forward(&g_bench_ls);
-        barrier(&g_bench_ls);
-    }
-    check_work_units("dp_prefix_candidate_scan",
-                     WORK_DP_PREFIX_CANDIDATE_SCAN, before,
-                     (unsigned long long)scanned * repeats);
-    emit_individual("dp_prefix_candidate_scan", round,
-                    (long long)scanned * repeats, start);
-
     /* With complete support nothing is removed, so prune_unsupported
      * must not modify the puzzle between repetitions. */
     if (!line_support_solve(&g_bench_ls, domains, 7, clues))

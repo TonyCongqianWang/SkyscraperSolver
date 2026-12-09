@@ -282,8 +282,12 @@ admitted-height writes, `dp_candidate_check` and `dp_prefix_candidate_scan`
 count position sets expanded and placements in the forward pass,
 `propagate_dp_update` and `dp_suffix_candidate_scan` count sets written and
 placements in the backward pass, and `dp_prune_value_scan` counts candidate
-values scanned when removals are applied. Coefficients fitted to the DP are
-stale for these counters until recalibration. The kernel is unrelated to the
+values scanned when removals are applied. Every solver call that runs the
+backward pass visits the same sets as its forward pass, so
+`dp_candidate_check` and `propagate_dp_update` are always merged by the
+regression; the controlled microbenchmark times both passes as affine
+experiments over line sizes 2-9 (sets as calls, placements as volume) so
+the merged coefficient can be split. The kernel is unrelated to the
 removed all-different subset pruning (#68). `cache_build_candidate`
 counts candidate values examined during cache construction (the candidate
 may also generate a transition). `provisional_solution_rollback` counts
