@@ -380,6 +380,18 @@ int main(void)
     for (n = 2; n <= MAX_SIZE; n++)
         feasible_biased(n, samples[n] / 4 + 500);
     stamp_wraparound();
+    /* The case stream is deterministic, so this pins the check's strength:
+     * a weaker (still sound) bound would reject fewer lines. The stream
+     * comes from the fixed-seed 32-bit xorshift in next_rand(), not libc
+     * rand(), so the count is the same on every platform. If the case
+     * generator or the check's strength changes on purpose, run the
+     * harness and copy the new count from its stderr message here. */
+    if (g_clue_rejections != 1063257ull)
+    {
+        fprintf(stderr, "clue check rejected %llu lines, expected 1063257\n",
+                g_clue_rejections);
+        exit(1);
+    }
     printf("line support differential cases: %llu (%llu feasible, "
            "%llu rejected by the clue check)\n",
            g_cases, g_feasible_cases, g_clue_rejections);
