@@ -122,7 +122,8 @@ micromamba run -n solver bash setup_and_tune.sh
 ```
 
 The apply script updates mapped C parameters and `python_scripts/param_metadata.py`
-by default. Inspect the diff for only selected entries and effective formatting
+by default. It skips parameters in `FROZEN_PARAMS` (issue #110) with a warning,
+so older winner files cannot move them. Inspect the diff for only selected entries and effective formatting
 precision. Require **zero Norminette errors** and report notices separately.
 `setup_and_tune.sh` without arguments verifies baseline/override setup without
 launching tuning. If mamba's cache lock is inaccessible, a workspace-local

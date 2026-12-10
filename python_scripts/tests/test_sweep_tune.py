@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python_scripts'))
 import sweep_tune as sweep
 from param_metadata import (D3_PARAM_NAMES, EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
-                            STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS,
-                            get_active_param_names)
+                            STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS, FROZEN_PARAMS,
+                            MATH_PARAM_GROUPS, get_active_param_names)
 from spsa_metrics import get_sgm_shifts, mean_log_shifted
 
 
@@ -39,12 +39,12 @@ class SweepTests(unittest.TestCase):
         for mode, names in groups.items():
             self.assertFalse(seen & names, mode)
             seen.update(names)
-            self.assertEqual(set(sweep.active_parameters(mode)), names)
+            self.assertEqual(set(sweep.active_parameters(mode)), names - FROZEN_PARAMS)
             self.assertEqual(sweep.mode_sizes(mode), [8, 9])
             self.assertEqual(sweep.parse_args(['--mode', mode]).mode, mode)
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
-        self.assertEqual(seen, set(sweep.active_parameters('strategy')))
+        self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
         self.assertEqual(len(D3_PARAM_NAMES), 10)
         self.assertFalse(D3_PARAM_NAMES & seen)
         self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
@@ -59,7 +59,8 @@ class SweepTests(unittest.TestCase):
         args = sweep.parse_args(['--mode', 'check-main', '--mode', 'period-matrix'])
         self.assertEqual(args.mode, 'check-main+period-matrix')
         self.assertEqual(set(sweep.active_parameters(args.mode)),
-                         STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+                         - FROZEN_PARAMS)
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
         self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
         # math8 tunes [8] only; strategy groups tune [8, 9], in either order.
@@ -75,7 +76,10 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            self.assertEqual(len(names), 19)
+            # 19 math parameters per size, minus the frozen ones (issue #110).
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), 19)
+            self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
+            self.assertEqual(len(names), {7: 18, 8: 17, 9: 18}[size])
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))
@@ -128,8 +132,8 @@ class SweepTests(unittest.TestCase):
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
-        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25'
-        high = 'CONSTR_LOCAL_MAX_ENTROPY_P25'
+        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50'
+        high = 'CONSTR_LOCAL_MAX_ENTROPY_P50'
         for name in (low, high):
             for value in sweep.candidate_values(name, values, 50):
                 candidate = dict(values, **{name: value})

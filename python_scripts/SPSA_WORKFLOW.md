@@ -177,22 +177,25 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the 19 size-specific math parameters (14 existing math parameters
-plus five cache-period controls).
+`math7`, `math8` and `math9` each tune only the size-specific math parameters: 19 per size (14 existing math
+parameters plus five cache-period controls), less the frozen ones (see
+[Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
+so 18 for `math7` and `math9` and 17 for `math8`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all 93 shared parameters. For shorter tuning sessions,
-select a disjoint strategy subsection with `--mode`:
+`strategy` still tunes all shared parameters: 93, of which 3 are frozen, so 90
+are swept. For shorter tuning sessions, select a disjoint strategy subsection
+with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
 | `prune-method` | 10 | Entropy thresholds of visibility propagation and D1 lookahead |
-| `prune-line` | 10 | Visibility-propagation line thresholds and their paired bounds |
+| `prune-line` | 9 | Visibility-propagation line thresholds and their paired bounds |
 | `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
-| `check-main` | 15 | Main-search check: grid threshold and line bounds |
+| `check-main` | 14 | Main-search check: grid threshold and line bounds |
 | `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
-| `main-continue` | 10 | Main-search check continuation thresholds and slopes |
+| `main-continue` | 9 | Main-search check continuation thresholds and slopes |
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
 | `period-matrix` | 5 | Line-scheduling local weight and the propagation/D1 period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
@@ -217,7 +220,9 @@ only size-specific math parameters.
 Each invocation performs one pass in a seeded random parameter order, accepting
 the best value before moving to the next parameter. The candidate grid is the
 current value plus `0, ±0.5, ±1, ±2, ±4` normal SPSA perturbation widths, where a
-width is `--perturb × perturb_scale × (max − min)` and `--perturb` defaults to
+width is `--perturb × perturb_scale` in tuning coordinates (for a linear
+parameter `--perturb × perturb_scale × (max − min)`; for a log parameter a
+factor of `(max / min) ^ (--perturb × perturb_scale)`) and `--perturb` defaults to
 0.03. Override the default grid with `--sweep-grid=...` and a comma-separated
 list of offsets. Zero is included automatically. Candidate order is randomized.
 Bounds, integer rounding and pair constraints
@@ -255,12 +260,16 @@ change defaults automatically.
 Several complete runs of one mode from the same start (for example, different
 seeds) can be combined with `python_scripts/aggregate_runs.py`, which shrinks
 their mean displacement towards the start with positive-part James-Stein and
-writes one winner file plus a JSON report. Displacements are measured in each
-optimizer's own step unit: perturbation widths
-`(value − start) / ((max − min) × perturb_scale)` for sweeps (sidecar
-`optimizer: coordinate_sweep`) and range units `(value − start) / (max − min)`
-for SPSA (sidecar without `optimizer`). A mode that mixes sweep and SPSA runs is
-rejected.
+writes one winner file plus a JSON report. Displacements are measured in tuning
+coordinates `u` (below) in each optimizer's own step unit: perturbation widths
+`(u(value) − u(start)) / perturb_scale` for sweeps (sidecar
+`optimizer: coordinate_sweep`) and range units `u(value) − u(start)`
+for SPSA (sidecar without `optimizer`). For a linear parameter these are
+`(value − start) / ((max − min) × perturb_scale)` and
+`(value − start) / (max − min)`. Each run is read with the scales its sidecar
+records; sidecars from before scales were recorded were linear. A mode that
+mixes sweep and SPSA runs, or runs with different scales, is rejected. Frozen
+parameters are dropped from the runs and listed in the report.
 
 Without `--no-compare`, the script invokes the same training-first-10% and full
 validation comparisons as SPSA, for each applicable size. Math7 compares both
@@ -270,6 +279,56 @@ solution modes; size 9 compares single-solution mode. Shared sweeps use separate
 penalty flags match SPSA. The final winner is saved before comparison, so a
 comparison failure does not discard completed tuning.
 
+
+## Parameter scales and frozen parameters
+
+`param_metadata.py` keeps every bound and default in physical units. The
+optimizers work in **tuning coordinates** `u ∈ [0, 1]`, given by `to_unit(name,
+value)` and `from_unit(name, u)` with the scale in `PARAM_SCALES` (unlisted
+parameters are linear):
+
+| Scale | `u` |
+|---|---|
+| linear | `(value − min) / (max − min)` |
+| log | `log(value / min) / log(max / min)` |
+
+SPSA's theta, its perturbations, steps and clipping, the sweep grid, the work
+calibration perturbations and `aggregate_runs.py` all use `u`, so a step of a
+log parameter is a constant factor rather than a constant amount.
+`perturb_scale` stays a fraction of the range in `u`. `from_unit` rounds
+integer parameters. Winner files, sidecar values, `apply_winners.py` and the
+Python interface still use physical values; each sidecar records every
+parameter's `scale` in `parameter_metadata`.
+
+The five `PERIOD_COEF_SCALE_*` parameters are log-scaled (issue #110): their
+values (74 to 1,267) sit at the bottom of `[2.5, 12500]`, where a linear step
+sized for the range overshoots the small ones. The log range is
+`log(5000) ≈ 8.52`, and `perturb_scale` 0.5 makes one sweep width (`--perturb
+0.03`) a factor of about 1.14: the default grid spans factors 1.07 (±0.5) to
+1.67 (±4), and SPSA's ±c probes are ±14 %. The bounds are unchanged.
+
+`FROZEN_PARAMS` lists parameters that sit at a natural bound, within about
+one sweep step of a hard limit, so their perturbations were clipped and wasted:
+
+| Parameter | Default | Bound |
+|---|---:|---|
+| `SEL_WEIGHT_CELL_CONSTR_RATIO_LE7` | 0.0038 | 0 |
+| `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
+| `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
+| `CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
+| `MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
+| `MAIN_CONTINUE_SLOPE_P1_64` | 0.099 | 0 |
+| `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
+
+They keep their current defaults (the compiled values do not change) and are
+left out of every `--tune-mode` and sweep mode, of SPSA and sweep winner files
+and of the work-calibration perturbations. `get_active_param_names(...,
+include_frozen=True)` still gives the earlier membership, which
+`analyze_spsa_runs.py` uses for historical runs without metadata. Tuning a
+frozen parameter explicitly (`coordinate_sweep`, `candidate_values`, or an SPSA
+active set that contains one) raises an error, and `apply_winners.py` skips
+frozen parameters in older winner files with a warning. To tune one again,
+remove it from `FROZEN_PARAMS`.
 
 ## Independent selection-cache periods
 

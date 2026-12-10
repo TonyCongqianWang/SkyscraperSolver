@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+import io
 import json
 import os
 import sys
@@ -8,25 +10,35 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 import aggregate_runs as agg
-from param_metadata import PARAM_METADATA, PARAM_CONSTRAINTS
+from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
+                            param_scale, to_unit)
 
-# perturb_scale < 1 so that perturbation widths and range units differ.
+# Linear, perturb_scale < 1 so that perturbation widths and range units differ.
 ALL_FLOATS = [row for row in PARAM_METADATA
-              if row[4] is float and row[2] > row[1] and row[5] < 1.0][:8]
+              if row[4] is float and row[2] > row[1] and row[5] < 1.0
+              and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS][:8]
 FLOATS, OTHER_FLOATS = ALL_FLOATS[:4], ALL_FLOATS[4:]
 NAMES, OTHER_NAMES = [row[0] for row in FLOATS], [row[0] for row in OTHER_FLOATS]
 DEFAULTS = {row[0]: row[3] for row in ALL_FLOATS}
 
 
 def write_run(folder, index, mode, moves, start=None, complete=True,
-              optimizer=agg.SWEEP, names=NAMES):
-    """Write a winner file whose moves are given in the optimizer's own unit."""
-    start = start or {n: DEFAULTS[n] for n in names}
-    values = {n: start[n] + moves[i] * agg.width(n, optimizer) for i, n in enumerate(names)}
+              optimizer=agg.SWEEP, names=NAMES, scales=None):
+    """Write a winner file whose moves are given in the optimizer's own unit.
+
+    scales, if given, is recorded in the sidecar as the run's parameter scales.
+    """
+    start = start or {n: agg.PARAMETERS[n][3] for n in names}
+    used = {n: s or LINEAR for n, s in (scales or {}).items()}  # None: a legacy linear entry
+    values = {n: agg.displaced(n, start[n], moves[i], optimizer, used.get(n))
+              for i, n in enumerate(names)}
     path = Path(folder) / f'run_{mode}_{index}.txt'
     path.write_text('HEADER\n' + ''.join(f'#define {n} {v:.17g}\n' for n, v in values.items()))
     metadata = dict(complete=complete, mode=mode, seed=index, active_parameters=names,
                     initial_parameters=start)
+    if scales is not None:
+        metadata['parameter_metadata'] = [dict(name=n, **({} if s is None else dict(scale=s)))
+                                          for n, s in scales.items()]
     if optimizer == agg.SWEEP:
         metadata['optimizer'] = optimizer  # SPSA sidecars carry no optimizer key
     path.with_suffix('.json').write_text(json.dumps(metadata))
@@ -70,7 +82,9 @@ class AggregateTests(unittest.TestCase):
             values = agg.parse_winner_values(output)
             report = json.loads(output.with_suffix('.json').read_text())
         for i, name in enumerate(NAMES):
-            expected = agg.project({name: FLOATS[i][3] + [1.0, -1.0, 0.0, 2.0][i] * agg.width(name)})
+            low, high, scale = FLOATS[i][1], FLOATS[i][2], FLOATS[i][5]
+            move = [1.0, -1.0, 0.0, 2.0][i]
+            expected = agg.project({name: FLOATS[i][3] + move * scale * (high - low)})
             self.assertAlmostEqual(values[name], expected[name])
         self.assertEqual(report[0]['factor'], 1.0)
 
@@ -147,6 +161,92 @@ class AggregateTests(unittest.TestCase):
         values = agg.project({left: high, right: low, NAMES[0]: 1e30})
         self.assertLessEqual(values[left], values[right] + eps + 1e-9)
         self.assertEqual(values[NAMES[0]], FLOATS[0][2])
+
+
+LOG_ROWS = [row for row in PARAM_METADATA if param_scale(row) == LOG]
+
+
+class LogScaleTests(unittest.TestCase):
+    """Log parameters are aggregated in log units: widths are constant factors."""
+
+    def test_log_parameters_aggregate_multiplicatively(self):
+        names = [row[0] for row in LOG_ROWS]
+        self.assertGreaterEqual(len(names), 3)
+        # Units are perturb_scale (sweeps) or the whole range (SPSA) in tuning
+        # coordinates, so keep the moves small enough to stay inside the bounds.
+        moves = [[x / 50 for x in row[:len(names)]] for row in
+                 ([1.0, -2.0, 0.5, 4.0, -1.0], [1.2, -1.8, 0.4, 3.9, -1.1],
+                  [0.8, -2.2, 0.6, 4.1, -0.9])]
+        for optimizer in (agg.SWEEP, agg.SPSA):
+            with self.subTest(optimizer=optimizer), tempfile.TemporaryDirectory() as folder:
+                runs = [agg.load_run(write_run(folder, i, 'period', row, names=names,
+                                               optimizer=optimizer))
+                        for i, row in enumerate(moves)]
+                merged, report = agg.aggregate(runs)
+                cohort = report[0]
+                mean = [sum(col) / len(moves) for col in zip(*moves)]
+                for i, (name, low, high, default, _, scale) in enumerate(LOG_ROWS):
+                    row = cohort['parameters'][name]
+                    self.assertEqual(row['scale'], LOG)
+                    self.assertAlmostEqual(row['mean_displacement'], mean[i])
+                    # Independent formula: a unit is a factor of (max/min)**width.
+                    unit = scale if optimizer == agg.SWEEP else 1.0
+                    factor = (high / low) ** (cohort['factor'] * mean[i] * unit)
+                    self.assertAlmostEqual(merged[name] / default, factor)
+                    for k, run in enumerate(runs):
+                        ratio = run['values'][name] / run['start'][name]
+                        self.assertAlmostEqual(ratio, (high / low) ** (moves[k][i] * unit))
+
+    def test_same_move_is_the_same_factor_at_any_start(self):
+        name, low, high, _, _, scale = LOG_ROWS[0]
+        for start in (10.0, 100.0, 1000.0):
+            value = agg.displaced(name, start, 0.1)
+            self.assertAlmostEqual(value / start, (high / low) ** (0.1 * scale))
+            self.assertAlmostEqual(agg.displacement(name, start, value), 0.1)
+
+    def test_sidecars_without_scales_were_linear(self):
+        names = [row[0] for row in LOG_ROWS]
+        legacy = {n: None for n in names}  # parameter_metadata entries without 'scale'
+        moves = [[0.005] * len(names), [0.01] * len(names), [0.015] * len(names)]
+        with tempfile.TemporaryDirectory() as folder:
+            runs = [agg.load_run(write_run(folder, i, 'old', row, names=names, scales=legacy))
+                    for i, row in enumerate(moves)]
+        self.assertEqual(set(runs[0]['scales'].values()), {LINEAR})
+        merged, report = agg.aggregate(runs)
+        for name, low, high, default, _, scale in LOG_ROWS:
+            run = runs[0]
+            self.assertAlmostEqual(run['values'][name] - run['start'][name],
+                                   0.005 * scale * (high - low))
+            self.assertEqual(report[0]['parameters'][name]['scale'], LINEAR)
+            self.assertAlmostEqual(merged[name],
+                                   default + report[0]['factor'] * 0.01 * scale * (high - low))
+
+    def test_mode_mixing_scales_is_rejected(self):
+        names = [row[0] for row in LOG_ROWS]
+        with tempfile.TemporaryDirectory() as folder:
+            runs = [agg.load_run(write_run(folder, 0, 'm', [0] * len(names), names=names)),
+                    agg.load_run(write_run(folder, 1, 'm', [0] * len(names), names=names,
+                                           scales={n: LINEAR for n in names}))]
+        with self.assertRaisesRegex(ValueError, 'different parameter scales'):
+            agg.aggregate(runs)
+
+
+class FrozenTests(unittest.TestCase):
+    def test_frozen_parameters_are_dropped_from_old_runs(self):
+        frozen = sorted(FROZEN_PARAMS)[0]
+        names = NAMES + [frozen]
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [write_run(folder, i, 'old', [1.0, -1.0, 0.0, 2.0, 0.5], names=names)
+                     for i in range(3)]
+            output = Path(folder) / 'out.txt'
+            with redirect_stdout(io.StringIO()) as printed:
+                agg.main([*map(str, paths), '--output', str(output)])
+            values = agg.parse_winner_values(output)
+            report = json.loads(output.with_suffix('.json').read_text())
+        self.assertNotIn(frozen, values)
+        self.assertEqual(set(values), set(NAMES))
+        self.assertEqual(report[0]['frozen_skipped'], [frozen])
+        self.assertIn(f'frozen, not aggregated: {frozen}', printed.getvalue())
 
 
 if __name__ == '__main__':

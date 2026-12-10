@@ -60,9 +60,11 @@ micro-timing verification, not for fitting or regularization selection.
 Each distinct puzzle now receives **one independently seeded antithetic
 plus/minus pair**. Every SPSA-active parameter is perturbed, including the
 shared strategy parameters and the math parameters relevant to that size;
-the other-size parameters remain at their defaults. The direction is drawn
-from an ellipsoid in normalized SPSA coordinates and scaled by each
-parameter's SPSA perturbation scale. Its marginal scale is approximately
+the other-size parameters and the frozen parameters (`FROZEN_PARAMS` in
+`python_scripts/param_metadata.py`) remain at their defaults. The direction is
+drawn from an ellipsoid in normalized SPSA coordinates (log coordinates for the
+log-scaled `PERIOD_COEF_SCALE_*`, see `python_scripts/SPSA_WORKFLOW.md`) and
+scaled by each parameter's SPSA perturbation scale. Its marginal scale is approximately
 `4 * c` (`c=0.03` by default). The high-dimensional sampling includes a
 `sqrt(d)` factor so individual changes do not collapse to zero as the
 number of active parameters grows; legal ranges and linked constraints

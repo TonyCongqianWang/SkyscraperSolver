@@ -13,7 +13,8 @@ from compare_performance import default_environment
 from comparison_statistics import validate_policy
 from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
-                            STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES)
+                            STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES,
+                            FROZEN_PARAMS, offset_value, require_tunable, to_unit)
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE,
                               SWEEP_MODE_WEIGHTS, MODE_WEIGHTS as WORK_MODE_WEIGHTS,
                               SWEEP_TIME_WEIGHTS, REFERENCES,
@@ -43,8 +44,8 @@ def mode_names(mode):
 
 
 def active_parameters(mode):
-    """A '+'-joined mode sweeps the union of its groups."""
-    names = set().union(*(mode_names(m) for m in mode.split('+')))
+    """A '+'-joined mode sweeps the union of its groups, without frozen parameters."""
+    names = set().union(*(mode_names(m) for m in mode.split('+'))) - FROZEN_PARAMS
     return sorted(n for n in names if PARAMETERS[n][2] > PARAMETERS[n][1])
 
 
@@ -71,9 +72,15 @@ def default_values():
 
 
 def candidate_values(name, values, perturb, multipliers=MULTIPLIERS):
-    """Clip only this coordinate; never project a frozen paired coordinate."""
-    _, low, high, _, kind, scale = PARAMETERS[name]
-    width = (high - low) * scale * perturb
+    """Clip only this coordinate; never move its constraint partner.
+
+    A width is perturb * perturb_scale in tuning coordinates, so log-scaled
+    parameters move by constant factors.
+    """
+    require_tunable([name])
+    row = PARAMETERS[name]
+    _, low, high, _, kind, scale = row
+    width = scale * perturb
     for left, right, eps in PARAM_CONSTRAINTS:
         if name == left:
             high = min(high, values[right] + eps)
@@ -85,8 +92,7 @@ def candidate_values(name, values, perturb, multipliers=MULTIPLIERS):
     for multiplier in multipliers:
         if multiplier == 0:
             continue
-        value = kind(round(values[name] + multiplier * width)) if kind is int else values[name] + multiplier * width
-        value = min(high, max(low, value))
+        value = min(high, max(low, offset_value(row, values[name], multiplier * width)))
         candidates.setdefault(value, []).append(multiplier)
     return candidates
 
@@ -150,6 +156,7 @@ def combined_score(results):
 
 def coordinate_sweep(initial, names, sizes, evaluate, rng, perturb,
                      log=print, checkpoint=lambda *_: None, *, multipliers=MULTIPLIERS):
+    require_tunable(names)
     values = dict(initial)
     order = list(names)
     rng.shuffle(order)
@@ -335,8 +342,7 @@ def _main_impl(argv=None):
         save_checkpoint(path, final, names, metadata, 'Final')
         log(f'Sweep complete: score={combined_score(results):.10g}; winners={path}')
     if not args.no_compare:
-        theta = [(final[n] - low) / (high - low) if high > low else 0.0
-                 for n, low, high, *_ in PARAM_METADATA]
+        theta = [to_unit(row, final[row[0]]) for row in PARAM_METADATA]
         try:
             for size in sizes:
                 comparison_args = SimpleNamespace(**vars(args), size=size, enumeration_only=False)

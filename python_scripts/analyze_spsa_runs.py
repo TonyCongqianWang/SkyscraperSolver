@@ -145,7 +145,8 @@ def analyze_files(files, size_filter=None, alpha=0.05):
                 and not any(key.endswith(f'_S{other}') for other in (7, 8, 9) if other != size)]
         active = runs[0][2].get('active_parameters')
         if active is None and mode in ('math', 'strategy', 'all', 'effective-depth'):
-            active = get_active_param_names(mode, size)
+            # Historical runs without metadata predate FROZEN_PARAMS.
+            active = get_active_param_names(mode, size, include_frozen=True)
         if active is not None:
             keys = [key for key in keys if key in active]
         baseline = runs[0][2].get('initial_parameters') or runs[0][2].get('defaults', DEFAULTS)

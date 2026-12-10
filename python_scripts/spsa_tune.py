@@ -19,7 +19,8 @@ if SCRIPT_DIR not in sys.path:
     sys.path.append(SCRIPT_DIR)
 
 from symmetry import get_random_symmetry, canonize_clue_str as canonize
-from param_metadata import PARAM_METADATA, PARAM_CONSTRAINTS, get_active_param_names
+from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, get_active_param_names,
+                            to_unit, from_unit, require_tunable)
 from spsa_metrics import get_sgm_shifts, shifted_geo_mean, mean_log_shifted
 from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, MODE_WEIGHTS,
                               mode_losses, spsa_components)
@@ -160,21 +161,14 @@ def project_constraints(theta):
             i = name_to_idx[min_name]
             j = name_to_idx[max_name]
 
-            _, pmin_i, pmax_i, _, _, _ = PARAM_METADATA[i]
-            _, pmin_j, pmax_j, _, _, _ = PARAM_METADATA[j]
-
-            range_i = pmax_i - pmin_i
-            range_j = pmax_j - pmin_j
-            x = pmin_i + theta_projected[i] * range_i
-            y = pmin_j + theta_projected[j] * range_j
+            row_i, row_j = PARAM_METADATA[i], PARAM_METADATA[j]
+            x = from_unit(row_i, theta_projected[i], rounded=False)
+            y = from_unit(row_j, theta_projected[j], rounded=False)
 
             if x > y + eps:
                 diff = x - y - eps
-                x_new = x - diff / 2.0
-                y_new = y + diff / 2.0
-
-                theta_projected[i] = max(0.0, min(1.0, (x_new - pmin_i) / range_i)) if range_i > 0 else 0.0
-                theta_projected[j] = max(0.0, min(1.0, (y_new - pmin_j) / range_j)) if range_j > 0 else 0.0
+                theta_projected[i] = to_unit(row_i, x - diff / 2.0)
+                theta_projected[j] = to_unit(row_j, y + diff / 2.0)
                 changed = True
         if not changed:
             break
@@ -423,32 +417,25 @@ def evaluate_subset(env, tasks, max_workers, use_stdin=False):
     return evaluate_subset_stdin(env, tasks, max_workers)
 
 
+# theta holds tuning coordinates in [0, 1] (param_metadata.to_unit): SPSA
+# steps, perturbations and clipping act on them, so log-scaled parameters
+# move multiplicatively.
 def get_env_for_theta(theta):
     env = unrestricted_environment()
-    for val, (name, pmin, pmax, default, ptype, scale) in zip(theta, PARAM_METADATA):
-        phys_val = pmin + val * (pmax - pmin)
-        if ptype is int:
-            phys_val = int(round(phys_val))
-        env[name] = str(phys_val)
+    for val, row in zip(theta, PARAM_METADATA):
+        env[row[0]] = str(from_unit(row, val))
     return env
 
 
 def get_physical_params(theta):
     phys = {}
-    for val, (name, pmin, pmax, default, ptype, scale) in zip(theta, PARAM_METADATA):
-        phys_val = pmin + val * (pmax - pmin)
-        if ptype is int:
-            phys_val = int(round(phys_val))
-        phys[name] = phys_val
+    for val, row in zip(theta, PARAM_METADATA):
+        phys[row[0]] = from_unit(row, val)
     return phys
 
 
 def get_default_theta():
-    theta = []
-    for name, pmin, pmax, default, ptype, scale in PARAM_METADATA:
-        val = (default - pmin) / (pmax - pmin) if pmax > pmin else 0.0
-        theta.append(val)
-    return theta
+    return [to_unit(row, row[3]) for row in PARAM_METADATA]
 
 
 # --- Dataset Loaders ---
@@ -774,6 +761,7 @@ def run_spsa(args, datasets, max_workers):
     theta = project_constraints(get_default_theta())
     initial_values = get_physical_params(theta)
     requested_names = get_active_param_names(args.tune_mode, args.size)
+    require_tunable(requested_names)
     active_indices = [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
                       if pmax > pmin and name in requested_names]
     active_names = {PARAM_METADATA[i][0] for i in active_indices}

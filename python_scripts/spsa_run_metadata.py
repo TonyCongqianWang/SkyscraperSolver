@@ -7,6 +7,8 @@ import platform
 import sys
 from datetime import datetime, timezone
 
+from param_metadata import FROZEN_PARAMS, param_scale
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -67,8 +69,10 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
         'active_parameters': sorted(active_names),
         'parameter_metadata': [
             {'name': name, 'min': low, 'max': high, 'default': default,
-             'type': kind.__name__, 'perturb_scale': scale}
+             'type': kind.__name__, 'perturb_scale': scale,
+             'scale': param_scale(name)}
             for name, low, high, default, kind, scale in parameters],
+        'frozen_parameters': sorted(FROZEN_PARAMS),
         'datasets': {key: clue_identity(clues)
                      for key, clues in sorted(datasets.items())},
     }
