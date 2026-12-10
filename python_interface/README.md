@@ -1,9 +1,11 @@
 # Python batch solver
 
 From the repository root, run `python python_interface/build.py` with a
-GCC-compatible C compiler and linker that support LTO. The build honors `CC`
-and `CFLAGS` and places the shared libraries in `python_interface/build/`.
-Python 3.10 or later is required. The wrapper uses the standard library.
+GCC-compatible C compiler and linker that support LTO. It uses `gcc` unless
+you pass `--cc`, and `--cflags` adds shell-quoted compiler flags. The build
+reads no environment variables. It places the shared libraries in
+`python_interface/build/`. Python 3.10 or later is required. The wrapper uses
+the standard library.
 
 | Variant | Runtime parameters | Work counters | Micro-timing |
 | --- | --- | --- | --- |
@@ -40,9 +42,12 @@ copied once per input buffer before entering C.
 
 Each row contains native unsigned 64-bit counts for solutions, nodes, main
 nodes, and stored grids. The statuses are `COMPLETE` (exhausted),
-`LIMIT` (requested count reached), `CANCELLED` (partial search),
+`LIMIT` (requested count reached), `CANCELLED` (partial search after a stop
+request), `TIMEOUT` (partial search after a budget expired, see below),
 `INVALID` (out-of-range clues or givens, duplicate givens, or inconsistent full
-given lines), `ERROR` (solver or clock failure), and `UNPROCESSED`.
+given lines), `ERROR` (solver or clock failure), and `UNPROCESSED`. When
+several apply, the precedence is `ERROR`, `CANCELLED`, `TIMEOUT`, `LIMIT`,
+then `COMPLETE`.
 A valid instance can have zero solutions. A finite-limit result only establishes
 uniqueness if the search exhausted with one solution. When `timing=True`, setup
 covers native reset and initialization, and solve covers the native search.
@@ -64,6 +69,70 @@ and the CLI's `WORK_COUNTERS v1` order. Micro-timing output has shape
 in `WORK_MICRO v1` order. Ticks represent process CPU time, at
 `solver.micro_ticks_per_second` ticks per second. Asking for an unsupported
 output raises `ValueError`.
+
+## Search budgets and the work model
+
+`solve_batch` and `solve` accept three optional budgets. Each is a scalar for
+every row or a one-dimensional array with one entry per row. Zero or `None`
+turns a budget off.
+
+- `main_node_limit`: non-negative integers (Python ints, lists, or integer
+  buffers such as `array('Q')` or a NumPy integer array). This is the CLI's
+  `SOLVER_MAIN_NODE_LIMIT`.
+- `cpu_seconds`: finite, non-negative floats (`float32` or `float64` buffers).
+  This is CPU time of the calling thread, so other threads in the process do
+  not count. The CLI's `SOLVER_CPU_TIMEOUT` counts process CPU time.
+- `work_seconds`: finite, non-negative floats of predicted work in seconds.
+  This is the `SOLVER_WORK_TIMEOUT` of `make INSTRUMENT=1 WORK_TIMEOUT=1`. It
+  is available on the work variants after `set_work_model`. Otherwise passing
+  it raises `ValueError`, even when it is zero.
+
+Every value is validated before any row starts, and an invalid value rejects
+the whole call. Several budgets can be active on a row; the first to expire
+stops it with `TIMEOUT`. Budgets are checked only at the existing main-node
+checkpoint, as in the CLI, so a row can overshoot its budget until the next
+checkpoint. Each row starts with only its own budgets, and they are cleared
+when the call returns.
+
+Results under a budget match the CLI under the corresponding variable:
+nodes, main nodes, solutions, stored grids and work counters, given the same
+parameters and model. A timed-out row keeps the solutions confirmed before the
+trip, as the CLI prints them. The checkpoint is skipped once the solution
+limit is reached, so a trip never leaves a provisional solution. Like the
+CLI's final work-model check, a row whose search finished but used up its
+work budget after the last checkpoint also reports `TIMEOUT`. A stop request
+that races a budget trip reports `CANCELLED`.
+
+```python
+from python_interface import Solver, Status
+
+clues = bytes(36 * 3)  # three 9×9 rows, all clues missing
+solver = Solver("work_tunable")
+digest = solver.set_work_model("calibration/work_calibration.model.json")
+result = solver.solve_batch(clues, size=9, max_solutions=2, work=True,
+                            main_node_limit=[0, 500, 0],
+                            cpu_seconds=1.0,
+                            work_seconds=[0.05, 0.0, 0.02])
+timed_out = [row.status == Status.TIMEOUT for row in result.rows]
+info = solver.build_info()  # variant, commit, compiler, model SHA, parameters
+solver.clear_work_model()
+```
+
+`set_work_model` takes a path to a model in the
+`calibration/work_calibration.model.json` format, or an equivalent mapping.
+It checks the format, the counter names and that every coefficient is finite
+and non-negative. Only Python parses the JSON. The library receives the 48
+coefficients in `work_names` order and the intercept, and computes predicted
+work exactly as the `WORK_TIMEOUT` CLI does. It returns the model's SHA-256,
+and `work_model_sha256` holds it until the model is cleared. For a path,
+that digest is of the file bytes and equals the CLI's `--work-model-sha256`.
+For a mapping, it is of the compact, key-sorted JSON encoding. Like the
+parameters, the model is shared by every `Solver` of a loaded library.
+
+`build_info()` returns the variant, ABI version, git commit (with `-dirty` for
+a modified checkout), and compiler that were baked into the library, its
+capabilities, the current work model SHA-256 (or `None`), and the parameter
+values in force.
 
 Each loaded library has its own global parameters and caches. Multiple
 `Solver` objects for that library share the same lock and parameters. Updates
@@ -116,15 +185,21 @@ use disjoint buffers.
 and output memory and may reuse it across calls. Native code borrows it for the
 duration of each call and performs no heap allocation. Use the reported sizes
 and alignments, and pass the batch descriptor and processed count in separate
-storage. Initialize the workspace once with `sky_workspace_init` before using
+storage. The optional `budgets` buffer holds one `sky_budget` per row. Initialize the workspace once with `sky_workspace_init` before using
 it. Pass that workspace to `sky_request_stop` or `sky_clear_stop` to control its
 atomic flag. Puzzle resets preserve the flag. The C caller serializes solves
 and parameter changes per loaded library.
 
-Run `python -m unittest python_interface.tests.test_interface -v` after building.
+The libraries read no environment variables, and the Python wrapper and
+build script do not consult `os.environ`. The tests check both. The CLI keeps
+its `SOLVER_*` variables and reads them only in `src/cli_env.c`.
+
+Run `python -m unittest python_interface.tests.test_interface
+python_interface.tests.test_budgets -v` after building.
 On ELF platforms with `nm`, the suite checks that no built library imports
 an allocator, `exit` or `abort`. On Linux, it also links a guarded copy of each
 variant that wraps `clock_gettime` to inject clock failures and stops at fixed
 points during calls. The suite compares CLI
-results, checks invalid inputs and buffer reuse, and exercises stops in search
-and between rows.
+results, including under node and work budgets, checks invalid inputs and
+buffer reuse, and exercises stops in search, between rows, and racing a
+budget.

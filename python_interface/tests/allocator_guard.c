@@ -40,8 +40,20 @@ SKY_API void guard_mode(int value, void *workspace)
 SKY_API unsigned long long guard_at_stop(void) { return guard.at_stop; }
 
 int __real_clock_gettime(clockid_t clock, struct timespec *value);
+/* Mode -4 fails the thread CPU clock used by CPU budgets. Mode -5 requests
+ * a stop during the second thread CPU read (the first budget check) and
+ * reports a time far past any deadline, so the stop races a budget trip. */
 int __wrap_clock_gettime(clockid_t clock, struct timespec *value)
 {
+    if (guard.mode == -4 && clock == CLOCK_THREAD_CPUTIME_ID)
+        return -1;
+    if (guard.mode == -5 && clock == CLOCK_THREAD_CPUTIME_ID && ++guard.at_stop == 2)
+    {
+        sky_request_stop(guard.workspace);
+        value->tv_sec = 1 << 30;
+        value->tv_nsec = 0;
+        return 0;
+    }
     if (guard.mode > 0 && clock == CLOCK_MONOTONIC && --guard.mode == 0)
         sky_request_stop(guard.workspace);
     if ((guard.mode == -2 && clock == CLOCK_PROCESS_CPUTIME_ID)

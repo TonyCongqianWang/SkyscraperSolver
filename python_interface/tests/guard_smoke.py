@@ -40,7 +40,21 @@ def main(directory):
         assert two_rows.processed == 1
         dll.guard_mode(-3, storage.data)
         assert solver.solve(bytes(8), timing=True).rows[0].status == Status.ERROR
+        # CPU budgets read the thread clock; a failure is an ERROR row.
+        dll.guard_mode(-4, storage.data)
+        failed = solver.solve_batch(bytes(72), size=9, max_solutions=0, cpu_seconds=[1.0, 0.0],
+                                    main_node_limit=[0, 2], workspace=workspace)
+        assert [row.status for row in failed.rows] == [Status.ERROR, Status.TIMEOUT]
+        # A stop that races a budget trip at the same checkpoint is CANCELLED,
+        # and the batch starts no further rows.
+        dll.guard_mode(-5, storage.data)
+        raced = solver.solve_batch(bytes(72), size=9, max_solutions=0, cpu_seconds=1.0,
+                                   workspace=workspace)
+        assert raced.processed == 1, raced.processed
+        assert [row.status for row in raced.rows] == [Status.CANCELLED, Status.UNPROCESSED]
         dll.guard_mode(0, storage.data)
+        timed = solver.solve(bytes(36), max_solutions=0, main_node_limit=2, workspace=workspace)
+        assert timed.rows[0].status == Status.TIMEOUT
         if variant == "work_timing_tunable":
             dll.guard_mode(-2, storage.data)
             assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
@@ -51,6 +65,12 @@ def main(directory):
                                 workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED
             assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
+            # The stop also wins over a node budget that the same checkpoint
+            # would trip.
+            dll.guard_mode(-1, storage.data)
+            raced = solver.solve(bytes(36), max_solutions=0, main_node_limit=2,
+                                 workspace=workspace)
+            assert raced.rows[0].status == Status.CANCELLED
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT
 
 

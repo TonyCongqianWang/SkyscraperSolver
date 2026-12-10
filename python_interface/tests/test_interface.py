@@ -375,13 +375,16 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         self.assertIn("cli_env", CLI_SOURCES)
 
     @unittest.skipUnless(shutil.which("nm"), "nm required")
-    def test_libraries_import_no_allocator_or_exit(self):
+    def test_libraries_import_no_allocator_exit_or_environment(self):
         # Static evidence covering every code path: under -flto the runtime
         # guard below cannot see allocator calls (see allocator_guard.c).
         forbidden = {"malloc", "calloc", "realloc", "free", "aligned_alloc",
                      "posix_memalign", "memalign", "valloc", "pvalloc", "strdup",
                      "strndup", "reallocarray", "exit", "_exit", "_Exit",
-                     "quick_exit", "abort"}
+                     "quick_exit", "abort",
+                     # Nothing in the libraries may consult the environment.
+                     "getenv", "secure_getenv", "__secure_getenv", "environ",
+                     "__environ", "_environ"}
         for variant in VARIANTS:
             with self.subTest(variant=variant):
                 library = LIBRARIES / (variant + SUFFIX)
@@ -404,7 +407,8 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         directory = self.directory / "guarded"
         names = ("malloc", "calloc", "realloc", "free", "aligned_alloc",
                  "posix_memalign", "strdup", "clock_gettime")
-        build(directory, extra_cflags=("-finstrument-functions",), extra_sources=(HERE / "tests" / "allocator_guard.c",),
+        build(directory, cc=os.environ.get("CC", "gcc"), extra_cflags=("-finstrument-functions",),
+              extra_sources=(HERE / "tests" / "allocator_guard.c",),
               extra_ldflags=tuple(f"-Wl,--wrap={name}" for name in names))
         subprocess.run([sys.executable, "-m", "python_interface.tests.guard_smoke", str(directory)],
                        cwd=ROOT, check=True, timeout=15)

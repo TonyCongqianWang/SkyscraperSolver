@@ -6,7 +6,7 @@
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/27 18:21:38 by towang            #+#    #+#             */
-/*   Updated: 2026/11/28 13:37:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/12/10 18:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -18,19 +18,9 @@
 # include <stdio.h>
 # include <string.h>
 
-double	search_timeout_backend_origin(void)
-{
-	return (0.0);
-}
-
-double	search_timeout_backend_now(void)
+double	search_timeout_work_now(void)
 {
 	return (search_timeout_work_seconds());
-}
-
-int	search_timeout_backend_final(double deadline)
-{
-	return (search_timeout_work_seconds() >= deadline);
 }
 
 int	search_timeout_model_query(int argc, char **argv)
