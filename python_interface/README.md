@@ -122,8 +122,9 @@ atomic flag. Puzzle resets preserve the flag. The C caller serializes solves
 and parameter changes per loaded library.
 
 Run `python -m unittest python_interface.tests.test_interface -v` after building.
-On Linux, the suite also links a guarded copy of each variant with GNU/ELF
-allocator wrapping. The guards cover direct solver references during calls,
-without interposing the Python runtime or the OS loader. The suite compares CLI
+On ELF platforms with `nm`, the suite checks that no built library imports
+an allocator, `exit` or `abort`. On Linux, it also links a guarded copy of each
+variant that wraps `clock_gettime` to inject clock failures and stops at fixed
+points during calls. The suite compares CLI
 results, checks invalid inputs and buffer reuse, and exercises stops in search
 and between rows.

@@ -360,9 +360,33 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         self.assertFalse(s.request_stop())
         self.assertEqual(s.solve(bytes(8)).rows[0].status, Status.LIMIT)
 
+    @unittest.skipUnless(shutil.which("nm"), "nm required")
+    def test_libraries_import_no_allocator_or_exit(self):
+        # Static evidence covering every code path: under -flto the runtime
+        # guard below cannot see allocator calls (see allocator_guard.c).
+        forbidden = {"malloc", "calloc", "realloc", "free", "aligned_alloc",
+                     "posix_memalign", "memalign", "valloc", "pvalloc", "strdup",
+                     "strndup", "reallocarray", "exit", "_exit", "_Exit",
+                     "quick_exit", "abort"}
+        for variant in VARIANTS:
+            with self.subTest(variant=variant):
+                library = LIBRARIES / (variant + SUFFIX)
+                with open(library, "rb") as handle:
+                    if handle.read(4) != b"\x7fELF":
+                        self.skipTest("ELF dynamic symbol table required")
+                imported = subprocess.check_output(
+                    ["nm", "-D", "--undefined-only", str(library)], text=True)
+                names = {line.split()[-1].split("@")[0]
+                         for line in imported.splitlines() if line.strip()}
+                self.assertTrue(names, "nm output not parsed")
+                self.assertFalse(forbidden & names, imported)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("nm"),
                          "ELF linker wrapping and nm required")
     def test_allocator_guard_and_fixed_symbols(self):
+        # Runtime fault injection through the wrapped clock_gettime. The
+        # allocator wraps only turn a new allocator reference into a link
+        # error; test_libraries_import_no_allocator_or_exit is the real check.
         directory = self.directory / "guarded"
         names = ("malloc", "calloc", "realloc", "free", "aligned_alloc",
                  "posix_memalign", "strdup", "clock_gettime")

@@ -1,4 +1,8 @@
-"""Run guarded entry points in a subprocess so unexpected allocations abort the test."""
+"""Run guarded entry points in a subprocess with clock fault injection.
+
+Allocator absence is checked statically on the real libraries; see
+allocator_guard.c for why the allocator wraps cannot fire at runtime.
+"""
 import ctypes as C
 import sys
 

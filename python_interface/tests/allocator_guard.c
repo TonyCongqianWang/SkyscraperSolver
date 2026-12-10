@@ -1,4 +1,8 @@
-/* GNU/ELF link-time interposition, scoped to references from the solver. */
+/* GNU/ELF link-time interposition, scoped to references from the solver.
+ * The clock_gettime wrap drives the runtime fault injection below. The
+ * allocator wraps do not reach runtime: the solver references no allocator,
+ * so -flto discards them, and a new reference fails at link time instead.
+ * test_libraries_import_no_allocator_or_exit checks the real libraries. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
 #include <time.h>
