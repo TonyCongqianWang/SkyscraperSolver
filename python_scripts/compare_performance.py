@@ -348,6 +348,15 @@ def main():
         print(f"Loading tuned parameters from: {winners_file}")
         tuned_env = load_tuned_env(winners_file)
 
+    validation_tasks, missing = default_validation_tasks(args.size)
+    if missing:
+        for path in missing:
+            print(f"Error: dataset file not found at {path}", file=sys.stderr)
+        sys.exit(1)
+    if not validation_tasks:
+        print("Error: No validation sets loaded.", file=sys.stderr)
+        sys.exit(1)
+
     tunable = args.tunable
     if tunable is None:
         if tuned_env is not None:
@@ -358,39 +367,29 @@ def main():
         else:
             tunable = BIN_TUNABLE
 
-    work_binary = args.work_binary
-    work_directory = None
-    if work_binary is None:
-        work_binary = BIN_WORK
-        if args.report_work_prediction and tuned_env is not None:
-            # The plain instrumented build ignores tuned_env and would predict
-            # the baseline parameters for both arms.
-            import tempfile
-            from generate_work_calibration_header import build_tuning_solver
-            model, digest = load_model(args.work_model)
-            work_directory = tempfile.TemporaryDirectory(prefix="sky_work_compare_")
-            work_binary = str(build_tuning_solver(model, digest, work_directory.name))
-            print(f"Work predictions use the parameter-override build: {work_binary}")
+    with ExitStack() as stack:
+        work_binary = args.work_binary
+        if work_binary is None:
+            work_binary = BIN_WORK
+            if args.report_work_prediction and tuned_env is not None:
+                # The plain instrumented build ignores tuned_env and would predict
+                # the baseline parameters for both arms.
+                import tempfile
+                from generate_work_calibration_header import build_tuning_solver
+                model, digest = load_model(args.work_model)
+                work_directory = stack.enter_context(
+                    tempfile.TemporaryDirectory(prefix="sky_work_compare_"))
+                work_binary = str(build_tuning_solver(model, digest, work_directory))
+                print(f"Work predictions use the parameter-override build: {work_binary}")
 
-    validation_tasks, missing = default_validation_tasks(args.size)
-    if missing:
-        for path in missing:
-            print(f"Error: dataset file not found at {path}", file=sys.stderr)
-        sys.exit(1)
-    if not validation_tasks:
-        print("Error: No validation sets loaded.", file=sys.stderr)
-        sys.exit(1)
-
-    reports = run_comparison(
-        validation_tasks, args.baseline, tunable, tuned_env,
-        log_path=args.log, use_stdin=not args.no_use_stdin,
-        max_workers=args.max_workers, repeats=args.repeats, warmup=args.warmup,
-        timeout=args.timeout, size=args.size, records_path=args.records,
-        timeout_penalty=args.timeout_penalty, win_tolerance=args.win_tolerance,
-        report_work_prediction=args.report_work_prediction,
-        work_model_path=args.work_model, work_binary=work_binary)
-    if work_directory is not None:
-        work_directory.cleanup()
+        reports = run_comparison(
+            validation_tasks, args.baseline, tunable, tuned_env,
+            log_path=args.log, use_stdin=not args.no_use_stdin,
+            max_workers=args.max_workers, repeats=args.repeats, warmup=args.warmup,
+            timeout=args.timeout, size=args.size, records_path=args.records,
+            timeout_penalty=args.timeout_penalty, win_tolerance=args.win_tolerance,
+            report_work_prediction=args.report_work_prediction,
+            work_model_path=args.work_model, work_binary=work_binary)
     if any(not report['valid'] for report in reports):
         sys.exit(1)
 
