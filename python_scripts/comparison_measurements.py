@@ -68,9 +68,11 @@ END_OF_INSTANCE = b'--- END_OF_INSTANCE ---'
 READ_CHUNK = 65536
 
 
-def _instance_end(data):
-    """Offset just past the end-of-instance marker line, if complete."""
-    start = 0
+def _instance_end(data, start=0):
+    """Offset just past the end-of-instance marker line, if complete.
+
+    start must be the beginning of a line; earlier lines are not checked.
+    """
     while True:
         newline = data.find(b'\n', start)
         if newline < 0:
@@ -95,8 +97,9 @@ def read_instance(proc, timeout):
     pending = getattr(proc, 'pending_output', b'')
     deadline = time.perf_counter() + timeout
     fd = proc.stdout.fileno()
+    scanned = 0
     while True:
-        end = _instance_end(pending)
+        end = _instance_end(pending, scanned)
         if end is not None:
             proc.pending_output = pending[end:]
             return _decode_lines(pending[:end]), 'ok'
@@ -108,6 +111,9 @@ def read_instance(proc, timeout):
         if not chunk:
             proc.pending_output = b''
             return _decode_lines(pending), 'error'
+        # Complete lines are already checked; only rescan the partial tail,
+        # so the total scan cost stays linear in the output size.
+        scanned = pending.rfind(b'\n') + 1
         pending += chunk
 
 

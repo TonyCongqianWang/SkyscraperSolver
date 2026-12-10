@@ -7,7 +7,6 @@ import sys
 import random
 import math
 import argparse
-import select
 import tempfile
 import threading
 from pathlib import Path
@@ -27,7 +26,8 @@ from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, MODE_WEIGHTS,
 from tuning_work_runtime import load_model, parse_record, DEFAULT_MODEL
 from generate_work_calibration_header import build_tuning_solver
 from calibrate_work import build as build_solver
-from comparison_measurements import unrestricted_environment, search_status
+from comparison_measurements import (unrestricted_environment, search_status,
+                                     read_instance)
 from spsa_run_metadata import build_run_metadata, save_run_metadata
 
 # Training timeout scoring matches the default post-tuning PAR-4 policy.
@@ -301,7 +301,6 @@ def run_solver_instance(env, opt, clue, timeout=None):
 
 def read_with_timeout(proc, timeout=TRAINING_TIMEOUT):
     """One instance's output lines, or None on timeout or stream failure."""
-    from comparison_measurements import read_instance
     try:
         lines, status = read_instance(proc, timeout)
     except Exception:
