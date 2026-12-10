@@ -275,8 +275,9 @@ tuning mode until separately validated.
 ## Work-counter terminology and constraint-checking coverage
 
 The `dp_*` and `propagate_dp_update` counters now measure the **exact line
-support** kernel that replaced the visibility DP (#85); the names are kept so
-the 48-counter schema and model file stay valid until the next calibration:
+support** kernel that replaced the visibility DP (#85). The names are kept so
+the 48-counter schema and model file stay valid; the default model is
+calibrated for the kernel:
 `dp_init_call`/`dp_init_write` count one setup per line and its one
 position-set write per height (read straight from the node's line position
 masks), `dp_candidate_check` and `dp_prefix_candidate_scan`

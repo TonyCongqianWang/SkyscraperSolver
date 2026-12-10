@@ -17,10 +17,7 @@
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
-# define FIXED_WORDS 2
-# if MAX_CELL_COUNT > 64 * FIXED_WORDS
-#  error "FIXED_WORDS cannot hold MAX_CELL_COUNT bits"
-# endif
+# define FIXED_WORDS ((MAX_CELL_COUNT + 63) / 64)
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
 # define SCHED_MARK_UNSET 536870912

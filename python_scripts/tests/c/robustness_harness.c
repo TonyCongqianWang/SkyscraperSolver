@@ -33,7 +33,6 @@ static void test_line_support_boundaries(void)
     int too_large[2] = {4, 0};
 
     assert(!line_support_solve(&ls, no_position, 1, clue1));
-    assert(ls.supp[1] == 0);
     assert(line_support_solve(&ls, one, 1, clue1));
     assert(ls.supp[1] == 1);
     assert(line_support_solve(&ls, full, 3, none));

@@ -74,7 +74,7 @@ static void ref_line_single(t_node_state *s, int cell, int val, int col)
             idx = (cell + counter * n) % (n * n);
         else
             idx = (cell / n) * n + (cell + counter) % n;
-        if (is_cell_empty(s, idx) && is_valid_value(s, idx, val))
+        if (!is_cell_fixed(s, idx) && is_valid_value(s, idx, val))
             ref_set_val(s, idx, val);
     }
 }
@@ -106,7 +106,7 @@ static void ref_decrement_cell(t_node_state *s, int cell)
     left = --(g_ref_cells[cell]);
     if (left == 0)
         s->domain.is_invalid = 1;
-    else if (left == 1 && is_cell_empty(s, cell) && !s->domain.is_invalid)
+    else if (left == 1 && !is_cell_fixed(s, cell) && !s->domain.is_invalid)
     {
         ref_set_val(s, cell, g_ref_bounds[cell] & 0x0F);
     }

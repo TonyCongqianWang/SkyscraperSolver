@@ -238,7 +238,7 @@ static void bench_compact(int repeats, int round)
         cell = i % 49;
         value = i % 7 + 1;
         sink += (unsigned long long)(
-            is_cell_empty(&node, cell) &&
+            !is_cell_fixed(&node, cell) &&
             is_valid_value(&node, cell, value));
         barrier(&node);
     }
@@ -579,8 +579,9 @@ static void bench_cache_traversals(int repeats, int round)
  * n * 2^(n - 1) placements; their ratio changes with n. Forward visits are
  * dp_candidate_check with dp_prefix_candidate_scan placements, backward
  * visits propagate_dp_update with dp_suffix_candidate_scan placements. The
- * two visit counters are equal in every solver call, so only these timed
- * experiments can split their merged regression coefficient. */
+ * two visit counters are equal in every solver call that runs the backward
+ * pass, so only these timed experiments can split their merged regression
+ * coefficient. */
 static t_line_support g_bench_ls;
 
 static void bench_dp_affine(int repeats, int round)
