@@ -88,10 +88,9 @@ def main():
             if var_type == "int":
                 formatted_val = str(int(float(raw_val)))
             else:
-                if len(var_name) > 30:
-                    formatted_val = f"{float(raw_val):.8g}"
-                else:
-                    formatted_val = f"{float(raw_val):.15g}"
+                # Same precision as the param_metadata.py default below, so the
+                # C source and the metadata hold the identical value.
+                formatted_val = f"{float(raw_val):.15g}"
                 
             # Regex pattern to match: [static] [const] type name = value;
             pattern = re.compile(rf'((?:static\s+)?(?:const\s+)?{var_type}\s+{var_name}\s*=\s*)([^;]+)(;)')
