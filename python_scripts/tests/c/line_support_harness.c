@@ -10,7 +10,15 @@
  * vector (including empty domains) and every clue pair; larger sizes use a
  * deterministic pseudo-random sample with singleton, full and empty domains
  * mixed in.
+ *
+ * Every case also runs the clue-bound check (check_line_clues) on the same
+ * line. It is a relaxation, so it may accept a line with no valid
+ * permutation, but it must never reject one that has one. On a line of
+ * distinct singletons it is exact, and a clue of 1 (or of the size) must
+ * fail at once when the nearest cell is not empty and cannot hold the
+ * tallest (or the shortest) height.
  */
+#include "constraint_checking.h"
 #include "line_support.h"
 #include <limits.h>
 #include <stdio.h>
@@ -18,10 +26,12 @@
 #include <string.h>
 
 static t_line_support g_ls;
+static t_solver_state g_puzzle;
+static t_node_state g_node;
 static int g_support[MAX_SIZE];
 static int g_perm[MAX_SIZE];
 static int g_feasible;
-static unsigned long long g_cases, g_feasible_cases;
+static unsigned long long g_cases, g_feasible_cases, g_clue_rejections;
 
 static void enumerate(const int *dom, int n, const int *clues, int k, int used)
 {
@@ -94,6 +104,63 @@ static void fail(const char *what, const int *dom, int n, const int *clues)
     exit(1);
 }
 
+/* check_line_clues on the line as line 0 of a solver state over cells
+ * 0..n-1. */
+static int clue_check(const int *dom, int n, const int *clues)
+{
+    t_constraint_pair *pair;
+    int i;
+
+    pair = &g_puzzle.constraint_pairs[0];
+    g_puzzle.size = n;
+    g_puzzle.cur_node = &g_node;
+    g_node.size = n;
+    pair->fwd_val = clues[0];
+    pair->bwd_val = clues[1];
+    for (i = 0; i < n; i++)
+    {
+        pair->grid_indeces[i] = i;
+        g_node.domain.valid_val_bmps[i] = (short)dom[i];
+    }
+    return check_line_clues(&g_puzzle, 0);
+}
+
+/* Whether the bound check must reject the line (g_feasible is set). */
+static int clue_check_must_reject(const int *dom, int n, const int *clues)
+{
+    int i, seen, side, end;
+
+    for (i = 0, seen = 0; i < n; i++)
+    {
+        if (dom[i] == 0 || (dom[i] & (dom[i] - 1)) || (seen & dom[i]))
+            break;
+        seen |= dom[i];
+    }
+    if (i == n)
+        return !g_feasible;
+    for (side = 0; side < 2; side++)
+    {
+        end = side ? dom[n - 1] : dom[0];
+        if (end && clues[side] == 1 && !((end >> (n - 1)) & 1))
+            return 1;
+        if (end && n > 1 && clues[side] == n && !(end & 1))
+            return 1;
+    }
+    return 0;
+}
+
+static void check_clue_bounds(const int *dom, int n, const int *clues)
+{
+    int accepted;
+
+    accepted = clue_check(dom, n, clues);
+    g_clue_rejections += !accepted;
+    if (g_feasible && !accepted)
+        fail("clue-check soundness", dom, n, clues);
+    if (accepted && clue_check_must_reject(dom, n, clues))
+        fail("clue-check bound", dom, n, clues);
+}
+
 static void check(const int *dom, int n, const int *clues)
 {
     int feasible, i;
@@ -110,6 +177,7 @@ static void check(const int *dom, int n, const int *clues)
     }
     feasible = solve(dom, n, clues);
     g_feasible_cases += g_feasible;
+    check_clue_bounds(dom, n, clues);
     if (feasible != g_feasible)
         fail("feasibility", dom, n, clues);
     if (!feasible)
@@ -289,8 +357,7 @@ static void side_table(void)
             if (p > high)
                 right |= 1 << p;
         }
-        if (line_support_sides(mask) != (int)((unsigned int)left
-                                              | ((unsigned int)right << 16)))
+        if (line_support_sides(mask) != ((t_u32)left | ((t_u32)right << 16)))
         {
             fprintf(stderr, "side table entry %d is wrong\n", mask);
             exit(1);
@@ -313,7 +380,8 @@ int main(void)
     for (n = 2; n <= MAX_SIZE; n++)
         feasible_biased(n, samples[n] / 4 + 500);
     stamp_wraparound();
-    printf("line support differential cases: %llu (%llu feasible)\n",
-           g_cases, g_feasible_cases);
+    printf("line support differential cases: %llu (%llu feasible, "
+           "%llu rejected by the clue check)\n",
+           g_cases, g_feasible_cases, g_clue_rejections);
     return 0;
 }
