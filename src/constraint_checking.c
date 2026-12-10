@@ -78,8 +78,8 @@ static int	scan_clue(const unsigned char *span, int size, int clue)
 
 /*
 ** Both clue bounds of a line from one read of its cells; an empty domain
-** reads as lowest size, highest 1. Returns 0 when a clue can no longer be
-** met.
+** reads as lowest size, highest 1. A line without clues passes without
+** reading its cells. Returns 0 when a clue can no longer be met.
 */
 int	check_line_clues(t_solver_state *puzzle, int line)
 {
@@ -90,6 +90,8 @@ int	check_line_clues(t_solver_state *puzzle, int line)
 	int						span;
 
 	pair = &puzzle->constraint_pairs[line];
+	if (pair->fwd_val == 0 && pair->bwd_val == 0)
+		return (1);
 	i = -1;
 	while (++i < puzzle->size)
 	{
