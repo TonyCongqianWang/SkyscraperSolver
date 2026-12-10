@@ -38,6 +38,13 @@ static const char	*g_names[WORK_COUNT] = {
 	"dp_prune_value_scan"
 };
 
+const char	*work_counter_name(t_work_counter counter)
+{
+	if (counter < 0 || counter >= WORK_COUNT)
+		return (NULL);
+	return (g_names[counter]);
+}
+
 void	work_report(unsigned long long solutions, unsigned long long nodes)
 {
 	int	i;

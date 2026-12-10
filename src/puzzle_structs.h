@@ -239,6 +239,7 @@ typedef struct s_solver_state
 	t_node_state			sol_node_storage;
 	t_node_state			*cur_node;
 	t_node_state			*solutions;
+	int						solutions_owned;
 	t_constraint_bounds		constr_bounds;
 	t_node_orders_stack		order_stack;
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];

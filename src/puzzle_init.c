@@ -68,6 +68,17 @@ static void	init_constraints_all(t_solver_state *puzzle, int size)
 
 int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 {
+	if (size < 1 || size > MAX_SIZE
+		|| !init_solution_storage(puzzle, max_sols))
+		return (0);
+	return (init_puzzle_bound(puzzle, size));
+}
+
+/* Allocation-free initialization; storage must already be bound. */
+int	init_puzzle_bound(t_solver_state *puzzle, int size)
+{
+	if (size < 1 || size > MAX_SIZE || !puzzle->solutions)
+		return (0);
 	puzzle->size = size;
 	puzzle->squared_size = size * size;
 	puzzle->given_count = 0;
@@ -77,8 +88,6 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	init_cell_distance_order(puzzle, size);
 	puzzle->constr_max_entropy = size * get_log2_scaled(size)
 		* get_weight_constr(size) / ENTROPY_SCALE;
-	if (!init_solution_storage(puzzle, max_sols))
-		return (0);
 	puzzle->nodes_visited = 0;
 	puzzle->main_nodes_visited = 0;
 	puzzle->prune_runs_count = 0;

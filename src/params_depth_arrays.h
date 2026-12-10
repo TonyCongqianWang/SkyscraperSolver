@@ -55,6 +55,7 @@ int				schedule_int(double value);
 void			compute_catmull_weights(double t, double *w);
 void			init_depth_schedules_at(int d, const double *w);
 void			init_depth_arrays(int size, int squared_size);
+void			invalidate_depth_arrays(void);
 void			ensure_depth_arrays(int size, int squared_size);
 int				effective_depth_bucket(const t_solver_state *puzzle);
 

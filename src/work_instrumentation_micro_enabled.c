@@ -86,6 +86,14 @@ void	work_micro_reset(void)
 	}
 }
 
+void	work_micro_get(t_work_counter counter, unsigned long long values[4])
+{
+	values[0] = g_calls[counter];
+	values[1] = g_samples[counter];
+	values[2] = g_ticks[counter];
+	values[3] = g_volumes[counter];
+}
+
 void	work_micro_report(void)
 {
 	int	i;

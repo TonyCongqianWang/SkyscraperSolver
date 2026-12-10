@@ -71,6 +71,9 @@ void				work_micro_begin(t_work_counter counter);
 void				work_micro_end(t_work_counter counter);
 void				work_micro_reset(void);
 void				work_micro_report(void);
+void				work_micro_get(t_work_counter counter,
+						unsigned long long values[4]);
+const char			*work_counter_name(t_work_counter counter);
 void				work_dp_init(int size);
 void				work_reset(void);
 void				work_add(t_work_counter counter, unsigned long long amount);
