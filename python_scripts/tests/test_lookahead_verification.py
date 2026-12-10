@@ -19,7 +19,7 @@ class LookaheadVerificationTests(unittest.TestCase):
             harness = ROOT / "python_scripts/tests/c/lookahead_verification_harness.c"
             compiled = link_harness(harness, binary, link_flags=[
                 "-Wl,--wrap=process_constraint",
-                "-Wl,--wrap=check_active_constr"])
+                "-Wl,--wrap=check_line_clues"])
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
                                     text=True, timeout=90)

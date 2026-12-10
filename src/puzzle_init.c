@@ -73,7 +73,6 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	puzzle->nodes_visited = 0;
 	puzzle->main_nodes_visited = 0;
 	puzzle->prune_runs_count = 0;
-	puzzle->constr_bounds.size = size;
 	init_order_stacks(puzzle);
 	puzzle->node_stack_top = 0;
 	puzzle->cur_node = &puzzle->node_stack[0];
