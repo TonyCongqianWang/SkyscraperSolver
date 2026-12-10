@@ -168,7 +168,7 @@ Validation output, node counts and all 48 work counters are identical to the bas
   | Size 9 L3 | 27.6% → 20.3% | 12.2% → 8.9% |
 
   Both groups shrink against the rest of the search, as expected. The split between the check counters and the other per-line counters is only weakly identified: the per-seed cost of `dirty_constraint_enqueue`, for example, ranges from 0 to 1.9e-8 s. The models' totals and rankings are what the held-out scores validate, not this split.
-- **Tuned gates.** The sweep-1/2 winners in #107 were chosen under the old costs, so they should be revalidated under the recalibrated model.
+- **Tuned gates.** The sweep-1/2 winners in #107 were chosen under the old costs. They are kept as they are; later tuning runs will use the recalibrated model.
 - **Micro bench.** The controlled bench times `check_line_clues` (affine over line size) and `scan_cell` (one unplaced cell). The `dp_*` sections are unchanged.
 
 ## Summary
