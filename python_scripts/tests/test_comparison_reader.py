@@ -112,3 +112,9 @@ class ChunkedReaderTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_lines_split_on_newline_only():
+    data = b'Nodes visited: 3\rjunk\x0cX\n\xe2\x80\xa8tail'
+    assert comparison_measurements._decode_lines(data) == [
+        'Nodes visited: 3\rjunk\x0cX\n', '\u2028tail']

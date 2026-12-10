@@ -83,7 +83,10 @@ def _instance_end(data, start=0):
 
 
 def _decode_lines(data):
-    return data.decode('utf-8', errors='replace').splitlines(keepends=True)
+    # Split on '\n' only, as readline() did; str.splitlines() also splits on
+    # '\r', '\f', '\x1c'-'\x1e', '\x85' and U+2028/U+2029.
+    return re.findall(r'[^\n]*\n|[^\n]+\Z',
+                      data.decode('utf-8', errors='replace'))
 
 
 def read_instance(proc, timeout):
