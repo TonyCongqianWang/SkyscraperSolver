@@ -68,7 +68,10 @@ t_search_result	process_search_frame(t_solver_state *puzzle, int *d,
 		init_node_transition(&frames[*d].next);
 	if (!try_select_transition(puzzle, &frames[*d].next))
 	{
-		finish_candidate_search(&frames[*d].node_sols, puzzle->cur_node);
+		if (puzzle->search_failed)
+			frames[*d].node_sols.exhausted = 0;
+		else
+			finish_candidate_search(&frames[*d].node_sols, puzzle->cur_node);
 		return (check_backtrack(puzzle, d, start_d, frames));
 	}
 	execute_search_transition(puzzle, d, frames);

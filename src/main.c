@@ -19,6 +19,7 @@
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
 #include "search_timeout_backend.h"
+#include "search_timeout.h"
 
 int	main(int argc, char **argv)
 {
@@ -27,6 +28,11 @@ int	main(int argc, char **argv)
 
 	if (search_timeout_model_query(argc, argv))
 		return (0);
+	if (!search_timeout_configure_from_env())
+	{
+		print_error("Invalid search timeout configuration or clock failure");
+		return (1);
+	}
 	if (has_stdin_flag(argc, argv))
 		return (run_stdin_mode(argc, argv));
 	work_reset();

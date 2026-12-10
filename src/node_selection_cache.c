@@ -13,9 +13,8 @@
 #include "node_selection_cache.h"
 #include "node_selection_eval.h"
 #include "node_selection_score.h"
-#include <stdlib.h>
 
-void	isolate_node_order(t_solver_state *puzzle)
+int	isolate_node_order(t_solver_state *puzzle)
 {
 	t_node_state	*n;
 	t_node_order	*parent;
@@ -23,15 +22,20 @@ void	isolate_node_order(t_solver_state *puzzle)
 	n = puzzle->cur_node;
 	parent = n->order_cache;
 	if (parent->state.build_depth == n->tree.depth)
-		return ;
-	if (++puzzle->order_stack.top_idx >= MAX_STACK_DEPTH)
-		exit(1);
+		return (1);
+	if (puzzle->order_stack.top_idx + 1 >= MAX_STACK_DEPTH)
+	{
+		puzzle->search_failed = 1;
+		return (0);
+	}
+	puzzle->order_stack.top_idx++;
 	n->order_cache = &puzzle->order_stack
 		.orders[puzzle->order_stack.top_idx];
 	copy_node_order(n->order_cache, parent);
 	n->order_cache->state.build_depth = n->tree.depth;
 	if (puzzle->order_stack.top_idx > puzzle->order_stack.built_top)
 		puzzle->order_stack.built_top = puzzle->order_stack.top_idx;
+	return (1);
 }
 
 void	build_node_order(t_solver_state *puzzle, t_node_select_config *config)
@@ -40,7 +44,8 @@ void	build_node_order(t_solver_state *puzzle, t_node_select_config *config)
 	t_node_order	*cache;
 	int				i;
 
-	isolate_node_order(puzzle);
+	if (!isolate_node_order(puzzle))
+		return ;
 	node = puzzle->cur_node;
 	cache = node->order_cache;
 	if (cache->state.refresh_entropy[ORDER_COMPACT] < 0)

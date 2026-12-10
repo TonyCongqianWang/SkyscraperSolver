@@ -54,6 +54,8 @@ int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)
 	refresh_stale = (node->search_policy.branch.cache_refresh
 			== CACHE_REFRESH_STALE);
 	rebuild_cache_if_stale(puzzle, &config, refresh_stale);
+	if (puzzle->search_failed)
+		return (0);
 	if (node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD)
 		return (get_next_lookahead(puzzle, next));
 	return (get_best_from_cache(puzzle, next, &config));
