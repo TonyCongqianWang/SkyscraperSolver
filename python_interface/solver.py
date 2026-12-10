@@ -127,6 +127,9 @@ class Workspace:
         self._library = library
         self._workspace = _aligned_buffer(dll.sky_workspace_size(), dll.sky_workspace_alignment())
         self._scratch = _aligned_buffer(scratch_size, dll.sky_scratch_alignment())
+        storage = _pointer(self._workspace)
+        if dll.sky_workspace_init(storage.data, storage.bytes):
+            raise RuntimeError("Could not initialize the solver workspace")
 
 
 def _input(value, name):
@@ -167,8 +170,12 @@ class _Library:
         self.solve_lock = threading.Lock()
         self.stop_lock = threading.Lock()
         self.active = None
+        dll.sky_abi_version.argtypes = ()
+        dll.sky_abi_version.restype = C.c_uint32
+        if dll.sky_abi_version() != 2:
+            raise RuntimeError("Incompatible solver ABI. Rebuild the shared libraries.")
         signatures = [
-            ("abi_version", C.c_uint32, ()), ("capabilities", C.c_uint32, ()),
+            ("capabilities", C.c_uint32, ()),
             ("max_size", C.c_uint32, ()),
             ("scratch_size", C.c_size_t, (C.c_uint64,)),
             ("work_name", C.c_char_p, (C.c_size_t,)),
@@ -179,7 +186,8 @@ class _Library:
             ("parameter_default", C.c_double, (C.c_size_t,)),
             ("set_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
             ("reset_parameters", C.c_int, ()),
-            ("request_stop", None, ()), ("clear_stop", None, ()),
+            ("workspace_init", C.c_int, (C.c_void_p, C.c_size_t)),
+            ("request_stop", None, (C.c_void_p,)), ("clear_stop", None, (C.c_void_p,)),
             ("solve_batch", C.c_int, (C.POINTER(_Batch), C.POINTER(C.c_size_t))),
         ]
         for name in ("workspace_size", "workspace_alignment", "scratch_alignment",
@@ -189,7 +197,7 @@ class _Library:
             function = getattr(dll, "sky_" + name)
             function.restype = result
             function.argtypes = arguments
-        if (dll.sky_abi_version() != 1 or dll.sky_result_size() != C.sizeof(Row)
+        if (dll.sky_result_size() != C.sizeof(Row)
                 or dll.sky_batch_size() != C.sizeof(_Batch)):
             raise RuntimeError("Incompatible solver ABI")
         self.flags = dll.sky_capabilities()
@@ -203,18 +211,22 @@ class _Library:
 
     def request_stop(self, batch=None):
         with self.stop_lock:
-            if self.active is None or (batch is not None and batch is not self.active):
+            if self.active is None:
                 return False
-            self.dll.sky_request_stop()
+            identity, workspace = self.active
+            if batch is not None and batch is not identity:
+                return False
+            self.dll.sky_request_stop(workspace)
             return True
 
     def solve(self, batch, token):
         processed = C.c_size_t()
         identity = object()
         bound = False
+        workspace = batch.workspace.data
         with self.stop_lock:
-            self.dll.sky_clear_stop()
-            self.active = identity
+            self.dll.sky_clear_stop(workspace)
+            self.active = (identity, workspace)
         try:
             if token is not None:
                 token._bind(lambda: self.request_stop(identity))
@@ -227,7 +239,7 @@ class _Library:
                 token._unbind()
             with self.stop_lock:
                 self.active = None
-                self.dll.sky_clear_stop()
+                self.dll.sky_clear_stop(workspace)
 
 
 _libraries = {}

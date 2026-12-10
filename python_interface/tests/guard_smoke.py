@@ -4,6 +4,7 @@ import sys
 
 from python_interface import Cancellation, Solver, Status
 from python_interface.build import VARIANTS
+from python_interface.solver import _pointer
 
 
 def main(directory):
@@ -21,26 +22,29 @@ def main(directory):
         cancellation.request_stop()
         assert solver.solve(bytes(8), cancellation=cancellation).processed == 0
         dll = solver._library.dll
-        dll.guard_mode.argtypes = [C.c_int]
+        dll.guard_mode.argtypes = [C.c_int, C.c_void_p]
+        storage = _pointer(workspace._workspace)
         dll.guard_mode.restype = None
         dll.guard_at_stop.argtypes = []
         dll.guard_at_stop.restype = C.c_ulonglong
         # The third wall clock read is after the first row's search and
         # before the next row is started.
-        dll.guard_mode(3)
-        two_rows = solver.solve_batch(bytes(16), size=2, timing=True, max_solutions=0)
+        dll.guard_mode(3, storage.data)
+        two_rows = solver.solve_batch(bytes(16), size=2, timing=True, max_solutions=0,
+                                      workspace=workspace)
         assert [row.status for row in two_rows.rows] == [Status.COMPLETE, Status.UNPROCESSED]
         assert two_rows.processed == 1
-        dll.guard_mode(-3)
+        dll.guard_mode(-3, storage.data)
         assert solver.solve(bytes(8), timing=True).rows[0].status == Status.ERROR
-        dll.guard_mode(0)
+        dll.guard_mode(0, storage.data)
         if variant == "work_timing_tunable":
-            dll.guard_mode(-2)
-            assert solver.solve(bytes(36), micro=True).rows[0].status == Status.ERROR
+            dll.guard_mode(-2, storage.data)
+            assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
             # Signal during an instrumented nested probe. The work done after
             # the signal must reach the next existing outer DFS checkpoint.
-            dll.guard_mode(-1)
-            hard = solver.solve(bytes(36), max_solutions=0, micro=True, work=True)
+            dll.guard_mode(-1, storage.data)
+            hard = solver.solve(bytes(36), max_solutions=0, micro=True, work=True,
+                                workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED
             assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT

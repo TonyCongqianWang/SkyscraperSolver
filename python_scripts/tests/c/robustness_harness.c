@@ -1,4 +1,6 @@
 #include "puzzle_init.h"
+#include "puzzle_solver.h"
+#include "search_timeout.h"
 #include "prune_check_constr.h"
 #include "node_selection_score.h"
 #include "node_selection_transition.h"
@@ -66,11 +68,39 @@ static void test_storage_overflow(void)
     assert(g_puzzle.solutions == &g_puzzle.sol_node_storage);
 }
 
+static void test_solver_owned_stop(void)
+{
+    t_search_stop other_stop;
+
+    assert(init_puzzle(&g_puzzle, 4, 1));
+    search_stop_init(&other_stop);
+    search_request_stop(&g_puzzle.stop);
+    reset_instance_state(&g_puzzle);
+    assert(search_stop_requested(&g_puzzle.stop));
+    assert(!search_stop_requested(&other_stop));
+
+    assert(bind_solution_storage(&g_puzzle, 1, &g_puzzle.sol_node_storage,
+                                 sizeof(g_puzzle.sol_node_storage)));
+    assert(init_puzzle_bound(&g_puzzle, 4));
+    assert(solve_puzzle(&g_puzzle, -1) == 0);
+    assert(search_timeout_stopped());
+
+    reset_instance_state(&g_puzzle);
+    search_clear_stop(&g_puzzle.stop);
+    assert(bind_solution_storage(&g_puzzle, 1, &g_puzzle.sol_node_storage,
+                                 sizeof(g_puzzle.sol_node_storage)));
+    assert(init_puzzle_bound(&g_puzzle, 4));
+    assert(solve_puzzle(&g_puzzle, -1) == 1);
+    assert(!search_timeout_stopped());
+    free_solution_storage(&g_puzzle);
+}
+
 int main(void)
 {
     test_exact_width_types();
     test_dp_unreachable_masks();
     test_one_cell_scores();
     test_storage_overflow();
+    test_solver_owned_stop();
     return (0);
 }

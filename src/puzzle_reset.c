@@ -15,9 +15,9 @@
 #include <string.h>
 
 /*
-** Clear everything except the order cache slots (about 4.5 MB of the
-** state). init_order_stacks resets each slot's state and count, and order
-** entries are only read below their count, so the stale arrays are inert.
+** Preserve the stop flag so a concurrent request survives setup. Clear the
+** puzzle data while skipping the order cache slots (about 4.5 MB).
+** init_order_stacks resets their metadata before use.
 */
 void	reset_instance_state(t_solver_state *puzzle)
 {
@@ -27,7 +27,7 @@ void	reset_instance_state(t_solver_state *puzzle)
 	start = offsetof(t_solver_state, order_stack);
 	end = start + sizeof(puzzle->order_stack);
 	memset(puzzle, 0, start);
-	memset((char *)puzzle + end, 0, sizeof(*puzzle) - end);
+	memset((char *)puzzle + end, 0, offsetof(t_solver_state, stop) - end);
 	puzzle->order_stack.top_idx = 0;
 	puzzle->order_stack.built_top = 0;
 }

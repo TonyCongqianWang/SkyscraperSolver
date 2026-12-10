@@ -19,6 +19,7 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	if (size < 1 || size > MAX_SIZE
 		|| !init_solution_storage(puzzle, max_sols))
 		return (0);
+	search_stop_init(&puzzle->stop);
 	return (init_puzzle_bound(puzzle, size));
 }
 

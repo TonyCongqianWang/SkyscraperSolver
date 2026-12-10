@@ -78,7 +78,7 @@ def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldf
     registry.write_text(registry_source, encoding="utf-8")
     compiler = shlex.split(os.environ.get("CC", "gcc"))
     flags = ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-             "-fvisibility=hidden", "-DPYTHON_INTERFACE"]
+             "-fvisibility=hidden"]
     if sys.platform != "win32":
         flags.append("-fPIC")
     flags += shlex.split(os.environ.get("CFLAGS", "")) + list(extra_cflags)

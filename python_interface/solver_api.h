@@ -8,7 +8,7 @@
 # define SKY_API __attribute__((visibility("default")))
 #endif
 
-/* ABI v1. All buffers are caller-owned, aligned and nonoverlapping.
+/* ABI v2. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length. */
 enum sky_status {
     SKY_UNPROCESSED = 0, SKY_COMPLETE = 1, SKY_LIMIT = 2,
@@ -39,8 +39,12 @@ SKY_API size_t sky_batch_size(void);
 SKY_API size_t sky_work_count(void);
 SKY_API const char *sky_work_name(size_t index);
 SKY_API uint64_t sky_micro_ticks_per_second(void);
-SKY_API void sky_request_stop(void);
-SKY_API void sky_clear_stop(void);
+/* Initialize once before any solve or stop call on this workspace. */
+SKY_API int sky_workspace_init(void *workspace, size_t bytes);
+/* The pointer must refer to an initialized workspace. These are atomic
+ * operations and may be called concurrently with sky_solve_batch. */
+SKY_API void sky_request_stop(void *workspace);
+SKY_API void sky_clear_stop(void *workspace);
 /* Return 0 on success (including cancellation); -1 on invalid batch.
  * Results of rows not started are marked UNPROCESSED. */
 SKY_API int sky_solve_batch(const sky_batch *batch, size_t *processed);

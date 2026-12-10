@@ -229,6 +229,30 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(run(C.byref(args), overlap), -1)
         self.assertEqual(run(C.byref(args), C.byref(processed)), 0)
 
+    def test_c_abi_stop_is_workspace_local(self):
+        solver = self.solver()
+        dll = solver._library.dll
+        workspace_a = solver.make_workspace()
+        workspace_b = solver.make_workspace()
+        clues = _aligned_buffer(8, 1)
+        results = _aligned_buffer(C.sizeof(Row), C.alignment(Row))
+        processed = C.c_size_t()
+
+        def run(workspace):
+            batch = _Batch(1, 2, 0, 1, _pointer(workspace._workspace),
+                           _pointer(workspace._scratch), _pointer(clues), _Buffer(),
+                           _pointer(results), _Buffer(), _Buffer(), _Buffer())
+            self.assertEqual(dll.sky_solve_batch(C.byref(batch), C.byref(processed)), 0)
+            return processed.value, Row.from_buffer(results).status
+
+        pointer_a = _pointer(workspace_a._workspace).data
+        dll.sky_request_stop(pointer_a)
+        self.assertEqual(run(workspace_a), (0, Status.UNPROCESSED))
+        self.assertEqual(run(workspace_b), (1, Status.LIMIT))
+        self.assertEqual(run(workspace_a), (0, Status.UNPROCESSED))
+        dll.sky_clear_stop(pointer_a)
+        self.assertEqual(run(workspace_a), (1, Status.LIMIT))
+
     def test_parameters_are_atomic_and_shared_per_variant(self):
         s = self.solver("work_tunable")
         same = self.solver("work_tunable")

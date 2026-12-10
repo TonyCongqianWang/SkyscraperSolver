@@ -10,33 +10,24 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "search_timeout.h"
+#include "search_stop.h"
 
-#ifdef PYTHON_INTERFACE
-# include <stdatomic.h>
-
-static atomic_int	g_stop_requested;
-
-void	search_request_stop(void)
+void	search_stop_init(t_search_stop *stop)
 {
-	atomic_store_explicit(&g_stop_requested, 1, memory_order_relaxed);
+	atomic_init(&stop->requested, 0);
 }
 
-void	search_clear_stop(void)
+void	search_request_stop(t_search_stop *stop)
 {
-	atomic_store_explicit(&g_stop_requested, 0, memory_order_relaxed);
+	atomic_store_explicit(&stop->requested, 1, memory_order_relaxed);
 }
 
-int	search_stop_requested(void)
+void	search_clear_stop(t_search_stop *stop)
 {
-	return (atomic_load_explicit(&g_stop_requested, memory_order_relaxed));
+	atomic_store_explicit(&stop->requested, 0, memory_order_relaxed);
 }
 
-#else
-
-int	search_stop_requested(void)
+int	search_stop_requested(const t_search_stop *stop)
 {
-	return (0);
+	return (atomic_load_explicit(&stop->requested, memory_order_relaxed));
 }
-
-#endif

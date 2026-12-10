@@ -116,8 +116,10 @@ use disjoint buffers.
 and output memory and may reuse it across calls. Native code borrows it for the
 duration of each call and performs no heap allocation. Use the reported sizes
 and alignments, and pass the batch descriptor and processed count in separate
-storage. The C caller serializes solves and parameter changes per loaded
-library and controls the atomic stop flag independently.
+storage. Initialize the workspace once with `sky_workspace_init` before using
+it. Pass that workspace to `sky_request_stop` or `sky_clear_stop` to control its
+atomic flag. Puzzle resets preserve the flag. The C caller serializes solves
+and parameter changes per loaded library.
 
 Run `python -m unittest python_interface.tests.test_interface -v` after building.
 On Linux, the suite also links a guarded copy of each variant with GNU/ELF

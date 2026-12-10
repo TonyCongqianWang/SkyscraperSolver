@@ -20,24 +20,28 @@ int __wrap_posix_memalign(void **ptr, size_t alignment, size_t size)
 }
 char *__wrap_strdup(const char *text) { (void)text; abort(); }
 
-static int mode;
-static unsigned long long at_stop;
+static struct {
+    int mode;
+    void *workspace;
+    unsigned long long at_stop;
+} guard;
 
-SKY_API void guard_mode(int value)
+SKY_API void guard_mode(int value, void *workspace)
 {
-    mode = value;
-    at_stop = 0;
+    guard.mode = value;
+    guard.workspace = workspace;
+    guard.at_stop = 0;
 }
 
-SKY_API unsigned long long guard_at_stop(void) { return at_stop; }
+SKY_API unsigned long long guard_at_stop(void) { return guard.at_stop; }
 
 int __real_clock_gettime(clockid_t clock, struct timespec *value);
 int __wrap_clock_gettime(clockid_t clock, struct timespec *value)
 {
-    if (mode > 0 && clock == CLOCK_MONOTONIC && --mode == 0)
-        sky_request_stop();
-    if ((mode == -2 && clock == CLOCK_PROCESS_CPUTIME_ID)
-        || (mode == -3 && clock == CLOCK_MONOTONIC))
+    if (guard.mode > 0 && clock == CLOCK_MONOTONIC && --guard.mode == 0)
+        sky_request_stop(guard.workspace);
+    if ((guard.mode == -2 && clock == CLOCK_PROCESS_CPUTIME_ID)
+        || (guard.mode == -3 && clock == CLOCK_MONOTONIC))
         return -1;
     return __real_clock_gettime(clock, value);
 }
@@ -46,11 +50,11 @@ __attribute__((no_instrument_function))
 void __cyg_profile_func_enter(void *function, void *caller)
 {
     (void)caller;
-    if (mode == -1 && function == (void *)search_probe)
+    if (guard.mode == -1 && function == (void *)search_probe)
     {
-        mode = 0;
-        at_stop = work_get(WORK_ASSIGNMENT);
-        sky_request_stop();
+        guard.mode = 0;
+        guard.at_stop = work_get(WORK_ASSIGNMENT);
+        sky_request_stop(guard.workspace);
     }
 }
 

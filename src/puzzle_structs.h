@@ -14,6 +14,7 @@
 # define PUZZLE_STRUCTS_H
 # include "strategy_config.h"
 # include "types.h"
+# include "search_stop.h"
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
@@ -250,6 +251,8 @@ typedef struct s_solver_state
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
+	/* Keep last so puzzle reset leaves this member untouched. */
+	t_search_stop			stop;
 }		t_solver_state;
 
 #endif

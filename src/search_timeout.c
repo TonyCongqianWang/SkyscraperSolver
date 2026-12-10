@@ -45,11 +45,11 @@ void	search_timeout_init(void)
 	}
 }
 
-int	search_timeout_check(t_node_count main_nodes)
+int	search_timeout_check(t_node_count main_nodes, const t_search_stop *stop)
 {
 	double	now;
 
-	if (search_stop_requested())
+	if (search_stop_requested(stop))
 		g_stopped = 1;
 	if (g_stopped || g_error)
 		return (1);

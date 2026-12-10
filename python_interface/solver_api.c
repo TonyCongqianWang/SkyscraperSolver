@@ -12,7 +12,7 @@
 # include <windows.h>
 #endif
 
-uint32_t sky_abi_version(void) { return 1; }
+uint32_t sky_abi_version(void) { return 2; }
 uint32_t sky_capabilities(void)
 {
     uint32_t flags = 0;
@@ -52,8 +52,17 @@ const char *sky_work_name(size_t index)
 #endif
     return NULL;
 }
-void sky_request_stop(void) { search_request_stop(); }
-void sky_clear_stop(void) { search_clear_stop(); }
+void sky_request_stop(void *workspace)
+{
+    t_solver_state *puzzle = workspace;
+    search_request_stop(&puzzle->stop);
+}
+
+void sky_clear_stop(void *workspace)
+{
+    t_solver_state *puzzle = workspace;
+    search_clear_stop(&puzzle->stop);
+}
 
 static uint64_t now_ns(void)
 {
@@ -90,6 +99,17 @@ static int buffer_ok(sky_buffer b, size_t count, size_t stride,
     return product(count, stride, &required) && b.bytes >= required
         && (uintptr_t)b.data % alignment == 0
         && b.bytes <= UINTPTR_MAX - (uintptr_t)b.data;
+}
+
+int sky_workspace_init(void *workspace, size_t bytes)
+{
+    const sky_buffer buffer = {workspace, bytes};
+    t_solver_state *puzzle = workspace;
+
+    if (!buffer_ok(buffer, 1, sizeof(*puzzle), _Alignof(t_solver_state), 0))
+        return -1;
+    search_stop_init(&puzzle->stop);
+    return 0;
 }
 
 static int disjoint(const sky_buffer *buffers, size_t count)
@@ -241,13 +261,16 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
 int sky_solve_batch(const sky_batch *b, size_t *processed)
 {
     size_t row, grid_stride;
+    const t_solver_state *puzzle;
+
     if (!valid_batch(b, processed, &grid_stride))
         return -1;
     *processed = 0;
     if (!b->count)
         return 0;
     memset(b->results.data, 0, b->count * sizeof(sky_result));
-    for (row = 0; row < b->count && !search_stop_requested(); ++row)
+    puzzle = b->workspace.data;
+    for (row = 0; row < b->count && !search_stop_requested(&puzzle->stop); ++row)
     {
         solve_row(b, row, grid_stride);
         *processed = row + 1;
