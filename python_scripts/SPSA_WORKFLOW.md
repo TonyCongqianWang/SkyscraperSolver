@@ -252,6 +252,16 @@ scores, selected values, source/binary hashes, and completion/comparison status.
 Winners can be applied with `python_scripts/apply_winners.py`; sweeps do not
 change defaults automatically.
 
+Several complete runs of one mode from the same start (for example, different
+seeds) can be combined with `python_scripts/aggregate_runs.py`, which shrinks
+their mean displacement towards the start with positive-part James-Stein and
+writes one winner file plus a JSON report. Displacements are measured in each
+optimizer's own step unit: perturbation widths
+`(value − start) / ((max − min) × perturb_scale)` for sweeps (sidecar
+`optimizer: coordinate_sweep`) and range units `(value − start) / (max − min)`
+for SPSA (sidecar without `optimizer`). A mode that mixes sweep and SPSA runs is
+rejected.
+
 Without `--no-compare`, the script invokes the same training-first-10% and full
 validation comparisons as SPSA, for each applicable size. Math7 compares both
 solution modes on le7 training and validation sets. Size 8 compares both

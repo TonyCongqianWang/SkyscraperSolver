@@ -3,8 +3,16 @@
 
 Each run (a sweep or SPSA winner file with its JSON sidecar) moves the
 parameters of one mode away from a shared start. Displacements are measured in
-perturbation widths, (value - start) / ((max - min) * perturb_scale), so that
-every coordinate has a comparable scale. For one cohort of K runs over p
+the unit in which the optimizer's steps, and so its noise, are roughly equal
+across coordinates:
+
+  * coordinate sweeps (sidecar optimizer='coordinate_sweep') use perturbation
+    widths, (value - start) / ((max - min) * perturb_scale), the sweep grid unit;
+  * SPSA runs (sidecar without an optimizer key) use range units,
+    (value - start) / (max - min), the normalised theta that SPSA steps in.
+
+The shrunk mean is converted back with the same unit. All runs of one mode must
+come from the same optimizer. For one cohort of K runs over p
 parameters, the per-parameter mean displacement is shrunk towards zero (no
 change) by
 
@@ -16,8 +24,9 @@ estimator of the mean displacement under a common per-coordinate noise level.
 Cohorts with fewer than three parameters or two runs fall back to the plain
 mean (c = 1) and are labelled as such.
 
-Runs are grouped by mode and start values; disjoint modes are merged into one
-winner file that apply_winners.py accepts.
+Runs are grouped by mode. The runs of one mode must share their optimizer,
+parameter set and start values; disjoint modes are merged into one winner file
+that apply_winners.py accepts.
 """
 import argparse
 import json
@@ -33,6 +42,8 @@ if SCRIPT_DIR not in sys.path:
 from param_metadata import PARAM_METADATA, PARAM_CONSTRAINTS
 
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
+SWEEP, SPSA = 'coordinate_sweep', 'spsa'
+UNITS = {SWEEP: 'perturbation widths', SPSA: 'range units'}
 
 
 def parse_winner_values(path):
@@ -59,25 +70,33 @@ def load_run(path):
         raise ValueError(f'{path}: winner lacks active parameters {missing}')
     start = {n: float(metadata['initial_parameters'][n]) for n in active}
     mode = metadata.get('mode') or f"{metadata.get('tune_mode')}-s{metadata.get('size')}"
+    optimizer = metadata.get('optimizer', SPSA)
+    if optimizer not in UNITS:
+        raise ValueError(f'{path}: unknown optimizer {optimizer!r}')
     return dict(path=str(path), mode=str(mode), seed=metadata.get('seed'),
-                start=start, values={n: values[n] for n in active})
+                optimizer=optimizer, start=start, values={n: values[n] for n in active})
 
 
-def width(name):
+def width(name, optimizer=SWEEP):
+    """Displacement unit: a perturbation width for sweeps, the range for SPSA."""
     _, low, high, _, _, scale = PARAMETERS[name]
-    return (high - low) * scale
+    return (high - low) * (scale if optimizer == SWEEP else 1.0)
 
 
 def cohorts(runs):
     groups = {}
     for run in runs:
-        key = (run['mode'], tuple(sorted(run['start'].items())))
-        groups.setdefault(key, []).append(run)
-    modes = [key[0] for key in groups]
-    if len(set(modes)) != len(modes):
-        raise ValueError('Runs of one mode start from different values; '
-                         'aggregate them separately')
-    return [(key[0], members) for key, members in groups.items()]
+        groups.setdefault(run['mode'], []).append(run)
+    for mode, members in groups.items():
+        if any(sorted(run['start']) != sorted(members[0]['start']) for run in members):
+            raise ValueError(f'{mode}: runs tune different parameter sets')
+        if any(run['start'] != members[0]['start'] for run in members):
+            raise ValueError(f'{mode}: runs start from different values; '
+                             'aggregate them separately')
+        if any(run['optimizer'] != members[0]['optimizer'] for run in members):
+            raise ValueError(f'{mode}: mixes SPSA and coordinate-sweep runs, whose '
+                             'displacement units differ; aggregate them separately')
+    return list(groups.items())
 
 
 def shrinkage(displacements):
@@ -117,13 +136,13 @@ def aggregate(runs):
     merged, report = {}, []
     for mode, members in cohorts(runs):
         names = sorted(members[0]['start'])
-        if any(sorted(run['start']) != names for run in members):
-            raise ValueError(f'{mode}: runs tune different parameter sets')
-        rows = [[(run['values'][n] - run['start'][n]) / width(n) for n in names]
+        optimizer = members[0]['optimizer']
+        unit = {n: width(n, optimizer) for n in names}
+        rows = [[(run['values'][n] - run['start'][n]) / unit[n] for n in names]
                 for run in members]
         mean, factor, noise, method = shrinkage(rows)
         start = members[0]['start']
-        values = project({n: start[n] + factor * m * width(n)
+        values = project({n: start[n] + factor * m * unit[n]
                           for n, m in zip(names, mean)})
         overlap = set(values) & set(merged)
         if overlap:
@@ -133,7 +152,7 @@ def aggregate(runs):
                   if len(rows) > 1 else None for i in range(len(names))]
         report.append(dict(
             mode=mode, runs=[r['path'] for r in members], seeds=[r['seed'] for r in members],
-            method=method, factor=factor, noise_variance=noise,
+            optimizer=optimizer, unit=UNITS[optimizer], method=method, factor=factor, noise_variance=noise,
             parameters={n: dict(start=start[n], mean_displacement=mean[i],
                                 run_sd=spread[i], final=values[n],
                                 runs=[row[i] for row in rows])
@@ -144,8 +163,9 @@ def aggregate(runs):
 def format_report(report):
     lines = []
     for cohort in report:
-        lines.append(f"{cohort['mode']}: {len(cohort['runs'])} runs, {cohort['method']}, "
-                     f"shrink factor {cohort['factor']:.3f}")
+        lines.append(f"{cohort['mode']}: {len(cohort['runs'])} {cohort['optimizer']} runs, "
+                     f"{cohort['method']}, shrink factor {cohort['factor']:.3f}, "
+                     f"displacements in {cohort['unit']}")
         for name, row in cohort['parameters'].items():
             sd = '-' if row['run_sd'] is None else f"{row['run_sd']:.2f}"
             moves = ' '.join(f'{x:+.2f}' for x in row['runs'])
