@@ -14,8 +14,9 @@
 #include "search_context.h"
 #include "tree_search.h"
 #include "solution_storage.h"
+#include "fixed_cells.h"
 
-static void	save_probe_base_vals(t_node_state *node)
+static void	save_probe_base_fixed(t_node_state *node)
 {
 	t_lookahead_ctx	*ctx;
 	int				i;
@@ -24,8 +25,8 @@ static void	save_probe_base_vals(t_node_state *node)
 	if (!ctx || ctx->probe_pass != LOOKAHEAD_POS)
 		return ;
 	i = -1;
-	while (++i < MAX_CELL_COUNT)
-		ctx->probe_base_vals[i] = node->domain.vals[i];
+	while (++i < FIXED_WORDS)
+		ctx->probe_base_fixed[i] = node->domain.fixed[i];
 	ctx->probe_nesting_depth = node->tree.lookahead_depth + 1;
 }
 
@@ -59,7 +60,7 @@ int	enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 	work_add(WORK_NODE_COPY, 1);
 	*saved = *puzzle->cur_node;
 	if (request->depth > 1)
-		save_probe_base_vals(saved);
+		save_probe_base_fixed(saved);
 	prepare_probe(puzzle, request->depth);
 	puzzle->cur_node->search_policy.check = request->check_mode;
 	if (has_reached_terminal_state(puzzle->cur_node))

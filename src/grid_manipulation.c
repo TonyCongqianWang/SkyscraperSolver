@@ -15,6 +15,7 @@
 #include "grid_availability.h"
 #include "grid_update.h"
 #include "push_dirty_constraints.h"
+#include "fixed_cells.h"
 
 /*
 ** Places val without draining the singles it creates. The value must still
@@ -22,14 +23,14 @@
 */
 void	assign_value(t_node_state *state, int cell_idx, int val)
 {
-	if (state->domain.vals[cell_idx] != 0
+	if (is_cell_fixed(state, cell_idx)
 		|| !is_valid_value(state, cell_idx, val))
 	{
 		state->domain.is_invalid = 1;
 		return ;
 	}
 	work_add(WORK_ASSIGNMENT, 1);
-	state->domain.vals[cell_idx] = val;
+	mark_cell_fixed(state, cell_idx);
 	state->domain.num_unset--;
 	if (state->domain.num_unset == 0)
 		state->domain.is_complete = 1;

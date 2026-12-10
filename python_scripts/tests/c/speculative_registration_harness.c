@@ -8,6 +8,7 @@
 #include "solution_info.h"
 #include "solution_storage.h"
 #include "lookahead_dive.h"
+#include "fixed_cells.h"
 
 static t_solver_state puzzle;
 
@@ -37,13 +38,13 @@ static void check_grid(const t_node_state *node)
         cols = 0;
         for (row = 0; row < size; ++row)
         {
-            int v = node->domain.vals[i * size + row];
+            int v = get_cell_value(node, i * size + row);
             assert(v >= 1 && v <= size);
             rows |= 1 << (v - 1);
         }
         for (col = 0; col < size; ++col)
         {
-            int v = node->domain.vals[col * size + i];
+            int v = get_cell_value(node, col * size + i);
             assert(v >= 1 && v <= size);
             cols |= 1 << (v - 1);
         }
@@ -57,9 +58,9 @@ static void fill_latin(void)
     for (i = 0; i < puzzle.squared_size; ++i)
     {
         int value = (i / puzzle.size + i % puzzle.size) % puzzle.size + 1;
-        if (puzzle.cur_node->domain.vals[i] == 0)
+        if (get_cell_value(puzzle.cur_node, i) == 0)
             set_cell_val(&puzzle, i, value);
-        assert(puzzle.cur_node->domain.vals[i] == value);
+        assert(get_cell_value(puzzle.cur_node, i) == value);
     }
     check_grid(puzzle.cur_node);
 }
@@ -93,8 +94,9 @@ static void test_forced_completion(int negative)
     assert(rest.solutions_registered == 1 && rest.exhausted);
     assert(puzzle.solutions_found == 2);
     check_grid(&puzzle.solutions[1]);
-    assert(memcmp(puzzle.solutions[0].domain.vals,
-                  puzzle.solutions[1].domain.vals, 4) != 0);
+    assert(memcmp(puzzle.solutions[0].domain.valid_val_bmps,
+                  puzzle.solutions[1].domain.valid_val_bmps,
+                  4 * sizeof(short)) != 0);
     free_solution_storage(&puzzle);
 }
 
@@ -164,7 +166,7 @@ static void test_automatic_rollback_on_resume(void)
     assert(puzzle.solutions[0].tree.depth > 1);
     visited = puzzle.nodes_visited;
     /* A continuation must replace the retracted slot, not reuse stale storage. */
-    puzzle.solutions[0].domain.vals[0] = 0;
+    puzzle.solutions[0].domain.fixed[0] = 0;
     result = tree_search(&puzzle);
     assert(result.solutions_registered == 1 && !result.exhausted);
     assert(puzzle.solutions_found == 1 && puzzle.nodes_visited > visited);
@@ -188,11 +190,11 @@ static void test_only_last_slot_is_retracted(void)
     probe = probe_assumption(&puzzle, next_value(0, 2), 16, g_check_constr);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
     assert(puzzle.solutions_found == 2 && puzzle.provisional_solution);
-    assert(puzzle.solutions[1].domain.vals[0] == 2);
+    assert(get_cell_value(&puzzle.solutions[1], 0) == 2);
     probe = probe_assumption(&puzzle, next_value(0, 3), 16, g_check_constr);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
     assert(puzzle.solutions_found == 2 && puzzle.provisional_solution);
-    assert(puzzle.solutions[1].domain.vals[0] == 3);
+    assert(get_cell_value(&puzzle.solutions[1], 0) == 3);
     assert(memcmp(&committed, &puzzle.solutions[0], sizeof(committed)) == 0);
     check_grid(&puzzle.solutions[1]);
     rollback_provisional_solution(&puzzle);
@@ -213,8 +215,9 @@ static void test_unique_storage(int limit)
     {
         check_grid(&puzzle.solutions[i]);
         for (j = 0; j < i; ++j)
-            assert(memcmp(puzzle.solutions[i].domain.vals,
-                          puzzle.solutions[j].domain.vals, 16) != 0);
+            assert(memcmp(puzzle.solutions[i].domain.valid_val_bmps,
+                          puzzle.solutions[j].domain.valid_val_bmps,
+                          16 * sizeof(short)) != 0);
     }
     free_solution_storage(&puzzle);
 }

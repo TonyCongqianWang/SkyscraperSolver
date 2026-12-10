@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 #include "lookahead_marks.h"
+#include "fixed_cells.h"
 
 void	init_lookahead_marks(t_lookahead_ctx *ctx, t_lookahead_ctx *parent)
 {
@@ -30,7 +31,6 @@ void	mark_lookahead_leaf(t_node_state *node)
 {
 	t_lookahead_ctx	*ctx;
 	int				i;
-	int				val;
 
 	ctx = node->lookahead_ctx;
 	if (!ctx || ctx->probe_pass != LOOKAHEAD_POS
@@ -39,11 +39,8 @@ void	mark_lookahead_leaf(t_node_state *node)
 		return ;
 	i = -1;
 	while (++i < node->size * node->size)
-	{
-		val = node->domain.vals[i];
-		if (val && !ctx->probe_base_vals[i])
-			ctx->explored_assignments[i] |= (1U << (val - 1));
-	}
+		if (is_cell_fixed(node, i) && !is_fixed_in(ctx->probe_base_fixed, i))
+			ctx->explored_assignments[i] |= node->domain.valid_val_bmps[i];
 }
 
 int	is_lookahead_assignment_marked(const t_lookahead_ctx *ctx,

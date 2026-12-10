@@ -35,6 +35,20 @@ class BenchmarkSeedTests(unittest.TestCase):
         self.assertEqual(overlap["training_puzzles"], 1)
         self.assertEqual(independent, {(7, "b"), (7, "c")})
 
+    def test_averaged_model_overlap_uses_every_seed(self):
+        model = {"calibration_seed": "1", "averaged_calibration_seeds": ["1", "2"],
+                 "calibration_puzzles_per_size": 2,
+                 "calibration_validation_fraction": .5, "dataset_sha256": {"bank": "abc"}}
+        def puzzle(identity):
+            return {"size": 7, "identity": identity, "dataset": "bank", "dataset_sha256": "abc"}
+        splits = {1: ([puzzle("a")], [puzzle("b")]), 2: ([puzzle("b")], [puzzle("a")])}
+        selected = [puzzle("a"), puzzle("b"), puzzle("c")]
+        with patch("benchmark_work_calibration.original_split",
+                   side_effect=lambda seed, *_: splits[seed]):
+            overlap, independent = training_overlap(model, selected)
+        self.assertEqual(overlap["training_puzzles"], 2)
+        self.assertEqual(independent, {(7, "c")})
+
     def test_legacy_or_changed_dataset_overlap_is_unknown(self):
         self.assertIsNone(training_overlap({}, [])[1])
         model = {"calibration_seed": "123", "calibration_puzzles_per_size": 2,

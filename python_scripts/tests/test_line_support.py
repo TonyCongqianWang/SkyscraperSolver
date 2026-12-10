@@ -1,4 +1,4 @@
-"""Differential tests of the visibility DP kernels against a scalar reference."""
+"""Exact line support (#85) against a brute-force permutation oracle."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,13 +10,13 @@ from native_build import link_harness
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class VisibilityDpTests(unittest.TestCase):
+class LineSupportTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'Requires the solver compiler')
-    def test_tables_and_support_match_reference(self):
+    def test_support_matches_brute_force(self):
         (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as temporary:
-            binary = Path(temporary) / 'visibility_dp_test'
-            harness = ROOT / 'python_scripts/tests/c/visibility_dp_harness.c'
+            binary = Path(temporary) / 'line_support_test'
+            harness = ROOT / 'python_scripts/tests/c/line_support_harness.c'
             compiled = link_harness(harness, binary)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
