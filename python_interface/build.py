@@ -70,6 +70,16 @@ def _sources(directory):
             if file.stem not in CLI_SOURCES and not file.stem.startswith("print_")]
 
 
+def _accepts(compiler, flag):
+    """Probe an optional flag: older or non-GCC-compatible drivers reject it."""
+    try:
+        result = subprocess.run([*compiler, flag, "-x", "c", "-E", "-"], input="",
+                                capture_output=True, text=True)
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
 def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldflags=()):
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -92,11 +102,14 @@ def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldf
         fixed_sources = staging / "fixed_sources"
         fixed_sources.mkdir()
         _fixed_sources(fixed_sources, symbols)
+        # __FILE__ in assert() would embed the random staging path.
+        remap = f"-ffile-prefix-map={staging}=staging"
+        remap = [remap] if _accepts(compiler, remap) else []
         for variant, defines in VARIANTS.items():
             source_dir = ROOT / "src" if defines else fixed_sources
             library = output / (variant + SUFFIX)
             pending = staging / library.name
-            cmd = [*compiler, *flags, *link, "-I", str(source_dir), "-I", str(staging),
+            cmd = [*compiler, *flags, *remap, *link, "-I", str(source_dir), "-I", str(staging),
                    *("-D" + flag for flag in defines), *_sources(source_dir),
                    *interface_sources, *map(str, extra_sources), *extra_ldflags,
                    "-o", str(pending)]
