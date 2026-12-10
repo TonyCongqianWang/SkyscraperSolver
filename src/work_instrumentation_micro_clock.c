@@ -15,12 +15,25 @@
 
 #if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
 
+static int	g_clock_failed;
+
+void	work_micro_reset_clock(void)
+{
+	g_clock_failed = 0;
+}
+
+int	work_micro_clock_failed(void)
+{
+	return (g_clock_failed);
+}
+
 unsigned long long	work_micro_now(void)
 {
 	unsigned long long	now;
 
 	if (search_timeout_cpu_nanoseconds(&now))
 		return (now);
+	g_clock_failed = 1;
 	return (0);
 }
 

@@ -17,13 +17,13 @@
 #include "tree_search.h"
 #include "solution_storage.h"
 
-static void	prepare_lookahead_cache(t_solver_state *puzzle)
+static int	prepare_lookahead_cache(t_solver_state *puzzle)
 {
 	t_node_select_config	ns_cfg;
 
 	select_node_select_config(puzzle, &ns_cfg);
 	rebuild_cache_if_stale(puzzle, &ns_cfg, 1);
-	isolate_node_order(puzzle);
+	return (!puzzle->search_failed && isolate_node_order(puzzle));
 }
 
 /*
@@ -36,10 +36,12 @@ static void	execute_lookahead(t_solver_state *puzzle,
 {
 	ctx->positive_probe_depth = config->depth.positive;
 	ctx->curr_index = 0;
-	prepare_lookahead_cache(puzzle);
+	if (!prepare_lookahead_cache(puzzle))
+		return ;
 	if (passes & LOOKAHEAD_POS)
 		run_tree_search(puzzle, config, LOOKAHEAD_POS);
-	if ((passes & LOOKAHEAD_NEG) && !solution_limit_reached(puzzle))
+	if ((passes & LOOKAHEAD_NEG) && !puzzle->search_failed
+		&& !solution_limit_reached(puzzle))
 		run_tree_search(puzzle, config, LOOKAHEAD_NEG);
 }
 

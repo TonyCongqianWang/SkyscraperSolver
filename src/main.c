@@ -19,14 +19,23 @@
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
 #include "search_timeout_backend.h"
+#include "search_timeout.h"
+#include "cli_env.h"
 
 int	main(int argc, char **argv)
 {
 	static t_solver_state	puzzle;
+	t_cli_env				env;
 	int						parsing_retcode;
 
 	if (search_timeout_model_query(argc, argv))
 		return (0);
+	cli_env_read(&env);
+	if (!search_timeout_configure_cli(&env))
+	{
+		print_error("Invalid search timeout configuration or clock failure");
+		return (1);
+	}
 	if (has_stdin_flag(argc, argv))
 		return (run_stdin_mode(argc, argv));
 	work_reset();

@@ -16,30 +16,12 @@
 #include "print_io.h"
 #include "puzzle_structs.h"
 #include "puzzle_solver.h"
+#include "puzzle_init.h"
 #include "solution_storage.h"
 #include "argument_parsing.h"
 
 #include <string.h>
 #include <stdio.h>
-#include <stddef.h>
-
-/*
-** Clear everything except the order cache slots (about 4.5 MB of the
-** state). init_order_stacks resets each slot's state and count, and order
-** entries are only read below their count, so the stale arrays are inert.
-*/
-static void	reset_instance_state(t_solver_state *puzzle)
-{
-	size_t	start;
-	size_t	end;
-
-	start = offsetof(t_solver_state, order_stack);
-	end = start + sizeof(puzzle->order_stack);
-	memset(puzzle, 0, start);
-	memset((char *)puzzle + end, 0, sizeof(*puzzle) - end);
-	puzzle->order_stack.top_idx = 0;
-	puzzle->order_stack.built_top = 0;
-}
 
 static void	process_stdin_instance(t_solver_state *puzzle, int argc,
 		char **argv)

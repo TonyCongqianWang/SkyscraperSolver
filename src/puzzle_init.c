@@ -12,7 +12,6 @@
 
 #include "puzzle_init.h"
 #include "cell_distance.h"
-#include "solution_storage.h"
 #include "node_selection_cache.h"
 #include "entropy.h"
 #include "node_init.h"
@@ -46,19 +45,12 @@ static void	init_constraints_all(t_solver_state *puzzle, int size)
 	}
 }
 
-/* No given cells until a grid argument is parsed. */
-static void	init_given_grid(t_solver_state *puzzle)
+/* Allocation-free initialization; storage must already be bound. */
+int	init_puzzle_bound(t_solver_state *puzzle, int size)
 {
-	int	idx;
-
-	puzzle->given_count = 0;
-	idx = 0;
-	while (idx < MAX_CELL_COUNT)
-		puzzle->given_grid[idx++] = 0;
-}
-
-int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
-{
+	if (!puzzle || size < 1 || size > MAX_SIZE || !puzzle->solutions)
+		return (0);
+	puzzle->search_failed = 0;
 	puzzle->size = size;
 	puzzle->squared_size = size * size;
 	init_given_grid(puzzle);
@@ -68,8 +60,6 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	init_cell_distance_order(puzzle, size);
 	puzzle->constr_max_entropy = size * get_log2_scaled(size)
 		* get_weight_constr(size) / ENTROPY_SCALE;
-	if (!init_solution_storage(puzzle, max_sols))
-		return (0);
 	puzzle->nodes_visited = 0;
 	puzzle->main_nodes_visited = 0;
 	puzzle->prune_runs_count = 0;
@@ -81,6 +71,19 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	init_constraints_all(puzzle, size);
 	init_puzzle_entropy(puzzle, size);
 	return (1);
+}
+
+void	set_puzzle_clue(t_solver_state *puzzle, int index, int value)
+{
+	int	pair;
+	int	size;
+
+	size = puzzle->size;
+	pair = index - (index / size / 2) * size;
+	if ((index / size) % 2 == 0)
+		puzzle->constraint_pairs[pair].fwd_val = value;
+	else
+		puzzle->constraint_pairs[pair - size].bwd_val = value;
 }
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size)

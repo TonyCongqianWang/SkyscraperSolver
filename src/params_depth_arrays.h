@@ -25,13 +25,13 @@
 typedef struct s_int_schedule
 {
 	int			*depth;
-	int *const	knots[SCHEDULE_KNOT_COUNT];
+	const int	*knots[SCHEDULE_KNOT_COUNT];
 }	t_int_schedule;
 
 typedef struct s_double_schedule
 {
 	double			*depth;
-	double *const	knots[SCHEDULE_KNOT_COUNT];
+	const double	*knots[SCHEDULE_KNOT_COUNT];
 }	t_double_schedule;
 
 extern int		g_depth_prune_min_entropy[PRUNE_METHOD_COUNT][DEPTH_ARRAY_SIZE];
@@ -55,6 +55,7 @@ int				schedule_int(double value);
 void			compute_catmull_weights(double t, double *w);
 void			init_depth_schedules_at(int d, const double *w);
 void			init_depth_arrays(int size, int squared_size);
+void			invalidate_depth_arrays(void);
 void			ensure_depth_arrays(int size, int squared_size);
 int				effective_depth_bucket(const t_solver_state *puzzle);
 
