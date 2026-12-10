@@ -592,7 +592,7 @@ static void bench_dp_affine(int repeats, int round)
     double start;
     unsigned long long before_call, before_volume;
 
-    for (n = 0; n <= 9; n += 3)
+    for (n = 3; n <= 9; n += 2)
     {
         /* One write per height: its position set. */
         writes = n;

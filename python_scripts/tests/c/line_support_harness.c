@@ -365,6 +365,21 @@ static void side_table(void)
     }
 }
 
+/* Generation wrap: stamps equal to the restarted generation must not hide
+ * sets from the next call. */
+static void generation_wrap(void)
+{
+    int i;
+
+    for (i = 0; i < (1 << MAX_SIZE); i++)
+    {
+        g_ls.stamp[i] = 1;
+        g_ls.fwd[i] = ~0ULL;
+    }
+    g_ls.gen = 0u - 1u;
+    randomized(6, 200);
+}
+
 int main(void)
 {
     int n;
@@ -373,6 +388,7 @@ int main(void)
 
     side_table();
     counterexample();
+    generation_wrap();
     for (n = 1; n <= 4; n++)
         exhaustive(n);
     for (n = 5; n <= MAX_SIZE; n++)
@@ -386,9 +402,9 @@ int main(void)
      * rand(), so the count is the same on every platform. If the case
      * generator or the check's strength changes on purpose, run the
      * harness and copy the new count from its stderr message here. */
-    if (g_clue_rejections != 1063257ull)
+    if (g_clue_rejections != 1063376ull)
     {
-        fprintf(stderr, "clue check rejected %llu lines, expected 1063257\n",
+        fprintf(stderr, "clue check rejected %llu lines, expected 1063376\n",
                 g_clue_rejections);
         exit(1);
     }
