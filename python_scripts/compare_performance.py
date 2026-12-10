@@ -323,8 +323,10 @@ def main():
                         help='Also report calibrated work on the matched comparison puzzles')
     parser.add_argument('--work-model', default=str(DEFAULT_MODEL),
                         help='48-counter pooled work calibration')
-    parser.add_argument('--work-binary', default=BIN_WORK,
-                        help='Instrumented solver binary')
+    parser.add_argument('--work-binary', default=None,
+                        help='Instrumented solver binary. Defaults to a temporary build that '
+                             'reads parameter overrides when winners are loaded, else '
+                             './skyscraper_solver_work')
     args = parser.parse_args()
     if args.max_workers < 1 or args.repeats < 2 or args.repeats % 2 or args.warmup < 0 or args.timeout <= 0:
         parser.error('workers/timeout must be positive, repeats positive and even, warmup nonnegative')
@@ -355,7 +357,21 @@ def main():
             print(f"Tuned side uses the parameter-override build: {tunable}")
         else:
             tunable = BIN_TUNABLE
-        
+
+    work_binary = args.work_binary
+    work_directory = None
+    if work_binary is None:
+        work_binary = BIN_WORK
+        if args.report_work_prediction and tuned_env is not None:
+            # The plain instrumented build ignores tuned_env and would predict
+            # the baseline parameters for both arms.
+            import tempfile
+            from generate_work_calibration_header import build_tuning_solver
+            model, digest = load_model(args.work_model)
+            work_directory = tempfile.TemporaryDirectory(prefix="sky_work_compare_")
+            work_binary = str(build_tuning_solver(model, digest, work_directory.name))
+            print(f"Work predictions use the parameter-override build: {work_binary}")
+
     validation_tasks, missing = default_validation_tasks(args.size)
     if missing:
         for path in missing:
@@ -372,7 +388,9 @@ def main():
         timeout=args.timeout, size=args.size, records_path=args.records,
         timeout_penalty=args.timeout_penalty, win_tolerance=args.win_tolerance,
         report_work_prediction=args.report_work_prediction,
-        work_model_path=args.work_model, work_binary=args.work_binary)
+        work_model_path=args.work_model, work_binary=work_binary)
+    if work_directory is not None:
+        work_directory.cleanup()
     if any(not report['valid'] for report in reports):
         sys.exit(1)
 
