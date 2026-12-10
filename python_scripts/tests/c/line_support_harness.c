@@ -12,6 +12,7 @@
  * mixed in.
  */
 #include "line_support.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -187,6 +188,67 @@ static void randomized(int n, int samples)
     }
 }
 
+/* Lines built around a random permutation: its clues (one sometimes left
+ * out) and its heights stay admissible, so the line is always feasible,
+ * with extra candidates whose support the kernel must decide. */
+static void feasible_biased(int n, int samples)
+{
+    int dom[MAX_SIZE], perm[MAX_SIZE], clues[2];
+    int s, k, j, t, seen, density;
+
+    for (s = 0; s < samples; s++)
+    {
+        for (k = 0; k < n; k++)
+            perm[k] = k + 1;
+        for (k = n - 1; k > 0; k--)
+        {
+            j = (int)(next_rand() % (unsigned int)(k + 1));
+            t = perm[k]; perm[k] = perm[j]; perm[j] = t;
+        }
+        clues[0] = 0;
+        clues[1] = 0;
+        for (k = 0, seen = 0; k < n; k++)
+            if (perm[k] > seen) { seen = perm[k]; clues[0]++; }
+        for (k = n - 1, seen = 0; k >= 0; k--)
+            if (perm[k] > seen) { seen = perm[k]; clues[1]++; }
+        if (next_rand() % 4 == 0)
+            clues[next_rand() % 2] = 0;
+        density = (int)(next_rand() % 80);
+        for (k = 0; k < n; k++)
+        {
+            dom[k] = 1 << (perm[k] - 1);
+            for (j = 0; j < n; j++)
+                if ((int)(next_rand() % 100) < density)
+                    dom[k] |= 1 << j;
+        }
+        check(dom, n, clues);
+        if (!g_feasible)
+        {
+            fprintf(stderr, "feasible-biased line reported infeasible\n");
+            exit(1);
+        }
+    }
+}
+
+/* One workspace across a generation-stamp wraparound, with the line size
+ * and clues changing on every call. */
+static void stamp_wraparound(void)
+{
+    int i;
+
+    g_ls.gen = UINT_MAX - 40;
+    for (i = 0; i < 400; i++)
+    {
+        randomized(2 + i % 8, 1);
+        feasible_biased(9 - i % 7, 1);
+    }
+    if (g_ls.gen > 1000)
+    {
+        fprintf(stderr, "generation stamp did not wrap\n");
+        exit(1);
+    }
+}
+
 /* #85: left clue 3 rules out a first cell of 1 but keeps 4. */
 static void counterexample(void)
 {
@@ -248,6 +310,9 @@ int main(void)
         exhaustive(n);
     for (n = 5; n <= MAX_SIZE; n++)
         randomized(n, samples[n]);
+    for (n = 2; n <= MAX_SIZE; n++)
+        feasible_biased(n, samples[n] / 4 + 500);
+    stamp_wraparound();
     printf("line support differential cases: %llu (%llu feasible)\n",
            g_cases, g_feasible_cases);
     return 0;
