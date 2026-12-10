@@ -207,7 +207,7 @@ static void restore_min_entropy(int b, const int *saved)
         g_depth_prune_min_entropy[method][b] = saved[method];
 }
 
-/* Any visibility-DP run restarts the propagation clock of its line; a line
+/* Any line-support run restarts the propagation clock of its line; a line
  * the entropy limits reject keeps its clock. */
 static void check_dp_run_resets_clock(void)
 {

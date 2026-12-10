@@ -7,6 +7,7 @@ import tempfile
 import sys
 import os
 import subprocess
+from types import SimpleNamespace
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "calibrate_work.py"
@@ -50,9 +51,10 @@ class CalibrationModelTests(unittest.TestCase):
             self.assertEqual(
                 counts["index_copy_pair"],
                 counts["index_copy_call"] * puzzles[0]["size"])
+            # Line-support setup writes one position set per height.
             self.assertEqual(
                 counts["dp_init_write"],
-                counts["dp_init_call"] * (2 * (puzzles[0]["size"] + 1) + 1))
+                counts["dp_init_call"] * puzzles[0]["size"])
 
     def test_shared_cpu_clock_and_micro_clock(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -256,6 +258,24 @@ class CalibrationModelTests(unittest.TestCase):
         self.assertFalse({"gac_check", "cache_build_check", "rollback"} & actual)
         self.assertEqual(DEFAULT_MODEL.name, "work_calibration.model.json")
         self.assertEqual(len(actual), 48)
+
+    def test_refresh_rejects_averaged_model(self):
+        from tuning_work_runtime import DEFAULT_MODEL
+        from work_calibration_refresh import refresh
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "averaged.model.json"
+            source.write_text(json.dumps({
+                "format": "skyscraper-work-model", "calibration_seed": "1",
+                "averaged_calibration_seeds": ["1", "2"]}))
+            args = SimpleNamespace(micro_only=source, model_output=Path(tmp) / "out.json")
+            with patch("work_calibration_refresh.controlled_microbench") as bench, \
+                    self.assertRaisesRegex(ValueError, "averaged work model"):
+                refresh(args)
+            bench.assert_not_called()
+            self.assertFalse((Path(tmp) / "out.json").exists())
+        if "averaged_calibration_seeds" in json.loads(DEFAULT_MODEL.read_text()):
+            with self.assertRaisesRegex(ValueError, "averaged work model"):
+                refresh(SimpleNamespace(micro_only=DEFAULT_MODEL))
 
     def test_resume_reuses_partial_puzzle_and_rejects_incompatible_runs(self):
         puzzles = calibration.read_puzzles(

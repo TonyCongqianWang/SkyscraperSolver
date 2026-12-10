@@ -219,6 +219,38 @@ typedef struct s_selection_lut
 	double					min_score;
 }		t_selection_lut;
 
+/*
+** Largest number of position sets on one level: C(9, 4). The level lists and
+** the 64-bit count tables (at most (N + 4)^2 / 4 bits) assume N <= 9.
+*/
+# if MAX_SIZE > 9
+#  error "line_support needs wider count tables and level lists above 9"
+# endif
+# define LS_LEVEL_MAX 126
+
+/*
+** Workspace of the exact line support (line_support.h). It lives in the
+** solver state, so each solver instance owns one. pos_of[h] and supp[h]
+** are position sets of height h (bit p = position p of the line).
+*/
+typedef struct s_line_support
+{
+	t_u64			fwd[1 << MAX_SIZE];
+	t_u64			bwd[1 << MAX_SIZE];
+	unsigned int	stamp[1 << MAX_SIZE];
+	short			list[MAX_SIZE + 1][LS_LEVEL_MAX];
+	int				count[MAX_SIZE + 1];
+	int				pos_of[MAX_SIZE + 1];
+	int				supp[MAX_SIZE + 1];
+	unsigned int	gen;
+	int				size;
+	int				has_clue;
+	int				impossible;
+	int				stride;
+	t_u64			valid;
+	t_u64			target;
+}	t_line_support;
+
 typedef struct s_solver_state
 {
 	int						size;
@@ -248,6 +280,7 @@ typedef struct s_solver_state
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
+	t_line_support			line_support;
 }		t_solver_state;
 
 #endif
