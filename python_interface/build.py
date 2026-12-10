@@ -6,6 +6,7 @@ Nothing is read from the environment: pass the compiler and extra flags with
 
 import argparse
 from pathlib import Path
+import hashlib
 import re
 import shlex
 import subprocess
@@ -91,18 +92,19 @@ def _accepts(compiler, flag):
 
 
 def git_commit():
-    """Return the checkout's commit, with "-dirty" for tracked changes, or "unknown"."""
+    """Return the checkout's commit, with "-dirty-<diff hash>" for tracked changes, or "unknown"."""
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
                                 text=True, check=True, timeout=30).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
-                               cwd=ROOT, capture_output=True, text=True, check=True,
-                               timeout=30).stdout.strip()
+        diff = subprocess.run(["git", "diff", "HEAD", "--binary"], cwd=ROOT,
+                              capture_output=True, check=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
         return "unknown"
-    return commit + ("-dirty" if dirty else "")
+    # Tracked changes get a short hash of the diff, so different dirty
+    # builds of the same commit report different identities.
+    return commit + ("-dirty-" + hashlib.sha256(diff).hexdigest()[:12] if diff else "")
 
 
 def _string_define(name, value):

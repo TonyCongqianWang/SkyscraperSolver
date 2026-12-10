@@ -77,3 +77,9 @@ int	search_timeout_check(t_node_count main_nodes, const t_search_stop *stop)
 	state->tripped = budget_expired(main_nodes);
 	return (state->tripped || state->error);
 }
+
+/* A budget stopped the search at a checkpoint (not the final work check). */
+int	search_timeout_tripped(void)
+{
+	return (g_search_timeout.tripped);
+}

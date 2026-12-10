@@ -366,7 +366,8 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         allowed = {ROOT / "src" / "cli_env.c"}
         pattern = re.compile(r"\b(?:secure_getenv|getenv|environ|_environ)\b")
         sources = [*ROOT.glob("src/*.[ch]"), *ROOT.glob("web/*.[ch]"),
-                   *ROOT.glob("python_interface/*.[ch]"), *ROOT.glob("python_scripts/*.c")]
+                   *ROOT.glob("python_interface/*.[ch]"), *ROOT.glob("python_scripts/*.c"),
+                   *ROOT.glob("python_scripts/tests/c/*.[ch]")]
         self.assertIn(ROOT / "src" / "cli_env.c", sources)
         offenders = sorted(str(path.relative_to(ROOT)) for path in sources
                            if path not in allowed

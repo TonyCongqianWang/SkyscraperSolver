@@ -327,13 +327,15 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
  * the stored solutions. The checkpoint is skipped once the solution limit
  * is reached, so a trip never leaves a provisional solution behind. A work
  * budget used up after the last checkpoint also reports TIMEOUT, like the
- * CLI's final work-model check. A stop that races a budget wins. */
+ * CLI's final work-model check. A stop that races a checkpoint trip wins;
+ * a stop arriving after the search finished leaves the status alone. */
 static uint32_t row_status(const t_solver_state *p)
 {
     int expired = search_timeout_expired();
     if (search_timeout_failed() || p->search_failed)
         return SKY_ERROR;
-    if (search_timeout_cancelled() || (expired && search_stop_requested(&p->stop)))
+    if (search_timeout_cancelled()
+        || (search_timeout_tripped() && search_stop_requested(&p->stop)))
         return SKY_CANCELLED;
     if (expired)
         return SKY_TIMEOUT;

@@ -4,11 +4,15 @@ Allocator absence is checked statically on the real libraries; see
 allocator_guard.c for why the allocator wraps cannot fire at runtime.
 """
 import ctypes as C
+from pathlib import Path
+import shlex
 import sys
 
 from python_interface import Cancellation, Solver, Status
 from python_interface.build import VARIANTS
 from python_interface.solver import _pointer
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def main(directory):
@@ -71,7 +75,29 @@ def main(directory):
             raced = solver.solve(bytes(36), max_solutions=0, main_node_limit=2,
                                  workspace=workspace)
             assert raced.rows[0].status == Status.CANCELLED
+        if variant.startswith("work"):
+            check_late_stop(solver, workspace, dll, storage)
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT
+
+
+def check_late_stop(solver, workspace, dll, storage):
+    """A stop after the search finished must not turn a final-check TIMEOUT
+    into CANCELLED. With the default model, this puzzle's search completes
+    within its 0.003 s work budget at every checkpoint, and only the final
+    work check reports TIMEOUT."""
+    line = next(l for l in (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt")
+                .read_text().splitlines() if l.strip())
+    parts = [bytes(map(int, p.split())) for p in shlex.split(line)]
+    solver.set_work_model(ROOT / "calibration" / "work_calibration.model.json")
+    kwargs = dict(givens=parts[1] if len(parts) > 1 else None, workspace=workspace,
+                  timing=True, work_seconds=0.003)
+    assert solver.solve(parts[0], **kwargs).rows[0].status == Status.TIMEOUT
+    # The third wall clock read follows the row's search.
+    dll.guard_mode(3, storage.data)
+    late = solver.solve(parts[0], **kwargs)
+    assert late.rows[0].status == Status.TIMEOUT, Status(late.rows[0].status).name
+    dll.guard_mode(0, storage.data)
+    solver.clear_work_model()
 
 
 if __name__ == "__main__":

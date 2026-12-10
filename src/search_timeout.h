@@ -37,6 +37,7 @@ int		search_timeout_check(t_node_count main_nodes,
 int		search_timeout_stopped(void);
 int		search_timeout_cancelled(void);
 int		search_timeout_expired(void);
+int		search_timeout_tripped(void);
 int		search_timeout_failed(void);
 void	search_timeout_report(void);
 double	search_timeout_cpu_seconds(void);

@@ -191,7 +191,10 @@ atomic flag. Puzzle resets preserve the flag. The C caller serializes solves
 and parameter changes per loaded library.
 
 The libraries read no environment variables, and the Python wrapper and
-build script do not consult `os.environ`. The tests check both. The CLI keeps
+build script do not consult `os.environ`. The tests check both. The compiler
+and `git` processes that `build.py` starts still inherit the caller's
+environment, as any child process does; pass `--cc`/`--cflags` to control
+the build explicitly. The CLI keeps
 its `SOLVER_*` variables and reads them only in `src/cli_env.c`.
 
 Run `python -m unittest python_interface.tests.test_interface

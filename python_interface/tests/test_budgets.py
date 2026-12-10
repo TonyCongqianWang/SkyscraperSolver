@@ -343,7 +343,7 @@ class BudgetTests(unittest.TestCase):
                 self.assertTrue(info["compiler"])
                 self.assertNotEqual(info["compiler"], "unknown")
                 if commit:
-                    self.assertRegex(info["commit"], rf"^{commit}(-dirty)?$")
+                    self.assertRegex(info["commit"], rf"^{commit}(-dirty-[0-9a-f]{{12}})?$")
                 self.assertEqual(info["native"].split(";")[0], f"variant={variant}")
                 self.assertEqual(info["work"], variant in WORK_VARIANTS)
                 self.assertEqual(info["parameters"], solver.get_parameters())
