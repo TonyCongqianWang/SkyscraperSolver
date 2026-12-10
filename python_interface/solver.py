@@ -282,19 +282,24 @@ class Solver:
         lib = self._library
         if not lib.flags & 1:
             raise ValueError("This solver variant has fixed parameters")
+        # A caller's mapping or numeric values can run Python code during conversion.
+        overrides = {}
+        for name, value in values.items():
+            if name not in lib.parameters:
+                raise KeyError(name)
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise TypeError(f"{name} requires a real number")
+            i, kind = lib.parameters[name]
+            numeric = float(value)
+            if not isfinite(numeric):
+                raise ValueError(f"{name} requires a finite number")
+            if kind is int and value != int(value):
+                raise ValueError(f"{name} requires an integer")
+            overrides[i] = numeric
         with lib.solve_lock:
             vector = (C.c_double * len(lib.parameters))(
                 *(lib.dll.sky_parameter_value(i) for i in range(len(lib.parameters))))
-            for name, value in values.items():
-                if name not in lib.parameters:
-                    raise KeyError(name)
-                if isinstance(value, bool) or not isinstance(value, Real):
-                    raise TypeError(f"{name} requires a real number")
-                i, kind = lib.parameters[name]
-                if not isfinite(value):
-                    raise ValueError(f"{name} requires a finite number")
-                if kind is int and value != int(value):
-                    raise ValueError(f"{name} requires an integer")
+            for i, value in overrides.items():
                 vector[i] = value
             if lib.dll.sky_set_parameters(vector, len(vector)):
                 raise ValueError("Parameter value outside its supported range")

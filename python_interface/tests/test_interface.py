@@ -294,6 +294,31 @@ class InterfaceTests(unittest.TestCase):
         same.reset_parameters()
         self.assertEqual(solve(), before)
 
+    def test_lazy_parameter_mapping_can_read_parameters(self):
+        subprocess.run([sys.executable, "-c", """
+from collections.abc import Mapping
+import sys
+
+from python_interface import Solver
+
+solver = Solver("native_tunable", library_dir=sys.argv[1])
+name = "PERIOD_COEF_SCALE_P00"
+original = solver.get_parameters()[name]
+
+class ParameterUpdate(Mapping):
+    def __iter__(self):
+        return iter((name,))
+
+    def __len__(self):
+        return 1
+
+    def __getitem__(self, key):
+        return solver.get_parameters()[key] / 2
+
+solver.set_parameters(ParameterUpdate())
+assert solver.get_parameters()[name] == original / 2
+""", str(LIBRARIES)], cwd=ROOT, env=native_environment(), check=True, timeout=15)
+
     def test_environment_is_ignored(self):
         env = native_environment()
         env.update({"SOLVER_CPU_TIMEOUT": "invalid", "SOLVER_MAIN_NODE_LIMIT": "1",

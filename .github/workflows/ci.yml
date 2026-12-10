@@ -63,8 +63,7 @@ jobs:
             python_interface:
               - 'src/**'
               - 'python_interface/**'
-              - 'python_scripts/param_metadata.py'
-              - 'python_scripts/calibrate_work.py'
+              - 'python_scripts/**'
               - 'benchmark_sets/benchmarkSet9_minimal20.txt'
               - '.github/workflows/ci.yml'
             python_solver:

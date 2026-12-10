@@ -73,9 +73,7 @@ def _sources(directory):
 def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldflags=()):
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    registry = output / "parameters.inc"
     registry_source, symbols = parameter_registry()
-    registry.write_text(registry_source, encoding="utf-8")
     compiler = shlex.split(os.environ.get("CC", "gcc"))
     flags = ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
              "-fvisibility=hidden"]
@@ -88,23 +86,23 @@ def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldf
     elif sys.platform.startswith("linux"):
         link += ["-Wl,-z,defs", "-Wl,-Bsymbolic-functions"]
     interface_sources = [str(HERE / name) for name in ("solver_api.c", "parameters.c")]
-    with TemporaryDirectory(dir=output, prefix="fixed_sources_") as temporary:
-        fixed_sources = Path(temporary)
+    with TemporaryDirectory(dir=output, prefix="solver_build_") as temporary:
+        staging = Path(temporary)
+        (staging / "parameters.inc").write_text(registry_source, encoding="utf-8")
+        fixed_sources = staging / "fixed_sources"
+        fixed_sources.mkdir()
         _fixed_sources(fixed_sources, symbols)
         for variant, defines in VARIANTS.items():
             source_dir = ROOT / "src" if defines else fixed_sources
             library = output / (variant + SUFFIX)
-            pending = output / (variant + ".tmp" + SUFFIX)
-            cmd = [*compiler, *flags, *link, "-I", str(source_dir), "-I", str(output),
+            pending = staging / library.name
+            cmd = [*compiler, *flags, *link, "-I", str(source_dir), "-I", str(staging),
                    *("-D" + flag for flag in defines), *_sources(source_dir),
                    *interface_sources, *map(str, extra_sources), *extra_ldflags,
                    "-o", str(pending)]
             print(f"Building {variant}", flush=True)
-            try:
-                subprocess.run(cmd, check=True, cwd=ROOT)
-                pending.replace(library)
-            finally:
-                pending.unlink(missing_ok=True)
+            subprocess.run(cmd, check=True, cwd=ROOT)
+            pending.replace(library)
 
 
 if __name__ == "__main__":
