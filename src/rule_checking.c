@@ -72,7 +72,7 @@ static int	is_rule_violated(t_solver_state *puzzle, int constr_idx,
 			grid_idx = state.constr_pair.grid_indeces[idx];
 		else
 			grid_idx = state.constr_pair.grid_indeces[puzzle->size - idx - 1];
-		grid_val = puzzle->cur_node->domain.vals[grid_idx];
+		grid_val = puzzle->given_grid[grid_idx];
 		if (!try_add_value(&state, grid_val))
 			return (1);
 		idx++;

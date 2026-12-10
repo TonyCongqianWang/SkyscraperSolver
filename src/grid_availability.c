@@ -14,11 +14,6 @@
 #include "grid_manipulation.h"
 #include "bit_ops.h"
 
-int	is_cell_empty(t_node_state *state, int cell_idx)
-{
-	return (state->domain.vals[cell_idx] == 0);
-}
-
 int	is_valid_value(t_node_state *state, int cell_idx, int val)
 {
 	int		bitmask;

@@ -9,6 +9,7 @@
 #include "node_selection_cache.h"
 #include "node_selection_transition.h"
 #include "tree_search.h"
+#include "fixed_cells.h"
 
 static t_solver_state puzzle;
 
@@ -59,7 +60,7 @@ static void test_marks_only_successful_probe_leaves(void)
     assert(set_cell_invalid(&puzzle, 15, 1));
     assert(set_cell_invalid(&puzzle, 15, 2));
     assert(set_cell_invalid(&puzzle, 15, 3));
-    assert(puzzle.cur_node->domain.vals[15] == 4);
+    assert(get_cell_value(puzzle.cur_node, 15) == 4);
     assert(!is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
     enter_search_child(&puzzle, next_value(5, 2), 0);
     assert(!puzzle.cur_node->domain.is_invalid);
@@ -144,7 +145,8 @@ static void test_context_stack_and_reuse(void)
     inner->positive_probe_depth = 3;
     inner->probe_nesting_depth = 1;
     assert(inner->parent == outer);
-    puzzle.cur_node->domain.vals[5] = 2;
+    mark_cell_fixed(puzzle.cur_node, 5);
+    puzzle.cur_node->domain.valid_val_bmps[5] = 1 << 1;
     mark_lookahead_leaf(puzzle.cur_node);
     assert(is_lookahead_assignment_marked(inner, next_value(5, 2)));
     assert(!is_lookahead_assignment_marked(outer, next_value(5, 2)));
@@ -174,14 +176,15 @@ static void test_solution_counts_and_unique_storage(int limit)
             rmask = 0; cmask = 0;
             for (col = 0; col < 4; ++col)
             {
-                rmask |= 1 << (puzzle.solutions[i].domain.vals[row*4+col]-1);
-                cmask |= 1 << (puzzle.solutions[i].domain.vals[col*4+row]-1);
+                rmask |= 1 << (get_cell_value(&puzzle.solutions[i], row*4+col)-1);
+                cmask |= 1 << (get_cell_value(&puzzle.solutions[i], col*4+row)-1);
             }
             assert(rmask == 15 && cmask == 15);
         }
         for (j = 0; j < i; ++j)
-            assert(memcmp(puzzle.solutions[i].domain.vals,
-                          puzzle.solutions[j].domain.vals, 16) != 0);
+            assert(memcmp(puzzle.solutions[i].domain.valid_val_bmps,
+                          puzzle.solutions[j].domain.valid_val_bmps,
+                          16 * sizeof(short)) != 0);
     }
     free_solution_storage(&puzzle);
 }

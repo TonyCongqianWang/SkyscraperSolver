@@ -14,6 +14,7 @@
 #include "grid_update.h"
 #include "singles_queue.h"
 #include "line_masks.h"
+#include "fixed_cells.h"
 #include "bit_ops.h"
 
 /*
@@ -34,7 +35,7 @@ void	drop_cell_value(t_node_state *state, int cell, int val)
 		- state->solver->cell_entropy_cum[old_count - 1];
 	if (old_count == 1)
 		state->domain.is_invalid = 1;
-	else if (old_count == 2 && state->domain.vals[cell] == 0)
+	else if (old_count == 2 && !is_cell_fixed(state, cell))
 		push_single(state->solver, cell);
 }
 

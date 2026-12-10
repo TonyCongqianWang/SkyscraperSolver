@@ -32,6 +32,7 @@
 #include "entropy.h"
 #include "push_dirty_constraints.h"
 #include "solution_storage.h"
+#include "fixed_cells.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +41,8 @@ static t_solver_state g_puzzle;
 static t_node_state g_ref;
 static t_node_state g_new;
 static char g_ref_bounds[MAX_CELL_COUNT];
+/* The reference keeps explicit values; the solver only a fixed-cell mask. */
+static char g_ref_vals[MAX_CELL_COUNT];
 static char g_ref_cells[MAX_CELL_COUNT];
 static char g_ref_lines[MAX_N_CONSTR_PAIRS][MAX_SIZE];
 
@@ -71,7 +74,7 @@ static void ref_line_single(t_node_state *s, int cell, int val, int col)
             idx = (cell + counter * n) % (n * n);
         else
             idx = (cell / n) * n + (cell + counter) % n;
-        if (is_cell_empty(s, idx) && is_valid_value(s, idx, val))
+        if (!is_cell_fixed(s, idx) && is_valid_value(s, idx, val))
             ref_set_val(s, idx, val);
     }
 }
@@ -103,7 +106,7 @@ static void ref_decrement_cell(t_node_state *s, int cell)
     left = --(g_ref_cells[cell]);
     if (left == 0)
         s->domain.is_invalid = 1;
-    else if (left == 1 && is_cell_empty(s, cell) && !s->domain.is_invalid)
+    else if (left == 1 && !is_cell_fixed(s, cell) && !s->domain.is_invalid)
     {
         ref_set_val(s, cell, g_ref_bounds[cell] & 0x0F);
     }
@@ -113,7 +116,7 @@ static void ref_set_invalid(t_node_state *s, int cell, int val)
 {
     if (s->domain.is_invalid)
         return;
-    if (s->domain.vals[cell] == val)
+    if (g_ref_vals[cell] == val)
         s->domain.is_invalid = 1;
     if (is_valid_value(s, cell, val))
     {
@@ -133,14 +136,15 @@ static void ref_set_val(t_node_state *s, int cell, int val)
     n = s->size;
     /* #79: inadmissible assignments are rejected up front (the former code
      * only noticed them if a line peer later took the same value). */
-    if (s->domain.vals[cell] == val)
+    if (g_ref_vals[cell] == val)
         return;
-    if (s->domain.vals[cell] != 0 || !is_valid_value(s, cell, val))
+    if (g_ref_vals[cell] != 0 || !is_valid_value(s, cell, val))
     {
         s->domain.is_invalid = 1;
         return;
     }
-    s->domain.vals[cell] = val;
+    g_ref_vals[cell] = (char)val;
+    mark_cell_fixed(s, cell);
     s->domain.num_unset--;
     for (counter = 0; counter < n - 1; counter++)
         ref_set_invalid(s, cell, ((val + counter) % n) + 1);
@@ -238,7 +242,10 @@ static void compare(int size, int step)
     if (a->num_unset != b->num_unset || a->is_complete != b->is_complete
         || a->remaining_entropy != b->remaining_entropy)
         fail("scalars", size, step);
-    if (memcmp(a->vals, b->vals, sizeof(a->vals))
+    for (cell = 0; cell < size * size; cell++)
+        if (g_ref_vals[cell] != get_cell_value(&g_new, cell))
+            fail("values", size, step);
+    if (memcmp(a->fixed, b->fixed, sizeof(a->fixed))
         || memcmp(a->valid_val_bmps, b->valid_val_bmps,
                   sizeof(a->valid_val_bmps)))
         fail("domains", size, step);
@@ -315,9 +322,9 @@ static void run_assign_batch(int size, int cell, int val)
     {
         updates[i].cell_idx = cell;
         updates[i].val = val;
-        if (!g_ref.domain.is_invalid && g_ref.domain.vals[cell] != val)
+        if (!g_ref.domain.is_invalid && g_ref_vals[cell] != val)
         {
-            if (g_ref.domain.vals[cell] != 0)
+            if (g_ref_vals[cell] != 0)
                 g_ref.domain.is_invalid = 1;
             else
                 ref_set_val(&g_ref, cell, val);
@@ -338,6 +345,7 @@ static void run_sequence(int size, int ops)
         g_puzzle.constraint_pairs[line].bwd_val = (int)(next_rand() % 2);
     }
     g_ref = g_puzzle.node_stack[0];
+    memset(g_ref_vals, 0, sizeof(g_ref_vals));
     g_new = g_puzzle.node_stack[0];
     for (cell = 0; cell < size * size; cell++)
     {

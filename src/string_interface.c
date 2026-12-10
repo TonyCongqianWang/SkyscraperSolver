@@ -66,7 +66,7 @@ int	set_puzzle_grid_to_str_vals(t_solver_state *puzzle, char *str)
 			new_val = str[idx] - '0';
 			if (new_val < 0 || new_val > puzzle->size)
 				return (0);
-			puzzle->cur_node->domain.vals[idx / 2] = new_val;
+			puzzle->given_grid[idx / 2] = new_val;
 		}
 		else if (str[idx] != ' ')
 			return (0);
