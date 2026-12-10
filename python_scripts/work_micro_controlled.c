@@ -239,7 +239,7 @@ static void bench_compact(int repeats, int round)
         cell = i % 49;
         value = i % 7 + 1;
         sink += (unsigned long long)(
-            is_cell_empty(&node, cell) &&
+            !is_cell_fixed(&node, cell) &&
             is_valid_value(&node, cell, value));
         barrier(&node);
     }
