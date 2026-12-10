@@ -14,48 +14,23 @@
 #include "line_support.h"
 #include "bit_ops.h"
 
-/* Positions at or below the highest set bit of mask (0 for 0). */
-static int	fill_down(int mask)
-{
-	mask |= mask >> 1;
-	mask |= mask >> 2;
-	mask |= mask >> 4;
-	mask |= mask >> 8;
-	return (mask);
-}
-
-/*
-** Positions where the next (shorter) height would be seen, given the
-** occupied taller positions in mask: bits 0-15 for the left side (left of
-** every occupied position), bits 16-31 for the right side. Both sides see
-** every position of an empty line.
-*/
-int	line_support_sides(int mask)
-{
-	unsigned int	left;
-	unsigned int	right;
-
-	left = (unsigned int)(((mask & -mask) - 1) & 0xFFFF);
-	right = (unsigned int)(~fill_down(mask) & 0xFFFF);
-	return ((int)(left | (right << 16)));
-}
-
 /*
 ** bwd[mask]: counts from which the remaining heights can still complete
 ** the clues. A placement is supported when it links a reachable count of
-** mask to a completing count of the next set.
+** mask to a completing count of the next set. Support is gathered without
+** a branch: whether a placement links is close to random.
 */
-static void	collect(t_line_support *ls, int k, int mask, int sides)
+static void	collect(t_line_support *ls, int k, int mask, t_u32 sides)
 {
 	int		avail;
 	int		pos;
+	int		supp;
 	t_u64	back;
 	t_u64	acc;
-	t_u64	from;
 
 	work_add(WORK_PROPAGATE_DP_UPDATE, 1);
-	from = ls->fwd[mask];
 	acc = 0;
+	supp = 0;
 	avail = ls->pos_of[ls->size - k] & ~mask;
 	while (avail)
 	{
@@ -66,9 +41,9 @@ static void	collect(t_line_support *ls, int k, int mask, int sides)
 				* ls->stride);
 		back = (back >> ((sides >> (16 + pos)) & 1)) & ls->valid;
 		acc |= back;
-		if (from & back)
-			ls->supp[ls->size - k] |= 1 << pos;
+		supp |= ((ls->fwd[mask] & back) != 0) << pos;
 	}
+	ls->supp[ls->size - k] |= supp;
 	ls->bwd[mask] = acc;
 }
 

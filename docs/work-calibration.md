@@ -299,11 +299,58 @@ backtracking. These label-only changes preserve existing fitted coefficients.
 
 `assignment` counts one event regardless of puzzle size, whereas its
 candidate invalidation attempts and the ordinary clue-bound checks that
-follow are size dependent. Successful domain invalidations are already
-counted separately, but ordinary `check_active_constr` line iterations and
-bounds updates are currently **not counted directly**. Adding those work
-features requires a new regression calibration and cannot be represented by
-simply renaming the existing deployed coefficients.
+follow are size dependent. Successful domain invalidations are counted
+separately. `check_line_clues` reads a dirty line's cells once and scans
+away from each clue; it counts one `constraint_check_call` per clue
+scanned, one `constraint_check_cell` per cell scanned and one
+`constraint_check_unset_cell` per scanned cell whose domain still has more
+than one candidate. Pending singles are drained before a dirty line is
+checked, so these are exactly the unplaced cells; placed and unplaced cells
+take the same path.
+
+The deployed model was recalibrated after the single-read clue check and the
+line-support kernel speedups (commit `5329d68`). It is the mean of four Kaggle
+calibrations with the earlier model's seeds and `--perturb 0.06`. One of the
+four sessions ran on a machine about 1.6× faster than the other three; its
+coefficients were scaled onto the common machine (factor in
+`machine_scale_factors`) before averaging, since only the ratios between
+costs matter for tuning but a plain mean would mix two time scales. On the
+four held-out splits the averaged model scores R² 0.993, MAE 5.5 ms, ranking
+accuracy 0.969 and clear-ranking accuracy 0.986; the previous model scored
+0.983, 11.0 ms, 0.967 and 0.985 on the same rows.
+
+How this model was put together, as far as the repository records it:
+
+- **Machine scaling.** The factor in `machine_scale_factors` (1.603 for
+  `kaggle_v1032`, 1.0 for the others) puts the faster session on the time
+  scale of the other three: its coefficients were multiplied by it before
+  the mean, and its held-out runtimes were scaled the same way for the
+  scores above. `allocation_note` says the factor is the median
+  actual/predicted ratio of the other seeds' models on `kaggle_v1032`'s
+  held-out rows. On a faster machine that ratio, read literally, is below 1
+  (about 1/1.6), so the stored factor is its inverse; the script that
+  computed it is not in the repository to confirm the exact definition.
+  The four source runs (`kaggle_v1031` to `kaggle_v1034`) and the scaling
+  and averaging step are not in the repository either, so the model cannot
+  be rebuilt from the repository alone. The previous model had the same
+  gap.
+- **`coefficient_allocation_method`.** This label is set by hand for an
+  averaged model; no script in the repository writes either value. The
+  previous model (`e3790e5`) averaged seed models that had each been
+  re-allocated with `work_calibration_refresh.py`, because the `accc6dc`
+  runs could not split `dp_candidate_check+propagate_dp_update`
+  (`mean_of_refreshed_seed_models`). That commit added the forward-pass
+  affine microbenchmark, which the `5329d68` runs already include, so the
+  seeds' own allocations were averaged without a refresh
+  (`mean_of_seed_models`). This reading follows from the two commits and
+  the two `allocation_note`s; it is not stated anywhere.
+- **`hyperparameters.ridge_alpha`.** Each seed's calibration picks its own
+  `ridge_alpha` and `contrast_weight` on an inner holdout
+  (`choose_regularization` in `calibrate_work.py`, ridge grid 0, 1e-6,
+  1e-4, 1e-2). A mean of four seed models has no single value, and the
+  repository does not record which seeds chose what or why 0.0 (against
+  1e-4 before) was written here. Nothing reads this field: it is metadata
+  only and does not affect predictions.
 
 ## Recalibration required after adding work counters
 

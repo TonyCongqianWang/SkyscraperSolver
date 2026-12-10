@@ -32,7 +32,7 @@
 ** sets visited in the current call (gen), so a workspace must start zeroed,
 ** as the solver state does (t_line_support in puzzle_structs.h).
 */
-int		line_support_sides(int mask);
+t_u32	line_support_sides(int mask);
 void	line_support_setup(t_line_support *ls, const t_u16 *positions,
 			int size, const int *clues);
 int		line_support_forward(t_line_support *ls);
