@@ -31,7 +31,7 @@ static void	reach_state(t_line_support *ls, int level, int next)
 ** one column right; valid drops counts beyond the clues and guard bits.
 ** from and valid are locals: the table stores may alias them.
 */
-static void	expand(t_line_support *ls, int k, int mask, int sides)
+static void	expand(t_line_support *ls, int k, int mask, t_u32 sides)
 {
 	int		avail;
 	int		pos;

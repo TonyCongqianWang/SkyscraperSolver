@@ -11,11 +11,11 @@
 static t_solver_state puzzle;
 static int propagation_calls, constraint_calls;
 
-int __real_check_active_constr(t_solver_state *solver);
-int __wrap_check_active_constr(t_solver_state *solver)
+int __real_check_line_clues(t_solver_state *solver, int line);
+int __wrap_check_line_clues(t_solver_state *solver, int line)
 {
     ++constraint_calls;
-    return __real_check_active_constr(solver);
+    return __real_check_line_clues(solver, line);
 }
 
 /* Observe optional analysis without letting it alter the test's branch path. */

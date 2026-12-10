@@ -15,7 +15,5 @@
 # include "puzzle_structs.h"
 
 void	set_active_constraint(t_solver_state *puzzle, int constr_idx);
-void	reverse_constr_direction(t_solver_state *constr);
-void	reset_constraint_bounds(t_solver_state *puzzle);
 
 #endif
