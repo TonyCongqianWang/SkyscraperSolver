@@ -43,6 +43,8 @@ void	print_solver_result(t_solver_state *puzzle)
 
 	if (puzzle->search_failed)
 		exit(EXIT_FAILURE);
+	if (search_timeout_failed())
+		search_timeout_report();
 	print_solver_summary(puzzle);
 	if (!puzzle->solutions)
 		return ;
