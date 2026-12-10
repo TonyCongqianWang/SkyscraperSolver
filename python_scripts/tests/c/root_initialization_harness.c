@@ -48,8 +48,8 @@ int	main(void)
 	init_puzzle(puzzle, 4, 1);
 	check_initialized(puzzle, 4);
 	assert(set_puzzle_grid_to_str_vals(puzzle, grid));
-	assert(puzzle->cur_node->domain.vals[0] == 1);
-	assert(puzzle->cur_node->domain.vals[15] == 3);
+	assert(puzzle->given_grid[0] == 1);
+	assert(puzzle->given_grid[15] == 3);
 	free_solution_storage(puzzle);
 	init_puzzle(puzzle, 4, 1);
 	check_initialized(puzzle, 4);

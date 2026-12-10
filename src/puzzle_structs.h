@@ -17,6 +17,10 @@
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
+# define FIXED_WORDS 2
+# if MAX_CELL_COUNT > 64 * FIXED_WORDS
+#  error "FIXED_WORDS cannot hold MAX_CELL_COUNT bits"
+# endif
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
 # define SCHED_MARK_UNSET 536870912
@@ -102,7 +106,7 @@ typedef struct s_domain_state
 	int				is_complete;
 	int				is_invalid;
 	int				remaining_entropy;
-	char			vals[MAX_CELL_COUNT];
+	t_u64			fixed[FIXED_WORDS];
 	short			valid_val_bmps[MAX_CELL_COUNT];
 	t_constrs_state	constrs;
 }		t_domain_state;
@@ -113,7 +117,7 @@ typedef struct s_lookahead_ctx
 	t_lookahead_pass		probe_pass;
 	int						positive_probe_depth;
 	int						probe_nesting_depth;
-	char					probe_base_vals[MAX_CELL_COUNT];
+	t_u64					probe_base_fixed[FIXED_WORDS];
 	t_u16					explored_assignments[MAX_CELL_COUNT];
 	unsigned int			lines;
 	int						records_scores;
@@ -256,6 +260,7 @@ typedef struct s_solver_state
 	int						size;
 	int						squared_size;
 	int						given_count;
+	char					given_grid[MAX_CELL_COUNT];
 	int						max_entropy;
 	int						constr_max_entropy;
 	int						cell_entropy_cum[MAX_SIZE + 1];

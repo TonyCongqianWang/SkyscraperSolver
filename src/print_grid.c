@@ -12,6 +12,7 @@
 
 #include "print_grid.h"
 #include "print_io.h"
+#include "fixed_cells.h"
 
 void	print_solution_grid(t_solver_state *puzzle, int append_nl)
 {
@@ -21,7 +22,7 @@ void	print_solution_grid(t_solver_state *puzzle, int append_nl)
 	counter = 0;
 	while (counter < puzzle->squared_size)
 	{
-		val = '0' + puzzle->cur_node->domain.vals[counter];
+		val = '0' + get_cell_value(puzzle->cur_node, counter);
 		put_char(val);
 		if (counter % puzzle->size != puzzle->size - 1)
 		{

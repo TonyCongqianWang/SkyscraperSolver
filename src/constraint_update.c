@@ -13,6 +13,7 @@
 #include "constraint_update.h"
 #include "cell_bounds.h"
 #include "work_instrumentation.h"
+#include "fixed_cells.h"
 
 int	update_constr_bounds(t_solver_state *puzzle, int abs_idx)
 {
@@ -22,7 +23,7 @@ int	update_constr_bounds(t_solver_state *puzzle, int abs_idx)
 	short				val_ub;
 
 	constr = &puzzle->constr_bounds;
-	new_val = puzzle->cur_node->domain.vals[abs_idx];
+	new_val = get_cell_value(puzzle->cur_node, abs_idx);
 	if (new_val == 0)
 	{
 		if (constr->max_height_lb == puzzle->size)

@@ -21,6 +21,7 @@
 #include "transition_scoring.h"
 #include "solution_storage.h"
 #include "work_instrumentation.h"
+#include "fixed_cells.h"
 #include <limits.h>
 #include <stdio.h>
 #include "search_timeout.h"
@@ -29,6 +30,11 @@
 
 static t_solver_state puzzle;
 static t_node_state node;
+
+static void unfix_cell(t_node_state *state, int cell)
+{
+    state->domain.fixed[cell >> 6] &= ~((t_u64)1 << (cell & 63));
+}
 static t_order_items source;
 static t_order_items target;
 static t_order_state saved_state;
@@ -122,7 +128,7 @@ static void prepare(int size)
     {
         puzzle.cell_distance_order[i] = i;
         node.domain.valid_val_bmps[i] = (1 << size) - 1;
-        node.domain.vals[i] = 0;
+        unfix_cell(&node, i);
     }
     /* Line-digit position masks start full, as in a fresh root node. */
     for (i = 0; i < 2 * size; i++)
@@ -186,7 +192,6 @@ static void bench_setup(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        node.domain.vals[i % 49] = 0;
         node.domain.valid_val_bmps[i % 49] = 0x7f;
         barrier(&node);
     }
@@ -296,7 +301,7 @@ static void bench_constraint_affine(int repeats, int round)
         for (i = 0; i < n; i++)
         {
             bounds->cur_c_pair.grid_indeces[i] = i;
-            node.domain.vals[i] = 0;
+            unfix_cell(&node, i);
             node.domain.valid_val_bmps[i] = (1 << n) - 1;
         }
         start = clock_seconds();
@@ -420,10 +425,10 @@ static double time_gross_batch(int units)
         node = assignment_clean;
         micro_update(GRID_ASSIGN, 0, 1);
         barrier(&node);
-        sink += (unsigned long long)node.domain.vals[0];
+        sink += (unsigned long long)get_cell_value(&node, 0);
     }
     seconds = clock_seconds() - start;
-    if (node.domain.vals[0] != 1 || node.domain.num_unset != 48
+    if (get_cell_value(&node, 0) != 1 || node.domain.num_unset != 48
         || node.domain.is_invalid || node.dirty_lines != ((1u << 0) | (1u << 7)))
     {
         fprintf(stderr, "Assignment microbenchmark invalid final state\n");
@@ -505,7 +510,7 @@ static void bench_constraint_subtasks(int repeats, int round)
 
     puzzle.constr_bounds.size = 7;
     puzzle.constr_bounds.cur_c_pair.fwd_val = 7;
-    node.domain.vals[0] = 0;
+    unfix_cell(&node, 0);
     node.domain.valid_val_bmps[0] = 0x7f;
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
@@ -558,7 +563,7 @@ static void bench_cache_traversals(int repeats, int round)
     t_node_order *cache = &puzzle.order_stack.orders[0];
 
     for (i = 0; i < 49; i++)
-        node.domain.vals[i] = 1;
+        mark_cell_fixed(&node, i);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -671,7 +676,7 @@ static void bench_dp_scans(int repeats, int round)
          * stay below it, so clue 1 supports every remaining candidate.
          */
         domains[i] = (i == 0) ? 0x40 : 0x3f;
-        node.domain.vals[i] = 0;
+        unfix_cell(&node, i);
         node.domain.valid_val_bmps[i] = domains[i];
         cells[i] = i;
     }
@@ -727,7 +732,7 @@ static void bench_extra_counters(int repeats, int round)
         cache->items.entries[j].cell_idx = j;
         cache->items.entries[j].cell_val = 1;
         cache->items.meta[j].cached_br_score = 1.0;
-        node.domain.vals[j] = 1;
+        mark_cell_fixed(&node, j);
     }
     node.lookahead_ctx = ctx;
     ctx->probe_pass = LOOKAHEAD_NONE;
