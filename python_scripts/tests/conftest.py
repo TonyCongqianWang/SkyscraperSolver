@@ -36,8 +36,8 @@ GROUPS = {
         "test_valid_depth", "test_line_support",
     ),
     "tuning": (
-        "test_comparison_datasets", "test_comparison_reader",
-        "test_comparison_timeouts",
+        "test_aggregate_runs", "test_comparison_datasets",
+        "test_comparison_reader", "test_comparison_timeouts",
         "test_spsa_reporting",
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
         "test_tuning_work", "test_verification_signature",
