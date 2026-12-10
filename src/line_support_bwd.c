@@ -20,7 +20,7 @@
 ** mask to a completing count of the next set. Support is gathered without
 ** a branch: whether a placement links is close to random.
 */
-static void	collect(t_line_support *ls, int k, int mask, int sides)
+static void	collect(t_line_support *ls, int k, int mask, t_u32 sides)
 {
 	int		avail;
 	int		pos;

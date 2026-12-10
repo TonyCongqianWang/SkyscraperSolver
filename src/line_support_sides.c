@@ -16,10 +16,11 @@
 ** Positions where the next (shorter) height would be seen, given the
 ** occupied taller positions in mask: bits 0-15 for the left side (left of
 ** every occupied position), bits 16-31 for the right side. Both sides see
-** every position of an empty line. Generated for all 2^MAX_SIZE masks;
-** the line-support harness checks every entry against the bit formula.
+** every position of an empty line. Generated for all 2^MAX_SIZE masks from
+** the formula in side_table() of line_support_harness.c, which checks
+** every entry.
 */
-static const unsigned int	g_ls_sides[1 << MAX_SIZE] = {
+static const t_u32	g_ls_sides[1 << MAX_SIZE] = {
 	0xffffffff, 0xfffe0000, 0xfffc0001, 0xfffc0000, 0xfff80003,
 	0xfff80000, 0xfff80001, 0xfff80000, 0xfff00007, 0xfff00000,
 	0xfff00001, 0xfff00000, 0xfff00003, 0xfff00000, 0xfff00001,
@@ -125,7 +126,7 @@ static const unsigned int	g_ls_sides[1 << MAX_SIZE] = {
 	0xfe000001, 0xfe000000
 };
 
-int	line_support_sides(int mask)
+t_u32	line_support_sides(int mask)
 {
-	return ((int)g_ls_sides[mask]);
+	return (g_ls_sides[mask]);
 }
