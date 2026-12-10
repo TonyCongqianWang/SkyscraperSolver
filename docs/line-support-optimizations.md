@@ -1,5 +1,7 @@
 # Line-support and clue-check optimization experiments
 
+_Experiment report as of commit `5329d68`. Timings are from that commit on the machine below. The experiment scripts (`scratch/lsexp/`) are git-ignored and not in the repository._
+
 **Question:** can the exact line-support kernel from #104 produce identical pruning with less work and lower runtime, without giving up its simplicity and cache behaviour? A second question: can the ordinary clue-bound check get cheaper, so that it doesn't distort the line-support/check balance that tuning relies on?
 
 **Answer:** yes. Two small kernel changes make a line-support call 20–26% faster:
@@ -16,9 +18,9 @@ A single-read rewrite of the clue check halves its cost. Together they make the 
 | Machine | Intel Core i5-1245U (12th gen), 12 MiB L3, Linux 7.0, gcc `-O2 -flto` |
 | Hardware counters | Not available: `perf_event_paranoid` is 4 and there is no root access. Branch-miss claims below are inferred from timing, not measured |
 | Line inputs | Every `line_support_solve` input, recorded with a link-time wrapper (`-Wl,--wrap`) during real solver runs: size 7/8/9 single-solution, size 7/8 enumeration, size 8 hard enumeration, and the infeasible size 7/8 sets. About 680k lines in total (enumeration sets were sampled) |
-| Check inputs | The cell domains, placed flags and clues of every dirty-line clue check in the same runs, sampled on the large sets: about 12M lines |
+| Check inputs | The cell domains, placed flags and clues of every dirty-line clue check in the same runs, sampled on the large sets: about 5.5M lines (5.54M; per-set counts in the clue-check table below) |
 
-The scripts live in `scratch/lsexp/` (git-ignored); they are not part of the solver:
+The scripts lived in `scratch/lsexp/` (git-ignored) and are not in the repository:
 - `capture.c`: the recording wrappers.
 - `kx.c`: a copy of the kernel with compile-time switches for every experiment.
 - `bench.c`: replays the captured lines. It checks each variant against the real kernel, then times an unmodified copy (A) against the variant (B) in alternating AB/BA rounds, 9 rounds, median, pinned to one core.
@@ -109,7 +111,7 @@ Every variant matched the real kernel on every captured line: the same feasibili
 | Size 9 L3 | 843k | 78.6 ns | 34.8 ns | −55.7% |
 | Infeasible 8 | 66k | 66.9 ns | 29.5 ns | −55.9% |
 
-Times exclude the cost of loading the captured domains. All 5.5M replayed checks give the same verdict.
+Times exclude the cost of loading the captured domains. All 5.54M replayed checks give the same verdict. That replay is not in the repository; `line_support_harness.c` now checks the new check's verdicts against its brute-force oracle instead: it never rejects a line that has a valid permutation, it is exact on a placed line, and a clue of 1 or of the size fails at once when the nearest cell rules it out.
 
 A branchless form of the scan is slower (−23% to −43% against the old check, against −39% to −56% for the branchy rewrite), so the scan keeps its branches.
 
@@ -147,7 +149,7 @@ Validation output, node counts and all 48 work counters are identical to the bas
 ## Memory and cache
 
 - **Kernel.** The workspace (`t_line_support`) is unchanged. The table adds 2 KiB of read-only data, which shares L1 comfortably with the workspace's hot tables.
-- **Check.** It no longer keeps per-direction bounds in `t_constraint_bounds`, which shrinks by 20 bytes, and needs only two 9-byte stack arrays per call.
+- **Check.** It no longer keeps per-direction bounds in `t_constraint_bounds`, which now holds only the active constraint pair, and needs only two 9-byte stack arrays per call.
 - **No heap use or recursion** was added.
 
 ## Work counters and calibration
