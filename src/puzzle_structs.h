@@ -14,6 +14,7 @@
 # define PUZZLE_STRUCTS_H
 # include "strategy_config.h"
 # include "types.h"
+# include "search_stop.h"
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
@@ -270,16 +271,20 @@ typedef struct s_solver_state
 	t_node_state			sol_node_storage;
 	t_node_state			*cur_node;
 	t_node_state			*solutions;
+	int						solutions_owned;
 	t_constraint_bounds		constr_bounds;
 	t_node_orders_stack		order_stack;
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
+	int						search_failed;
 	int						cell_distance_order[MAX_CELL_COUNT];
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
 	t_line_support			line_support;
+	/* Must stay last: reset_instance_state clears all bytes before it. */
+	t_search_stop			stop;
 }		t_solver_state;
 
 #endif

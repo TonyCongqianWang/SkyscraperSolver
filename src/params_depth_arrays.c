@@ -58,6 +58,11 @@ void	init_depth_arrays(int size, int squared_size)
 ** Columns count solver assignments, so one table serves every given count
 ** at the same board size.
 */
+void	invalidate_depth_arrays(void)
+{
+	g_depth_arrays_size = 0;
+}
+
 void	ensure_depth_arrays(int size, int squared_size)
 {
 	if (g_depth_arrays_size != size)

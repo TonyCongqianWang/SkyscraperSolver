@@ -56,7 +56,8 @@ void	refresh_node_order(t_solver_state *puzzle,
 	{
 		if (refresh_due(puzzle->cur_node, config, i, allow_stale))
 		{
-			isolate_node_order(puzzle);
+			if (!isolate_node_order(puzzle))
+				return ;
 			refresh_part(puzzle->cur_node, i, config->criterion);
 		}
 	}

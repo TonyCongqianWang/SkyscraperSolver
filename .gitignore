@@ -18,3 +18,5 @@ scratch/
 
 /generated/
 /obj_work_tuning/
+
+/python_interface/build/

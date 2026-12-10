@@ -26,6 +26,7 @@ jobs:
       native: ${{ steps.filter.outputs.native }}
       python: ${{ steps.filter.outputs.python }}
       python_solver: ${{ steps.filter.outputs.python_solver }}
+      python_interface: ${{ steps.filter.outputs.python_interface }}
       wasm: ${{ steps.filter.outputs.wasm }}
       pages: ${{ steps.filter.outputs.pages }}
       spsa: ${{ steps.filter.outputs.spsa }}
@@ -58,6 +59,12 @@ jobs:
             python:
               - 'python_scripts/**'
               - 'puzzle_bank/curated/**'
+              - '.github/workflows/ci.yml'
+            python_interface:
+              - 'src/**'
+              - 'python_interface/**'
+              - 'python_scripts/**'
+              - 'benchmark_sets/benchmarkSet9_minimal20.txt'
               - '.github/workflows/ci.yml'
             python_solver:
               - 'python_solver/**'
@@ -221,6 +228,19 @@ jobs:
       - name: Verify setup and tuning
         run: bash setup_and_tune.sh
 
+  python-interface:
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.python_interface == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python python_interface/build.py
+      - run: python -m unittest python_interface.tests.test_interface -v
+
   wasm-build:
     needs: changes
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.wasm == 'true'
@@ -258,7 +278,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, norminette-formatting, verify-correctness, verify-deep-lookahead, python-solver-verification, pytest, spsa-tuning, wasm-build, pages-index-check]
+    needs: [changes, norminette-formatting, verify-correctness, verify-deep-lookahead, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all selected checks to pass

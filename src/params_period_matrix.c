@@ -18,7 +18,7 @@
 ** line it waits for. The diagonal is each method's own period multiplier;
 ** cross terms let a method wait after another one covered the line.
 */
-static double *const	g_period_matrix[PRUNE_METHOD_COUNT][PRUNE_METHOD_COUNT]
+static const double *const	g_period_matrix[][PRUNE_METHOD_COUNT]
 	= {
 {&g_period_matrix_constr_constr, &g_period_matrix_constr_d1,
 	&g_period_matrix_constr_d3},

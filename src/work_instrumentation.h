@@ -71,6 +71,9 @@ void				work_micro_begin(t_work_counter counter);
 void				work_micro_end(t_work_counter counter);
 void				work_micro_reset(void);
 void				work_micro_report(void);
+void				work_micro_get(t_work_counter counter,
+						unsigned long long values[4]);
+const char			*work_counter_name(t_work_counter counter);
 void				work_dp_init(int size);
 void				work_reset(void);
 void				work_add(t_work_counter counter, unsigned long long amount);
@@ -79,5 +82,13 @@ void				work_sort_shift(t_work_counter compare,
 unsigned long long	work_get(t_work_counter counter);
 void				work_report(unsigned long long solutions,
 						unsigned long long nodes);
+
+# if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
+
+unsigned long long	work_micro_now(void);
+void				work_micro_reset_clock(void);
+int					work_micro_clock_failed(void);
+
+# endif
 
 #endif

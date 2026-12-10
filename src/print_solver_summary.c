@@ -15,6 +15,7 @@
 #include "work_instrumentation.h"
 #include "search_timeout.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 /*
 ** Shared summary contract for standalone and --stdin execution modes.
@@ -40,6 +41,8 @@ void	print_solver_result(t_solver_state *puzzle)
 	t_sol_count	solution_idx;
 	int			append_nl;
 
+	if (puzzle->search_failed)
+		exit(EXIT_FAILURE);
 	print_solver_summary(puzzle);
 	if (!puzzle->solutions)
 		return ;
