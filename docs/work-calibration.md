@@ -298,11 +298,14 @@ backtracking. These label-only changes preserve existing fitted coefficients.
 
 `assignment` counts one event regardless of puzzle size, whereas its
 candidate invalidation attempts and the ordinary clue-bound checks that
-follow are size dependent. Successful domain invalidations are already
-counted separately, but ordinary `check_active_constr` line iterations and
-bounds updates are currently **not counted directly**. Adding those work
-features requires a new regression calibration and cannot be represented by
-simply renaming the existing deployed coefficients.
+follow are size dependent. Successful domain invalidations are counted
+separately. `check_line_clues` reads a dirty line's cells once and scans
+away from each clue; it counts one `constraint_check_call` per clue
+scanned, one `constraint_check_cell` per cell scanned and one
+`constraint_check_unset_cell` per scanned cell that is not placed. Since
+the single-read rewrite, a placed and an unplaced cell take the same path,
+so the per-call and per-cell costs of the deployed model are stale until
+the next calibration (the counts themselves are unchanged).
 
 ## Recalibration required after adding work counters
 

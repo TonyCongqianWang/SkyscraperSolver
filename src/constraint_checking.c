@@ -11,80 +11,97 @@
 /* ************************************************************************** */
 
 #include "constraint_checking.h"
-#include "constraint_selection.h"
-#include "constraint_update.h"
 #include "work_instrumentation.h"
+#include "bit_ops.h"
 
-int	check_constraints(t_solver_state *puzzle, int insert_idx)
+/*
+** One more cell, as its lowest (low nibble) and highest (high nibble)
+** candidate. A cell that may top every earlier height may be seen; one
+** whose lowest candidate tops every possible earlier height is surely seen
+** and the tallest so far, counted unless it may be the tallest building.
+*/
+void	scan_cell(t_vis_scan *scan, int span, int size)
 {
-	int					rel_idx;
-	int					abs_idx;
+	int	lo;
+	int	hi;
 
-	rel_idx = 0;
-	while (rel_idx < 2)
+	lo = span & 0xf;
+	hi = span >> 4;
+	work_add(WORK_CONSTRAINT_CHECK_CELL, 1);
+	work_add(WORK_CONSTRAINT_CHECK_UNSET_CELL, lo != hi);
+	if (hi <= scan->mlb)
+		return ;
+	scan->lhs_ub++;
+	if (lo > scan->mub)
 	{
-		abs_idx = puzzle->grid_constr_map[insert_idx][rel_idx];
-		set_active_constraint(puzzle, abs_idx);
-		if (!check_active_constr(puzzle))
-			return (0);
-		reverse_constr_direction(puzzle);
-		if (!check_active_constr(puzzle))
-			return (0);
-		rel_idx++;
+		scan->mlb = lo;
+		scan->mub = hi;
+		scan->fwd_lb += (hi != size);
+		return ;
 	}
-	return (1);
+	if (hi > scan->mub)
+		scan->mub = hi;
+	if (lo > scan->mlb)
+		scan->mlb = lo;
 }
 
-static int	check_constr_line(t_solver_state *puzzle)
+/*
+** Scans away from a clue until the tallest building is surely seen. The
+** clue fails once more buildings are surely seen than it allows, or the
+** ones that may be seen plus every height above the tallest so far fall
+** short of it. After i cells the tallest so far is at least i.
+*/
+static int	scan_clue(const unsigned char *span, int size, int clue)
 {
-	int					sub_idx;
-	int					grid_idx;
-	int					size;
-	t_constraint_bounds	*bounds;
+	t_vis_scan	scan;
+	int			i;
+	int			ok;
 
-	bounds = &puzzle->constr_bounds;
-	if (bounds->cur_c_pair.fwd_val == 0)
-		return (1);
-	size = bounds->size;
-	sub_idx = 0;
-	while (sub_idx < size && bounds->max_height_lb < size)
-	{
-		sub_idx++;
-		work_add(WORK_CONSTRAINT_CHECK_CELL, 1);
-		if (bounds->is_reverse)
-			grid_idx = bounds->cur_c_pair.grid_indeces[size - sub_idx];
-		else
-			grid_idx = bounds->cur_c_pair.grid_indeces[sub_idx - 1];
-		update_constr_bounds(puzzle, grid_idx);
-		if (sub_idx > bounds->max_height_lb)
-			bounds->max_height_lb = sub_idx;
-		if (check_constr_bounds_violations(bounds))
-			return (0);
-	}
-	return (1);
-}
-
-int	check_active_constr(t_solver_state *puzzle)
-{
-	int	result;
-
-	if (puzzle->constr_bounds.cur_c_pair.fwd_val == 0)
-		return (1);
 	work_add(WORK_CONSTRAINT_CHECK_CALL, 1);
 	work_micro_begin(WORK_CONSTRAINT_CHECK_CALL);
-	result = check_constr_line(puzzle);
+	scan.fwd_lb = 1;
+	scan.lhs_ub = 0;
+	scan.mlb = 0;
+	scan.mub = 0;
+	i = 0;
+	ok = 1;
+	while (ok && i < size && scan.mlb < size)
+	{
+		scan_cell(&scan, span[i++], size);
+		if (i > scan.mlb)
+			scan.mlb = i;
+		ok = (scan.fwd_lb <= clue && scan.lhs_ub + size - scan.mlb >= clue);
+	}
 	work_micro_end(WORK_CONSTRAINT_CHECK_CALL);
-	return (result);
+	return (ok);
 }
 
-int	check_constr_bounds_violations(t_constraint_bounds *constr)
+/*
+** Both clue bounds of a line from one read of its cells; an empty domain
+** reads as lowest size, highest 1. Returns 0 when a clue can no longer be
+** met.
+*/
+int	check_line_clues(t_solver_state *puzzle, int line)
 {
-	int		fwd_ub;
-	int		fwd_violation;
+	const t_constraint_pair	*pair;
+	unsigned char			fwd[MAX_SIZE];
+	unsigned char			bwd[MAX_SIZE];
+	int						i;
+	int						span;
 
-	fwd_ub = constr->lhs_ub + constr->size - constr->max_height_lb;
-	fwd_violation = (constr->fwd_lb > constr->cur_c_pair.fwd_val);
-	fwd_violation |= (fwd_ub < constr->cur_c_pair.fwd_val);
-	fwd_violation &= (constr->cur_c_pair.fwd_val != 0);
-	return (fwd_violation);
+	pair = &puzzle->constraint_pairs[line];
+	i = -1;
+	while (++i < puzzle->size)
+	{
+		span = bit_span(puzzle->cur_node->domain.valid_val_bmps[
+				pair->grid_indeces[i]]);
+		if (span == 0)
+			span = 0x10 | puzzle->size;
+		fwd[i] = (unsigned char)span;
+		bwd[puzzle->size - 1 - i] = (unsigned char)span;
+	}
+	if (pair->fwd_val && !scan_clue(fwd, puzzle->size, pair->fwd_val))
+		return (0);
+	return (pair->bwd_val == 0
+		|| scan_clue(bwd, puzzle->size, pair->bwd_val));
 }

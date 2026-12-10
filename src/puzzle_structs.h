@@ -209,11 +209,6 @@ typedef struct s_constraint_bounds
 {
 	int					size;
 	t_constraint_pair	cur_c_pair;
-	int					is_reverse;
-	int					fwd_lb;
-	int					lhs_ub;
-	int					max_height_lb;
-	int					max_height_ub;
 }		t_constraint_bounds;
 
 typedef struct s_selection_lut

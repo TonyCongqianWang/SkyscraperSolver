@@ -9,7 +9,6 @@
 #include "entropy.h"
 #include "constraint_checking.h"
 #include "constraint_selection.h"
-#include "constraint_update.h"
 #include "grid_manipulation.h"
 #include "grid_update.h"
 #include "singles_queue.h"
@@ -282,34 +281,33 @@ static void bench_sort(int repeats, int round)
 }
 
 
-/* Repeated genuine clue-bound checks with independently varied line size.
- * The first point measures call overhead, with zero scanned cells.
+/* Repeated genuine clue-bound checks with independently varied line size:
+ * one clue, full domains, so every cell is scanned. The first point
+ * measures call overhead, with zero scanned cells.
  */
 static void bench_constraint_affine(int repeats, int round)
 {
     int n, i;
     double start;
-    t_constraint_bounds *bounds = &puzzle.constr_bounds;
+    t_constraint_pair *pair = &puzzle.constraint_pairs[0];
 
     for (n = 0; n <= 9; n += 3)
     {
         puzzle.size = n;
         node.size = n;
-        bounds->size = n;
-        bounds->cur_c_pair.fwd_val = n > 0 ? n : 1;
-        bounds->is_reverse = 0;
+        pair->fwd_val = n > 0 ? n : 1;
+        pair->bwd_val = 0;
         for (i = 0; i < n; i++)
         {
-            bounds->cur_c_pair.grid_indeces[i] = i;
+            pair->grid_indeces[i] = i;
             unfix_cell(&node, i);
             node.domain.valid_val_bmps[i] = (1 << n) - 1;
         }
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            reset_constraint_bounds(&puzzle);
-            sink += (unsigned long long)check_active_constr(&puzzle);
-            barrier(bounds);
+            sink += (unsigned long long)check_line_clues(&puzzle, 0);
+            barrier(pair);
         }
         emit_affine("constraint_check_call", round, repeats,
                     repeats * n, start);
@@ -320,8 +318,8 @@ static void bench_constraint_affine(int repeats, int round)
             start = clock_seconds();
             for (i = 0; i < repeats; i++)
             {
-                sink += (unsigned long long)check_active_constr(&puzzle);
-                barrier(bounds);
+                sink += (unsigned long long)check_line_clues(&puzzle, 0);
+                barrier(pair);
             }
             emit_individual("constraint_check_call", round, repeats, start);
             check_work_units("constraint_check_call", WORK_CONSTRAINT_CHECK_CALL,
@@ -507,17 +505,17 @@ static void bench_constraint_subtasks(int repeats, int round)
 {
     int i;
     double start;
+    t_vis_scan scan;
 
-    puzzle.constr_bounds.size = 7;
-    puzzle.constr_bounds.cur_c_pair.fwd_val = 7;
-    unfix_cell(&node, 0);
-    node.domain.valid_val_bmps[0] = 0x7f;
+    /* One unset cell (candidates 1-7) of a size-7 line, first from its clue. */
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        reset_constraint_bounds(&puzzle);
-        sink += (unsigned long long)update_constr_bounds(&puzzle, 0);
-        barrier(&puzzle.constr_bounds);
+        memset(&scan, 0, sizeof(scan));
+        scan.fwd_lb = 1;
+        scan_cell(&scan, 0x71, 7);
+        barrier(&scan);
+        sink += (unsigned long long)scan.mub;
     }
     emit_individual("constraint_check_unset_cell", round, repeats, start);
     puzzle.grid_constr_map[0][0] = 0;
