@@ -36,6 +36,10 @@ const char *solve_web(const char *clues, const char *grid, int max_solutions)
         return "ERR:Invalid clues or grid (see format instructions)";
     }
     solve_puzzle(&web_puzzle, -1);
+    if (web_puzzle.search_failed) {
+        free_solution_storage(&web_puzzle);
+        return "ERR:Solver workspace exhausted";
+    }
     used = (size_t)snprintf(result, sizeof(result), "%llu|%llu|%d|",
         (unsigned long long)web_puzzle.solutions_found,
         (unsigned long long)web_puzzle.nodes_visited, web_puzzle.size);

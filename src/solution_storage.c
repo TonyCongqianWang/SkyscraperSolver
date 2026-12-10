@@ -12,7 +12,6 @@
 
 #include "work_instrumentation.h"
 #include "solution_storage.h"
-#include <stdlib.h>
 #include <stdint.h>
 
 size_t	solution_storage_size(t_sol_count max_sols)
@@ -27,10 +26,10 @@ size_t	solution_storage_size(t_sol_count max_sols)
 int	bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 		t_node_state *storage, size_t bytes)
 {
-	size_t required;
+	size_t	required;
 
 	required = solution_storage_size(max_sols);
-	if (!required || !storage || bytes < required
+	if (!puzzle || !required || !storage || bytes < required
 		|| (uintptr_t)storage % _Alignof(t_node_state))
 		return (0);
 	puzzle->solutions_found = 0;
@@ -39,39 +38,6 @@ int	bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 	puzzle->solutions = storage;
 	puzzle->solutions_owned = 0;
 	return (1);
-}
-
-/* Compatibility allocation path for CLI, WASM and existing C callers. */
-int	init_solution_storage(t_solver_state *puzzle, t_sol_count max_sols)
-{
-	t_node_state *storage;
-	size_t bytes;
-
-	puzzle->solutions = NULL;
-	puzzle->solutions_owned = 0;
-	bytes = solution_storage_size(max_sols);
-	if (!bytes)
-		return (0);
-	if (max_sols <= 1)
-		storage = &puzzle->sol_node_storage;
-	else
-		storage = malloc(bytes);
-	if (!bind_solution_storage(puzzle, max_sols, storage, bytes))
-	{
-		if (max_sols > 1)
-			free(storage);
-		return (0);
-	}
-	puzzle->solutions_owned = (max_sols > 1);
-	return (1);
-}
-
-void	free_solution_storage(t_solver_state *puzzle)
-{
-	if (puzzle->solutions_owned)
-		free(puzzle->solutions);
-	puzzle->solutions = NULL;
-	puzzle->solutions_owned = 0;
 }
 
 int	store_node_if_solution(t_solver_state *puzzle)

@@ -29,6 +29,7 @@ typedef struct {
 
 SKY_API uint32_t sky_abi_version(void);
 SKY_API uint32_t sky_capabilities(void);
+SKY_API uint32_t sky_max_size(void);
 SKY_API size_t sky_workspace_size(void);
 SKY_API size_t sky_workspace_alignment(void);
 SKY_API size_t sky_scratch_size(uint64_t limit);
@@ -37,6 +38,7 @@ SKY_API size_t sky_result_size(void);
 SKY_API size_t sky_batch_size(void);
 SKY_API size_t sky_work_count(void);
 SKY_API const char *sky_work_name(size_t index);
+SKY_API uint64_t sky_micro_ticks_per_second(void);
 SKY_API void sky_request_stop(void);
 SKY_API void sky_clear_stop(void);
 /* Return 0 on success (including cancellation); -1 on invalid batch.

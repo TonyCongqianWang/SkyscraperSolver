@@ -1,0 +1,365 @@
+"""Standard-library interface to the caller-owned native batch API."""
+
+from collections.abc import Mapping
+import ctypes as C
+from dataclasses import dataclass
+from enum import IntEnum
+from math import isfinite
+from numbers import Real
+from operator import index
+from pathlib import Path
+import threading
+
+from .build import HERE, SUFFIX, VARIANTS
+
+
+class Status(IntEnum):
+    UNPROCESSED = 0
+    COMPLETE = 1
+    LIMIT = 2
+    CANCELLED = 3
+    INVALID = 4
+    ERROR = 5
+
+
+class Row(C.Structure):
+    _fields_ = [(name, C.c_uint64) for name in (
+        "solutions_found", "nodes", "main_nodes", "setup_ns", "solve_ns", "stored"
+    )] + [("status", C.c_uint32), ("_reserved", C.c_uint32)]
+
+
+class _Buffer(C.Structure):
+    _fields_ = [("data", C.c_void_p), ("bytes", C.c_size_t)]
+
+
+class _Batch(C.Structure):
+    _fields_ = [
+        ("count", C.c_size_t), ("size", C.c_uint32), ("timing", C.c_uint32),
+        ("max_solutions", C.c_uint64),
+    ] + [(name, _Buffer) for name in (
+        "workspace", "scratch", "clues", "givens", "results", "grids", "work", "micro"
+    )]
+
+
+@dataclass
+class OutputBuffers:
+    """Optional preallocated writable buffers. Supply only the outputs you request."""
+
+    results: object = None
+    grids: object = None
+    work: object = None
+    micro: object = None
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    rows: C.Array
+    processed: int
+    size: int
+    grid_slots: int
+    grids: memoryview | None
+    work: memoryview | None
+    micro: memoryview | None
+
+    def solution_grids(self, row):
+        """Return the stored grids for one row, packed in row-major order."""
+        if self.grids is None:
+            raise ValueError("Grids were not requested")
+        if not 0 <= row < len(self.rows):
+            raise IndexError(row)
+        cells = self.size ** 2
+        start = row * self.grid_slots * cells
+        return self.grids[start:start + self.rows[row].stored * cells]
+
+
+class Cancellation:
+    """Single-use cancellation token. Safe to request before or after batch entry."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._used = False
+        self._requested = False
+        self._active = None
+
+    def request_stop(self):
+        with self._lock:
+            self._requested = True
+            if self._active is not None:
+                self._active()
+
+    def _bind(self, callback):
+        with self._lock:
+            if self._used:
+                raise ValueError("Cancellation tokens can only be used for one batch")
+            self._used = True
+            self._active = callback
+            if self._requested:
+                callback()
+
+    def _unbind(self):
+        with self._lock:
+            self._active = None
+
+
+def _integer(value, low, high, name):
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be an integer")
+    result = index(value)
+    if not low <= result <= high:
+        raise ValueError(f"{name} must be between {low} and {high}")
+    return result
+
+
+def _aligned_buffer(length, alignment):
+    raw = (C.c_ubyte * (length + alignment - 1))()
+    offset = -C.addressof(raw) % alignment
+    return memoryview(raw).cast("B")[offset:offset + length]
+
+
+class Workspace:
+    """Reusable opaque workspace and scratch owned by Python."""
+
+    def __init__(self, library, limit):
+        dll = library.dll
+        scratch_size = dll.sky_scratch_size(limit)
+        if not scratch_size:
+            raise OverflowError("Solution scratch size overflows size_t")
+        self._library = library
+        self._workspace = _aligned_buffer(dll.sky_workspace_size(), dll.sky_workspace_alignment())
+        self._scratch = _aligned_buffer(scratch_size, dll.sky_scratch_alignment())
+
+
+def _input(value, name):
+    view = memoryview(value)
+    if not view.c_contiguous or view.itemsize != 1 or view.format not in ("B", "<B", ">B", "=B", "@B"):
+        raise ValueError(f"{name} must be a C-contiguous uint8 buffer")
+    return view
+
+
+def _output(value, length, alignment):
+    if value is None:
+        return _aligned_buffer(length, alignment)
+    view = memoryview(value)
+    if view.readonly or not view.c_contiguous or view.nbytes < length:
+        raise ValueError("Output must be a sufficiently large, writable contiguous buffer")
+    return view.cast("B")[:length] if length else memoryview(bytearray())
+
+
+def _pointer(view):
+    if view is None or view.nbytes == 0:
+        return _Buffer()
+    if view.readonly:
+        raise TypeError("Expected a writable buffer")
+    return _Buffer(C.addressof(C.c_ubyte.from_buffer(view)), view.nbytes)
+
+
+def _readable(view):
+    if view is None:
+        return None
+    if view.readonly or not view.nbytes:
+        return memoryview(bytearray(view))
+    return view.cast("B")
+
+
+class _Library:
+    def __init__(self, dll):
+        self.dll = dll
+        self.solve_lock = threading.Lock()
+        self.stop_lock = threading.Lock()
+        self.active = None
+        signatures = [
+            ("abi_version", C.c_uint32, ()), ("capabilities", C.c_uint32, ()),
+            ("max_size", C.c_uint32, ()),
+            ("scratch_size", C.c_size_t, (C.c_uint64,)),
+            ("work_name", C.c_char_p, (C.c_size_t,)),
+            ("micro_ticks_per_second", C.c_uint64, ()),
+            ("parameter_name", C.c_char_p, (C.c_size_t,)),
+            ("parameter_integer", C.c_int, (C.c_size_t,)),
+            ("parameter_value", C.c_double, (C.c_size_t,)),
+            ("parameter_default", C.c_double, (C.c_size_t,)),
+            ("set_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
+            ("reset_parameters", C.c_int, ()),
+            ("request_stop", None, ()), ("clear_stop", None, ()),
+            ("solve_batch", C.c_int, (C.POINTER(_Batch), C.POINTER(C.c_size_t))),
+        ]
+        for name in ("workspace_size", "workspace_alignment", "scratch_alignment",
+                     "result_size", "batch_size", "work_count", "parameter_count"):
+            signatures.append((name, C.c_size_t, ()))
+        for name, result, arguments in signatures:
+            function = getattr(dll, "sky_" + name)
+            function.restype = result
+            function.argtypes = arguments
+        if (dll.sky_abi_version() != 1 or dll.sky_result_size() != C.sizeof(Row)
+                or dll.sky_batch_size() != C.sizeof(_Batch)):
+            raise RuntimeError("Incompatible solver ABI")
+        self.flags = dll.sky_capabilities()
+        self.max_size = dll.sky_max_size()
+        self.work_names = tuple(dll.sky_work_name(i).decode("ascii")
+                                for i in range(dll.sky_work_count())) if self.flags & 2 else ()
+        self.parameters = {
+            dll.sky_parameter_name(i).decode("ascii"): (i, int if dll.sky_parameter_integer(i) else float)
+            for i in range(dll.sky_parameter_count())
+        }
+
+    def request_stop(self, batch=None):
+        with self.stop_lock:
+            if self.active is None or (batch is not None and batch is not self.active):
+                return False
+            self.dll.sky_request_stop()
+            return True
+
+    def solve(self, batch, token):
+        processed = C.c_size_t()
+        identity = object()
+        bound = False
+        with self.stop_lock:
+            self.dll.sky_clear_stop()
+            self.active = identity
+        try:
+            if token is not None:
+                token._bind(lambda: self.request_stop(identity))
+                bound = True
+            if self.dll.sky_solve_batch(C.byref(batch), C.byref(processed)):
+                raise ValueError("Invalid buffer size, alignment, or overlap")
+            return processed.value
+        finally:
+            if bound:
+                token._unbind()
+            with self.stop_lock:
+                self.active = None
+                self.dll.sky_clear_stop()
+
+
+_libraries = {}
+_load_lock = threading.Lock()
+
+
+class Solver:
+    def __init__(self, variant="native_fixed", *, library_dir=HERE / "build"):
+        if variant not in VARIANTS:
+            raise ValueError(f"Unknown solver variant: {variant}")
+        path = (Path(library_dir) / (variant + SUFFIX)).resolve(strict=True)
+        with _load_lock:
+            dll = C.CDLL(str(path))
+            if dll._handle not in _libraries:
+                _libraries[dll._handle] = _Library(dll)
+            self._library = _libraries[dll._handle]
+        self._workspace = None
+
+    @property
+    def work_names(self):
+        return self._library.work_names
+
+    @property
+    def micro_ticks_per_second(self):
+        return self._library.dll.sky_micro_ticks_per_second() or None
+
+    def _parameters(self, defaults):
+        lib = self._library
+        function = lib.dll.sky_parameter_default if defaults else lib.dll.sky_parameter_value
+        with lib.solve_lock:
+            return {name: kind(function(i)) for name, (i, kind) in lib.parameters.items()}
+
+    def get_parameters(self):
+        return self._parameters(False)
+
+    def get_default_parameters(self):
+        return self._parameters(True)
+
+    def set_parameters(self, values: Mapping):
+        lib = self._library
+        if not lib.flags & 1:
+            raise ValueError("This solver variant has fixed parameters")
+        with lib.solve_lock:
+            vector = (C.c_double * len(lib.parameters))(
+                *(lib.dll.sky_parameter_value(i) for i in range(len(lib.parameters))))
+            for name, value in values.items():
+                if name not in lib.parameters:
+                    raise KeyError(name)
+                if isinstance(value, bool) or not isinstance(value, Real):
+                    raise TypeError(f"{name} requires a real number")
+                i, kind = lib.parameters[name]
+                if not isfinite(value):
+                    raise ValueError(f"{name} requires a finite number")
+                if kind is int and value != int(value):
+                    raise ValueError(f"{name} requires an integer")
+                vector[i] = value
+            if lib.dll.sky_set_parameters(vector, len(vector)):
+                raise ValueError("Parameter value outside its supported range")
+
+    def reset_parameters(self):
+        lib = self._library
+        with lib.solve_lock:
+            if lib.dll.sky_reset_parameters():
+                raise ValueError("This solver variant has fixed parameters")
+
+    def make_workspace(self, max_solutions=1):
+        limit = _integer(max_solutions, 0, 2**64 - 1, "max_solutions")
+        return Workspace(self._library, limit)
+
+    def request_stop(self):
+        """Request stop for the current batch. Use a Cancellation for deferred requests."""
+        return self._library.request_stop()
+
+    def solve(self, clues, *, givens=None, grids=True, **options):
+        """Solve a single puzzle and return a batch result with one row."""
+        clues = _input(clues, "clues")
+        if clues.ndim != 1 or clues.nbytes % 4:
+            raise ValueError("Single-puzzle clues must have length 4 * size")
+        size = clues.nbytes // 4
+        if givens is not None and _input(givens, "givens").shape != (size * size,):
+            raise ValueError("Single-puzzle givens must have length size ** 2")
+        return self.solve_batch(clues, size=size, givens=givens, grids=grids, **options)
+
+    def solve_batch(self, clues, *, size=None, givens=None, max_solutions=1,
+                    grids=False, timing=False, work=False, micro=False,
+                    workspace=None, out=None, cancellation=None):
+        lib = self._library
+        clues = _input(clues, "clues")
+        if size is None and clues.ndim == 2 and clues.shape[1] % 4 == 0:
+            size = clues.shape[1] // 4
+        size = _integer(size, 1, lib.max_size, "size")
+        width = 4 * size
+        count, remainder = divmod(clues.nbytes, width)
+        if remainder or clues.ndim not in (1, 2) or (clues.ndim == 2 and clues.shape != (count, width)):
+            raise ValueError("Clues must have shape (count, 4 * size)")
+        cells = size ** 2
+        if givens is not None:
+            givens = _input(givens, "givens")
+            if givens.shape not in ((count * cells,), (count, cells)):
+                raise ValueError("Givens must have shape (count, size ** 2)")
+        limit = _integer(max_solutions, 0, 2**64 - 1, "max_solutions")
+        scratch_size = lib.dll.sky_scratch_size(limit)
+        if not scratch_size:
+            raise OverflowError("Solution scratch size overflows size_t")
+        if work and not lib.flags & 2:
+            raise ValueError("Work counters are unavailable in this variant")
+        if micro and not lib.flags & 4:
+            raise ValueError("Micro-timing is unavailable in this variant")
+        if cancellation is not None and not isinstance(cancellation, Cancellation):
+            raise TypeError("cancellation must be a Cancellation token")
+        slots = max(1, limit)
+        clues, givens = _readable(clues), _readable(givens)
+        out = OutputBuffers() if out is None else out
+        results = _output(out.results, count * C.sizeof(Row), C.alignment(Row))
+        grid_bytes = _output(out.grids, count * slots * cells, 1) if grids else None
+        work_width = len(lib.work_names)
+        alignment = C.alignment(C.c_uint64)
+        work_bytes = _output(out.work, count * work_width * 8, alignment) if work else None
+        micro_bytes = _output(out.micro, count * work_width * 32, alignment) if micro else None
+        with lib.solve_lock:
+            if workspace is None:
+                if self._workspace is None or self._workspace._scratch.nbytes < scratch_size:
+                    self._workspace = Workspace(lib, limit)
+                workspace = self._workspace
+            if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
+                raise ValueError("Workspace has the wrong library or insufficient scratch")
+            batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (
+                workspace._workspace, workspace._scratch, clues, givens,
+                results, grid_bytes, work_bytes, micro_bytes,
+            )))
+            processed = lib.solve(batch, cancellation)
+        rows = (Row * count).from_buffer(results) if count else (Row * 0)()
+        return BatchResult(rows, processed, size, slots, grid_bytes,
+                           None if work_bytes is None else work_bytes.cast("Q"),
+                           None if micro_bytes is None else micro_bytes.cast("Q"))

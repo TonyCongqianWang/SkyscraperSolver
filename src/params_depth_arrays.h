@@ -25,13 +25,13 @@
 typedef struct s_int_schedule
 {
 	int			*depth;
-	int *const	knots[SCHEDULE_KNOT_COUNT];
+	const int	*knots[SCHEDULE_KNOT_COUNT];
 }	t_int_schedule;
 
 typedef struct s_double_schedule
 {
 	double			*depth;
-	double *const	knots[SCHEDULE_KNOT_COUNT];
+	const double	*knots[SCHEDULE_KNOT_COUNT];
 }	t_double_schedule;
 
 extern int		g_depth_prune_min_entropy[PRUNE_METHOD_COUNT][DEPTH_ARRAY_SIZE];

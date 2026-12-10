@@ -105,7 +105,6 @@ static int	parse_puzzle_size_from_constr_str(char *str)
 static int	try_add_constr_values(t_solver_state *puzzle, char *str)
 {
 	int		word_idx;
-	int		pair_idx;
 	int		val;
 	int		size;
 
@@ -116,11 +115,7 @@ static int	try_add_constr_values(t_solver_state *puzzle, char *str)
 		val = str[2 * word_idx] - '0';
 		if (val > size)
 			return (0);
-		pair_idx = word_idx - (word_idx / size / 2) * size;
-		if ((word_idx / size) % 2 == 0)
-			puzzle->constraint_pairs[pair_idx].fwd_val = val;
-		else
-			puzzle->constraint_pairs[pair_idx - size].bwd_val = val;
+		set_puzzle_clue(puzzle, word_idx, val);
 		word_idx++;
 	}
 	return (1);

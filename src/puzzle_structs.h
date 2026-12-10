@@ -245,6 +245,7 @@ typedef struct s_solver_state
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
+	int						search_failed;
 	int						cell_distance_order[MAX_CELL_COUNT];
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];

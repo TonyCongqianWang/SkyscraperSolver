@@ -27,13 +27,21 @@ uint32_t sky_capabilities(void)
 #endif
     return flags;
 }
+uint32_t sky_max_size(void) { return MAX_SIZE; }
 size_t sky_workspace_size(void) { return sizeof(t_solver_state); }
 size_t sky_workspace_alignment(void) { return _Alignof(t_solver_state); }
 size_t sky_scratch_size(uint64_t limit) { return solution_storage_size(limit); }
 size_t sky_scratch_alignment(void) { return _Alignof(t_node_state); }
 size_t sky_result_size(void) { return sizeof(sky_result); }
 size_t sky_batch_size(void) { return sizeof(sky_batch); }
-size_t sky_work_count(void) { return WORK_COUNT; }
+size_t sky_work_count(void)
+{
+    return sky_capabilities() & SKY_WORK ? WORK_COUNT : 0;
+}
+uint64_t sky_micro_ticks_per_second(void)
+{
+    return sky_capabilities() & SKY_MICRO ? UINT64_C(1000000000) : 0;
+}
 const char *sky_work_name(size_t index)
 {
 #ifdef WORK_INSTRUMENTED
@@ -53,21 +61,16 @@ static uint64_t now_ns(void)
     LARGE_INTEGER tick, freq;
     if (!QueryPerformanceCounter(&tick) || !QueryPerformanceFrequency(&freq)
         || freq.QuadPart <= 0)
-        return 0;
+        return UINT64_MAX;
     return (uint64_t)(tick.QuadPart / freq.QuadPart) * UINT64_C(1000000000)
         + (uint64_t)((long double)(tick.QuadPart % freq.QuadPart)
             * 1000000000.0L / freq.QuadPart);
 #else
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts))
-        return 0;
+        return UINT64_MAX;
     return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
 #endif
-}
-
-static uint64_t elapsed(uint64_t start, uint64_t end)
-{
-    return start && end >= start ? end - start : 0;
 }
 
 static int product(size_t a, size_t b, size_t *out)
@@ -89,24 +92,26 @@ static int buffer_ok(sky_buffer b, size_t count, size_t stride,
         && b.bytes <= UINTPTR_MAX - (uintptr_t)b.data;
 }
 
-static int disjoint(const sky_batch *b)
+static int disjoint(const sky_buffer *buffers, size_t count)
 {
-    const sky_buffer all[] = {b->workspace, b->scratch, b->clues, b->givens,
-        b->results, b->grids, b->work, b->micro};
     size_t i, j;
-    for (i = 0; i < sizeof(all) / sizeof(*all); ++i)
-        for (j = i + 1; j < sizeof(all) / sizeof(*all); ++j)
-            if (all[i].data && all[j].data && all[i].bytes && all[j].bytes
-                && (uintptr_t)all[i].data < (uintptr_t)all[j].data + all[j].bytes
-                && (uintptr_t)all[j].data < (uintptr_t)all[i].data + all[i].bytes)
+    for (i = 0; i < count; ++i)
+        for (j = i + 1; j < count; ++j)
+            if (buffers[i].bytes && buffers[j].bytes
+                && (uintptr_t)buffers[i].data < (uintptr_t)buffers[j].data + buffers[j].bytes
+                && (uintptr_t)buffers[j].data < (uintptr_t)buffers[i].data + buffers[i].bytes)
                 return 0;
     return 1;
 }
 
-static int valid_batch(const sky_batch *b, size_t *grid_stride)
+static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_stride)
 {
     size_t cells, slots, scratch;
-    if (!b || b->size < 1 || b->size > MAX_SIZE || b->timing > 1)
+    sky_buffer descriptor = {(void *)b, sizeof(*b)};
+    sky_buffer progress = {processed, sizeof(*processed)};
+    if (!buffer_ok(descriptor, 1, sizeof(*b), _Alignof(sky_batch), 0)
+        || !buffer_ok(progress, 1, sizeof(*processed), _Alignof(size_t), 0)
+        || b->size < 1 || b->size > MAX_SIZE || b->timing > 1)
         return 0;
     cells = b->size * b->size;
     scratch = sky_scratch_size(b->max_solutions);
@@ -115,6 +120,8 @@ static int valid_batch(const sky_batch *b, size_t *grid_stride)
     slots = scratch / sizeof(t_node_state);
     if (!product(slots, cells, grid_stride))
         return 0;
+    const sky_buffer buffers[] = {descriptor, progress, b->workspace, b->scratch,
+        b->clues, b->givens, b->results, b->grids, b->work, b->micro};
     return buffer_ok(b->workspace, 1, sizeof(t_solver_state),
                 _Alignof(t_solver_state), 0)
         && buffer_ok(b->scratch, 1, scratch, _Alignof(t_node_state), 0)
@@ -129,14 +136,14 @@ static int valid_batch(const sky_batch *b, size_t *grid_stride)
                 _Alignof(uint64_t), 1)
         && buffer_ok(b->micro, b->count, 4 * WORK_COUNT * sizeof(uint64_t),
                 _Alignof(uint64_t), 1)
-        && disjoint(b);
+        && disjoint(buffers, sizeof(buffers) / sizeof(*buffers));
 }
 
 static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
 {
     const uint8_t *clues = (const uint8_t *)b->clues.data + row * 4 * b->size;
     const uint8_t *givens = b->givens.data;
-    size_t i, pair, n = b->size;
+    size_t i, n = b->size;
     if (givens)
         givens += row * n * n;
     for (i = 0; i < 4 * n; ++i)
@@ -151,15 +158,8 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
     if (!bind_solution_storage(p, b->max_solutions, b->scratch.data,
             b->scratch.bytes) || !init_puzzle_bound(p, (int)n))
         return 0;
-    /* Same order as string_interface.c: top, bottom, left, right. */
     for (i = 0; i < 4 * n; ++i)
-    {
-        pair = i - (i / n / 2) * n;
-        if ((i / n) % 2 == 0)
-            p->constraint_pairs[pair].fwd_val = clues[i];
-        else
-            p->constraint_pairs[pair - n].bwd_val = clues[i];
-    }
+        set_puzzle_clue(p, (int)i, clues[i]);
     if (givens)
         memcpy(p->cur_node->domain.vals, givens, n * n);
     return !check_rule_violations(p);
@@ -195,15 +195,14 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
     if (!initialize(p, b, row))
     {
         r->status = SKY_INVALID;
+        p->solutions = NULL;
         return;
     }
     setup_end = b->timing ? now_ns() : 0;
     solve_puzzle(p, -1);
     solve_end = b->timing ? now_ns() : 0;
-    r->setup_ns = elapsed(start, setup_end);
-    r->solve_ns = elapsed(setup_end, solve_end);
     r->status = SKY_COMPLETE;
-    if (search_timeout_failed())
+    if (search_timeout_failed() || p->search_failed)
         r->status = SKY_ERROR;
     else if (search_timeout_stopped())
         r->status = SKY_CANCELLED;
@@ -213,6 +212,18 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
      * existing search semantics. Do not expose it after an interrupted run. */
     if (r->status == SKY_CANCELLED || r->status == SKY_ERROR)
         rollback_provisional_solution(p);
+    if (start == UINT64_MAX || setup_end == UINT64_MAX || solve_end == UINT64_MAX
+        || start > setup_end || setup_end > solve_end)
+        r->status = SKY_ERROR;
+    else
+    {
+        r->setup_ns = setup_end - start;
+        r->solve_ns = solve_end - setup_end;
+    }
+#ifdef WORK_MICRO_TIMING
+    if (work_micro_clock_failed())
+        r->status = SKY_ERROR;
+#endif
     r->solutions_found = p->solutions_found;
     r->nodes = p->nodes_visited;
     r->main_nodes = p->main_nodes_visited;
@@ -224,12 +235,13 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
                 + i * p->squared_size, p->solutions[i].domain.vals,
                 (size_t)p->squared_size);
     snapshot(b, row);
+    p->solutions = NULL;
 }
 
 int sky_solve_batch(const sky_batch *b, size_t *processed)
 {
     size_t row, grid_stride;
-    if (!processed || !valid_batch(b, &grid_stride))
+    if (!valid_batch(b, processed, &grid_stride))
         return -1;
     *processed = 0;
     if (!b->count)

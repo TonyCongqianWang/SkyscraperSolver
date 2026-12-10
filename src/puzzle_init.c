@@ -12,36 +12,15 @@
 
 #include "puzzle_init.h"
 #include "cell_distance.h"
-#include "solution_storage.h"
 #include "node_selection_cache.h"
 #include "entropy.h"
 #include "node_init.h"
 #include "params_math.h"
 #include "params_depth_arrays.h"
 #include "node_selection_score.h"
-#include <stddef.h>
-#include <string.h>
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
-
-/*
-** Clear everything except the order cache slots (about 4.5 MB of the
-** state). init_order_stacks resets each slot's state and count, and order
-** entries are only read below their count, so the stale arrays are inert.
-*/
-void	reset_instance_state(t_solver_state *puzzle)
-{
-	size_t	start;
-	size_t	end;
-
-	start = offsetof(t_solver_state, order_stack);
-	end = start + sizeof(puzzle->order_stack);
-	memset(puzzle, 0, start);
-	memset((char *)puzzle + end, 0, sizeof(*puzzle) - end);
-	puzzle->order_stack.top_idx = 0;
-	puzzle->order_stack.built_top = 0;
-}
 
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
@@ -66,19 +45,12 @@ static void	init_constraints_all(t_solver_state *puzzle, int size)
 	}
 }
 
-int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
-{
-	if (size < 1 || size > MAX_SIZE
-		|| !init_solution_storage(puzzle, max_sols))
-		return (0);
-	return (init_puzzle_bound(puzzle, size));
-}
-
 /* Allocation-free initialization; storage must already be bound. */
 int	init_puzzle_bound(t_solver_state *puzzle, int size)
 {
-	if (size < 1 || size > MAX_SIZE || !puzzle->solutions)
+	if (!puzzle || size < 1 || size > MAX_SIZE || !puzzle->solutions)
 		return (0);
+	puzzle->search_failed = 0;
 	puzzle->size = size;
 	puzzle->squared_size = size * size;
 	puzzle->given_count = 0;
@@ -100,6 +72,19 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	init_constraints_all(puzzle, size);
 	init_puzzle_entropy(puzzle, size);
 	return (1);
+}
+
+void	set_puzzle_clue(t_solver_state *puzzle, int index, int value)
+{
+	int	pair;
+	int	size;
+
+	size = puzzle->size;
+	pair = index - (index / size / 2) * size;
+	if ((index / size) % 2 == 0)
+		puzzle->constraint_pairs[pair].fwd_val = value;
+	else
+		puzzle->constraint_pairs[pair - size].bwd_val = value;
 }
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size)

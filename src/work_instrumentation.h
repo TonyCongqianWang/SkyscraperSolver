@@ -83,4 +83,12 @@ unsigned long long	work_get(t_work_counter counter);
 void				work_report(unsigned long long solutions,
 						unsigned long long nodes);
 
+# if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
+
+unsigned long long	work_micro_now(void);
+void				work_micro_reset_clock(void);
+int					work_micro_clock_failed(void);
+
+# endif
+
 #endif

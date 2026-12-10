@@ -13,7 +13,6 @@
 #include "work_instrumentation.h"
 
 #if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
-# include <stdio.h>
 
 static unsigned long long	g_starts[WORK_COUNT];
 static unsigned long long	g_calls[WORK_COUNT];
@@ -22,8 +21,6 @@ static unsigned long long	g_ticks[WORK_COUNT];
 static unsigned long long	g_vol_starts[WORK_COUNT];
 static unsigned long long	g_volumes[WORK_COUNT];
 static int					g_active[WORK_COUNT];
-
-unsigned long long	work_micro_now(void);
 
 static t_work_counter	work_micro_volume(t_work_counter counter)
 {
@@ -75,6 +72,7 @@ void	work_micro_reset(void)
 {
 	int	i;
 
+	work_micro_reset_clock();
 	i = -1;
 	while (++i < WORK_COUNT)
 	{
@@ -92,23 +90,6 @@ void	work_micro_get(t_work_counter counter, unsigned long long values[4])
 	values[1] = g_samples[counter];
 	values[2] = g_ticks[counter];
 	values[3] = g_volumes[counter];
-}
-
-void	work_micro_report(void)
-{
-	int	i;
-
-	i = -1;
-	while (++i < WORK_COUNT)
-	{
-		if (!g_samples[i])
-			continue ;
-		printf("WORK_MICRO v1 counter=%d calls=%llu samples=%llu"
-			" ticks=%llu clock_ticks_per_second=1000000000"
-			" sampled_volume=%llu\n",
-			i, g_calls[i], g_samples[i], g_ticks[i],
-			g_volumes[i]);
-	}
 }
 
 #endif

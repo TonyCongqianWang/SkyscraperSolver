@@ -1,0 +1,127 @@
+# Python batch solver
+
+From the repository root, run `python python_interface/build.py` with a
+GCC-compatible C compiler and linker that support LTO. The build honors `CC`
+and `CFLAGS` and places the shared libraries in `python_interface/build/`.
+Python 3.10 or later is required. The wrapper uses the standard library.
+
+| Variant | Runtime parameters | Work counters | Micro-timing |
+| --- | --- | --- | --- |
+| `native_fixed` | Read-only | | |
+| `native_tunable` | Yes | | |
+| `work_tunable` | Yes | Yes | |
+| `work_timing_tunable` | Yes | Yes | Yes |
+
+```python
+from python_interface import Solver, Status
+
+solver = Solver("native_fixed")
+clues = bytes(16)  # 4×4, all clues missing
+result = solver.solve(clues, max_solutions=1)
+assert result.rows[0].status == Status.LIMIT
+first_grid = bytes(result.solution_grids(0))  # 16 row-major entries
+
+worker = Solver("work_tunable")
+default_parameters = worker.get_default_parameters()
+worker.set_parameters({"PERIOD_COEF_SCALE_P00": 200.0})
+result = worker.solve_batch(clues * 2, size=4, max_solutions=2, grids=True, work=True)
+worker.reset_parameters()
+```
+
+Pass C-contiguous unsigned 8-bit buffers. Batch clues have shape
+`(count, 4 * size)` in CLI order (top, bottom, left, right), with the horizontal
+edges listed from row 0 and vertical edges from column 0. Optional givens have
+shape `(count, size ** 2)` in row-major order. Zero means missing. Supported sizes
+are 1 through 9. A flat batch needs an explicit `size`. `solve` accepts a single
+flat row and delegates to `solve_batch`. Buffers from `bytearray`, `array('B')`,
+memoryviews, mmap, and optional NumPy `uint8` arrays are accepted. Writable inputs
+can be passed directly. Read-only inputs, including read-only mappings, are
+copied once per input buffer before entering C.
+
+Each row contains native unsigned 64-bit counts for solutions, nodes, main
+nodes, and stored grids. The statuses are `COMPLETE` (exhausted),
+`LIMIT` (requested count reached), `CANCELLED` (partial search),
+`INVALID` (out-of-range clues or givens, duplicate givens, or inconsistent full
+given lines), `ERROR` (solver or clock failure), and `UNPROCESSED`.
+A valid instance can have zero solutions. A finite-limit result only establishes
+uniqueness if the search exhausted with one solution. When `timing=True`, setup
+covers native reset and initialization, and solve covers the native search.
+Both use monotonic elapsed nanoseconds and exclude output copies. Invalid and
+unstarted rows have zero timings. Optional work and micro slots are defined
+only for rows that reached search.
+
+A positive `max_solutions` allows that many full grids per row. Zero requests
+exhaustive counting with one retained scratch slot. If any solution was found,
+that slot holds the last retained grid. This matches the CLI enumeration
+behavior. `grids=True` copies stored grids to a packed output of shape
+`(count, max(1, max_solutions), size ** 2)`. Use `solution_grids(row)` to read
+only the `stored` slots. `solve` includes grid output by default. Batch calls
+default to counts only. Invalid and unprocessed rows have zero stored slots.
+
+Work output is a flat native `uint64` view with shape `(count, len(work_names))`
+and the CLI's `WORK_COUNTERS v1` order. Micro-timing output has shape
+`(count, len(work_names), 4)`, with calls, samples, ticks, and sampled volume
+in `WORK_MICRO v1` order. Ticks represent process CPU time, at
+`solver.micro_ticks_per_second` ticks per second. Asking for an unsupported
+output raises `ValueError`.
+
+Each loaded library has its own global parameters and caches. Multiple
+`Solver` objects for that library share the same lock and parameters. Updates
+validate every key and value before applying the complete change.
+`get_default_parameters()` returns the defaults compiled into the library.
+For multiprocessing, initialize a solver per worker. Use the spawn start method
+when the parent is running solver threads.
+
+## Cancellation and reusable buffers
+
+```python
+from threading import Timer
+from python_interface import Cancellation, Solver
+
+solver = Solver("native_fixed")
+stop = Cancellation()
+timer = Timer(0.1, stop.request_stop)
+timer.start()
+try:
+    result = solver.solve_batch(bytes(36 * 3), size=9, max_solutions=0, cancellation=stop)
+finally:
+    timer.cancel()
+    timer.join()
+```
+
+A cancellation token is single-use. A request made before entry prevents the
+first row from starting. A late request on that token cannot affect the next
+batch. `solver.request_stop()` targets whichever batch is currently active for
+the library and returns whether a batch was active. Use a token for timers or
+other requests tied to a specific batch.
+
+The native solver observes a stop at its existing outer search checkpoints.
+Nested lookahead can finish before the stop is observed. A row can return
+`COMPLETE` or `LIMIT` if it finishes at the root or reaches a terminal path
+before polling. The batch starts no more rows once it sees the stop flag.
+`processed` counts rows started, including invalid or cancelled rows. A
+cancelled row may retain confirmed solutions.
+
+For repeated calls, reuse `workspace=solver.make_workspace(max_solutions=2)`.
+Each solver also caches a default workspace and grows it as required. Supply
+`out=OutputBuffers(results=..., grids=..., work=..., micro=...)` to reuse output
+storage. Fields take writable contiguous buffers of sufficient byte capacity.
+Rows have the ABI layout and alignment of `python_interface.solver.Row`.
+Grid output is byte-aligned. Work and micro outputs must be aligned for
+native `uint64`. Returned views alias reusable output storage and can be
+overwritten by the next call. Keep inputs and outputs stable while C runs and
+use disjoint buffers.
+
+`solver_api.h` describes the C ABI. A caller supplies workspace, scratch, input,
+and output memory and may reuse it across calls. Native code borrows it for the
+duration of each call and performs no heap allocation. Use the reported sizes
+and alignments, and pass the batch descriptor and processed count in separate
+storage. The C caller serializes solves and parameter changes per loaded
+library and controls the atomic stop flag independently.
+
+Run `python -m unittest python_interface.tests.test_interface -v` after building.
+On Linux, the suite also links a guarded copy of each variant with GNU/ELF
+allocator wrapping. The guards cover direct solver references during calls,
+without interposing the Python runtime or the OS loader. The suite compares CLI
+results, checks invalid inputs and buffer reuse, and exercises stops in search
+and between rows.

@@ -1,0 +1,111 @@
+"""Build the four shared solver variants using a GCC-compatible toolchain."""
+
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+VARIANTS = {
+    "native_fixed": (),
+    "native_tunable": ("PYTHON_TUNABLE",),
+    "work_tunable": ("PYTHON_TUNABLE", "WORK_INSTRUMENTED"),
+    "work_timing_tunable": ("PYTHON_TUNABLE", "WORK_INSTRUMENTED", "WORK_MICRO_TIMING"),
+}
+CLI_SOURCES = {
+    "argument_parsing", "main",
+    "search_timeout_cli", "solution_storage_owned", "stdin_mode",
+    "stdin_tokenize", "string_interface",
+}
+SUFFIX = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+
+
+def parameter_registry():
+    sys.path.insert(0, str(ROOT / "python_scripts"))
+    try:
+        from param_metadata import PARAMETER_MAPPING, PARAM_METADATA
+    finally:
+        sys.path.pop(0)
+    names = {row[0] for row in PARAM_METADATA}
+    if names != PARAMETER_MAPPING.keys() or len(names) != len(PARAM_METADATA):
+        raise ValueError("Parameter metadata and C mapping differ")
+    files = {}
+    symbols = set()
+    rows = []
+    for name, low, high, _, kind, _ in PARAM_METADATA:
+        path, symbol, c_type = PARAMETER_MAPPING[name]
+        if path not in files:
+            files[path] = (ROOT / path).read_text(encoding="utf-8")
+        if (kind not in (int, float) or c_type != ("int" if kind is int else "double")
+                or symbol in symbols
+                or not re.search(rf"^{c_type}\s+{symbol}\s*=", files[path], re.M)):
+            raise ValueError(f"Incorrect C mapping for {name}")
+        symbols.add(symbol)
+        rows.append(f'PARAM({c_type}, {symbol}, "{name}", {low}, {high})\n')
+    return "".join(rows), symbols
+
+
+def _fixed_sources(directory, symbols):
+    # Keep the CLI/SPSA source declarations compatible with their override
+    # tools. For this variant both definitions and declarations are read-only.
+    declarations = re.compile(
+        r"^(extern\s+)?(int|double)([ \t]+)(g_\w+)(?=\s*[=;])", re.M
+    )
+    for source in (ROOT / "src").iterdir():
+        if source.suffix not in (".c", ".h"):
+            continue
+        def qualify(match):
+            return ((match[1] or "") + "const " + match[2] + match[3] + match[4]
+                    if match[4] in symbols else match[0])
+        contents = declarations.sub(qualify, source.read_text(encoding="utf-8"))
+        (directory / source.name).write_text(contents, encoding="utf-8")
+
+
+def _sources(directory):
+    return [str(file) for file in sorted(directory.glob("*.c"))
+            if file.stem not in CLI_SOURCES and not file.stem.startswith("print_")]
+
+
+def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldflags=()):
+    output = Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    registry = output / "parameters.inc"
+    registry_source, symbols = parameter_registry()
+    registry.write_text(registry_source, encoding="utf-8")
+    compiler = shlex.split(os.environ.get("CC", "gcc"))
+    flags = ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
+             "-fvisibility=hidden", "-DPYTHON_INTERFACE"]
+    if sys.platform != "win32":
+        flags.append("-fPIC")
+    flags += shlex.split(os.environ.get("CFLAGS", "")) + list(extra_cflags)
+    link = ["-dynamiclib" if sys.platform == "darwin" else "-shared"]
+    if sys.platform == "win32":
+        link += ["-Wl,--exclude-all-symbols"]
+    elif sys.platform.startswith("linux"):
+        link += ["-Wl,-z,defs", "-Wl,-Bsymbolic-functions"]
+    interface_sources = [str(HERE / name) for name in ("solver_api.c", "parameters.c")]
+    with TemporaryDirectory(dir=output, prefix="fixed_sources_") as temporary:
+        fixed_sources = Path(temporary)
+        _fixed_sources(fixed_sources, symbols)
+        for variant, defines in VARIANTS.items():
+            source_dir = ROOT / "src" if defines else fixed_sources
+            library = output / (variant + SUFFIX)
+            pending = output / (variant + ".tmp" + SUFFIX)
+            cmd = [*compiler, *flags, *link, "-I", str(source_dir), "-I", str(output),
+                   *("-D" + flag for flag in defines), *_sources(source_dir),
+                   *interface_sources, *map(str, extra_sources), *extra_ldflags,
+                   "-o", str(pending)]
+            print(f"Building {variant}", flush=True)
+            try:
+                subprocess.run(cmd, check=True, cwd=ROOT)
+                pending.replace(library)
+            finally:
+                pending.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    build()
