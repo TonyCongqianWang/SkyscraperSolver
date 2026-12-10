@@ -13,6 +13,7 @@
 #include "work_instrumentation.h"
 #include "node_selection_cache.h"
 #include "grid_availability.h"
+#include "fixed_cells.h"
 #include "node_selection_score.h"
 #include "node_selection_transition.h"
 
@@ -66,7 +67,7 @@ void	collect_cache_entries(t_solver_state *puzzle, t_node_order *cache,
 	{
 		work_add(WORK_CACHE_BUILD_CELL_SCAN, 1);
 		c = puzzle->cell_distance_order[i];
-		if (is_cell_empty(state, c))
+		if (!is_cell_fixed(state, c))
 			collect_cell_entries(state, cache, c, puzzle->size);
 		i++;
 	}

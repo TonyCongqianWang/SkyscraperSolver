@@ -14,6 +14,7 @@ from work_section_plausibility import TIMED_SECTIONS
 # Controlled-only affine experiments; do not change WORK_MICRO protocol.
 CONTROLLED_SECTIONS = {**TIMED_SECTIONS,
     "dp_init_call": "dp_init_write",
+    "dp_candidate_check": "dp_prefix_candidate_scan",
     "dp_suffix_candidate_scan": "propagate_dp_update",
 }
 

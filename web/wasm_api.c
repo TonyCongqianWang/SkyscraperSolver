@@ -7,6 +7,7 @@
 #include "puzzle_solver.h"
 #include "puzzle_init.h"
 #include "solution_storage.h"
+#include "fixed_cells.h"
 #include <stdio.h>
 
 static t_solver_state web_puzzle;
@@ -46,7 +47,7 @@ const char *solve_web(const char *clues, const char *grid, int max_solutions)
     if (web_puzzle.solutions_found > 0 && web_puzzle.solutions) {
         for (i = 0; i < web_puzzle.squared_size && used + 2 < sizeof(result); ++i)
             result[used++] =
-                (char)('0' + web_puzzle.solutions[0].domain.vals[i]);
+                (char)('0' + get_cell_value(&web_puzzle.solutions[0], i));
     }
     result[used] = '\0';
     free_solution_storage(&web_puzzle);

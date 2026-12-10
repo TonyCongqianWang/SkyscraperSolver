@@ -4,6 +4,7 @@
 #include "puzzle_solver.h"
 #include "solution_storage.h"
 #include "rule_checking.h"
+#include "fixed_cells.h"
 #include "search_timeout.h"
 #include "work_instrumentation.h"
 #include <string.h>
@@ -190,8 +191,17 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
     for (i = 0; i < 4 * n; ++i)
         set_puzzle_clue(p, (int)i, clues[i]);
     if (givens)
-        memcpy(p->cur_node->domain.vals, givens, n * n);
+        memcpy(p->given_grid, givens, n * n);
     return !check_rule_violations(p);
+}
+
+/* Solved cells are singleton domains; read each value from its domain. */
+static void copy_grid(uint8_t *out, const t_node_state *node, int cells)
+{
+    int j;
+
+    for (j = 0; j < cells; ++j)
+        out[j] = (uint8_t)get_cell_value(node, j);
 }
 
 static void snapshot(const sky_batch *b, size_t row)
@@ -260,9 +270,8 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
         ? 1 : p->solutions_found;
     if (b->grids.data)
         for (i = 0; i < r->stored; ++i)
-            memcpy((uint8_t *)b->grids.data + row * grid_stride
-                + i * p->squared_size, p->solutions[i].domain.vals,
-                (size_t)p->squared_size);
+            copy_grid((uint8_t *)b->grids.data + row * grid_stride
+                + i * p->squared_size, &p->solutions[i], p->squared_size);
     snapshot(b, row);
     p->solutions = NULL;
 }

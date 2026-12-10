@@ -1,12 +1,12 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   prune_check_constr_utils.c                         :+:      :+:    :+:   */
+/*   prune_check_constr_evaluate.c                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/06/21 19:15:00 by towang            #+#    #+#             */
-/*   Updated: 2026/06/21 19:15:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/12/08 12:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,86 +14,66 @@
 #include "prune_check_constr.h"
 #include "grid_availability.h"
 #include "grid_interface.h"
+#include "bit_ops.h"
 
-static int	get_cell_domain(t_node_state *state, int cell_idx, int size)
+/* Positions that lost some height: the union of pos_of[h] & ~supp[h]. */
+static int	lost_positions(const t_line_support *ls)
 {
-	if (state->domain.vals[cell_idx] != 0)
-		return (1 << (state->domain.vals[cell_idx] - 1));
-	return (state->domain.valid_val_bmps[cell_idx] & ((1 << size) - 1));
+	int	h;
+	int	lost;
+
+	work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+	lost = 0;
+	h = 0;
+	while (++h <= ls->size)
+		lost |= ls->pos_of[h] & ~ls->supp[h];
+	return (lost);
 }
 
-int	collect_domains(t_node_state *state, int *grid_indices,
-		int size, int *cell_domains)
+/* Heights (bit h - 1) that position pos lost. */
+static int	lost_heights(const t_line_support *ls, int pos)
 {
-	int	i;
-	int	mask;
+	int	h;
+	int	lost;
 
-	i = 0;
-	while (i < size)
-	{
-		mask = get_cell_domain(state, grid_indices[i], size);
-		if (mask == 0)
-		{
-			state->domain.is_invalid = 1;
-			return (0);
-		}
-		cell_domains[i] = mask;
-		i++;
-	}
-	return (1);
+	work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+	lost = 0;
+	h = 0;
+	while (++h <= ls->size)
+		if (((ls->pos_of[h] & ~ls->supp[h]) >> pos) & 1)
+			lost |= 1 << (h - 1);
+	return (lost);
 }
 
 /*
-** Candidates are still enumerated in ascending value order. A value v is
-** supported when an incoming maximum m >= v keeps the clue reachable, or
-** when one of the prefix intervals for m < v meets the record requirement.
+** Removes every candidate the line support left out, in one batch, in
+** position order and then height order. An assigned cell keeps its value,
+** which is always supported. Returns whether anything was removed.
 */
-static void	collect_cell_prunes(t_prune_args *args, int i,
-				t_grid_update *updates, int *count)
-{
-	int	v;
-	int	cell;
-	int	kept_max;
-	int	prefix_union;
-
-	cell = args->grid_indices[i];
-	kept_max = dp_highest_kept_max(args, i);
-	prefix_union = 0;
-	v = 0;
-	while (++v <= args->size)
-	{
-		work_add(WORK_DP_PRUNE_VALUE_SCAN, 1);
-		prefix_union = dp_extend_prefix_union(args, i, v - 1, prefix_union);
-		if (is_valid_value(args->state, cell, v) && v > kept_max
-			&& !dp_record_supported(args, i, v, prefix_union))
-		{
-			updates[*count].cell_idx = cell;
-			updates[*count].val = v;
-			(*count)++;
-		}
-	}
-}
-
-int	prune_candidates(t_prune_args *args)
+int	prune_unsupported(t_node_state *state, const t_line_support *ls,
+		const int *cells)
 {
 	t_grid_update	updates[MAX_SIZE * MAX_SIZE];
 	int				count;
-	int				i;
-	int				cell;
+	int				positions;
+	int				pos;
+	int				lost;
 
 	count = 0;
-	i = 0;
-	while (i < args->size)
+	positions = lost_positions(ls);
+	while (positions)
 	{
-		cell = args->grid_indices[i];
-		if (args->state->domain.vals[cell] == 0)
-			collect_cell_prunes(args, i, updates, &count);
-		i++;
+		pos = lowest_bit_idx(positions);
+		positions &= positions - 1;
+		lost = lost_heights(ls, pos);
+		while (lost)
+		{
+			updates[count].cell_idx = cells[pos];
+			updates[count++].val = lowest_bit_idx(lost) + 1;
+			lost &= lost - 1;
+		}
 	}
 	if (count > 0)
-	{
-		update_domains(args->state, GRID_REMOVE, updates, count);
-		return (1);
-	}
-	return (0);
+		update_domains(state, GRID_REMOVE, updates, count);
+	return (count > 0);
 }

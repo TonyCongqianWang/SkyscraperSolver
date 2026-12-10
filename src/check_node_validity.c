@@ -12,7 +12,6 @@
 
 #include "check_node_validity.h"
 #include "push_dirty_constraints.h"
-#include "constraint_selection.h"
 #include "constraint_checking.h"
 #include "prune_check_constr.h"
 #include "math_utils.h"
@@ -20,8 +19,8 @@
 #include "bit_ops.h"
 
 /*
-** Checks both clue directions of a dirty line, then runs the visibility DP
-** of the line once.
+** Checks the clue bounds of a dirty line, then runs exact line support on
+** the line once.
 */
 static void	process_dirty_line(t_solver_state *puzzle, int line,
 		t_check_mode mode)
@@ -29,12 +28,7 @@ static void	process_dirty_line(t_solver_state *puzzle, int line,
 	t_node_state	*node;
 
 	node = puzzle->cur_node;
-	set_active_constraint(puzzle, line);
-	if (mode.run_constr && !check_active_constr(puzzle))
-		node->domain.is_invalid = 1;
-	reverse_constr_direction(puzzle);
-	if (mode.run_constr && !node->domain.is_invalid
-		&& !check_active_constr(puzzle))
+	if (mode.run_constr && !check_line_clues(puzzle, line))
 		node->domain.is_invalid = 1;
 	if (node->domain.is_invalid)
 		return ;

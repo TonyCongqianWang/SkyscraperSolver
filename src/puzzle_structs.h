@@ -18,6 +18,10 @@
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
+# define FIXED_WORDS 2
+# if MAX_CELL_COUNT > 64 * FIXED_WORDS
+#  error "FIXED_WORDS cannot hold MAX_CELL_COUNT bits"
+# endif
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
 # define SCHED_MARK_UNSET 536870912
@@ -103,7 +107,7 @@ typedef struct s_domain_state
 	int				is_complete;
 	int				is_invalid;
 	int				remaining_entropy;
-	char			vals[MAX_CELL_COUNT];
+	t_u64			fixed[FIXED_WORDS];
 	short			valid_val_bmps[MAX_CELL_COUNT];
 	t_constrs_state	constrs;
 }		t_domain_state;
@@ -114,7 +118,7 @@ typedef struct s_lookahead_ctx
 	t_lookahead_pass		probe_pass;
 	int						positive_probe_depth;
 	int						probe_nesting_depth;
-	char					probe_base_vals[MAX_CELL_COUNT];
+	t_u64					probe_base_fixed[FIXED_WORDS];
 	t_u16					explored_assignments[MAX_CELL_COUNT];
 	unsigned int			lines;
 	int						records_scores;
@@ -204,13 +208,7 @@ typedef struct s_constraint_pair
 
 typedef struct s_constraint_bounds
 {
-	int					size;
 	t_constraint_pair	cur_c_pair;
-	int					is_reverse;
-	int					fwd_lb;
-	int					lhs_ub;
-	int					max_height_lb;
-	int					max_height_ub;
 }		t_constraint_bounds;
 
 typedef struct s_selection_lut
@@ -220,11 +218,44 @@ typedef struct s_selection_lut
 	double					min_score;
 }		t_selection_lut;
 
+/*
+** Largest number of position sets on one level: C(9, 4). The level lists and
+** the 64-bit count tables (at most (N + 4)^2 / 4 bits) assume N <= 9.
+*/
+# if MAX_SIZE > 9
+#  error "line_support needs wider count tables and level lists above 9"
+# endif
+# define LS_LEVEL_MAX 126
+
+/*
+** Workspace of the exact line support (line_support.h). It lives in the
+** solver state, so each solver instance owns one. pos_of[h] and supp[h]
+** are position sets of height h (bit p = position p of the line).
+*/
+typedef struct s_line_support
+{
+	t_u64			fwd[1 << MAX_SIZE];
+	t_u64			bwd[1 << MAX_SIZE];
+	unsigned int	stamp[1 << MAX_SIZE];
+	short			list[MAX_SIZE + 1][LS_LEVEL_MAX];
+	int				count[MAX_SIZE + 1];
+	int				pos_of[MAX_SIZE + 1];
+	int				supp[MAX_SIZE + 1];
+	unsigned int	gen;
+	int				size;
+	int				has_clue;
+	int				impossible;
+	int				stride;
+	t_u64			valid;
+	t_u64			target;
+}	t_line_support;
+
 typedef struct s_solver_state
 {
 	int						size;
 	int						squared_size;
 	int						given_count;
+	char					given_grid[MAX_CELL_COUNT];
 	int						max_entropy;
 	int						constr_max_entropy;
 	int						cell_entropy_cum[MAX_SIZE + 1];
@@ -251,6 +282,7 @@ typedef struct s_solver_state
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
+	t_line_support			line_support;
 	/* Must stay last: reset_instance_state clears all bytes before it. */
 	t_search_stop			stop;
 }		t_solver_state;

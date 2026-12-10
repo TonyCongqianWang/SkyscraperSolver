@@ -31,3 +31,14 @@ void	reset_instance_state(t_solver_state *puzzle)
 	puzzle->order_stack.top_idx = 0;
 	puzzle->order_stack.built_top = 0;
 }
+
+/* No given cells until a grid argument is parsed. */
+void	init_given_grid(t_solver_state *puzzle)
+{
+	int	idx;
+
+	puzzle->given_count = 0;
+	idx = 0;
+	while (idx < MAX_CELL_COUNT)
+		puzzle->given_grid[idx++] = 0;
+}

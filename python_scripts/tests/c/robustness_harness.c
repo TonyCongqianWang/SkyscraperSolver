@@ -18,26 +18,29 @@ static void test_exact_width_types(void)
     assert(sizeof(t_u64) * CHAR_BIT == 64);
     assert(sizeof(t_sol_count) * CHAR_BIT == 64);
     assert(sizeof(t_node_count) * CHAR_BIT == 64);
-    assert(sizeof(t_dp_mask) * CHAR_BIT >= MAX_SIZE + 1);
 }
 
-static void test_dp_unreachable_masks(void)
+/* Boundary lines: a height with no position or impossible clues leave no
+ * permutation; a line without clues is left unpruned. Inputs and outputs
+ * are per-height position sets. */
+static void test_line_support_boundaries(void)
 {
-    t_dp_tables dp;
-    int empty_domain[1] = {0};
+    static t_line_support ls;
+    t_u16 no_position[1] = {0};
+    t_u16 full[3] = {7, 7, 7};
+    t_u16 one[1] = {1};
+    int clue1[2] = {1, 0};
+    int none[2] = {0, 0};
+    int contradictory[2] = {3, 3};
+    int too_large[2] = {4, 0};
 
-    /* Only boundary rows are initialised; fills write the empty count set
-     * for every unreachable state in the other rows. */
-    init_dp_tables(&dp, 1);
-    assert(dp.pref[0][0] == 1);
-    assert(dp.pref[0][1] == 0);
-    assert(dp.suff[1][1] == 1);
-    fill_pref_dp(&dp, empty_domain, 1);
-    fill_suff_dp(&dp, empty_domain, 1);
-    assert(dp.pref[1][1] == 0);
-    assert(dp.suff[0][1] == 0);
-    assert(dp.pref[1][0] == 0);
-    assert(dp.suff[0][0] == 0);
+    assert(!line_support_solve(&ls, no_position, 1, clue1));
+    assert(line_support_solve(&ls, one, 1, clue1));
+    assert(ls.supp[1] == 1);
+    assert(line_support_solve(&ls, full, 3, none));
+    assert(ls.supp[1] == 7 && ls.supp[3] == 7);
+    assert(!line_support_solve(&ls, full, 3, contradictory));
+    assert(!line_support_solve(&ls, full, 3, too_large));
 }
 
 static void test_one_cell_scores(void)
@@ -106,7 +109,7 @@ static void test_solver_owned_stop(void)
 int main(void)
 {
     test_exact_width_types();
-    test_dp_unreachable_masks();
+    test_line_support_boundaries();
     test_one_cell_scores();
     test_storage_overflow();
     test_stop_is_last_member();

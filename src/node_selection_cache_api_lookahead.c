@@ -15,6 +15,7 @@
 #include "lookahead_marks.h"
 #include "node_selection_eval.h"
 #include "grid_availability.h"
+#include "fixed_cells.h"
 
 static int	is_cell_scheduled(const t_node_state *node, int cell_idx)
 {
@@ -38,7 +39,7 @@ static int	scan_lookahead(t_solver_state *puzzle, t_node_transition *next)
 		entry = node->order_cache->items.entries[
 			node->lookahead_ctx->curr_index];
 		cell_idx = entry.cell_idx;
-		if (is_cell_empty(node, cell_idx) && is_cell_scheduled(node, cell_idx)
+		if (!is_cell_fixed(node, cell_idx) && is_cell_scheduled(node, cell_idx)
 			&& is_valid_value(node, cell_idx, entry.cell_val)
 			&& !is_lookahead_assignment_marked(node->lookahead_ctx, entry))
 		{

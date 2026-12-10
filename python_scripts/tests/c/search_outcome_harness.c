@@ -7,6 +7,7 @@
 #include "solution_storage.h"
 #include "grid_availability.h"
 #include "lookahead_dive.h"
+#include "fixed_cells.h"
 
 static t_solver_state puzzle;
 
@@ -109,7 +110,7 @@ static void test_consumption(void)
     transition.is_neg = 1;
     init_sol_info(&child, 1, 0);
     consume_child_result(&puzzle, &transition, &child, NULL);
-    assert(puzzle.cur_node->domain.vals[0] == 1);
+    assert(get_cell_value(puzzle.cur_node, 0) == 1);
     free_solution_storage(&puzzle);
 }
 

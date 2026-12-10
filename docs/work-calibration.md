@@ -13,6 +13,16 @@ The sole supported compact model schema is `v1`, with format
 `skyscraper-work-model` version 1. A fully allocated 48-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
+A model with `averaged_calibration_seeds` is the mean of several seeds'
+refreshed models: its `seconds_per_count`, `intercept_seconds` and
+`held_out_score` are averaged, but `calibration_seed`, `dropped_counters`,
+`merged_group_coefficients`, `merged_group_allocations` and
+`regression_held_out_score` are one seed's fit metadata (see its
+`allocation_note`). Prediction uses only `seconds_per_count` and
+`intercept_seconds`. `calibrate_work.py --micro-only` refuses such a model,
+because refreshing it would replace the average with that one seed's fit;
+refresh the per-seed models and average them instead. Benchmark training
+overlap for such a model is the union of all its seeds' training splits.
 The previous 33-counter fit is obsolete. The work tuning objective uses **seconds**
 and fails if the model is missing or incompatible. No obsolete-model fallback is used.
 The measured **time + nodes** objective remains separately available.
@@ -274,9 +284,25 @@ tuning mode until separately validated.
 
 ## Work-counter terminology and constraint-checking coverage
 
-`dp_candidate_check` counts previous-maximum state iterations in the **current
-prefix/suffix DP candidate-feasibility checker**; it is unrelated to the
-removed generalized arc consistency algorithm. `cache_build_candidate`
+The `dp_*` and `propagate_dp_update` counters now measure the **exact line
+support** kernel that replaced the visibility DP (#85). The names are kept so
+the 48-counter schema and model file stay valid; the default model is
+calibrated for the kernel:
+`dp_init_call`/`dp_init_write` count one setup per line and its one
+position-set write per height (read straight from the node's line position
+masks), `dp_candidate_check` and `dp_prefix_candidate_scan`
+count position sets expanded and placements in the forward pass,
+`propagate_dp_update` and `dp_suffix_candidate_scan` count sets written and
+placements in the backward pass, and `dp_prune_value_scan` counts heights
+scanned for unsupported positions (once per line, and again for each
+position that lost a candidate) when removals are applied. Both passes
+visit the same sets whenever the backward pass runs (it is skipped only
+when the forward pass already finds the line infeasible), so
+`dp_candidate_check` and `propagate_dp_update` are nearly collinear and the
+regression merges them; the controlled microbenchmark times each pass as an
+affine experiment over line sizes 2-9 (sets against placements) so the
+merged coefficient can be split. The kernel is unrelated to the
+removed all-different subset pruning (#68). `cache_build_candidate`
 counts candidate values examined during cache construction (the candidate
 may also generate a transition). `provisional_solution_rollback` counts
 a reversal of a speculative solution registration, **not** ordinary search
@@ -284,11 +310,58 @@ backtracking. These label-only changes preserve existing fitted coefficients.
 
 `assignment` counts one event regardless of puzzle size, whereas its
 candidate invalidation attempts and the ordinary clue-bound checks that
-follow are size dependent. Successful domain invalidations are already
-counted separately, but ordinary `check_active_constr` line iterations and
-bounds updates are currently **not counted directly**. Adding those work
-features requires a new regression calibration and cannot be represented by
-simply renaming the existing deployed coefficients.
+follow are size dependent. Successful domain invalidations are counted
+separately. `check_line_clues` reads a dirty line's cells once and scans
+away from each clue; it counts one `constraint_check_call` per clue
+scanned, one `constraint_check_cell` per cell scanned and one
+`constraint_check_unset_cell` per scanned cell whose domain still has more
+than one candidate. Pending singles are drained before a dirty line is
+checked, so these are exactly the unplaced cells; placed and unplaced cells
+take the same path.
+
+The deployed model was recalibrated after the single-read clue check and the
+line-support kernel speedups (commit `5329d68`). It is the mean of four Kaggle
+calibrations with the earlier model's seeds and `--perturb 0.06`. One of the
+four sessions ran on a machine about 1.6× faster than the other three; its
+coefficients were scaled onto the common machine (factor in
+`machine_scale_factors`) before averaging, since only the ratios between
+costs matter for tuning but a plain mean would mix two time scales. On the
+four held-out splits the averaged model scores R² 0.993, MAE 5.5 ms, ranking
+accuracy 0.969 and clear-ranking accuracy 0.986; the previous model scored
+0.983, 11.0 ms, 0.967 and 0.985 on the same rows.
+
+How this model was put together, as far as the repository records it:
+
+- **Machine scaling.** The factor in `machine_scale_factors` (1.603 for
+  `kaggle_v1032`, 1.0 for the others) puts the faster session on the time
+  scale of the other three: its coefficients were multiplied by it before
+  the mean, and its held-out runtimes were scaled the same way for the
+  scores above. `allocation_note` says the factor is the median
+  actual/predicted ratio of the other seeds' models on `kaggle_v1032`'s
+  held-out rows. On a faster machine that ratio, read literally, is below 1
+  (about 1/1.6), so the stored factor is its inverse; the script that
+  computed it is not in the repository to confirm the exact definition.
+  The four source runs (`kaggle_v1031` to `kaggle_v1034`) and the scaling
+  and averaging step are not in the repository either, so the model cannot
+  be rebuilt from the repository alone. The previous model had the same
+  gap.
+- **`coefficient_allocation_method`.** This label is set by hand for an
+  averaged model; no script in the repository writes either value. The
+  previous model (`e3790e5`) averaged seed models that had each been
+  re-allocated with `work_calibration_refresh.py`, because the `accc6dc`
+  runs could not split `dp_candidate_check+propagate_dp_update`
+  (`mean_of_refreshed_seed_models`). That commit added the forward-pass
+  affine microbenchmark, which the `5329d68` runs already include, so the
+  seeds' own allocations were averaged without a refresh
+  (`mean_of_seed_models`). This reading follows from the two commits and
+  the two `allocation_note`s; it is not stated anywhere.
+- **`hyperparameters.ridge_alpha`.** Each seed's calibration picks its own
+  `ridge_alpha` and `contrast_weight` on an inner holdout
+  (`choose_regularization` in `calibrate_work.py`, ridge grid 0, 1e-6,
+  1e-4, 1e-2). A mean of four seed models has no single value, and the
+  repository does not record which seeds chose what or why 0.0 (against
+  1e-4 before) was written here. Nothing reads this field: it is metadata
+  only and does not affect predictions.
 
 ## Recalibration required after adding work counters
 
@@ -314,7 +387,7 @@ A zero merged coefficient is allocated exactly to all-zero member weights, witho
 
 ### Validate or refresh a fixed regression
 
-Default controlled timing starts at 400000 repetitions and five rounds. `python3 python_scripts/benchmark_work_calibration.py --model calibration/work_calibration.model.json --model scratch/work_calibration.model.json` compares both models on identical fresh native timings and counter traces, using a subset of the original seeded holdout (seed and population read from the first model, or overridden by CLI). Increase `--puzzles-per-size` to 1500 for the entire holdout. This never fits coefficients. Per-model training overlap is reconstructed from each model’s saved seed, population, fraction and dataset checksums when available. Reports retain the matched all-puzzle scores, label unknown or overlapping training membership, and additionally provide per-model and common nontraining-subset scores when reconstructable. Legacy artifacts without split metadata are labeled unknown, not assumed independent. `python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from the compact model by regenerating training counters only (no native timing or regression). Regenerated CPU-limited prefixes may differ, so compact refresh cannot claim original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
+Default controlled timing starts at 400000 repetitions and five rounds. `python3 python_scripts/benchmark_work_calibration.py --model calibration/work_calibration.model.json --model scratch/work_calibration.model.json` compares both models on identical fresh native timings and counter traces, using a subset of the original seeded holdout (seed and population read from the first model, or overridden by CLI). Increase `--puzzles-per-size` to 1500 for the entire holdout. This never fits coefficients. Per-model training overlap is reconstructed from each model’s saved seed (every seed in `averaged_calibration_seeds` for an averaged model), population, fraction and dataset checksums when available. Reports retain the matched all-puzzle scores, label unknown or overlapping training membership, and additionally provide per-model and common nontraining-subset scores when reconstructable. Legacy artifacts without split metadata are labeled unknown, not assumed independent. `python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from the compact model by regenerating training counters only (no native timing or regression). Regenerated CPU-limited prefixes may differ, so compact refresh cannot claim original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
 
 Both validation and compact-model refresh use the saved calibration seed unless `--seed` is explicitly supplied; older models without seed metadata require that option. New compact exports preserve the original seed as decimal text.
 

@@ -6,7 +6,7 @@
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/06/18 16:17:00 by towang            #+#    #+#             */
-/*   Updated: 2026/06/21 19:15:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/12/08 12:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -15,35 +15,21 @@
 #include "check_node_validity.h"
 #include "pruning_schedule.h"
 
-static int	do_prop(t_solver_state *puzzle, int *clues, int *grid, int *rev)
-{
-	t_prune_args	args;
-	int				changed;
-
-	changed = 0;
-	args.solver = puzzle;
-	args.state = puzzle->cur_node;
-	args.size = puzzle->cur_node->size;
-	if (run_propagate(&args, clues[0], grid))
-		changed = 1;
-	if (puzzle->cur_node->domain.is_invalid)
-		return (changed);
-	if (run_propagate(&args, clues[1], rev))
-		changed = 1;
-	return (changed);
-}
-
 /*
-** Runs the visibility DP on a line whose entropy passes the limits. Every
-** run restarts the propagation method's clock on the line, whether it came
-** from the method itself or from a validity check.
+** Exact line propagation on a line whose entropy passes the limits: every
+** candidate that no permutation of the line supports, under its position
+** masks and both clues together, is removed; a line without any such
+** permutation invalidates the node. The workspace is the solver's. A line
+** without clues is skipped, as the singles propagation already enforces
+** all-different. Every run restarts the propagation method's clock on the
+** line, whether it came from the method itself or from a validity check.
 */
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
 		const t_constr_limits *limits)
 {
-	int				grid_indices[MAX_SIZE];
-	int				rev_indices[MAX_SIZE];
+	int				cells[MAX_SIZE];
 	int				clues[2];
+	t_line_support	*ls;
 
 	if (!check_ratios(puzzle, idx, size, limits))
 		return (0);
@@ -51,8 +37,17 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	set_active_constraint(puzzle, idx);
 	clues[0] = puzzle->constr_bounds.cur_c_pair.fwd_val;
 	clues[1] = puzzle->constr_bounds.cur_c_pair.bwd_val;
-	copy_indices(puzzle, grid_indices, rev_indices, size);
-	return (do_prop(puzzle, clues, grid_indices, rev_indices));
+	copy_indices(puzzle, cells, size);
+	if (clues[0] == 0 && clues[1] == 0)
+		return (0);
+	ls = &puzzle->line_support;
+	if (!line_support_solve(ls, puzzle->cur_node->domain.constrs.positions[idx],
+			size, clues))
+	{
+		puzzle->cur_node->domain.is_invalid = 1;
+		return (1);
+	}
+	return (prune_unsupported(puzzle->cur_node, ls, cells));
 }
 
 /*
