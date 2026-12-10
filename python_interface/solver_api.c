@@ -12,6 +12,12 @@
 # include <windows.h>
 #endif
 
+/* reset_instance_state clears every byte before stop; nothing may follow it
+ * except tail padding. Mirrored at runtime in robustness_harness.c. */
+_Static_assert(sizeof(t_solver_state) - offsetof(t_solver_state, stop)
+    - sizeof(t_search_stop) < _Alignof(t_solver_state),
+    "t_search_stop stop must be the last member of t_solver_state");
+
 uint32_t sky_abi_version(void) { return 2; }
 uint32_t sky_capabilities(void)
 {
@@ -161,11 +167,14 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
 
 static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
 {
-    const uint8_t *clues = (const uint8_t *)b->clues.data + row * 4 * b->size;
-    const uint8_t *givens = b->givens.data;
+    uint8_t clues[4 * MAX_SIZE], given_row[MAX_CELL_COUNT];
+    const uint8_t *givens = b->givens.data ? given_row : NULL;
     size_t i, n = b->size;
+    /* Validate and use only a private copy: ctypes releases the GIL, so
+     * another thread may write the caller's buffers while C runs. */
+    memcpy(clues, (const uint8_t *)b->clues.data + row * 4 * n, 4 * n);
     if (givens)
-        givens += row * n * n;
+        memcpy(given_row, (const uint8_t *)b->givens.data + row * n * n, n * n);
     for (i = 0; i < 4 * n; ++i)
         if (clues[i] > n)
             return 0;

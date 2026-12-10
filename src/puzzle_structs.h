@@ -251,7 +251,7 @@ typedef struct s_solver_state
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
-	/* Keep last so puzzle reset leaves this member untouched. */
+	/* Must stay last: reset_instance_state clears all bytes before it. */
 	t_search_stop			stop;
 }		t_solver_state;
 

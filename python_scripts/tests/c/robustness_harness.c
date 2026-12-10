@@ -68,6 +68,14 @@ static void test_storage_overflow(void)
     assert(g_puzzle.solutions == &g_puzzle.sol_node_storage);
 }
 
+/* reset_instance_state clears every byte before stop, so any member added
+ * after it would silently survive between puzzles. */
+static void test_stop_is_last_member(void)
+{
+    assert(sizeof(t_solver_state) - offsetof(t_solver_state, stop)
+           - sizeof(t_search_stop) < _Alignof(t_solver_state));
+}
+
 static void test_solver_owned_stop(void)
 {
     t_search_stop other_stop;
@@ -101,6 +109,7 @@ int main(void)
     test_dp_unreachable_masks();
     test_one_cell_scores();
     test_storage_overflow();
+    test_stop_is_last_member();
     test_solver_owned_stop();
     return (0);
 }
