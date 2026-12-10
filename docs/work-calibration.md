@@ -302,10 +302,18 @@ follow are size dependent. Successful domain invalidations are counted
 separately. `check_line_clues` reads a dirty line's cells once and scans
 away from each clue; it counts one `constraint_check_call` per clue
 scanned, one `constraint_check_cell` per cell scanned and one
-`constraint_check_unset_cell` per scanned cell that is not placed. Since
-the single-read rewrite, a placed and an unplaced cell take the same path,
-so the per-call and per-cell costs of the deployed model are stale until
-the next calibration (the counts themselves are unchanged).
+`constraint_check_unset_cell` per scanned cell that is not placed. A placed and an unplaced cell take the same path.
+
+The deployed model was recalibrated after the single-read clue check and the
+line-support kernel speedups (commit `5329d68`). It is the mean of four Kaggle
+calibrations with the earlier model's seeds and `--perturb 0.06`. One of the
+four sessions ran on a machine about 1.6× faster than the other three; its
+coefficients were scaled onto the common machine (factor in
+`machine_scale_factors`) before averaging, since only the ratios between
+costs matter for tuning but a plain mean would mix two time scales. On the
+four held-out splits the averaged model scores R² 0.993, MAE 5.5 ms, ranking
+accuracy 0.969 and clear-ranking accuracy 0.986; the previous model scored
+0.983, 11.0 ms, 0.967 and 0.985 on the same rows.
 
 ## Recalibration required after adding work counters
 

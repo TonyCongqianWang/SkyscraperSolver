@@ -138,8 +138,8 @@ The base (`d01290a`) is compared with this branch. Each arm solves the same puzz
 | Size 9 L2 | 400 | 1.24 s | −6.7% | −20.1% |
 | Size 9 L3 | 400 | 1.45 s | −7.4% | −21.9% |
 
-- **The kernel's end-to-end share matches expectations.** The model gives line support about 43% of size-9 time, and 43% × 20% ≈ 8.6%; the measured gain is 7%.
-- **The clue check mattered far more than the model said.** It contributes 12–16 points, where the deployed model puts all check counters at about 4.5% of time on single-solution sets. The old path's per-direction copies and resets of `constr_bounds` were not attached to any check counter. The old check was therefore much more expensive than the model credited, which is exactly the skew that would mislead tuning.
+- **The kernel's end-to-end share matches expectations.** On the size-9 L3 puzzles the previous work model gives line support about 27% of the per-puzzle work (excluding the per-run intercept). 27% × 20–26% ≈ 5–7%; the measured gain is 7.4%.
+- **The clue check mattered far more than the model said.** It contributes 12–16 points, where the previous model puts all check counters at 9–12% of the work on single-solution sets (size-9 L3: 12%, so halving it predicts about 6%, against 14.5 points measured). The old path's per-direction copies and resets of `constr_bounds` were not attached to any check counter. The old check was therefore roughly twice as expensive as the model credited, which is exactly the skew that would mislead tuning.
 - **An earlier 4-worker ablation was discarded.** Its base ran about 10% slower than in the main run, the size-9 L2 and L3 results disagreed (+1.6% against −12.5%), and its ranges overlapped widely.
 
 Validation output, node counts and all 48 work counters are identical to the base on all 24,302 validation instances.
@@ -156,9 +156,19 @@ Validation output, node counts and all 48 work counters are identical to the bas
 - **Costs per count changed:**
   - **Line support.** F1 removes a mispredicted branch per backward transition (`dp_suffix_candidate_scan` and `propagate_dp_update`). D makes every expanded and collected set cheaper (`dp_candidate_check` and `propagate_dp_update`).
   - **Check.** `constraint_check_call` and `constraint_check_cell` are about half as expensive. `constraint_check_unset_cell` no longer has a path of its own, so its marginal cost should fall to about zero.
-- **The deployed model overstates line support by about 20–25%.**
-- **For the clue check, the deployed model's error is not a simple ratio.** The rewrite halves the per-count cost. But the old check also carried untracked overhead (direction copies and resets), so the model never matched its real cost in the first place. Any work-model objective therefore misjudges the balance between line support, checks and lookahead until the next calibration. **Recalibrate before the next SPSA or sweep run.**
-- **Tuned gates.** The sweep-1/2 winners in #107 were chosen under the old costs, so they should be revalidated after that calibration.
+- **Recalibrated.** The deployed model was refitted on this branch (four Kaggle seeds, commit `5329d68`; see `docs/work-calibration.md`). Held-out MAE halves (11.0 → 5.5 ms) and R² rises from 0.983 to 0.993 on the same rows; ranking accuracy is unchanged (0.967 → 0.969).
+- **Shares under the new model.** Predicted share of per-puzzle work (intercept excluded):
+
+  | Set | Line support, old → new | Clue check, old → new |
+  |---|---|---|
+  | Size 7 single | 2.7% → 1.5% | 11.3% → 6.6% |
+  | Size 8 single | 15.2% → 8.8% | 9.5% → 5.8% |
+  | Size 8 easy/medium enumeration | 2.6% → 2.3% | 24.6% → 26.5% |
+  | Size 9 L2 | 26.4% → 18.8% | 11.7% → 8.3% |
+  | Size 9 L3 | 27.6% → 20.3% | 12.2% → 8.9% |
+
+  Both groups shrink against the rest of the search, as expected. The split between the check counters and the other per-line counters is only weakly identified: the per-seed cost of `dirty_constraint_enqueue`, for example, ranges from 0 to 1.9e-8 s. The models' totals and rankings are what the held-out scores validate, not this split.
+- **Tuned gates.** The sweep-1/2 winners in #107 were chosen under the old costs, so they should be revalidated under the recalibrated model.
 - **Micro bench.** The controlled bench times `check_line_clues` (affine over line size) and `scan_cell` (one unplaced cell). The `dp_*` sections are unchanged.
 
 ## Summary
