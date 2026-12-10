@@ -5,9 +5,9 @@
  */
 #include "argument_parsing.h"
 #include "puzzle_solver.h"
+#include "puzzle_init.h"
 #include "solution_storage.h"
 #include <stdio.h>
-#include <string.h>
 
 static t_solver_state web_puzzle;
 static char result[512];
@@ -23,7 +23,7 @@ const char *solve_web(const char *clues, const char *grid, int max_solutions)
     if (!clues || !grid || max_solutions < 1 || max_solutions > 100) {
         return "ERR:Invalid arguments (solution limit must be 1..100)";
     }
-    memset(&web_puzzle, 0, sizeof(web_puzzle));
+    reset_instance_state(&web_puzzle);
     snprintf(limit, sizeof(limit), "%d", max_solutions);
     argv[0] = "skyscraper_solver";
     argv[1] = "-s";

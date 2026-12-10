@@ -19,9 +19,29 @@
 #include "params_math.h"
 #include "params_depth_arrays.h"
 #include "node_selection_score.h"
+#include <stddef.h>
+#include <string.h>
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
+
+/*
+** Clear everything except the order cache slots (about 4.5 MB of the
+** state). init_order_stacks resets each slot's state and count, and order
+** entries are only read below their count, so the stale arrays are inert.
+*/
+void	reset_instance_state(t_solver_state *puzzle)
+{
+	size_t	start;
+	size_t	end;
+
+	start = offsetof(t_solver_state, order_stack);
+	end = start + sizeof(puzzle->order_stack);
+	memset(puzzle, 0, start);
+	memset((char *)puzzle + end, 0, sizeof(*puzzle) - end);
+	puzzle->order_stack.top_idx = 0;
+	puzzle->order_stack.built_top = 0;
+}
 
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
