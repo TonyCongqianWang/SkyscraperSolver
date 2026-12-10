@@ -13,6 +13,7 @@
 #include "work_instrumentation.h"
 #include "node_selection_eval.h"
 #include "grid_availability.h"
+#include "fixed_cells.h"
 #include "node_selection_score.h"
 
 static int	transition_needs_shift(t_node_transition *entry,
@@ -65,7 +66,7 @@ static int	cache_entry_valid(t_node_state *node, t_order_items *items,
 
 	work_micro_begin(WORK_COMPACT_CHECK);
 	work_add(WORK_COMPACT_CHECK, 1);
-	keep = is_cell_empty(node, items->entries[idx].cell_idx)
+	keep = !is_cell_fixed(node, items->entries[idx].cell_idx)
 		&& is_valid_value(node, items->entries[idx].cell_idx,
 			items->entries[idx].cell_val);
 	work_micro_end(WORK_COMPACT_CHECK);

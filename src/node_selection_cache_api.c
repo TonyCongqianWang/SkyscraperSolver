@@ -14,6 +14,7 @@
 #include "node_selection_transition.h"
 #include "node_selection_eval.h"
 #include "grid_availability.h"
+#include "fixed_cells.h"
 
 int	get_best_from_cache(t_solver_state *puzzle, t_node_transition *next,
 		t_node_select_config *config)
@@ -25,7 +26,7 @@ int	get_best_from_cache(t_solver_state *puzzle, t_node_transition *next,
 	i = 0;
 	while (i < node->order_cache->items.count)
 	{
-		if (is_cell_empty(node,
+		if (!is_cell_fixed(node,
 				node->order_cache->items.entries[i].cell_idx)
 			&& is_valid_value(node,
 				node->order_cache->items.entries[i].cell_idx,

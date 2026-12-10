@@ -34,7 +34,11 @@ void	mark_cell_fixed(t_node_state *state, int cell)
 	state->domain.fixed[cell >> 6] |= (t_u64)1 << (cell & 63);
 }
 
-/* The placed value of a fixed cell, 0 for a cell that is not fixed. */
+/*
+** The placed value of a fixed cell, 0 for a cell that is not fixed. Only
+** meaningful on a valid node: removing a fixed cell's own value empties its
+** domain (and invalidates the node) while the fixed bit stays set.
+*/
 int	get_cell_value(const t_node_state *state, int cell)
 {
 	if (!is_cell_fixed(state, cell))

@@ -14,6 +14,7 @@
 #include "node_selection_score.h"
 #include "transition_scoring.h"
 #include "grid_availability.h"
+#include "fixed_cells.h"
 
 void	rescore_cache_entries(t_node_state *node, t_node_order *cache)
 {
@@ -24,7 +25,7 @@ void	rescore_cache_entries(t_node_state *node, t_node_order *cache)
 	while (++i < cache->items.count)
 	{
 		entry = cache->items.entries[i];
-		if (is_cell_empty(node, entry.cell_idx)
+		if (!is_cell_fixed(node, entry.cell_idx)
 			&& is_valid_value(node, entry.cell_idx, entry.cell_val))
 		{
 			score_transition_strat(node, &entry);
