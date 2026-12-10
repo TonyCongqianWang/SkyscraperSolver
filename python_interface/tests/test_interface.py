@@ -12,7 +12,7 @@ import threading
 import unittest
 
 from python_interface import Cancellation, OutputBuffers, Solver, Status
-from python_interface.build import HERE, ROOT, SUFFIX, VARIANTS, build
+from python_interface.build import CLI_SOURCES, HERE, ROOT, SUFFIX, VARIANTS, build
 from python_interface.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
 
 SCRATCH = ROOT / "scratch"
@@ -359,6 +359,20 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         token.request_stop()
         self.assertFalse(s.request_stop())
         self.assertEqual(s.solve(bytes(8)).rows[0].status, Status.LIMIT)
+
+    def test_c_environment_reads_are_confined_to_cli_env(self):
+        # The CLI reads its environment only through src/cli_env.c, which
+        # build.py and the WASM build leave out.
+        allowed = {ROOT / "src" / "cli_env.c"}
+        pattern = re.compile(r"\b(?:secure_getenv|getenv|environ|_environ)\b")
+        sources = [*ROOT.glob("src/*.[ch]"), *ROOT.glob("web/*.[ch]"),
+                   *ROOT.glob("python_interface/*.[ch]"), *ROOT.glob("python_scripts/*.c")]
+        self.assertIn(ROOT / "src" / "cli_env.c", sources)
+        offenders = sorted(str(path.relative_to(ROOT)) for path in sources
+                           if path not in allowed
+                           and pattern.search(path.read_text(encoding="utf-8")))
+        self.assertEqual(offenders, [])
+        self.assertIn("cli_env", CLI_SOURCES)
 
     @unittest.skipUnless(shutil.which("nm"), "nm required")
     def test_libraries_import_no_allocator_or_exit(self):

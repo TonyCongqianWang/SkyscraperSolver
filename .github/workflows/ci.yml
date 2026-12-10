@@ -252,7 +252,9 @@ jobs:
           version: latest
       - name: Compile browser solver
         run: |
-          emcc -O3 -flto -Isrc src/*.c web/wasm_api.c \
+          # The CLI entry point and its environment reader (src/cli_env.c) are
+          # never linked into the browser solver.
+          emcc -O3 -flto -Isrc $(ls src/*.c | grep -v -x -e src/main.c -e src/cli_env.c) web/wasm_api.c \
             -s INVOKE_RUN=0 -s MODULARIZE=1 \
             -s EXPORT_NAME=createSkyscraperSolver \
             -s EXPORTED_FUNCTIONS='["_solve_web"]' \

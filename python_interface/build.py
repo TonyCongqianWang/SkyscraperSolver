@@ -17,7 +17,7 @@ VARIANTS = {
     "work_timing_tunable": ("PYTHON_TUNABLE", "WORK_INSTRUMENTED", "WORK_MICRO_TIMING"),
 }
 CLI_SOURCES = {
-    "argument_parsing", "main",
+    "argument_parsing", "cli_env", "main",
     "search_timeout_cli", "solution_storage_owned", "stdin_mode",
     "stdin_tokenize", "string_interface",
 }

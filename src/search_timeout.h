@@ -14,8 +14,9 @@
 # define SEARCH_TIMEOUT_H
 # include "types.h"
 # include "search_stop.h"
+# include "cli_env.h"
 
-int		search_timeout_configure_from_env(void);
+int		search_timeout_configure_cli(const t_cli_env *env);
 void	search_timeout_init(void);
 int		search_timeout_stopped(void);
 int		search_timeout_failed(void);
