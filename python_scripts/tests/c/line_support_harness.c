@@ -202,12 +202,47 @@ static void counterexample(void)
     check(dom, 6, clues);
 }
 
+/* The side-mask table against its defining bit formula, for every mask. */
+static void side_table(void)
+{
+    int mask, low, high, left, right, p;
+
+    for (mask = 0; mask < (1 << MAX_SIZE); mask++)
+    {
+        low = 16;
+        high = -1;
+        for (p = 0; p < MAX_SIZE; p++)
+            if ((mask >> p) & 1)
+            {
+                if (p < low)
+                    low = p;
+                high = p;
+            }
+        left = 0;
+        right = 0;
+        for (p = 0; p < 16; p++)
+        {
+            if (p < low)
+                left |= 1 << p;
+            if (p > high)
+                right |= 1 << p;
+        }
+        if (line_support_sides(mask) != (int)((unsigned int)left
+                                              | ((unsigned int)right << 16)))
+        {
+            fprintf(stderr, "side table entry %d is wrong\n", mask);
+            exit(1);
+        }
+    }
+}
+
 int main(void)
 {
     int n;
     static const int samples[MAX_SIZE + 1] = {0, 0, 0, 0, 0, 20000, 20000,
                                               8000, 3000, 1000};
 
+    side_table();
     counterexample();
     for (n = 1; n <= 4; n++)
         exhaustive(n);
