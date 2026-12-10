@@ -14,6 +14,7 @@
 #include "grid_manipulation.h"
 #include "singles_queue.h"
 #include "check_node_validity.h"
+#include "fixed_cells.h"
 
 /*
 ** Domain propagation: applies every update, then places the Latin singles
@@ -32,7 +33,7 @@ void	update_domains(t_node_state *node, t_grid_op op,
 		cell = updates[i].cell_idx;
 		if (op == GRID_REMOVE)
 			remove_value(node, cell, updates[i].val);
-		else if (node->domain.vals[cell] != updates[i].val)
+		else if (get_cell_value(node, cell) != updates[i].val)
 			assign_value(node, cell, updates[i].val);
 	}
 	drain_singles(node);

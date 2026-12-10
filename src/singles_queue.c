@@ -14,6 +14,7 @@
 #include "singles_queue.h"
 #include "grid_manipulation.h"
 #include "line_masks.h"
+#include "fixed_cells.h"
 #include "bit_ops.h"
 
 /*
@@ -34,7 +35,7 @@ static void	place_cell_single(t_node_state *state, int cell)
 {
 	int	mask;
 
-	if (state->domain.vals[cell] != 0)
+	if (is_cell_fixed(state, cell))
 		return ;
 	mask = state->domain.valid_val_bmps[cell];
 	if (bit_count(mask) == 1)
@@ -54,7 +55,7 @@ static void	place_line_single(t_node_state *state, int item)
 	if (bit_count(mask) != 1)
 		return ;
 	cell = line_cell_idx(line, lowest_bit_idx(mask), state->size);
-	if (state->domain.vals[cell] == 0)
+	if (!is_cell_fixed(state, cell))
 		assign_value(state, cell, digit + 1);
 }
 

@@ -345,9 +345,13 @@ class NativeOverrideBuildTests(unittest.TestCase):
              patch.object(spsa_tune, "NATIVE_BUILD_DIRECTORY", None):
             try:
                 binary = spsa_tune.native_binary()
-                low = {f"PRUNE_MIN_ENTROPY_CONSTR_{p}": "0"
-                       for p in ("P00", "P1_64", "P25", "P50", "P100")}
-                self.assertNotEqual(nodes(binary, {}), nodes(binary, low))
+                # Gates at their upper bound switch constraint pruning off,
+                # which changes the search whatever the tuned defaults are.
+                bounds = {row[0]: row[2] for row in spsa_tune.PARAM_METADATA}
+                names = [f"PRUNE_MIN_ENTROPY_CONSTR_{p}"
+                         for p in ("P00", "P1_64", "P25", "P50", "P100")]
+                off = {name: str(bounds[name]) for name in names}
+                self.assertNotEqual(nodes(binary, {}), nodes(binary, off))
             finally:
                 if spsa_tune.NATIVE_BUILD_DIRECTORY is not None:
                     spsa_tune.NATIVE_BUILD_DIRECTORY.cleanup()

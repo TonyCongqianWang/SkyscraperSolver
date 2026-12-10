@@ -46,11 +46,22 @@ static void	init_constraints_all(t_solver_state *puzzle, int size)
 	}
 }
 
+/* No given cells until a grid argument is parsed. */
+static void	init_given_grid(t_solver_state *puzzle)
+{
+	int	idx;
+
+	puzzle->given_count = 0;
+	idx = 0;
+	while (idx < MAX_CELL_COUNT)
+		puzzle->given_grid[idx++] = 0;
+}
+
 int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 {
 	puzzle->size = size;
 	puzzle->squared_size = size * size;
-	puzzle->given_count = 0;
+	init_given_grid(puzzle);
 	puzzle->selection_lut = make_selection_lut(size, get_sel_power_cell(size),
 			get_sel_power_constr(size),
 			get_sel_weight_cell_constr_ratio(size));
