@@ -71,20 +71,25 @@ def training_overlap(model, puzzles):
     if missing:
         return {"status": "unknown", "reason": "missing metadata: " + ", ".join(missing),
                 "training_puzzles": None, "nontraining_puzzles": None}, None
+    # An averaged model was trained on the union of its seeds' training splits;
+    # its calibration_seed names only one of them.
+    seeds = model.get("averaged_calibration_seeds") or [model["calibration_seed"]]
+    trained = set()
     try:
-        seed = int(model["calibration_seed"])
         count = int(model["calibration_puzzles_per_size"])
         fraction = float(model["calibration_validation_fraction"])
         if not 0 < fraction < 1:
             raise ValueError("invalid calibration validation fraction")
-        train, holdout = original_split(seed, count, fraction, tuple(model["dataset_sha256"]))
-        if any(model["dataset_sha256"].get(p["dataset"]) != p["dataset_sha256"]
-               for p in train + holdout):
-            raise ValueError("dataset checksum mismatch")
+        for seed in seeds:
+            train, holdout = original_split(int(seed), count, fraction,
+                                            tuple(model["dataset_sha256"]))
+            if any(model["dataset_sha256"].get(p["dataset"]) != p["dataset_sha256"]
+                   for p in train + holdout):
+                raise ValueError("dataset checksum mismatch")
+            trained |= {(p["size"], p["identity"]) for p in train}
     except (ValueError, TypeError, OSError, KeyError) as exc:
         return {"status": "unknown", "reason": str(exc),
                 "training_puzzles": None, "nontraining_puzzles": None}, None
-    trained = {(p["size"], p["identity"]) for p in train}
     selected = {(p["size"], p["identity"]) for p in puzzles}
     overlap = selected & trained
     return {"status": "overlap" if overlap else "disjoint",

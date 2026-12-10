@@ -8,8 +8,20 @@ from work_micro_probe import controlled_microbench
 from work_model_export import export_compact_model, export_collinearity
 
 
+def reject_averaged_source(source):
+    """Averaged models keep one seed's fit metadata beside mean coefficients."""
+    seeds = source.get("averaged_calibration_seeds")
+    if seeds:
+        raise ValueError(
+            f"Refusing to refresh an averaged work model (seeds {', '.join(map(str, seeds))}): "
+            "its merged_group_* fields and calibration_seed belong to one seed only, so a "
+            "refresh would silently replace the averaged seconds_per_count with that seed's "
+            "fit. Refresh each per-seed model and average the results instead.")
+
+
 def refresh(args):
     source = json.loads(args.micro_only.read_text())
+    reject_averaged_source(source)
     compact = source.get("format") == "skyscraper-work-model"
     if compact:
         from benchmark_work_calibration import original_split, collect, resolve_seed
