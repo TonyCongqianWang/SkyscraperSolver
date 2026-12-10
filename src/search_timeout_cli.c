@@ -6,7 +6,7 @@
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/27 18:21:38 by towang            #+#    #+#             */
-/*   Updated: 2026/11/28 13:37:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/12/10 18:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -43,27 +43,38 @@ static t_node_count	parse_node_limit(const char *text)
 	return (value);
 }
 
-int	search_timeout_configure_from_env(void)
+/* The CLI has one seconds budget, measured in work units by WORK_TIMEOUT. */
+static void	configure_budget(double seconds, t_node_count nodes)
 {
-	const char		*cpu;
-	const char		*limit;
+	t_search_budget	budget;
+
+	budget.main_nodes = nodes;
+	budget.cpu_seconds = 0;
+	budget.work_seconds = 0;
+	if (SEARCH_TIMEOUT_CLI_WORK)
+		budget.work_seconds = seconds;
+	else
+		budget.cpu_seconds = seconds;
+	search_timeout_set_budget(&budget);
+}
+
+int	search_timeout_configure_cli(const t_cli_env *env)
+{
 	double			seconds;
 	t_node_count	nodes;
 
-	cpu = getenv(SEARCH_TIMEOUT_ENV);
-	limit = getenv("SOLVER_MAIN_NODE_LIMIT");
-	g_report = getenv("SOLVER_SEARCH_STATUS") != NULL || cpu || limit;
-	if ((cpu && limit) || getenv(SEARCH_TIMEOUT_OTHER_ENV))
+	g_report = env->search_status != NULL || env->timeout || env->node_limit;
+	if ((env->timeout && env->node_limit) || env->other_timeout)
 		return (0);
 	seconds = 0;
 	nodes = 0;
-	if (cpu)
-		seconds = parse_seconds(cpu);
-	if (limit)
-		nodes = parse_node_limit(limit);
-	if ((cpu && !seconds) || (limit && !nodes))
+	if (env->timeout)
+		seconds = parse_seconds(env->timeout);
+	if (env->node_limit)
+		nodes = parse_node_limit(env->node_limit);
+	if ((env->timeout && !seconds) || (env->node_limit && !nodes))
 		return (0);
-	search_timeout_configure(seconds, nodes);
+	configure_budget(seconds, nodes);
 	return (1);
 }
 

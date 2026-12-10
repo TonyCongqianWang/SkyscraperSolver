@@ -6,7 +6,9 @@
 #include "rule_checking.h"
 #include "fixed_cells.h"
 #include "search_timeout.h"
+#include "search_timeout_work.h"
 #include "work_instrumentation.h"
+#include <math.h>
 #include <string.h>
 #include <time.h>
 #ifdef _WIN32
@@ -19,7 +21,29 @@ _Static_assert(sizeof(t_solver_state) - offsetof(t_solver_state, stop)
     - sizeof(t_search_stop) < _Alignof(t_solver_state),
     "t_search_stop stop must be the last member of t_solver_state");
 
-uint32_t sky_abi_version(void) { return 2; }
+#define SKY_ABI_VERSION 3
+#define SKY_STRING(x) #x
+#define SKY_XSTRING(x) SKY_STRING(x)
+#ifndef SKY_VARIANT
+# define SKY_VARIANT "unknown"
+#endif
+#ifndef SKY_GIT_COMMIT
+# define SKY_GIT_COMMIT "unknown"
+#endif
+#if defined(__clang__)
+# define SKY_COMPILER "clang " __clang_version__
+#elif defined(__GNUC__)
+# define SKY_COMPILER "gcc " __VERSION__
+#else
+# define SKY_COMPILER "unknown"
+#endif
+
+uint32_t sky_abi_version(void) { return SKY_ABI_VERSION; }
+const char *sky_build_info(void)
+{
+    return "variant=" SKY_VARIANT ";abi=" SKY_XSTRING(SKY_ABI_VERSION)
+        ";commit=" SKY_GIT_COMMIT ";compiler=" SKY_COMPILER;
+}
 uint32_t sky_capabilities(void)
 {
     uint32_t flags = 0;
@@ -41,6 +65,7 @@ size_t sky_scratch_size(uint64_t limit) { return solution_storage_size(limit); }
 size_t sky_scratch_alignment(void) { return _Alignof(t_node_state); }
 size_t sky_result_size(void) { return sizeof(sky_result); }
 size_t sky_batch_size(void) { return sizeof(sky_batch); }
+size_t sky_budget_size(void) { return sizeof(sky_budget); }
 size_t sky_work_count(void)
 {
     return sky_capabilities() & SKY_WORK ? WORK_COUNT : 0;
@@ -59,6 +84,61 @@ const char *sky_work_name(size_t index)
 #endif
     return NULL;
 }
+static int nonnegative(double value)
+{
+    return isfinite(value) && value >= 0;
+}
+
+static int work_model_set(void)
+{
+#ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
+    return search_timeout_has_work_model();
+#else
+    return 0;
+#endif
+}
+
+int sky_set_work_model(const double *coefficients, size_t count, double intercept)
+{
+#ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
+    size_t i;
+    if (!coefficients || count != WORK_COUNT || !nonnegative(intercept))
+        return -1;
+    for (i = 0; i < count; ++i)
+        if (!nonnegative(coefficients[i]))
+            return -1;
+    search_timeout_set_work_model(coefficients, intercept);
+    return 0;
+#else
+    (void)coefficients;
+    (void)count;
+    (void)intercept;
+    return -1;
+#endif
+}
+
+int sky_clear_work_model(void)
+{
+#ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
+    search_timeout_clear_work_model();
+    return 0;
+#else
+    return -1;
+#endif
+}
+
+static int budget_ok(sky_budget budget)
+{
+    return nonnegative(budget.cpu_seconds) && nonnegative(budget.work_seconds)
+        && (budget.work_seconds == 0 || work_model_set());
+}
+
+static void clear_budget(void)
+{
+    const t_search_budget none = {0, 0, 0};
+    search_timeout_set_budget(&none);
+}
+
 void sky_request_stop(void *workspace)
 {
     t_solver_state *puzzle = workspace;
@@ -148,7 +228,13 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
     if (!product(slots, cells, grid_stride))
         return 0;
     const sky_buffer buffers[] = {descriptor, progress, b->workspace, b->scratch,
-        b->clues, b->givens, b->results, b->grids, b->work, b->micro};
+        b->clues, b->givens, b->results, b->grids, b->work, b->micro, b->budgets};
+    if (!buffer_ok(b->budgets, b->count, sizeof(sky_budget), _Alignof(sky_budget), 1))
+        return 0;
+    if (b->budgets.data)
+        for (size_t row = 0; row < b->count; ++row)
+            if (!budget_ok(((const sky_budget *)b->budgets.data)[row]))
+                return 0;
     return buffer_ok(b->workspace, 1, sizeof(t_solver_state),
                 _Alignof(t_solver_state), 0)
         && buffer_ok(b->scratch, 1, scratch, _Alignof(t_node_state), 0)
@@ -224,29 +310,60 @@ static void snapshot(const sky_batch *b, size_t row)
 #endif
 }
 
+/* Copy the row's budget so a concurrent writer cannot change it after
+ * validation; a budget that fails the recheck marks the row INVALID. */
+static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
+{
+    sky_budget copy = {0, 0, 0};
+    if (b->budgets.data)
+        memcpy(&copy, (const sky_budget *)b->budgets.data + row, sizeof(copy));
+    budget->main_nodes = copy.main_node_limit;
+    budget->cpu_seconds = copy.cpu_seconds;
+    budget->work_seconds = copy.work_seconds;
+    return budget_ok(copy);
+}
+
+/* Matches the CLI under its node, CPU and work budgets: a budget trip keeps
+ * the stored solutions. The checkpoint is skipped once the solution limit
+ * is reached, so a trip never leaves a provisional solution behind. A work
+ * budget used up after the last checkpoint also reports TIMEOUT, like the
+ * CLI's final work-model check. A stop that races a checkpoint trip wins;
+ * a stop arriving after the search finished leaves the status alone. */
+static uint32_t row_status(const t_solver_state *p)
+{
+    int expired = search_timeout_expired();
+    if (search_timeout_failed() || p->search_failed)
+        return SKY_ERROR;
+    if (search_timeout_cancelled()
+        || (search_timeout_tripped() && search_stop_requested(&p->stop)))
+        return SKY_CANCELLED;
+    if (expired)
+        return SKY_TIMEOUT;
+    if (solution_limit_reached(p))
+        return SKY_LIMIT;
+    return SKY_COMPLETE;
+}
+
 static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
 {
     t_solver_state *p = b->workspace.data;
     sky_result *r = (sky_result *)b->results.data + row;
     uint64_t start = b->timing ? now_ns() : 0;
     uint64_t setup_end, solve_end;
+    t_search_budget budget;
     size_t i;
-    if (!initialize(p, b, row))
+    if (!row_budget(b, row, &budget) || !initialize(p, b, row))
     {
         r->status = SKY_INVALID;
         p->solutions = NULL;
         return;
     }
+    search_timeout_set_budget(&budget);
     setup_end = b->timing ? now_ns() : 0;
     solve_puzzle(p, -1);
     solve_end = b->timing ? now_ns() : 0;
-    r->status = SKY_COMPLETE;
-    if (search_timeout_failed() || p->search_failed)
-        r->status = SKY_ERROR;
-    else if (search_timeout_stopped())
-        r->status = SKY_CANCELLED;
-    else if (solution_limit_reached(p))
-        r->status = SKY_LIMIT;
+    r->status = row_status(p);
+    clear_budget();
     /* A provisional final solution may satisfy a positive limit under
      * existing search semantics. Do not expose it after an interrupted run. */
     if (r->status == SKY_CANCELLED || r->status == SKY_ERROR)
@@ -293,5 +410,6 @@ int sky_solve_batch(const sky_batch *b, size_t *processed)
         solve_row(b, row, grid_stride);
         *processed = row + 1;
     }
+    clear_budget();
     return 0;
 }

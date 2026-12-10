@@ -4,10 +4,14 @@ from collections.abc import Mapping
 import ctypes as C
 from dataclasses import dataclass
 from enum import IntEnum
+import hashlib
+import json
 from math import isfinite
 from numbers import Real
 from operator import index
+import os
 from pathlib import Path
+import sys
 import threading
 
 from .build import HERE, SUFFIX, VARIANTS
@@ -20,6 +24,14 @@ class Status(IntEnum):
     CANCELLED = 3
     INVALID = 4
     ERROR = 5
+    TIMEOUT = 6
+
+
+ABI_VERSION = 3
+WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v1")
+_UINT64_MAX = 2**64 - 1
+_INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
+_FLOAT_FORMATS = frozenset("fd")
 
 
 class Row(C.Structure):
@@ -37,8 +49,16 @@ class _Batch(C.Structure):
         ("count", C.c_size_t), ("size", C.c_uint32), ("timing", C.c_uint32),
         ("max_solutions", C.c_uint64),
     ] + [(name, _Buffer) for name in (
-        "workspace", "scratch", "clues", "givens", "results", "grids", "work", "micro"
+        "workspace", "scratch", "clues", "givens", "results", "grids", "work", "micro",
+        "budgets",
     )]
+
+
+class Budget(C.Structure):
+    """One row's search budgets in the ABI layout. Zero disables a budget."""
+
+    _fields_ = [("main_node_limit", C.c_uint64), ("cpu_seconds", C.c_double),
+                ("work_seconds", C.c_double)]
 
 
 @dataclass
@@ -164,6 +184,106 @@ def _readable(view):
     return view.cast("B")
 
 
+def _budget_scalar(value, name, integer):
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be a number, not a bool")
+    if integer:
+        try:
+            result = index(value)
+        except TypeError:
+            raise TypeError(f"{name} must be an integer") from None
+        if not 0 <= result <= _UINT64_MAX:
+            raise ValueError(f"{name} must be between 0 and {_UINT64_MAX}")
+        return result
+    if not isinstance(value, Real):
+        raise TypeError(f"{name} must be a real number")
+    result = float(value)
+    if not isfinite(result) or result < 0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return result
+
+
+def _native_format(view):
+    code = view.format
+    if code[:1] in ("@", "=") or code[:1] == {"little": "<", "big": ">"}[sys.byteorder]:
+        code = code[1:]
+    return code
+
+
+def _budget_values(value, count, name, integer):
+    """Return a validated list of count values, or None when not given."""
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        try:
+            view = memoryview(value)
+        except TypeError:
+            return [_budget_scalar(value, name, integer)] * count
+        code = _native_format(view)
+        if view.ndim == 0 and code in _INTEGER_FORMATS | _FLOAT_FORMATS:
+            return [_budget_scalar(view.tolist(), name, integer)] * count
+        allowed = _INTEGER_FORMATS if integer else _FLOAT_FORMATS
+        if code not in allowed or not view.c_contiguous or view.ndim != 1:
+            kind = "an integer" if integer else "a float32 or float64"
+            raise ValueError(f"{name} must be a scalar or a one-dimensional, C-contiguous "
+                             f"buffer of {kind} type")
+        items = view.cast("B").cast(code).tolist()
+    if len(items) != count:
+        raise ValueError(f"{name} must have one entry per row ({count})")
+    return [_budget_scalar(item, name, integer) for item in items]
+
+
+def _budgets(count, main_node_limit, cpu_seconds, work_seconds):
+    columns = (_budget_values(main_node_limit, count, "main_node_limit", True),
+               _budget_values(cpu_seconds, count, "cpu_seconds", False),
+               _budget_values(work_seconds, count, "work_seconds", False))
+    if all(column is None for column in columns):
+        return None
+    table = (Budget * count)()
+    for field, column in zip(("main_node_limit", "cpu_seconds", "work_seconds"), columns):
+        if column is not None:
+            for row, entry in zip(table, column):
+                setattr(row, field, entry)
+    return memoryview(table).cast("B") if count else None
+
+
+def _work_model(model, names):
+    """Validate a pooled work model; return (coefficients, intercept, sha256).
+
+    A path is hashed as file bytes, matching the CLI's --work-model-sha256.
+    A mapping is hashed as compact JSON with sorted keys.
+    """
+    if isinstance(model, Mapping):
+        try:
+            payload = json.dumps(model, sort_keys=True, separators=(",", ":"),
+                                 allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"Work model must be JSON serializable: {error}") from None
+    elif isinstance(model, (str, os.PathLike)):
+        payload = Path(model).read_bytes()
+        model = json.loads(payload)
+        if not isinstance(model, dict):
+            raise ValueError("Work model must be a JSON object")
+    else:
+        raise TypeError("Work model must be a path or a mapping")
+    if (model.get("format"), model.get("format_version"), model.get("fit"),
+            model.get("counter_schema")) != WORK_MODEL_FORMAT:
+        raise ValueError("Unsupported pooled work model format or counter schema")
+    if model.get("usable_for_tuning") is False:
+        raise ValueError("The work model is marked unusable for tuning")
+    coefficients = model.get("seconds_per_count")
+    if not isinstance(coefficients, Mapping) or set(coefficients) != set(names):
+        raise ValueError("Work model counters do not match this library's counters")
+    values = [coefficients[name] for name in names] + [model.get("intercept_seconds")]
+    for value in values:
+        if (isinstance(value, bool) or not isinstance(value, Real)
+                or not isfinite(value) or value < 0):
+            raise ValueError("Work model coefficients must be finite and non-negative")
+    return [float(v) for v in values[:-1]], float(values[-1]), hashlib.sha256(payload).hexdigest()
+
+
 class _Library:
     def __init__(self, dll):
         self.dll = dll
@@ -172,7 +292,7 @@ class _Library:
         self.active = None
         dll.sky_abi_version.argtypes = ()
         dll.sky_abi_version.restype = C.c_uint32
-        if dll.sky_abi_version() != 2:
+        if dll.sky_abi_version() != ABI_VERSION:
             raise RuntimeError("Incompatible solver ABI. Rebuild the shared libraries.")
         signatures = [
             ("capabilities", C.c_uint32, ()),
@@ -187,20 +307,26 @@ class _Library:
             ("set_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
             ("reset_parameters", C.c_int, ()),
             ("workspace_init", C.c_int, (C.c_void_p, C.c_size_t)),
+            ("build_info", C.c_char_p, ()),
+            ("set_work_model", C.c_int, (C.POINTER(C.c_double), C.c_size_t, C.c_double)),
+            ("clear_work_model", C.c_int, ()),
             ("request_stop", None, (C.c_void_p,)), ("clear_stop", None, (C.c_void_p,)),
             ("solve_batch", C.c_int, (C.POINTER(_Batch), C.POINTER(C.c_size_t))),
         ]
         for name in ("workspace_size", "workspace_alignment", "scratch_alignment",
-                     "result_size", "batch_size", "work_count", "parameter_count"):
+                     "result_size", "batch_size", "budget_size", "work_count",
+                     "parameter_count"):
             signatures.append((name, C.c_size_t, ()))
         for name, result, arguments in signatures:
             function = getattr(dll, "sky_" + name)
             function.restype = result
             function.argtypes = arguments
         if (dll.sky_result_size() != C.sizeof(Row)
-                or dll.sky_batch_size() != C.sizeof(_Batch)):
+                or dll.sky_batch_size() != C.sizeof(_Batch)
+                or dll.sky_budget_size() != C.sizeof(Budget)):
             raise RuntimeError("Incompatible solver ABI")
         self.flags = dll.sky_capabilities()
+        self.work_model_sha256 = None
         self.max_size = dll.sky_max_size()
         self.work_names = tuple(dll.sky_work_name(i).decode("ascii")
                                 for i in range(dll.sky_work_count())) if self.flags & 2 else ()
@@ -310,6 +436,52 @@ class Solver:
             if lib.dll.sky_reset_parameters():
                 raise ValueError("This solver variant has fixed parameters")
 
+    @property
+    def work_model_sha256(self):
+        """SHA-256 of the work model set on this library, or None."""
+        return self._library.work_model_sha256
+
+    def set_work_model(self, model):
+        """Set the work model used by work_seconds budgets (work variants only).
+
+        Accepts a path to a calibration/work_calibration.model.json-format file
+        or an equivalent mapping. The model is shared by every Solver of this
+        library, like the parameters.
+        """
+        lib = self._library
+        if not lib.flags & 2:
+            raise ValueError("Work models need a work variant")
+        coefficients, intercept, digest = _work_model(model, lib.work_names)
+        vector = (C.c_double * len(coefficients))(*coefficients)
+        with lib.solve_lock:
+            if lib.dll.sky_set_work_model(vector, len(vector), intercept):
+                raise ValueError("The library rejected the work model")
+            lib.work_model_sha256 = digest
+        return digest
+
+    def clear_work_model(self):
+        lib = self._library
+        if not lib.flags & 2:
+            raise ValueError("Work models need a work variant")
+        with lib.solve_lock:
+            lib.dll.sky_clear_work_model()
+            lib.work_model_sha256 = None
+
+    def build_info(self):
+        """Return the library identity and the configuration currently in force."""
+        lib = self._library
+        with lib.solve_lock:
+            native = lib.dll.sky_build_info().decode("ascii")
+            sha = lib.work_model_sha256
+            parameters = {name: kind(lib.dll.sky_parameter_value(i))
+                          for name, (i, kind) in lib.parameters.items()}
+        info = dict(entry.split("=", 1) for entry in native.split(";"))
+        info["abi"] = int(info["abi"])
+        flags = lib.flags
+        info.update(native=native, tunable=bool(flags & 1), work=bool(flags & 2),
+                    micro=bool(flags & 4), work_model_sha256=sha, parameters=parameters)
+        return info
+
     def make_workspace(self, max_solutions=1):
         limit = _integer(max_solutions, 0, 2**64 - 1, "max_solutions")
         return Workspace(self._library, limit)
@@ -330,7 +502,15 @@ class Solver:
 
     def solve_batch(self, clues, *, size=None, givens=None, max_solutions=1,
                     grids=False, timing=False, work=False, micro=False,
-                    workspace=None, out=None, cancellation=None):
+                    workspace=None, out=None, cancellation=None,
+                    main_node_limit=None, cpu_seconds=None, work_seconds=None):
+        """Solve a batch of same-size puzzles.
+
+        main_node_limit, cpu_seconds and work_seconds are optional per-row
+        budgets: a scalar applied to every row, or one entry per row. Zero
+        disables a budget. A row stops with Status.TIMEOUT when the first of
+        its budgets expires at a main-node checkpoint.
+        """
         lib = self._library
         clues = _input(clues, "clues")
         if size is None and clues.ndim == 2 and clues.shape[1] % 4 == 0:
@@ -355,6 +535,9 @@ class Solver:
             raise ValueError("Micro-timing is unavailable in this variant")
         if cancellation is not None and not isinstance(cancellation, Cancellation):
             raise TypeError("cancellation must be a Cancellation token")
+        if work_seconds is not None and not lib.flags & 2:
+            raise ValueError("work_seconds needs a work variant")
+        budgets = _budgets(count, main_node_limit, cpu_seconds, work_seconds)
         slots = max(1, limit)
         clues, givens = _readable(clues), _readable(givens)
         out = OutputBuffers() if out is None else out
@@ -371,9 +554,11 @@ class Solver:
                 workspace = self._workspace
             if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
                 raise ValueError("Workspace has the wrong library or insufficient scratch")
+            if work_seconds is not None and lib.work_model_sha256 is None:
+                raise ValueError("work_seconds needs a work model; call set_work_model first")
             batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (
                 workspace._workspace, workspace._scratch, clues, givens,
-                results, grid_bytes, work_bytes, micro_bytes,
+                results, grid_bytes, work_bytes, micro_bytes, budgets,
             )))
             processed = lib.solve(batch, cancellation)
         rows = (Row * count).from_buffer(results) if count else (Row * 0)()

@@ -8,11 +8,12 @@
 # define SKY_API __attribute__((visibility("default")))
 #endif
 
-/* ABI v2. All buffers are caller-owned, aligned and nonoverlapping.
- * Lengths are bytes. A null optional buffer must have zero length. */
+/* ABI v3. All buffers are caller-owned, aligned and nonoverlapping.
+ * Lengths are bytes. A null optional buffer must have zero length.
+ * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {
     SKY_UNPROCESSED = 0, SKY_COMPLETE = 1, SKY_LIMIT = 2,
-    SKY_CANCELLED = 3, SKY_INVALID = 4, SKY_ERROR = 5
+    SKY_CANCELLED = 3, SKY_INVALID = 4, SKY_ERROR = 5, SKY_TIMEOUT = 6
 };
 enum sky_capability { SKY_TUNABLE = 1, SKY_WORK = 2, SKY_MICRO = 4 };
 typedef struct {
@@ -20,11 +21,21 @@ typedef struct {
     uint32_t status, reserved;
 } sky_result;
 typedef struct { void *data; size_t bytes; } sky_buffer;
+/* Per-row search budgets; zero disables each one. They are checked only at
+ * the existing main-node checkpoint, and the first to expire stops the row
+ * with SKY_TIMEOUT. cpu_seconds is CPU time of the calling thread.
+ * work_seconds is predicted work and needs sky_set_work_model. Every row is
+ * validated (finite and non-negative) before any row starts. */
+typedef struct {
+    uint64_t main_node_limit;
+    double cpu_seconds, work_seconds;
+} sky_budget;
 typedef struct {
     size_t count;
     uint32_t size, timing;
     uint64_t max_solutions;
     sky_buffer workspace, scratch, clues, givens, results, grids, work, micro;
+    sky_buffer budgets; /* optional: count sky_budget entries */
 } sky_batch;
 
 SKY_API uint32_t sky_abi_version(void);
@@ -36,6 +47,9 @@ SKY_API size_t sky_scratch_size(uint64_t limit);
 SKY_API size_t sky_scratch_alignment(void);
 SKY_API size_t sky_result_size(void);
 SKY_API size_t sky_batch_size(void);
+SKY_API size_t sky_budget_size(void);
+/* Static "variant=...;abi=...;commit=...;compiler=..." string. */
+SKY_API const char *sky_build_info(void);
 SKY_API size_t sky_work_count(void);
 SKY_API const char *sky_work_name(size_t index);
 SKY_API uint64_t sky_micro_ticks_per_second(void);
@@ -45,8 +59,10 @@ SKY_API int sky_workspace_init(void *workspace, size_t bytes);
  * operations and may be called concurrently with sky_solve_batch. */
 SKY_API void sky_request_stop(void *workspace);
 SKY_API void sky_clear_stop(void *workspace);
-/* Return 0 on success (including cancellation); -1 on invalid batch.
- * Results of rows not started are marked UNPROCESSED. */
+/* Return 0 on success (including cancellation); -1 on invalid batch,
+ * including any invalid budget or a work budget without a work model.
+ * Results of rows not started are marked UNPROCESSED. Budgets apply to one
+ * row each and are cleared before the next row and when the call returns. */
 SKY_API int sky_solve_batch(const sky_batch *batch, size_t *processed);
 
 SKY_API size_t sky_parameter_count(void);
@@ -57,4 +73,13 @@ SKY_API double sky_parameter_default(size_t index);
 /* Apply a complete vector atomically; reset separately to compiled defaults. */
 SKY_API int sky_set_parameters(const double *values, size_t count);
 SKY_API int sky_reset_parameters(void);
+
+/* Work variants only. Coefficients are seconds per count in sky_work_name
+ * order (count must equal sky_work_count()), then the intercept in seconds.
+ * All must be finite and non-negative. Prediction matches the CLI's
+ * WORK_TIMEOUT build bit for bit. Returns 0, or -1 without changing the
+ * model. Clearing returns -1 on variants without work counters. */
+SKY_API int sky_set_work_model(const double *coefficients, size_t count,
+    double intercept);
+SKY_API int sky_clear_work_model(void);
 #endif

@@ -12,7 +12,7 @@ import threading
 import unittest
 
 from python_interface import Cancellation, OutputBuffers, Solver, Status
-from python_interface.build import HERE, ROOT, SUFFIX, VARIANTS, build
+from python_interface.build import CLI_SOURCES, HERE, ROOT, SUFFIX, VARIANTS, build
 from python_interface.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
 
 SCRATCH = ROOT / "scratch"
@@ -360,14 +360,32 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         self.assertFalse(s.request_stop())
         self.assertEqual(s.solve(bytes(8)).rows[0].status, Status.LIMIT)
 
+    def test_c_environment_reads_are_confined_to_cli_env(self):
+        # The CLI reads its environment only through src/cli_env.c, which
+        # build.py and the WASM build leave out.
+        allowed = {ROOT / "src" / "cli_env.c"}
+        pattern = re.compile(r"\b(?:secure_getenv|getenv|environ|_environ)\b")
+        sources = [*ROOT.glob("src/*.[ch]"), *ROOT.glob("web/*.[ch]"),
+                   *ROOT.glob("python_interface/*.[ch]"), *ROOT.glob("python_scripts/*.c"),
+                   *ROOT.glob("python_scripts/tests/c/*.[ch]")]
+        self.assertIn(ROOT / "src" / "cli_env.c", sources)
+        offenders = sorted(str(path.relative_to(ROOT)) for path in sources
+                           if path not in allowed
+                           and pattern.search(path.read_text(encoding="utf-8")))
+        self.assertEqual(offenders, [])
+        self.assertIn("cli_env", CLI_SOURCES)
+
     @unittest.skipUnless(shutil.which("nm"), "nm required")
-    def test_libraries_import_no_allocator_or_exit(self):
+    def test_libraries_import_no_allocator_exit_or_environment(self):
         # Static evidence covering every code path: under -flto the runtime
         # guard below cannot see allocator calls (see allocator_guard.c).
         forbidden = {"malloc", "calloc", "realloc", "free", "aligned_alloc",
                      "posix_memalign", "memalign", "valloc", "pvalloc", "strdup",
                      "strndup", "reallocarray", "exit", "_exit", "_Exit",
-                     "quick_exit", "abort"}
+                     "quick_exit", "abort",
+                     # Nothing in the libraries may consult the environment.
+                     "getenv", "secure_getenv", "__secure_getenv", "environ",
+                     "__environ", "_environ"}
         for variant in VARIANTS:
             with self.subTest(variant=variant):
                 library = LIBRARIES / (variant + SUFFIX)
@@ -390,7 +408,8 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         directory = self.directory / "guarded"
         names = ("malloc", "calloc", "realloc", "free", "aligned_alloc",
                  "posix_memalign", "strdup", "clock_gettime")
-        build(directory, extra_cflags=("-finstrument-functions",), extra_sources=(HERE / "tests" / "allocator_guard.c",),
+        build(directory, cc=os.environ.get("CC", "gcc"), extra_cflags=("-finstrument-functions",),
+              extra_sources=(HERE / "tests" / "allocator_guard.c",),
               extra_ldflags=tuple(f"-Wl,--wrap={name}" for name in names))
         subprocess.run([sys.executable, "-m", "python_interface.tests.guard_smoke", str(directory)],
                        cwd=ROOT, check=True, timeout=15)

@@ -1,7 +1,12 @@
-"""Build the four shared solver variants using a GCC-compatible toolchain."""
+"""Build the four shared solver variants using a GCC-compatible toolchain.
 
-import os
+Nothing is read from the environment: pass the compiler and extra flags with
+--cc and --cflags, or as build() arguments.
+"""
+
+import argparse
 from pathlib import Path
+import hashlib
 import re
 import shlex
 import subprocess
@@ -17,11 +22,17 @@ VARIANTS = {
     "work_timing_tunable": ("PYTHON_TUNABLE", "WORK_INSTRUMENTED", "WORK_MICRO_TIMING"),
 }
 CLI_SOURCES = {
-    "argument_parsing", "main",
+    "argument_parsing", "cli_env", "main",
     "search_timeout_cli", "solution_storage_owned", "stdin_mode",
     "stdin_tokenize", "string_interface",
 }
 SUFFIX = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+# Library-only timeout backends: thread CPU time for CPU budgets in every
+# variant, and the runtime work model in the work variants. The work model
+# sum is built with -ffp-contract=off like the CLI's WORK_TIMEOUT build.
+LIBRARY_DEFINES = ("SEARCH_TIMEOUT_THREAD_CPU",)
+WORK_MODEL_DEFINES = ("SEARCH_TIMEOUT_RUNTIME_MODEL",)
+WORK_MODEL_FLAGS = ("-ffp-contract=off",)
 
 
 def parameter_registry():
@@ -80,16 +91,43 @@ def _accepts(compiler, flag):
     return result.returncode == 0
 
 
-def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldflags=()):
+def git_commit():
+    """Return the checkout's commit, with "-dirty-<diff hash>" for tracked changes, or "unknown"."""
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                                text=True, check=True, timeout=30).stdout.strip()
+        diff = subprocess.run(["git", "diff", "HEAD", "--binary"], cwd=ROOT,
+                              capture_output=True, check=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
+        return "unknown"
+    # Tracked changes get a short hash of the diff, so different dirty
+    # builds of the same commit report different identities.
+    return commit + ("-dirty-" + hashlib.sha256(diff).hexdigest()[:12] if diff else "")
+
+
+def _string_define(name, value):
+    if not re.fullmatch(r"[0-9A-Za-z_.+-]+", value):
+        raise ValueError(f"Unsupported characters in {name}")
+    return f'-D{name}="{value}"'
+
+
+def build(output=HERE / "build", *, cc="gcc", cflags=(), extra_cflags=(), extra_sources=(),
+          extra_ldflags=(), commit=None):
+    """Build every variant. cc and cflags are argument strings or sequences."""
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     registry_source, symbols = parameter_registry()
-    compiler = shlex.split(os.environ.get("CC", "gcc"))
+    compiler = shlex.split(cc) if isinstance(cc, str) else list(cc)
+    if not compiler:
+        raise ValueError("A compiler is required")
+    commit = git_commit() if commit is None else commit
     flags = ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
              "-fvisibility=hidden"]
     if sys.platform != "win32":
         flags.append("-fPIC")
-    flags += shlex.split(os.environ.get("CFLAGS", "")) + list(extra_cflags)
+    flags += (shlex.split(cflags) if isinstance(cflags, str) else list(cflags)) + list(extra_cflags)
     link = ["-dynamiclib" if sys.platform == "darwin" else "-shared"]
     if sys.platform == "win32":
         link += ["-Wl,--exclude-all-symbols"]
@@ -109,8 +147,13 @@ def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldf
             source_dir = ROOT / "src" if defines else fixed_sources
             library = output / (variant + SUFFIX)
             pending = staging / library.name
-            cmd = [*compiler, *flags, *remap, *link, "-I", str(source_dir), "-I", str(staging),
-                   *("-D" + flag for flag in defines), *_sources(source_dir),
+            work = "WORK_INSTRUMENTED" in defines
+            defines = (*defines, *LIBRARY_DEFINES, *(WORK_MODEL_DEFINES if work else ()))
+            identity = [_string_define("SKY_VARIANT", variant),
+                        _string_define("SKY_GIT_COMMIT", commit)]
+            cmd = [*compiler, *flags, *(WORK_MODEL_FLAGS if work else ()), *remap, *link,
+                   "-I", str(source_dir), "-I", str(staging),
+                   *("-D" + flag for flag in defines), *identity, *_sources(source_dir),
                    *interface_sources, *map(str, extra_sources), *extra_ldflags,
                    "-o", str(pending)]
             print(f"Building {variant}", flush=True)
@@ -118,5 +161,14 @@ def build(output=HERE / "build", *, extra_cflags=(), extra_sources=(), extra_ldf
             pending.replace(library)
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cc", default="gcc", help="compiler command (default: gcc)")
+    parser.add_argument("--cflags", default="", help="extra compiler flags, shell-quoted")
+    parser.add_argument("--output", type=Path, default=HERE / "build")
+    args = parser.parse_args(argv)
+    build(args.output, cc=args.cc, cflags=args.cflags)
+
+
 if __name__ == "__main__":
-    build()
+    main()

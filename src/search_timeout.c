@@ -6,76 +6,80 @@
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/27 18:21:38 by towang            #+#    #+#             */
-/*   Updated: 2026/11/28 13:37:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/12/10 18:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "search_timeout.h"
+#include "search_timeout_state.h"
 #include "search_timeout_backend.h"
 #include <float.h>
 
-static double		g_seconds;
-static double		g_deadline;
-static t_node_count	g_limit;
-static t_node_count	g_last;
-static int			g_stopped;
-static int			g_error;
-
-void	search_timeout_configure(double seconds, t_node_count limit)
-{
-	g_seconds = seconds;
-	g_limit = limit;
-}
+t_search_timeout_state	g_search_timeout;
 
 void	search_timeout_init(void)
 {
-	double	now;
+	t_search_timeout_state	*state;
+	double					now;
 
-	g_deadline = 0;
-	g_last = 0;
-	g_stopped = 0;
-	g_error = 0;
-	if (g_seconds > 0)
+	state = &g_search_timeout;
+	state->cpu_deadline = 0;
+	state->last = 0;
+	state->tripped = 0;
+	state->cancelled = 0;
+	state->error = 0;
+	if (state->budget.cpu_seconds > 0)
 	{
-		now = search_timeout_backend_origin();
-		if (!(now >= 0 && now + g_seconds <= DBL_MAX))
-			g_error = 1;
+		now = search_timeout_cpu_now();
+		if (!(now >= 0 && now + state->budget.cpu_seconds <= DBL_MAX))
+			state->error = 1;
 		else
-			g_deadline = now + g_seconds;
+			state->cpu_deadline = now + state->budget.cpu_seconds;
 	}
+}
+
+static int	clock_expired(double now, double deadline)
+{
+	if (!(now >= 0 && now <= DBL_MAX))
+	{
+		g_search_timeout.error = 1;
+		return (0);
+	}
+	return (now >= deadline);
+}
+
+static int	budget_expired(t_node_count main_nodes)
+{
+	const t_search_budget	*budget;
+
+	budget = &g_search_timeout.budget;
+	if (budget->main_nodes && main_nodes >= budget->main_nodes)
+		return (1);
+	if (budget->cpu_seconds > 0
+		&& clock_expired(search_timeout_cpu_now(),
+			g_search_timeout.cpu_deadline))
+		return (1);
+	return (budget->work_seconds > 0
+		&& clock_expired(search_timeout_work_now(), budget->work_seconds));
 }
 
 int	search_timeout_check(t_node_count main_nodes, const t_search_stop *stop)
 {
-	double	now;
+	t_search_timeout_state	*state;
 
+	state = &g_search_timeout;
 	if (search_stop_requested(stop))
-		g_stopped = 1;
-	if (g_stopped || g_error)
+		state->cancelled = 1;
+	if (state->cancelled || state->tripped || state->error)
 		return (1);
-	if ((!g_seconds && !g_limit) || main_nodes == g_last)
+	if (!state->active || main_nodes == state->last)
 		return (0);
-	g_last = main_nodes;
-	if (g_seconds > 0)
-	{
-		now = search_timeout_backend_now();
-		if (!(now >= 0 && now <= DBL_MAX))
-			g_error = 1;
-		else
-			g_stopped = (now >= g_deadline);
-	}
-	else
-		g_stopped = (main_nodes >= g_limit);
-	return (g_stopped || g_error);
+	state->last = main_nodes;
+	state->tripped = budget_expired(main_nodes);
+	return (state->tripped || state->error);
 }
 
-int	search_timeout_stopped(void)
+/* A budget stopped the search at a checkpoint (not the final work check). */
+int	search_timeout_tripped(void)
 {
-	return (g_stopped || (g_seconds > 0
-			&& search_timeout_backend_final(g_deadline)));
-}
-
-int	search_timeout_failed(void)
-{
-	return (g_error);
+	return (g_search_timeout.tripped);
 }
