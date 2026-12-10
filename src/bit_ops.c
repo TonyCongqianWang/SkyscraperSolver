@@ -98,6 +98,12 @@ int	highest_bit_idx(int mask)
 	return ((g_bit_span[mask & 0x1ff] >> 4) - 1);
 }
 
+/* Lowest index + 1 in the low nibble, highest index + 1 in the high one. */
+int	bit_span(int mask)
+{
+	return (g_bit_span[mask & 0x1ff]);
+}
+
 int	bit_count(int mask)
 {
 	return (g_bit_count[mask & 0x1ff]);

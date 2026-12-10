@@ -20,5 +20,6 @@
 int		lowest_bit_idx(int mask);
 int		highest_bit_idx(int mask);
 int		bit_count(int mask);
+int		bit_span(int mask);
 
 #endif

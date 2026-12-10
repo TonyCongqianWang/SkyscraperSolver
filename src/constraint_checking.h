@@ -14,8 +14,21 @@
 # define CONSTRAINT_CHECKING_H
 # include "puzzle_structs.h"
 
-int		check_constraints(t_solver_state *puzzle, int insert_idx);
-int		check_active_constr(t_solver_state *puzzle);
-int		check_constr_bounds_violations(t_constraint_bounds *constr);
+/*
+** Bounds while scanning a line away from one clue: fwd_lb buildings are
+** surely seen (the tallest building is counted from the start), lhs_ub
+** cells so far may be seen, and the tallest height so far lies in
+** [mlb, mub].
+*/
+typedef struct s_vis_scan
+{
+	int	fwd_lb;
+	int	lhs_ub;
+	int	mlb;
+	int	mub;
+}	t_vis_scan;
+
+void	scan_cell(t_vis_scan *scan, int span, int size);
+int		check_line_clues(t_solver_state *puzzle, int line);
 
 #endif
