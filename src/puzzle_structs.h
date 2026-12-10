@@ -207,7 +207,6 @@ typedef struct s_constraint_pair
 
 typedef struct s_constraint_bounds
 {
-	int					size;
 	t_constraint_pair	cur_c_pair;
 }		t_constraint_bounds;
 
