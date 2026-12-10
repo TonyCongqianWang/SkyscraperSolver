@@ -316,6 +316,6 @@
     "kaggle_v1033": 1.0,
     "kaggle_v1034": 1.0
   },
-  "allocation_note": "Mean of four Kaggle calibrations (seeds in averaged_calibration_seeds, commit 5329d68, perturb 0.06). kaggle_v1032 ran on a machine about 1.6x faster than the other three, so its coefficients were scaled by machine_scale_factors (the median actual/predicted ratio of the other seeds' models on its held-out rows) before averaging.",
+  "allocation_note": "Mean of four Kaggle calibrations (seeds in averaged_calibration_seeds, commit 5329d68, perturb 0.06). kaggle_v1032 ran on a machine about 1.6x faster than the other three, so its coefficients were scaled by machine_scale_factors (the median actual/predicted ratio of the other seeds' models on its held-out rows) before averaging. seconds_per_count is the mean; merged_group_coefficients, merged_group_allocations and calibration_seed are seed 8530770256370001095's fit metadata, do not match the mean and are not used for prediction. Do not refresh this model with work_calibration_refresh.py --micro-only: it would re-allocate that one seed's merged_group_coefficients on that seed's training split and overwrite the averaged seconds_per_count.",
   "held_out_score_note": "mean over the four seeds' Kaggle held-out splits (kaggle_v1032's runtimes scaled by its machine factor); each split may share puzzles with other seeds' training splits"
 }
