@@ -14,8 +14,8 @@
 #include "bit_ops.h"
 
 /*
-** Cells whose value is placed: assign_value sets the bit, so a fixed cell
-** always has a singleton domain and its line peers have lost the value.
+** Cells whose value is placed: assign_value sets the bit, so on a valid node
+** a fixed cell has a singleton domain and its line peers have lost the value.
 ** A cell whose domain is down to one value is not fixed until its queued
 ** single is drained.
 */
