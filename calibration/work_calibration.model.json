@@ -308,5 +308,5 @@
     "3204512477973955133"
   ],
   "held_out_score_note": "mean over the four seeds' Kaggle held-out splits; each split may share puzzles with other seeds' training splits",
-  "allocation_note": "Mean of four Kaggle calibrations (seeds in averaged_calibration_seeds, commit accc6dc, perturb 0.06), each refreshed with the forward/backward affine line-support microbenchmark; v1009/v1010 split dp_candidate_check+propagate_dp_update by the v1007/v1008 timing ratio."
+  "allocation_note": "Mean of four Kaggle calibrations (seeds in averaged_calibration_seeds, commit accc6dc, perturb 0.06), each refreshed with the forward/backward affine line-support microbenchmark; v1009/v1010 split dp_candidate_check+propagate_dp_update by the v1007/v1008 timing ratio. Only seconds_per_count, intercept_seconds and held_out_score are four-seed means, and predictions use only seconds_per_count and intercept_seconds. calibration_seed, dropped_counters, merged_group_coefficients, merged_group_allocations and regression_held_out_score are the fit metadata of seed 8530770256370001095 alone and do not match seconds_per_count; work_calibration_refresh.py refuses this file as a --micro-only source."
 }
