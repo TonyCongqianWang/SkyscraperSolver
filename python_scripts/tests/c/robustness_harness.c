@@ -18,25 +18,26 @@ static void test_exact_width_types(void)
     assert(sizeof(t_node_count) * CHAR_BIT == 64);
 }
 
-/* Boundary lines: an empty domain or impossible clues leave no permutation;
- * a line without clues is left unpruned. */
+/* Boundary lines: a height with no position or impossible clues leave no
+ * permutation; a line without clues is left unpruned. Inputs and outputs
+ * are per-height position sets. */
 static void test_line_support_boundaries(void)
 {
     static t_line_support ls;
-    int empty_domain[1] = {0};
-    int full[3] = {7, 7, 7};
-    int one[1] = {1};
+    t_u16 no_position[1] = {0};
+    t_u16 full[3] = {7, 7, 7};
+    t_u16 one[1] = {1};
     int clue1[2] = {1, 0};
     int none[2] = {0, 0};
     int contradictory[2] = {3, 3};
     int too_large[2] = {4, 0};
 
-    assert(!line_support_solve(&ls, empty_domain, 1, clue1));
-    assert(ls.support[0] == 0);
+    assert(!line_support_solve(&ls, no_position, 1, clue1));
+    assert(ls.supp[1] == 0);
     assert(line_support_solve(&ls, one, 1, clue1));
-    assert(ls.support[0] == 1);
+    assert(ls.supp[1] == 1);
     assert(line_support_solve(&ls, full, 3, none));
-    assert(ls.support[0] == 7 && ls.support[2] == 7);
+    assert(ls.supp[1] == 7 && ls.supp[3] == 7);
     assert(!line_support_solve(&ls, full, 3, contradictory));
     assert(!line_support_solve(&ls, full, 3, too_large));
 }

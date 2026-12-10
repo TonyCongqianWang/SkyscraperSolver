@@ -16,57 +16,59 @@
 #include "grid_interface.h"
 #include "bit_ops.h"
 
-static int	get_cell_domain(t_node_state *state, int cell_idx, int size)
+/* Positions that lost some height: the union of pos_of[h] & ~supp[h]. */
+static int	lost_positions(const t_line_support *ls)
 {
-	if (state->domain.vals[cell_idx] != 0)
-		return (1 << (state->domain.vals[cell_idx] - 1));
-	return (state->domain.valid_val_bmps[cell_idx] & ((1 << size) - 1));
+	int	h;
+	int	lost;
+
+	work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+	lost = 0;
+	h = 0;
+	while (++h <= ls->size)
+		lost |= ls->pos_of[h] & ~ls->supp[h];
+	return (lost);
 }
 
-int	collect_domains(t_node_state *state, int *grid_indices,
-		int size, int *cell_domains)
+/* Heights (bit h - 1) that position pos lost. */
+static int	lost_heights(const t_line_support *ls, int pos)
 {
-	int	i;
-	int	mask;
+	int	h;
+	int	lost;
 
-	i = 0;
-	while (i < size)
-	{
-		mask = get_cell_domain(state, grid_indices[i], size);
-		if (mask == 0)
-		{
-			state->domain.is_invalid = 1;
-			return (0);
-		}
-		cell_domains[i] = mask;
-		i++;
-	}
-	return (1);
+	work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+	lost = 0;
+	h = 0;
+	while (++h <= ls->size)
+		if (((ls->pos_of[h] & ~ls->supp[h]) >> pos) & 1)
+			lost |= 1 << (h - 1);
+	return (lost);
 }
 
 /*
-** Removes every candidate of an unassigned cell that the line support
-** left out, in one batch. Returns whether anything was removed.
+** Removes every candidate the line support left out, in one batch, in
+** position order and then height order. An assigned cell keeps its value,
+** which is always supported. Returns whether anything was removed.
 */
 int	prune_unsupported(t_node_state *state, const t_line_support *ls,
 		const int *cells)
 {
 	t_grid_update	updates[MAX_SIZE * MAX_SIZE];
 	int				count;
-	int				i;
+	int				positions;
+	int				pos;
 	int				lost;
 
 	count = 0;
-	i = -1;
-	while (++i < ls->size)
+	positions = lost_positions(ls);
+	while (positions)
 	{
-		if (state->domain.vals[cells[i]] != 0)
-			continue ;
-		work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
-		lost = ls->dom[i] & ~ls->support[i];
+		pos = lowest_bit_idx(positions);
+		positions &= positions - 1;
+		lost = lost_heights(ls, pos);
 		while (lost)
 		{
-			updates[count].cell_idx = cells[i];
+			updates[count].cell_idx = cells[pos];
 			updates[count++].val = lowest_bit_idx(lost) + 1;
 			lost &= lost - 1;
 		}

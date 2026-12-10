@@ -67,25 +67,25 @@ static void	collect(t_line_support *ls, int k, int mask, int sides)
 		back = (back >> ((sides >> (16 + pos)) & 1)) & ls->valid;
 		acc |= back;
 		if (from & back)
-			ls->support[pos] |= 1 << (ls->size - k - 1);
+			ls->supp[ls->size - k] |= 1 << pos;
 	}
 	ls->bwd[mask] = acc;
 }
 
-static int	copy_domains(t_line_support *ls)
+static int	copy_positions(t_line_support *ls)
 {
-	int	p;
+	int	h;
 
-	p = -1;
-	while (++p < ls->size)
-		ls->support[p] = ls->dom[p];
+	h = 0;
+	while (++h <= ls->size)
+		ls->supp[h] = ls->pos_of[h];
 	return (1);
 }
 
 /*
-** Fills support[p] with the heights (bit h - 1) position p takes in some
-** valid permutation. Any permutation supports every position, so the line
-** is feasible exactly when position 0 has support.
+** Fills supp[h] with the positions height h takes in some valid
+** permutation. Any permutation places every height, so the line is
+** feasible exactly when the tallest height has support.
 */
 int	line_support_backward(t_line_support *ls)
 {
@@ -93,10 +93,10 @@ int	line_support_backward(t_line_support *ls)
 	int	i;
 
 	if (!ls->has_clue)
-		return (copy_domains(ls));
-	k = -1;
-	while (++k < ls->size)
-		ls->support[k] = 0;
+		return (copy_positions(ls));
+	k = 0;
+	while (++k <= ls->size)
+		ls->supp[k] = 0;
 	if (ls->count[ls->size] == 0)
 		return (0);
 	ls->bwd[(1 << ls->size) - 1] = ls->target;
@@ -108,5 +108,5 @@ int	line_support_backward(t_line_support *ls)
 			collect(ls, k, ls->list[k][i],
 				line_support_sides(ls->list[k][i]));
 	}
-	return (ls->support[0] != 0);
+	return (ls->supp[ls->size] != 0);
 }

@@ -15,24 +15,21 @@
 #include "check_node_validity.h"
 #include "pruning_schedule.h"
 
-static t_line_support	g_line_support;
-
 /*
 ** Exact line propagation on a line whose entropy passes the limits: every
-** candidate that no permutation of the line supports, under the cell
-** domains and both clues together, is removed; a line without any such
-** permutation invalidates the node. A line without clues is skipped, as
-** the singles propagation already enforces all-different. Every run
-** restarts the propagation
-** method's clock on the line, whether it came from the method itself or
-** from a validity check.
+** candidate that no permutation of the line supports, under its position
+** masks and both clues together, is removed; a line without any such
+** permutation invalidates the node. The workspace is the solver's. A line
+** without clues is skipped, as the singles propagation already enforces
+** all-different. Every run restarts the propagation method's clock on the
+** line, whether it came from the method itself or from a validity check.
 */
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
 		const t_constr_limits *limits)
 {
-	int	cells[MAX_SIZE];
-	int	dom[MAX_SIZE];
-	int	clues[2];
+	int				cells[MAX_SIZE];
+	int				clues[2];
+	t_line_support	*ls;
 
 	if (!check_ratios(puzzle, idx, size, limits))
 		return (0);
@@ -43,14 +40,14 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	copy_indices(puzzle, cells, size);
 	if (clues[0] == 0 && clues[1] == 0)
 		return (0);
-	if (!collect_domains(puzzle->cur_node, cells, size, dom))
-		return (0);
-	if (!line_support_solve(&g_line_support, dom, size, clues))
+	ls = &puzzle->line_support;
+	if (!line_support_solve(ls, puzzle->cur_node->domain.constrs.positions[idx],
+			size, clues))
 	{
 		puzzle->cur_node->domain.is_invalid = 1;
 		return (1);
 	}
-	return (prune_unsupported(puzzle->cur_node, &g_line_support, cells));
+	return (prune_unsupported(puzzle->cur_node, ls, cells));
 }
 
 /*

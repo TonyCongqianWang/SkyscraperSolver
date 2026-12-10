@@ -12,34 +12,19 @@
 
 #include "work_instrumentation.h"
 #include "line_support.h"
-#include "bit_ops.h"
 
 /*
-** pos_of[h]: positions whose domain still admits height h. Initialisation
-** writes one entry per position and one per admitted height.
+** pos_of[h]: positions whose cell still admits height h, read straight from
+** the line's position mask of h (positions[h - 1]). work_dp_init counts
+** the one write per height.
 */
-static void	setup_positions(t_line_support *ls, const int *dom)
+static void	setup_positions(t_line_support *ls, const t_u16 *positions)
 {
 	int	h;
-	int	p;
-	int	rest;
 
 	h = 0;
 	while (++h <= ls->size)
-		ls->pos_of[h] = 0;
-	p = -1;
-	while (++p < ls->size)
-	{
-		ls->dom[p] = dom[p];
-		ls->support[p] = 0;
-		rest = dom[p] & ((1 << ls->size) - 1);
-		while (rest)
-		{
-			work_add(WORK_DP_INIT_WRITE, 1);
-			ls->pos_of[lowest_bit_idx(rest) + 1] |= 1 << p;
-			rest &= rest - 1;
-		}
-	}
+		ls->pos_of[h] = positions[h - 1] & ((1 << ls->size) - 1);
 }
 
 /*
@@ -76,12 +61,12 @@ static void	setup_bounds(t_line_support *ls, const int *clues)
 }
 
 /* A line without clues only carries the all-different rule; leave it. */
-void	line_support_setup(t_line_support *ls, const int *dom, int size,
-			const int *clues)
+void	line_support_setup(t_line_support *ls, const t_u16 *positions,
+			int size, const int *clues)
 {
 	work_dp_init(size);
 	ls->size = size;
-	setup_positions(ls, dom);
+	setup_positions(ls, positions);
 	ls->has_clue = (clues[0] != 0 || clues[1] != 0);
 	ls->impossible = (clues[0] > size || clues[1] > size
 			|| clues[0] + clues[1] > size + 1);
@@ -90,10 +75,10 @@ void	line_support_setup(t_line_support *ls, const int *dom, int size,
 }
 
 /* Returns 0 when no permutation of the line satisfies its rules. */
-int	line_support_solve(t_line_support *ls, const int *dom, int size,
-		const int *clues)
+int	line_support_solve(t_line_support *ls, const t_u16 *positions,
+		int size, const int *clues)
 {
-	line_support_setup(ls, dom, size, clues);
+	line_support_setup(ls, positions, size, clues);
 	if (!line_support_forward(ls))
 		return (0);
 	return (line_support_backward(ls));

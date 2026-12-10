@@ -1,7 +1,9 @@
 /* Differential test of exact line support (#85) against brute force.
  *
- * The kernel must report exactly the (position, height) pairs that occur in
- * some permutation of the line respecting the cell domains and both clues
+ * The kernel takes and reports per-height position sets; the harness keeps
+ * per-position domains and transposes at the boundary. It must report
+ * exactly the (position, height) pairs that occur in some permutation of
+ * the line respecting the cell domains and both clues
  * (0 = no clue), and infeasibility exactly when no such permutation exists.
  * A line without clues is left as it is (all-different alone is handled by
  * the singles propagation). Sizes 1-4 are exhaustive over every domain
@@ -45,6 +47,40 @@ static void enumerate(const int *dom, int n, const int *clues, int k, int used)
         }
 }
 
+/* positions[h - 1]: positions whose domain admits h. */
+static void to_positions(const int *dom, int n, t_u16 *positions)
+{
+    int h, p;
+
+    for (h = 1; h <= n; h++)
+    {
+        positions[h - 1] = 0;
+        for (p = 0; p < n; p++)
+            if ((dom[p] >> (h - 1)) & 1)
+                positions[h - 1] |= (t_u16)(1 << p);
+    }
+}
+
+/* Heights (bit h - 1) the kernel supports at position p. */
+static int kernel_support(int n, int p)
+{
+    int h, heights;
+
+    heights = 0;
+    for (h = 1; h <= n; h++)
+        if ((g_ls.supp[h] >> p) & 1)
+            heights |= 1 << (h - 1);
+    return heights;
+}
+
+static int solve(const int *dom, int n, const int *clues)
+{
+    t_u16 positions[MAX_SIZE];
+
+    to_positions(dom, n, positions);
+    return line_support_solve(&g_ls, positions, n, clues);
+}
+
 static void fail(const char *what, const int *dom, int n, const int *clues)
 {
     int i;
@@ -53,7 +89,7 @@ static void fail(const char *what, const int *dom, int n, const int *clues)
             clues[1]);
     for (i = 0; i < n; i++)
         fprintf(stderr, "  dom=%03x brute=%03x kernel=%03x\n", dom[i],
-                g_support[i], g_ls.support[i]);
+                g_support[i], kernel_support(n, i));
     exit(1);
 }
 
@@ -71,14 +107,14 @@ static void check(const int *dom, int n, const int *clues)
         g_feasible = 1;
         memcpy(g_support, dom, (size_t)n * sizeof(int));
     }
-    feasible = line_support_solve(&g_ls, dom, n, clues);
+    feasible = solve(dom, n, clues);
     g_feasible_cases += g_feasible;
     if (feasible != g_feasible)
         fail("feasibility", dom, n, clues);
     if (!feasible)
         return;
     for (i = 0; i < n; i++)
-        if (g_ls.support[i] != g_support[i])
+        if (kernel_support(n, i) != g_support[i])
             fail("support", dom, n, clues);
 }
 
@@ -157,8 +193,8 @@ static void counterexample(void)
     const int dom[6] = {0x09, 0x22, 0x0C, 0x30, 0x03, 0x28};
     const int clues[2] = {3, 0};
 
-    if (!line_support_solve(&g_ls, dom, 6, clues)
-        || (g_ls.support[0] & 0x01) || !(g_ls.support[0] & 0x08))
+    if (!solve(dom, 6, clues)
+        || (kernel_support(6, 0) & 0x01) || !(kernel_support(6, 0) & 0x08))
     {
         fprintf(stderr, "counterexample from #85 not pruned exactly\n");
         exit(1);

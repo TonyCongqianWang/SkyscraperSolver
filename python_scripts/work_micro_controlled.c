@@ -582,7 +582,7 @@ static t_line_support g_bench_ls;
 
 static void bench_dp_affine(int repeats, int round)
 {
-    int domains[9];
+    t_u16 positions[9];
     int clues[2] = {2, 0};
     int n, i, j, writes, scans, updates;
     double start;
@@ -590,16 +590,16 @@ static void bench_dp_affine(int repeats, int round)
 
     for (n = 0; n <= 9; n += 3)
     {
-        /* One write per position and one per admitted height. */
-        writes = n + n * n;
+        /* One write per height: its position set. */
+        writes = n;
         for (j = 0; j < n; j++)
-            domains[j] = (1 << n) - 1;
+            positions[j] = (t_u16)((1 << n) - 1);
         before_call = work_get(WORK_DP_INIT_CALL);
         before_volume = work_get(WORK_DP_INIT_WRITE);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            line_support_setup(&g_bench_ls, domains, n, clues);
+            line_support_setup(&g_bench_ls, positions, n, clues);
             barrier(&g_bench_ls);
         }
         emit_affine("dp_init_call", round, repeats,
@@ -611,8 +611,8 @@ static void bench_dp_affine(int repeats, int round)
     for (n = 2; n <= 9; n++)
     {
         for (j = 0; j < n; j++)
-            domains[j] = (1 << n) - 1;
-        line_support_setup(&g_bench_ls, domains, n, clues);
+            positions[j] = (t_u16)((1 << n) - 1);
+        line_support_setup(&g_bench_ls, positions, n, clues);
         if (!line_support_forward(&g_bench_ls))
         {
             fprintf(stderr, "line support benchmark line is infeasible\n");
@@ -657,6 +657,7 @@ static void bench_dp_scans(int repeats, int round)
 {
     int i;
     int domains[9];
+    t_u16 positions[9];
     int clues[2] = {1, 0};
     int cells[9];
     double start;
@@ -674,9 +675,13 @@ static void bench_dp_scans(int repeats, int round)
         node.domain.valid_val_bmps[i] = domains[i];
         cells[i] = i;
     }
+    /* Height 7 sits at position 0, heights 1-6 anywhere else. */
+    positions[6] = 0x01;
+    for (i = 0; i < 6; i++)
+        positions[i] = 0x7e;
     /* With complete support nothing is removed, so prune_unsupported
      * must not modify the puzzle between repetitions. */
-    if (!line_support_solve(&g_bench_ls, domains, 7, clues))
+    if (!line_support_solve(&g_bench_ls, positions, 7, clues))
     {
         fprintf(stderr, "line support benchmark line is infeasible\n");
         exit(3);
@@ -693,9 +698,10 @@ static void bench_dp_scans(int repeats, int round)
         }
         barrier(&node);
     }
+    /* One scan over the 7 heights finds no position that lost any. */
     check_work_units("dp_prune_value_scan", WORK_DP_PRUNE_VALUE_SCAN,
-                     before, 49ULL * repeats);
-    emit_individual("dp_prune_value_scan", round, 49LL * repeats, start);
+                     before, 7ULL * repeats);
+    emit_individual("dp_prune_value_scan", round, 7LL * repeats, start);
 }
 
 

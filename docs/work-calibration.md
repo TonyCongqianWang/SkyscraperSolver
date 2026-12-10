@@ -277,12 +277,14 @@ tuning mode until separately validated.
 The `dp_*` and `propagate_dp_update` counters now measure the **exact line
 support** kernel that replaced the visibility DP (#85); the names are kept so
 the 48-counter schema and model file stay valid until the next calibration:
-`dp_init_call`/`dp_init_write` count one setup per line and its position and
-admitted-height writes, `dp_candidate_check` and `dp_prefix_candidate_scan`
+`dp_init_call`/`dp_init_write` count one setup per line and its one
+position-set write per height (read straight from the node's line position
+masks), `dp_candidate_check` and `dp_prefix_candidate_scan`
 count position sets expanded and placements in the forward pass,
 `propagate_dp_update` and `dp_suffix_candidate_scan` count sets written and
-placements in the backward pass, and `dp_prune_value_scan` counts candidate
-values scanned when removals are applied. Every solver call that runs the
+placements in the backward pass, and `dp_prune_value_scan` counts heights
+scanned for unsupported positions (once per line, and again for each
+position that lost a candidate) when removals are applied. Every solver call that runs the
 backward pass visits the same sets as its forward pass, so
 `dp_candidate_check` and `propagate_dp_update` are always merged by the
 regression; the controlled microbenchmark times both passes as affine
