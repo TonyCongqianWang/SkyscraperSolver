@@ -1,4 +1,5 @@
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "params_depth_arrays.h"
 #include "puzzle_solver.h"
 #include "solution_storage.h"

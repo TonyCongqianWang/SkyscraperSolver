@@ -21,6 +21,5 @@ void	reset_instance_state(t_solver_state *puzzle);
 void	init_given_grid(t_solver_state *puzzle);
 /* Bind solution storage and initialize the stop flag before first use. */
 int		init_puzzle_bound(t_solver_state *puzzle, int size);
-int		init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols);
 
 #endif

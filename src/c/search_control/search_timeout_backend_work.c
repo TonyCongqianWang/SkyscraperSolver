@@ -15,20 +15,10 @@
 
 #ifdef WORK_TIMEOUT
 # include "search_timeout_work.h"
-# include <stdio.h>
-# include <string.h>
 
 double	search_timeout_work_now(void)
 {
 	return (search_timeout_work_seconds());
-}
-
-int	search_timeout_model_query(int argc, char **argv)
-{
-	if (argc != 2 || strcmp(argv[1], "--work-model-sha256"))
-		return (0);
-	puts(search_timeout_work_model_sha256());
-	return (1);
 }
 
 #endif

@@ -31,9 +31,6 @@ size_t				solution_storage_size(t_sol_count max_sols);
 int					bind_solution_storage(t_solver_state *puzzle,
 						t_sol_count max_sols,
 						t_node_state *storage, size_t bytes);
-int					init_solution_storage(t_solver_state *puzzle,
-						t_sol_count max_sols);
-void				free_solution_storage(t_solver_state *puzzle);
 int					store_node_if_solution(t_solver_state *puzzle);
 
 #endif

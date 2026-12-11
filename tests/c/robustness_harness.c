@@ -1,4 +1,5 @@
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "puzzle_solver.h"
 #include "search_timeout.h"
 #include "prune_check_constr.h"

@@ -262,7 +262,7 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                                                 key=lambda path: path.name)
                    if path.name != "main.c"]
         command = ([cc, "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-                    *components.include_flags(), str(source)]
+                    *components.include_flags("CLI"), str(source)]
                    + sources + ["-o", str(binary)])
         subprocess.run(command, check=True, cwd=ROOT, capture_output=True,
                        text=True)

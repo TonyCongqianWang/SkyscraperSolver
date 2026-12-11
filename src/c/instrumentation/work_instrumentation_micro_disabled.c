@@ -28,8 +28,4 @@ void	work_micro_reset(void)
 {
 }
 
-void	work_micro_report(void)
-{
-}
-
 #endif

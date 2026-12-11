@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "prune_lookahead.h"
 #include "grid_interface.h"
 #include "solution_storage.h"

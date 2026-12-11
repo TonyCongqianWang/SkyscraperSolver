@@ -1,21 +1,23 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   work_instrumentation_micro_report.c                :+:      :+:    :+:   */
+/*   print_work.c                                       :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/11/22 19:00:00 by towang            #+#    #+#             */
-/*   Updated: 2026/11/22 19:00:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/11 12:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/11 12:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
+#include "print_work.h"
 #include "work_instrumentation.h"
 
-#if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
+#ifdef WORK_INSTRUMENTED
 # include <stdio.h>
+# ifdef WORK_MICRO_TIMING
 
-void	work_micro_report(void)
+static void	print_work_micro(void)
 {
 	int					i;
 	unsigned long long	values[4];
@@ -32,5 +34,34 @@ void	work_micro_report(void)
 			i, values[0], values[1], values[2], values[3]);
 	}
 }
+# else
 
+static void	print_work_micro(void)
+{
+}
+# endif
+
+void	print_work_counters(unsigned long long solutions,
+			unsigned long long nodes)
+{
+	int	i;
+
+	printf("WORK_COUNTERS v1 solutions=%llu nodes=%llu", solutions, nodes);
+	i = 0;
+	while (i < WORK_COUNT)
+	{
+		printf(" %s=%llu", work_counter_name(i), work_get(i));
+		i++;
+	}
+	printf("\n");
+	print_work_micro();
+}
+#else
+
+void	print_work_counters(unsigned long long solutions,
+			unsigned long long nodes)
+{
+	(void)solutions;
+	(void)nodes;
+}
 #endif

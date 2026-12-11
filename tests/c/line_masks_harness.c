@@ -22,6 +22,7 @@
  * match the reference after every operation.
  */
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "grid_manipulation.h"
 #include "grid_interface.h"
 #include "singles_queue.h"

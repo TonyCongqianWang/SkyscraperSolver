@@ -77,9 +77,10 @@ def sources(component, *, root=ROOT):
     return variable(f"SKY_{component}_SRCS", root=root)
 
 
-def include_dirs(*, root=ROOT):
-    """Directories searched for quoted includes by every component."""
-    return variable("SKY_INCLUDE_DIRS", root=root)
+def include_dirs(consumer="LIBRARY", *, root=ROOT):
+    """Directories searched for quoted includes: "LIBRARY" for the library and
+    its adapters (Python, WASM), "CLI" for the CLI and the C test harnesses."""
+    return variable(f"SKY_{consumer}_INCLUDE_DIRS", root=root)
 
 
 def norm_dirs(*, root=ROOT):
@@ -87,6 +88,7 @@ def norm_dirs(*, root=ROOT):
     return variable("SKY_NORM_DIRS", root=root)
 
 
-def include_flags(*, root=ROOT):
-    """`-I` arguments for include_dirs()."""
-    return [flag for directory in include_dirs(root=root) for flag in ("-I", str(directory))]
+def include_flags(consumer="LIBRARY", *, root=ROOT):
+    """`-I` arguments for include_dirs(consumer)."""
+    return [flag for directory in include_dirs(consumer, root=root)
+            for flag in ("-I", str(directory))]
