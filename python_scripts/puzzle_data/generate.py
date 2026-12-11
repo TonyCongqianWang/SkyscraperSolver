@@ -5,8 +5,10 @@ SeedSequence(seed, spawn_key=(stream, ...)). Square chains are independent
 tasks consumed in chain order. Masks are not stored: they are a pure function
 of (seed, square_id, attempt) (masks.py), chosen in square id order in one
 process, and only the attempts the reader must skip are stored. The worker
-count does not change the output. With the same seed, code, SQLite version
-and created_at, the file is byte-identical.
+count does not change the output. With the same seed, counts, generator
+sources (generator_source_sha256), SQLite version and created_at, the file
+is byte-identical. The checkout commit is not stored in the file, so the
+bytes do not depend on it; it goes into the report and the manifest only.
 """
 
 from concurrent.futures import ProcessPoolExecutor
@@ -29,10 +31,17 @@ from .format import (
     FORMAT_VERSION, GROUPS, SPLITS, canonical_words, group_bits, hash_words, pack_values,
     puzzle_vectors, symmetry_permutations, visibility_clues,
 )
+from .verify import VerificationError, verify
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 MANIFEST = ROOT / "puzzle_bank" / "tuning_data_manifest.json"
+# Schema version of the manifest itself; each entry records its database's
+# FORMAT_VERSION separately.
+MANIFEST_VERSION = 1
+SOURCE_DIR = Path(__file__).resolve().parent
+# Repository-relative directory of the generator sources, as hashed.
+SOURCE_PREFIX = "python_scripts/puzzle_data/"
 DEFAULT_SEED = 20261210
 DEFAULT_COUNTS = {"train": 100_000, "val": 10_000, "benchmark": 20_000}
 DEFAULT_MASKS = 100
@@ -105,6 +114,39 @@ def git_commit():
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
         return "unknown"
     return commit + ("-dirty-" + hashlib.sha256(diff).hexdigest()[:12] if diff else "")
+
+
+def generator_sources(directory=SOURCE_DIR):
+    """{repository-relative path: bytes} of the generator sources.
+
+    These are every python_scripts/puzzle_data/*.py file: the generator, its
+    sampler and mask code, the format, the reader and verify (which generate
+    runs), and the CLI with its defaults. The README and the tests are not
+    sources. The package imports nothing else from the repository.
+    """
+    return {SOURCE_PREFIX + path.name: path.read_bytes()
+            for path in sorted(Path(directory).glob("*.py"))}
+
+
+def generator_source_sha256(directory=SOURCE_DIR):
+    """SHA-256 over the generator sources, sorted by relative path.
+
+    Each file contributes its UTF-8 path, a NUL byte, its length as an
+    8-byte little-endian integer and its bytes, so the hash depends only on
+    the names and contents, not on the commit that holds them.
+    """
+    digest = hashlib.sha256()
+    for name, data in sorted(generator_sources(directory).items()):
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(len(data).to_bytes(8, "little"))
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def provenance():
+    """Informational build identity for the report and the manifest (not meta)."""
+    return {"generator_commit": git_commit(), "sqlite_version": sqlite3.sqlite_version,
+            "numpy_version": np.__version__}
 
 
 def _chain(task):
@@ -330,8 +372,14 @@ def mask_distribution():
 
 def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MASKS,
              workers=1, burn_in=None, gap=None, chain_length=latin.CHAIN_LENGTH,
-             created_at=None, log=_print):
-    """Write the database for group to output; returns the generation report."""
+             created_at=None, check=True, log=_print):
+    """Write the database for group to output; returns the generation report.
+
+    The database is written to <output>.tmp. With check (the default) the
+    temporary file is verified first, and output is replaced only if it
+    passes; otherwise the temporary file is removed, output is left as it
+    was and VerificationError is raised.
+    """
     if group not in GROUPS:
         raise ValueError(f"unknown group {group!r}")
     counts = dict(DEFAULT_COUNTS if counts is None else counts)
@@ -340,6 +388,8 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
     sizes = GROUPS[group]
     per_size = split_counts(group, counts)
     created_at = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    source_sha256 = generator_source_sha256()
+    identity = provenance()
     sampler = {"name": "jacobson-matthews", "chain_length": chain_length,
                "burn_in": {str(n): latin.BURN_IN_CUBES * n ** 3 if burn_in is None else burn_in
                            for n in sizes},
@@ -371,11 +421,60 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
     timings["squares_seconds"] = time.perf_counter() - started
 
     records = _layout(group, squares, per_size, seed)
-    bits = group_bits(group)
     temporary = output.with_name(output.name + ".tmp")
     if temporary.exists():
         temporary.unlink()
     mask_started = time.perf_counter()
+    try:
+        meta = _write(temporary, group, records, masks, seed, log, {
+            "sampler": sampler, "generator_source_sha256": source_sha256,
+            "created_at": created_at, "per_size": per_size, "counts": counts,
+            "square_generation": square_stats})
+        timings["masks_seconds"] = time.perf_counter() - mask_started
+        if check:
+            log("Verifying")
+            verify_started = time.perf_counter()
+            try:
+                verify(temporary, log=log)
+            except VerificationError as error:
+                raise VerificationError(f"{error} ({output} was not replaced)") from error
+            timings["verify_seconds"] = time.perf_counter() - verify_started
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    os.replace(temporary, output)
+    timings["total_seconds"] = time.perf_counter() - started
+    report = {
+        "output": str(output),
+        "group": group,
+        "seed": seed,
+        "created_at": created_at,
+        "counts": meta["counts"],
+        "masks_per_square": masks,
+        "generator_source_sha256": source_sha256,
+        **identity,
+        "square_generation": meta["square_generation"],
+        "mask_selection_stats": meta["mask_selection_stats"],
+        "mask_skips": meta["mask_skips"],
+        "mask_k_histogram": meta["mask_k_histogram"],
+        "mask_k_means": meta["mask_k_means"],
+        "workers": workers,
+        "numba": latin.HAVE_NUMBA,
+        "verified": bool(check),
+        "timings": timings,
+        "bytes": output.stat().st_size,
+    }
+    return report
+
+
+def _write(temporary, group, records, masks, seed, log, info):
+    """Write the squares, mask skips and meta to temporary; returns meta.
+
+    info holds the sampler, generator_source_sha256, created_at, per_size
+    and split counts and the square_generation statistics.
+    """
+    sizes, bits = GROUPS[group], group_bits(group)
+    per_size, counts = info["per_size"], info["counts"]
     selector = MaskSelector(seed, masks)
     histograms = {size: {} for size in sizes}
     connection = sqlite3.connect(temporary, isolation_level=None)
@@ -411,7 +510,6 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
             if done % (CHUNK_SQUARES * 8) == 0 or done == len(records):
                 log(f"  masks: {done:,}/{len(records):,} squares")
         connection.execute(INDEX)
-        timings["masks_seconds"] = time.perf_counter() - mask_started
         selection = {str(n): selector.stats.get(n, {}) for n in sizes}
         histogram = {str(n): [[a, b, c] for (a, b), c in sorted(histograms[n].items())]
                      for n in sizes}
@@ -434,17 +532,17 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
             "clue_order": "top, bottom, left, right; top/bottom from column 0, "
                           "left/right from row 0 (the solver/CLI order)",
             "mask_distribution": mask_distribution(),
-            "latin_sampler": sampler,
+            "latin_sampler": info["sampler"],
             "seed": seed,
             "seed_derivation": "squares: numpy PCG64(SeedSequence(seed, spawn_key=key)), "
                                "key = (0, size, chain) for chains and (1, group_code) "
                                "for the layout; masks: mask_rng with mask_seed",
             "group_code": GROUP_CODE[group],
-            "generator_commit": git_commit(),
-            "created_at": created_at,
+            "generator_source_sha256": info["generator_source_sha256"],
+            "created_at": info["created_at"],
             "counts": {split: {str(n): per_size[split][n] for n in sizes} for split in SPLITS},
             "split_totals": {split: counts[split] for split in SPLITS},
-            "square_generation": {str(n): square_stats[n] for n in sizes},
+            "square_generation": {str(n): info["square_generation"][n] for n in sizes},
             "mask_selection_stats": selection,
             "mask_skips": sum(stat.get("mask_skips", 0) for stat in selection.values()),
             "mask_k_histogram": {"columns": ["k_removed", "k_shown", "count"],
@@ -457,26 +555,7 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
         connection.execute("COMMIT")
     finally:
         connection.close()
-    os.replace(temporary, output)
-    timings["total_seconds"] = time.perf_counter() - started
-    report = {
-        "output": str(output),
-        "group": group,
-        "seed": seed,
-        "created_at": created_at,
-        "counts": meta["counts"],
-        "masks_per_square": masks,
-        "square_generation": meta["square_generation"],
-        "mask_selection_stats": meta["mask_selection_stats"],
-        "mask_skips": meta["mask_skips"],
-        "mask_k_histogram": meta["mask_k_histogram"],
-        "mask_k_means": meta["mask_k_means"],
-        "workers": workers,
-        "numba": latin.HAVE_NUMBA,
-        "timings": timings,
-        "bytes": output.stat().st_size,
-    }
-    return report
+    return meta
 
 
 def file_sha256(path):
@@ -484,23 +563,53 @@ def file_sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def update_manifest(manifest, database, meta):
-    """Record database in the JSON manifest, keyed by its path relative to it."""
+def read_manifest(manifest):
+    """The manifest's data, or an empty manifest if the file does not exist.
+
+    Raises ValueError for a manifest of another schema version.
+    """
+    manifest = Path(manifest)
+    if not manifest.exists():
+        return {"format_version": MANIFEST_VERSION, "files": {}}
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{manifest} is not valid JSON: {error}") from error
+    if not isinstance(data, dict) or data.get("format_version") != MANIFEST_VERSION \
+            or not isinstance(data.get("files"), dict):
+        version = data.get("format_version") if isinstance(data, dict) else None
+        raise ValueError(f"{manifest} has manifest format version {version!r}; "
+                         f"expected {MANIFEST_VERSION} with a files table")
+    return data
+
+
+def update_manifest(manifest, database, meta, *, command=None, generator_commit=None,
+                    sqlite_version=None, numpy_version=None):
+    """Record database in the JSON manifest, keyed by its path relative to it.
+
+    The manifest's top-level format_version is MANIFEST_VERSION, the schema
+    of the manifest itself; each entry records its database's own
+    format_version. command is the generate command line that reproduces
+    the file. generator_commit, sqlite_version and numpy_version are
+    informational and default to this checkout and process (see provenance).
+    """
     manifest = Path(manifest)
     database = Path(database).resolve()
     try:
         name = database.relative_to(manifest.parent.resolve()).as_posix()
     except ValueError:
         name = database.name
-    data = {"format_version": FORMAT_VERSION, "files": {}}
-    if manifest.exists():
-        data = json.loads(manifest.read_text(encoding="utf-8"))
+    data = read_manifest(manifest)
     data["files"][name] = {
         "group": meta["group"],
         "counts": meta["counts"],
         "masks_per_square": meta["masks_per_square"],
         "seed": meta["seed"],
-        "generator_commit": meta["generator_commit"],
+        "generator_source_sha256": meta["generator_source_sha256"],
+        "generator_commit": generator_commit or git_commit(),
+        "sqlite_version": sqlite_version or sqlite3.sqlite_version,
+        "numpy_version": numpy_version or np.__version__,
+        "command": command,
         "created_at": meta["created_at"],
         "format_version": meta["format_version"],
         "sha256": file_sha256(database),

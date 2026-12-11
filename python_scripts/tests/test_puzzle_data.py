@@ -7,6 +7,7 @@ import ast
 import itertools
 import json
 from pathlib import Path
+import shlex
 import shutil
 import sqlite3
 
@@ -15,10 +16,10 @@ import pytest
 
 from python_scripts.puzzle_data import PuzzleBatch, PuzzleDatabase, pack_values, unpack_values
 from python_scripts.puzzle_data import format as fmt, generate as gen, latin
-from python_scripts.puzzle_data import masks as mask_rng
+from python_scripts.puzzle_data import masks as mask_rng, reader
 from python_scripts.puzzle_data.__main__ import main as cli
 from python_scripts.puzzle_data.verify import VerificationError, info, verify
-from symmetry import get_symmetries_flat
+from python_scripts.symmetry import get_symmetries_flat
 
 ROOT = Path(__file__).resolve().parents[2]
 TINY = {"train": 26, "val": 5, "benchmark": 5}
@@ -28,7 +29,7 @@ CREATED = "2026-01-01T00:00:00Z"
 
 
 def tiny(path, group="le7", seed=5, counts=SMALL, masks=30, **options):
-    settings = {**FAST, **options}
+    settings = {**FAST, "check": False, **options}
     return gen.generate(group, path, seed=seed, counts=counts, masks=masks,
                         created_at=CREATED, log=lambda message: None, **settings)
 
@@ -329,6 +330,11 @@ def test_database_meta_and_counts(database):
         meta = db.meta
         assert meta["format_version"] == 3 and meta["bits_per_value"] == 3
         assert meta["seed"] == 5 and meta["created_at"] == CREATED
+        assert "generator_commit" not in meta
+        assert meta["generator_source_sha256"] == gen.generator_source_sha256()
+        assert report["generator_source_sha256"] == meta["generator_source_sha256"]
+        for key in ("generator_commit", "sqlite_version", "numpy_version"):
+            assert report[key] and key not in meta
         assert meta["mask_rng"] == "splitmix64-v2" and meta["mask_seed"] == 5
         assert meta["mask_count"] == "geometric pool/20"
         assert "20 + pool" in meta["mask_rng_spec"] and "mask_skips" in meta["mask_selection"]
@@ -553,21 +559,255 @@ def test_verify_catches_corruption(tmp_path, database):
             "INSERT INTO mask_skips VALUES (?, 0)", (10 ** 6,))
 
 
+CLI_S8 = ["--group", "s8", "--seed", "3", "--train", "3", "--val", "1", "--benchmark", "1",
+          "--masks", "4", "--burn-in", "300", "--gap", "60", "--created-at", CREATED]
+
+
 def test_cli_generate_info_and_manifest(tmp_path, capsys):
     output = tmp_path / "s8.sqlite"
     manifest = tmp_path / "manifest.json"
-    assert cli(["generate", "--group", "s8", "--output", str(output), "--seed", "3",
-                "--train", "3", "--val", "1", "--benchmark", "1", "--masks", "4",
-                "--burn-in", "300", "--gap", "60", "--created-at", CREATED,
+    assert cli(["generate", "--output", str(output), *CLI_S8,
                 "--manifest", str(manifest)]) == 0
-    entry = json.loads(manifest.read_text())["files"]["s8.sqlite"]
+    data = json.loads(manifest.read_text())
+    assert data["format_version"] == gen.MANIFEST_VERSION == 1
+    entry = data["files"]["s8.sqlite"]
     assert entry["group"] == "s8" and entry["seed"] == 3
+    assert entry["format_version"] == fmt.FORMAT_VERSION == 3
     assert entry["counts"] == {"train": {"8": 3}, "val": {"8": 1}, "benchmark": {"8": 1}}
     assert entry["bytes"] == output.stat().st_size
     assert entry["sha256"] == gen.file_sha256(output)
+    assert entry["generator_source_sha256"] == gen.generator_source_sha256()
+    assert entry["sqlite_version"] == sqlite3.sqlite_version
+    assert entry["numpy_version"] == np.__version__
+    assert entry["generator_commit"]
     report = json.loads((tmp_path / "s8.sqlite.report.json").read_text())
     assert report["mask_skips"] >= 0 and "mask_k_means" in report
+    assert report["verified"] and "verify_seconds" in report["timings"]
+    assert report["command"] == entry["command"]
+    for key in ("generator_source_sha256", "generator_commit", "sqlite_version",
+                "numpy_version"):
+        assert report[key] == entry[key]
     capsys.readouterr()
     assert cli(["info", str(output)]) == 0
-    assert json.loads(capsys.readouterr().out)["bits_per_value"] == 4
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["bits_per_value"] == 4
+    assert shown["generator_source_sha256"] == entry["generator_source_sha256"]
     assert cli(["verify", str(output)]) == 0
+
+    # The recorded command, run as recorded, reproduces the file byte for byte.
+    words = shlex.split(entry["command"])
+    assert words[:4] == ["python", "-m", "python_scripts.puzzle_data", "generate"]
+    assert words[words.index("--created-at") + 1] == CREATED
+    assert words[words.index("--output") + 1] == output.as_posix()
+    shutil.move(output, tmp_path / "first.sqlite")
+    assert cli([*words[3:], "--no-manifest", "--no-verify"]) == 0
+    assert gen.file_sha256(output) == entry["sha256"]
+
+
+def test_file_bytes_do_not_depend_on_the_commit(tmp_path, database, monkeypatch):
+    path, _ = database
+    monkeypatch.setattr(gen, "git_commit", lambda: "0" * 40)
+    again = tmp_path / "again.sqlite"
+    report = tiny(again)
+    assert report["generator_commit"] == "0" * 40
+    assert again.read_bytes() == path.read_bytes()
+
+
+def test_generator_source_hash_covers_exactly_the_package_sources(tmp_path):
+    package = Path(gen.__file__).resolve().parent
+    copy = tmp_path / "puzzle_data"
+    shutil.copytree(package, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    names = sorted(gen.generator_sources(copy))
+    assert names == sorted(f"python_scripts/puzzle_data/{p.name}" for p in package.glob("*.py"))
+    assert {"python_scripts/puzzle_data/generate.py", "python_scripts/puzzle_data/latin.py",
+            "python_scripts/puzzle_data/masks.py",
+            "python_scripts/puzzle_data/format.py"} <= set(names)
+    reference = gen.generator_source_sha256()
+    assert gen.generator_source_sha256(copy) == reference
+    # The README and other non-source files do not count.
+    (copy / "README.md").write_text("changed\n")
+    (copy / "notes.txt").write_text("x\n")
+    assert gen.generator_source_sha256(copy) == reference
+    # Any source change, a new source file or a rename does.
+    masks_py = copy / "masks.py"
+    original = masks_py.read_bytes()
+    masks_py.write_bytes(original + b"\n")
+    assert gen.generator_source_sha256(copy) != reference
+    masks_py.write_bytes(original)
+    (copy / "extra.py").write_text("")
+    assert gen.generator_source_sha256(copy) != reference
+    (copy / "extra.py").unlink()
+    masks_py.rename(copy / "masks2.py")
+    assert gen.generator_source_sha256(copy) != reference
+
+
+def _fail_verify(path, log=None):
+    raise VerificationError("injected failure")
+
+
+def test_failed_verify_keeps_the_old_file_and_manifest(tmp_path, monkeypatch, capsys):
+    output = tmp_path / "s8.sqlite"
+    manifest = tmp_path / "manifest.json"
+    assert cli(["generate", "--output", str(output), *CLI_S8, "--manifest",
+                str(manifest), "--no-verify"]) == 0
+    old_file, old_manifest = output.read_bytes(), manifest.read_bytes()
+    report = tmp_path / "s8.sqlite.report.json"
+    report.unlink()
+    monkeypatch.setattr(gen, "verify", _fail_verify)
+    capsys.readouterr()
+    # A different seed would change the file if it were replaced.
+    assert cli(["generate", "--output", str(output), *CLI_S8, "--seed", "4",
+                "--manifest", str(manifest)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("FAILED: injected failure") and "was not replaced" in err
+    assert output.read_bytes() == old_file and manifest.read_bytes() == old_manifest
+    assert not report.exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["manifest.json", "s8.sqlite"]
+    # The library call raises and also leaves the file alone.
+    with pytest.raises(VerificationError, match="injected failure"):
+        tiny(output, group="s8", counts={"train": 2, "val": 1, "benchmark": 1}, masks=3,
+             check=True)
+    assert output.read_bytes() == old_file
+    assert not (tmp_path / "s8.sqlite.tmp").exists()
+
+
+def test_update_manifest_writes_its_own_version(tmp_path, database):
+    path, _ = database
+    manifest = tmp_path / "manifest.json"
+    with PuzzleDatabase(path) as db:
+        entry = gen.update_manifest(manifest, path, db.meta, command="cmd",
+                                    generator_commit="abc", sqlite_version="1.2.3",
+                                    numpy_version="4.5.6")
+        data = json.loads(manifest.read_text())
+        assert data["format_version"] == gen.MANIFEST_VERSION == 1
+        assert gen.MANIFEST_VERSION != fmt.FORMAT_VERSION
+        assert data["files"][path.name] == entry
+        assert entry["format_version"] == fmt.FORMAT_VERSION
+        assert (entry["command"], entry["generator_commit"], entry["sqlite_version"],
+                entry["numpy_version"]) == ("cmd", "abc", "1.2.3", "4.5.6")
+        # A second entry keeps the manifest version.
+        other = tmp_path / "other.sqlite"
+        shutil.copy(path, other)
+        gen.update_manifest(manifest, other, db.meta)
+        data = json.loads(manifest.read_text())
+        assert data["format_version"] == 1 and sorted(data["files"]) == [
+            "le7.sqlite", "other.sqlite"]
+        assert data["files"]["other.sqlite"]["sqlite_version"] == sqlite3.sqlite_version
+        manifest.write_text(json.dumps({"format_version": 3, "files": {}}))
+        with pytest.raises(ValueError, match="manifest format version 3"):
+            gen.update_manifest(manifest, path, db.meta)
+
+
+def test_cli_rejects_a_bad_manifest_before_generating(tmp_path, capsys):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{not json")
+    output = tmp_path / "s8.sqlite"
+    assert cli(["generate", "--output", str(output), *CLI_S8,
+                "--manifest", str(manifest)]) == 1
+    assert capsys.readouterr().err.startswith("FAILED:")
+    assert not output.exists()
+
+
+@pytest.fixture
+def connections(monkeypatch):
+    """Every connection PuzzleDatabase opens."""
+    opened, connect = [], sqlite3.connect
+
+    def tracking(*args, **kwargs):
+        opened.append(connect(*args, **kwargs))
+        return opened[-1]
+    monkeypatch.setattr(reader.sqlite3, "connect", tracking)
+    return opened
+
+
+def _closed(connection):
+    try:
+        connection.execute("SELECT 1")
+    except sqlite3.ProgrammingError:
+        return True
+    return False
+
+
+def test_reader_errors_are_clear_and_close_the_connection(tmp_path, database, connections,
+                                                          capsys):
+    path, _ = database
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        PuzzleDatabase(tmp_path / "missing.sqlite")
+    with pytest.raises(FileNotFoundError, match="is not a file"):
+        PuzzleDatabase(tmp_path)
+    assert not connections
+
+    def broken(name, *statements, data=None):
+        target = tmp_path / name
+        if data is not None:
+            target.write_bytes(data)
+            return target
+        shutil.copy(path, target)
+        connection = sqlite3.connect(target)
+        for statement in statements:
+            connection.execute(statement)
+        connection.commit()
+        connection.close()
+        return target
+
+    cases = [
+        (broken("garbage.sqlite", data=b"this is not a database" * 100),
+         "not a readable puzzle database"),
+        (broken("empty.sqlite", data=b""), "not a readable puzzle database.*meta"),
+        (broken("no_meta.sqlite", "DROP TABLE meta"), "not a readable puzzle database"),
+        (broken("no_skips.sqlite", "DROP TABLE mask_skips"),
+         "not a readable puzzle database.*mask_skips"),
+        (broken("no_key.sqlite", "DELETE FROM meta WHERE key = 'mask_seed'"),
+         "meta lacks mask_seed"),
+        (broken("bad_json.sqlite", "UPDATE meta SET value = '{' WHERE key = 'group'"),
+         "meta value of 'group' is not JSON"),
+        (broken("bad_value.sqlite",
+                "UPDATE meta SET value = '\"x\"' WHERE key = 'masks_per_square'"),
+         "malformed meta value"),
+        (broken("version.sqlite", "UPDATE meta SET value = '2' WHERE key = 'format_version'"),
+         "format version 2"),
+        (broken("rng.sqlite", "UPDATE meta SET value = '\"other\"' WHERE key = 'mask_rng'"),
+         "unsupported mask generator"),
+    ]
+    for target, match in cases:
+        before = len(connections)
+        with pytest.raises(ValueError, match=match):
+            PuzzleDatabase(target)
+        assert len(connections) == before + 1 and _closed(connections[-1]), target.name
+        for command in (["info", str(target)], ["info", "--meta", str(target)],
+                        ["verify", str(target)]):
+            capsys.readouterr()
+            assert cli(command) == 1, (target.name, command)
+            assert capsys.readouterr().err.startswith("FAILED: "), (target.name, command)
+    capsys.readouterr()
+    assert cli(["info", str(tmp_path / "missing.sqlite")]) == 1
+    assert "does not exist" in capsys.readouterr().err
+    with PuzzleDatabase(path) as db:
+        assert not _closed(connections[-1])
+    assert _closed(connections[-1]) and db.group == "le7"
+
+
+def test_materialize_duplicate_and_mixed_split_refs(database):
+    path, _ = database
+    with PuzzleDatabase(path) as db:
+        whole = {split: db.materialize(db.refs(split, 6)) for split in fmt.SPLITS}
+        position = {}
+        for split, batch in whole.items():
+            for row, ref in enumerate(batch.refs.tolist()):
+                position[tuple(ref)] = (split, row)
+        rng = np.random.default_rng(3)
+        picks = np.concatenate([db.sample(split, 6, 40, rng) for split in fmt.SPLITS])
+        refs = np.concatenate([picks, picks[::3], picks[:5]])  # duplicates
+        refs = refs[rng.permutation(len(refs))]               # arbitrary order
+        assert len({split for split, _ in (position[tuple(r)] for r in refs.tolist())}) == 3
+        assert len({tuple(r) for r in refs.tolist()}) < len(refs)
+        batch = db.materialize(refs)
+        assert np.array_equal(batch.refs, refs) and len(batch) == len(refs)
+        for row, ref in enumerate(refs.tolist()):
+            split, index = position[tuple(ref)]
+            for name in ("clues", "givens", "solution", "shown_clues", "shown_givens"):
+                assert np.array_equal(getattr(batch, name)[row],
+                                      getattr(whole[split], name)[index]), (ref, name)
+        # The same ref repeated many times, with nothing else.
+        same = db.materialize(np.repeat(refs[:1], 7, axis=0))
+        assert len(same) == 7 and (same.clues == same.clues[0]).all()
