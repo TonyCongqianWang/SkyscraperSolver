@@ -179,6 +179,17 @@ with the same square under a symmetry that does not fix the square.
 small masks are redrawn more often than large ones. That raises the stored
 means a little above pool / 20. The realised histogram and means are in
 `meta` (`mask_k_histogram`, `mask_k_means`) and in the generation report.
+For the published files (seed 20261210, 100 masks per square):
+
+| Size | Mean k_removed (drawn) | Realised | Mean k_shown (drawn) | Realised | Attempts per mask | mask_skips |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 | 1.00 | 1.35 | 1.25 | 1.70 | 1.40 | 1,506 |
+| 6 | 1.20 | 1.46 | 1.80 | 2.20 | 1.23 | 262 |
+| 7 | 1.40 | 1.60 | 2.45 | 2.81 | 1.15 | 23 |
+| 8 | 1.60 | 1.76 | 3.20 | 3.52 | 1.10 | 0 |
+| 9 | 1.80 | 1.92 | 4.05 | 4.33 | 1.07 | 0 |
+
+Nearly all redrawn attempts repeat a mask of the same square (rule 2).
 
 ## How the data is generated
 
