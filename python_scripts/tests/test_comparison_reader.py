@@ -1,4 +1,8 @@
-"""Chunked stdin-mode reader: instance boundaries, leftovers, timeouts, EOF."""
+"""Chunked stdin-mode reader: instance boundaries, leftovers, timeouts, EOF.
+
+The reader serves the legacy dataset-generation measurements
+(python_scripts/dataset_generation/measurement.py); tuning uses the interface.
+"""
 import os
 from pathlib import Path
 import sys
@@ -9,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python_scripts'))
 import comparison_measurements
 from comparison_measurements import read_instance
-import spsa_tune as tuning
 
 END = '--- END_OF_INSTANCE ---\n'
 
@@ -102,12 +105,6 @@ class ChunkedReaderTests(unittest.TestCase):
         self.proc.close_writer()
         lines, status = read_instance(self.proc, 1.0)
         self.assertEqual((lines, status), (['Nodes visited: 5\n'], 'error'))
-
-    def test_spsa_reader_maps_failures_to_none(self):
-        self.proc.write('Nodes visited: 6\n' + END)
-        self.assertEqual(tuning.read_with_timeout(self.proc, 1.0),
-                         ['Nodes visited: 6\n', END])
-        self.assertIsNone(tuning.read_with_timeout(self.proc, 0.05))
 
 
 if __name__ == '__main__':

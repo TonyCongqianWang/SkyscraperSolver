@@ -1,58 +1,26 @@
 #!/usr/bin/env python3
-"""Compare fixed work models against fresh native timings; never fit a model."""
+"""Compare fixed work models against fresh native timings; never fit a model.
+
+Puzzles and timings come from the same interface measurement layer as
+calibrate_work.py. By default the benchmark puzzles are a seeded subset of
+the reference model's own calibration holdout, reconstructed from the
+model's metadata (seed, sample size, holdout fraction and database
+identity); --source val or benchmark draws them from a database split
+instead. Training overlap is decided per model by (database, square, mask).
+"""
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
-import statistics
-import tempfile
+import sqlite3
 import warnings
 
 import calibrate_work as cal
 from tuning_work_runtime import DEFAULT_MODEL, load_model
 
-
-def collect(puzzles, configurations, cc, timeout, cpu_limits, modes,
-            native_repeats=2, counters_only=False):
-    from spsa_tune import get_default_theta, get_physical_params, project_constraints
-    defaults = get_physical_params(project_constraints(get_default_theta()))
-    by_id = {}
-    for config in configurations:
-        by_id.setdefault(config["puzzle_identity"], []).append(config)
-    rows = []
-    with tempfile.TemporaryDirectory(prefix="sky_work_validate_") as folder:
-        fixed = {"name": "validation", "parameters": {}}
-        instr, _ = cal.build(Path(folder), fixed, True, cc, [])
-        native = None if counters_only else cal.build(Path(folder), fixed, False, cc, [])[0]
-        for puzzle in puzzles:
-            for config in by_id[puzzle["identity"]]:
-                env = dict(os.environ, **{k: str(v) for k, v in defaults.items()})
-                env.update({k: str(v) for k, v in config["parameters"].items()})
-                mode = modes[str(puzzle["size"])]
-                def run(kind, repeat, binary, include_micro=False,
-                        cpu_limit=None, checkpoint=None):
-                    return cal.execute(binary, puzzle, mode, timeout,
-                        env=cal.checkpoint_environment(env, cpu_limit, checkpoint),
-                        return_status=True)
-                if counters_only:
-                    first = run("instrumented", 0, instr, cpu_limit=cpu_limits[puzzle["size"]])
-                    rows.append({"counters": first[3]})
-                    continue
-                first, times, _, _, status = cal.measure_checkpoint_observation(
-                    run, instr, native, None, 1, native_repeats, cpu_limits[puzzle["size"]])
-                rows.append({"size": puzzle["size"], "identity": puzzle["identity"],
-                    "configuration": config["name"], "max_solutions": mode,
-                    "counters": first[3], "native_times_seconds": times,
-                    "runtime_median_seconds": statistics.median(times), **status})
-    return rows
-
-
-def original_split(seed, count, fraction, datasets=cal.DEFAULT_DATASETS):
-    puzzles = cal.read_puzzles(datasets, count, seed)
-    if any(sum(p["size"] == n for p in puzzles) != count for n in (7, 8, 9)):
-        raise ValueError("Cannot reproduce requested puzzle population")
-    return cal.split(puzzles, fraction, seed)
+RECONSTRUCTION_KEYS = ("calibration_seed", "calibration_puzzles_per_size",
+                       "calibration_validation_fraction", "puzzle_databases",
+                       "calibration_sizes")
 
 
 def resolve_seed(model, override=None):
@@ -63,76 +31,155 @@ def resolve_seed(model, override=None):
     return int(value)
 
 
-def training_overlap(model, puzzles):
-    """Report exact puzzle overlap when the original training split is reconstructable."""
-    required = ("calibration_seed", "calibration_puzzles_per_size",
-                "calibration_validation_fraction", "dataset_sha256")
-    missing = [key for key in required if model.get(key) is None]
+def check_databases(model, databases):
+    """The open databases must be the ones the model was calibrated on."""
+    for group, recorded in model["puzzle_databases"].items():
+        db = databases.get(group)
+        if db is None:
+            raise ValueError(f"Database {group} of the calibration is not open")
+        current = cal.database_identity(db)
+        if current["sha256"] != recorded.get("sha256"):
+            raise ValueError(f"Database {db.path.name} differs from the calibration's "
+                             f"(sha256 {current['sha256'][:12]} vs "
+                             f"{str(recorded.get('sha256'))[:12]})")
+
+
+def reconstruct_calibration(model, databases, seed=None, per_size=None, fraction=None):
+    """Rebuild a calibration's puzzle sample, configurations and holdout.
+
+    Returns a dict with puzzles, arrays, blocks, configurations, the holdout
+    square keys and the train/holdout puzzle lists. Raises ValueError when
+    the model lacks interface calibration metadata or the databases differ.
+    """
+    missing = [key for key in RECONSTRUCTION_KEYS if model.get(key) is None]
     if missing:
-        return {"status": "unknown", "reason": "missing metadata: " + ", ".join(missing),
-                "training_puzzles": None, "nontraining_puzzles": None}, None
-    # An averaged model was trained on the union of its seeds' training splits;
-    # its calibration_seed names only one of them.
-    seeds = model.get("averaged_calibration_seeds") or [model["calibration_seed"]]
+        raise ValueError("model lacks interface calibration metadata: " + ", ".join(missing))
+    check_databases(model, databases)
+    seed = int(model["calibration_seed"]) if seed is None else int(seed)
+    per_size = int(model["calibration_puzzles_per_size"]) if per_size is None else per_size
+    fraction = (float(model["calibration_validation_fraction"])
+                if fraction is None else float(fraction))
+    if not 0 < fraction < 1:
+        raise ValueError("invalid calibration validation fraction")
+    sizes = tuple(int(size) for size in model["calibration_sizes"])
+    puzzles, arrays = cal.sample_puzzles(databases, sizes, per_size, seed)
+    blocks = cal.make_blocks(puzzles, int(model.get("calibration_puzzles_per_pair", 1)))
+    configurations = cal.variants(
+        blocks, model.get("calibration_perturbations_enabled", True), seed,
+        model.get("calibration_perturbation_c", cal.CALIBRATION_PERTURB),
+        model.get("calibration_perturbation_radius", cal.CALIBRATION_RADIUS))
+    heldout = cal.holdout_squares(puzzles, fraction, seed)
+    return {"seed": seed, "sizes": sizes, "puzzles": puzzles, "arrays": arrays,
+            "blocks": blocks, "configurations": configurations, "heldout_keys": heldout,
+            "train": [p for p in puzzles if p["square_key"] not in heldout],
+            "holdout": [p for p in puzzles if p["square_key"] in heldout]}
+
+
+def _ref(puzzle):
+    return (puzzle["database"], puzzle["square"], puzzle["mask"])
+
+
+def training_overlap(model, puzzles, databases):
+    """Exact (database, square, mask) overlap with a model's training puzzles.
+
+    An averaged model was trained on the union of its seeds' training
+    samples. Models without interface metadata report "unknown".
+    """
+    seeds = model.get("averaged_calibration_seeds") or [model.get("calibration_seed")]
     trained = set()
     try:
-        count = int(model["calibration_puzzles_per_size"])
-        fraction = float(model["calibration_validation_fraction"])
-        if not 0 < fraction < 1:
-            raise ValueError("invalid calibration validation fraction")
         for seed in seeds:
-            train, holdout = original_split(int(seed), count, fraction,
-                                            tuple(model["dataset_sha256"]))
-            if any(model["dataset_sha256"].get(p["dataset"]) != p["dataset_sha256"]
-                   for p in train + holdout):
-                raise ValueError("dataset checksum mismatch")
-            trained |= {(p["size"], p["identity"]) for p in train}
+            if seed is None:
+                raise ValueError("missing metadata: calibration_seed")
+            trained |= {_ref(p) for p in
+                        reconstruct_calibration(model, databases, seed)["train"]}
     except (ValueError, TypeError, OSError, KeyError) as exc:
         return {"status": "unknown", "reason": str(exc),
                 "training_puzzles": None, "nontraining_puzzles": None}, None
-    selected = {(p["size"], p["identity"]) for p in puzzles}
+    selected = {_ref(p) for p in puzzles}
     overlap = selected & trained
     return {"status": "overlap" if overlap else "disjoint",
             "training_puzzles": len(overlap),
             "nontraining_puzzles": len(selected - overlap),
-            "training_puzzle_ids": sorted(identity for _, identity in overlap)}, selected - overlap
+            "training_puzzle_ids": sorted(f"{d}:{s}:{m}" for d, s, m in overlap)}, \
+        selected - overlap
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", type=Path, action="append")
-    parser.add_argument("--seed", type=int, help="Override the first model\'s calibration seed")
-    parser.add_argument("--population-per-size", type=int)
+def collect(blocks, configurations, arrays, runners, options):
+    """Fit-style rows (counters and native timings) without a journal."""
+    return cal.measure(blocks, configurations, arrays, runners, options, cal.Journal())
+
+
+def benchmark_puzzles(args, reference, databases):
+    """(puzzles, arrays) of the benchmark: per size, a seeded subset."""
+    if args.source != "holdout":
+        sizes = tuple(int(s) for s in reference.get("calibration_sizes", cal.DEFAULT_SIZES))
+        return cal.sample_puzzles(databases, sizes, args.puzzles_per_size,
+                                  args.seed, args.source)
+    try:
+        sample = reconstruct_calibration(reference, databases, args.seed,
+                                         args.population_per_size, args.validation_fraction)
+    except ValueError as exc:
+        raise ValueError(f"Cannot rebuild the reference calibration holdout ({exc}); "
+                         "use --source val or --source benchmark") from exc
+    chosen = []
+    for size in sample["sizes"]:
+        ranked = sorted((p for p in sample["holdout"] if p["size"] == size),
+                        key=lambda p: hashlib.sha256(
+                            f"{args.seed}:{p['identity']}".encode()).hexdigest())
+        chosen.extend(ranked[:args.puzzles_per_size])
+    return chosen, sample["arrays"]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", type=Path, action="append",
+                        help="Model to score (repeat; default: the committed model)")
+    parser.add_argument("--seed", type=int, help="Override the first model's calibration seed")
+    parser.add_argument("--data-dir", type=Path, default=cal.DEFAULT_DATA_DIR)
+    parser.add_argument("--source", choices=("holdout", "val", "benchmark"), default="holdout",
+                        help="holdout: the first model's calibration holdout (default); "
+                             "val/benchmark: that database split")
+    parser.add_argument("--population-per-size", type=int,
+                        help="Override the calibration's puzzles per size")
+    parser.add_argument("--validation-fraction", type=float,
+                        help="Override the calibration's holdout fraction")
     parser.add_argument("--puzzles-per-size", type=int, default=100)
-    parser.add_argument("--validation-fraction", type=float)
+    parser.add_argument("--puzzles-per-pair", type=int, default=1)
     parser.add_argument("--native-repeats", type=int, default=3)
-    parser.add_argument("--cc", default=os.environ.get("CC", "gcc"))
+    parser.add_argument("--max-solutions", type=int, choices=(0, 1, 2),
+                        help="Default: the first model's max_solutions, else 2")
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--pin-cpus", action="store_true")
+    parser.add_argument("--library-dir", type=Path, default=None)
+    for size, limit in cal.DEFAULT_CPU_LIMITS.items():
+        parser.add_argument(f"--cpu-seconds-size{size}", type=float, default=None,
+                            help=f"Per-row thread-CPU budget for size {size} (default: the "
+                                 f"first model's calibration budget, else {limit:g}s)")
     parser.add_argument("--output", type=Path, default=cal.ROOT / "scratch/work_validation.json")
-    args = parser.parse_args()
-    if args.puzzles_per_size < 1 or args.native_repeats < 2:
-        parser.error("Positive puzzle count and at least two native repeats required")
+    args = parser.parse_args(argv)
+    if args.puzzles_per_size < 1 or args.native_repeats < 2 or args.puzzles_per_pair < 1:
+        parser.error("Positive puzzle counts and at least two native repeats required")
     models = {str(p): load_model(p) for p in (args.model or [DEFAULT_MODEL])}
     reference = next(iter(models.values()))[0]
-    try:
-        args.seed = resolve_seed(reference, args.seed)
-    except ValueError as exc:
-        parser.error(str(exc))
-    args.population_per_size = (args.population_per_size if args.population_per_size is not None
-                                else reference.get("calibration_puzzles_per_size", 6000))
-    args.validation_fraction = (args.validation_fraction if args.validation_fraction is not None
-                                else reference.get("calibration_validation_fraction", .25))
-    train, holdout = original_split(args.seed, args.population_per_size, args.validation_fraction,
-                                    tuple(reference.get("dataset_sha256") or cal.DEFAULT_DATASETS))
-    for puzzle in train + holdout:
-        if reference.get("dataset_sha256") and reference["dataset_sha256"].get(puzzle["dataset"]) != puzzle["dataset_sha256"]:
-            raise ValueError("Dataset checksum differs from reference model")
+    if args.seed is None:
+        try:
+            args.seed = resolve_seed(reference)
+        except ValueError as exc:
+            parser.error(str(exc))
+    if args.max_solutions is None:
+        args.max_solutions = int(reference.get("max_solutions", cal.DEFAULT_MAX_SOLUTIONS))
     print(f"Validation seed: {args.seed}", flush=True)
-    puzzles = [p for n in (7, 8, 9) for p in
-               sorted((p for p in holdout if p["size"] == n), key=lambda p:
-                      hashlib.sha256(f"{args.seed}:{p['identity']}".encode()).hexdigest())
-               [:args.puzzles_per_size]]
-    overlaps = {name: training_overlap(model, puzzles)
-                for name, (model, _) in models.items()}
+    sizes = tuple(int(s) for s in reference.get("calibration_sizes", cal.DEFAULT_SIZES))
+    databases = cal.open_databases(args.data_dir, sizes)
+    try:
+        identities = {group: cal.database_identity(db) for group, db in databases.items()}
+        puzzles, arrays = benchmark_puzzles(args, reference, databases)
+        overlaps = {name: training_overlap(model, puzzles, databases)
+                    for name, (model, _) in models.items()}
+    finally:
+        cal.close_databases(databases)
     for name, (overlap, _) in overlaps.items():
         if overlap["status"] != "disjoint":
             detail = (overlap.get("reason") or
@@ -140,27 +187,44 @@ def main():
             warnings.warn(f"{name}: benchmark training overlap {overlap['status']} ({detail}); "
                           "all-puzzle scores are not an independent holdout estimate",
                           RuntimeWarning)
-    configs = cal.variants(puzzles, True, args.seed)
-    rows = collect(puzzles, configs, args.cc, cal.DEFAULT_HARD_TIMEOUT,
-                   cal.DEFAULT_CPU_LIMITS, {"7": 0, "8": 1, "9": 1}, args.native_repeats)
+    blocks = cal.make_blocks(puzzles, args.puzzles_per_pair)
+    configurations = cal.variants(blocks, True, args.seed)
+    try:
+        limits = cal.cpu_limits(args, reference)
+    except ValueError as exc:
+        parser.error(str(exc))
+    options = {"max_solutions": args.max_solutions, "native_repeats": args.native_repeats,
+               "cpu_limits": limits}
+    print(f"Per-row CPU budgets: {options['cpu_limits']}", flush=True)
+    with cal.CalibrationRunners(args.workers, pin_cpus=args.pin_cpus,
+                                library_dir=args.library_dir, micro=False) as runners:
+        build = runners.build_identity()
+        rows, exclusions = collect(blocks, configurations, arrays, runners, options)
     scores = {name: {"sha256": digest, "all": cal.diagnostics(rows, model),
-              "by_size": {str(n): cal.diagnostics([r for r in rows if r["size"] == n], model)
-                          for n in (7, 8, 9)}}
+                     "by_size": {str(n): cal.diagnostics([r for r in rows if r["size"] == n], model)
+                                 for n in sizes}}
               for name, (model, digest) in models.items()}
     for name, (overlap, independent) in overlaps.items():
         scores[name]["training_overlap"] = overlap
         scores[name]["nontraining"] = (None if independent is None else cal.diagnostics(
-            [r for r in rows if (r["size"], r["identity"]) in independent], models[name][0]))
+            [r for r in rows if _ref(r) in independent], models[name][0]))
     common = None
     if all(ids is not None for _, ids in overlaps.values()):
         common = set.intersection(*(ids for _, ids in overlaps.values()))
-    common_rows = [] if common is None else [
-        r for r in rows if (r["size"], r["identity"]) in common]
-    report = {"seed": str(args.seed), "population_per_size": args.population_per_size,
+    common_rows = [] if common is None else [r for r in rows if _ref(r) in common]
+    report = {"seed": str(args.seed), "source": args.source,
+              "population_per_size": args.population_per_size,
               "validation_fraction": args.validation_fraction,
-              "basis": "fresh_native_timings_on_reference_split",
-              "benchmark_puzzles": [{k: p[k] for k in ("size", "identity", "dataset", "dataset_sha256")}
+              "max_solutions": args.max_solutions,
+              "native_repeats": args.native_repeats,
+              "cpu_seconds_by_size": {str(size): options["cpu_limits"][size] for size in sizes},
+              "basis": "fresh_native_timings_on_interface",
+              "runtime_measure": cal.RUNTIME_MEASURE,
+              "puzzle_databases": identities, "build_info": build,
+              "benchmark_puzzles": [{k: p[k] for k in ("size", "database", "square", "mask")}
                                     for p in puzzles],
+              "excluded_timeouts": cal.summarize_exclusions(exclusions, sizes, 2),
+              "excluded_puzzles": exclusions,
               "common_nontraining_puzzles": None if common is None else len(common),
               "common_nontraining_scores": (None if common is None else
                   {name: cal.diagnostics(common_rows, model)
@@ -172,4 +236,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+        raise SystemExit(f"Benchmark failed: {exc}")

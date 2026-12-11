@@ -1,5 +1,8 @@
+import math
 import re
 # PARAM_METADATA maps each SPSA parameter to (name, min_val, max_val, default_val, type, perturb_scale)
+# Bounds and defaults are physical values. perturb_scale is a fraction of the
+# parameter's range in tuning coordinates (see PARAM_SCALES below).
 PARAM_METADATA = [
     ('SEL_PERIOD_SCALE_LE7', 0.0, 16.0, 0.717854748945621, float, 1.0),
     ('SEL_PERIOD_SCALE_S8', 0.0, 16.0, 0.460465376549606, float, 1.0),
@@ -78,7 +81,7 @@ PARAM_METADATA = [
     ('PERIOD_MATRIX_D3_D3', 0.0, 20.0, 6.0, float, 0.4),
     ('PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00', 0, 2567700, 260385, int, 0.095),
     ('LOOKAHEAD_CONTINUE_SLOPE_P00', 0.0, 5.0, 0.351410574740393, float, 1.0),
-    ('PERIOD_COEF_SCALE_P00', 2.5, 12500, 684.70484920117, float, 0.285),
+    ('PERIOD_COEF_SCALE_P00', 2.5, 12500, 684.70484920117, float, 0.5),
     ('PERIOD_COEF_UNSET_P00', 0, 75, 18.6251636036246, float, 0.285),
     ('PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00', 0.0, 1.0, 0.160022556709541, float, 0.2),
     ('CONSTR_LOCAL_MAX_ENTROPY_P00', 0.0, 1.0, 0.802378309576188, float, 0.2),
@@ -92,10 +95,10 @@ PARAM_METADATA = [
     ('LOOKAHEAD_CONTINUE_SLOPE_P25', 0.0, 5.0, 0.935173383645965, float, 1.0),
     ('LOOKAHEAD_CONTINUE_SLOPE_P50', 0.0, 5.0, 0.938382431450987, float, 1.0),
     ('LOOKAHEAD_CONTINUE_SLOPE_P100', 0.0, 5.0, 0.631970255458018, float, 1.0),
-    ('PERIOD_COEF_SCALE_P1_64', 2.5, 12500, 74.0743375621969, float, 0.285),
-    ('PERIOD_COEF_SCALE_P25', 2.5, 12500, 263.771574760334, float, 0.285),
-    ('PERIOD_COEF_SCALE_P50', 2.5, 12500, 1267.17832670401, float, 0.285),
-    ('PERIOD_COEF_SCALE_P100', 2.5, 12500, 88.2732288793321, float, 0.285),
+    ('PERIOD_COEF_SCALE_P1_64', 2.5, 12500, 74.0743375621969, float, 0.5),
+    ('PERIOD_COEF_SCALE_P25', 2.5, 12500, 263.771574760334, float, 0.5),
+    ('PERIOD_COEF_SCALE_P50', 2.5, 12500, 1267.17832670401, float, 0.5),
+    ('PERIOD_COEF_SCALE_P100', 2.5, 12500, 88.2732288793321, float, 0.5),
     ('PERIOD_COEF_UNSET_P1_64', 0, 75, 9.0354720610866, float, 0.285),
     ('PERIOD_COEF_UNSET_P25', 0, 75, 14.9390554994677, float, 0.285),
     ('PERIOD_COEF_UNSET_P50', 0, 75, 13.8453910792825, float, 0.285),
@@ -350,6 +353,110 @@ PARAM_CONSTRAINTS = [
     ('PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100', 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100', 0.05),
 ]
 
+# PARAM_SCALES declares the tuning scale of a parameter; unlisted parameters
+# are linear. Optimizers work in tuning coordinates u in [0, 1]:
+#   linear: u = (value - min) / (max - min)
+#   log:    u = log(value / min) / log(max / min)
+# so a fixed step in u is an additive change for a linear parameter and a
+# multiplicative one for a log parameter. Bounds stay physical.
+#
+# PERIOD_COEF_SCALE_* (issue #110): the tuned values (74..1267) sit at the
+# bottom of [2.5, 12500], where a linear step sized for the range overshoots
+# the small values. In log coordinates the range is log(5000) ~= 8.52, and
+# perturb_scale 0.5 makes one sweep width (--perturb 0.03) 0.03 * 0.5 * 8.52
+# ~= 0.128 in log units, a factor of about 1.14 per width: the +-0.5..+-4
+# sweep grid spans factors 1.07..1.67, and SPSA's +-c probes are +-14 %.
+LINEAR, LOG = 'linear', 'log'
+PARAM_SCALES = {name: LOG for name, *_ in PARAM_METADATA
+                if name.startswith('PERIOD_COEF_SCALE_')}
+
+# FROZEN_PARAMS sit at a natural bound (issue #110): within about one sweep
+# step of 0, or of 1.0 where the entropy gate is effectively off, so
+# perturbations were clipped and wasted. They keep their current defaults and
+# are excluded from every tune mode and sweep; requesting one is an error.
+FROZEN_PARAMS = frozenset({
+    'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7',
+    'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
+    'SEL_WEIGHT_CELL_CONSTR_RATIO_S9',
+    'CONSTR_LOCAL_MAX_ENTROPY_P25',
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25',
+    'MAIN_CONTINUE_SLOPE_P1_64',
+    'SEL_CACHE_SORT_PERIOD_S8',
+})
+
+_ROWS = {row[0]: row for row in PARAM_METADATA}
+
+
+def _validate_scales():
+    for name, scale in PARAM_SCALES.items():
+        _, low, high, _, kind, _ = _ROWS[name]
+        if scale not in (LINEAR, LOG):
+            raise ValueError(f'{name}: unknown scale {scale!r}')
+        if scale == LOG and not (kind is float and 0 < low < high):
+            raise ValueError(f'{name}: a log scale needs a float with 0 < min < max')
+    unknown = FROZEN_PARAMS - _ROWS.keys()
+    if unknown:
+        raise ValueError(f'Unknown frozen parameters: {sorted(unknown)}')
+
+
+_validate_scales()
+
+
+def _row(param):
+    """A PARAM_METADATA row, given either the row itself or its name."""
+    return _ROWS[param] if isinstance(param, str) else param
+
+
+def param_scale(param):
+    """'linear' or 'log' for a parameter name or PARAM_METADATA row."""
+    return PARAM_SCALES.get(param if isinstance(param, str) else param[0], LINEAR)
+
+
+def to_unit(param, value, scale=None):
+    """Physical value -> tuning coordinate in [0, 1] (clipped to the bounds).
+
+    param is a name or a PARAM_METADATA row; scale overrides PARAM_SCALES
+    (e.g. the scale recorded in an older run's sidecar).
+    """
+    _, low, high, _, _, _ = _row(param)
+    if not high > low:
+        return 0.0
+    value = min(high, max(low, value))
+    if (scale or param_scale(param)) == LOG:
+        return math.log(value / low) / math.log(high / low)
+    return (value - low) / (high - low)
+
+
+def from_unit(param, u, scale=None, rounded=True):
+    """Tuning coordinate -> physical value; u is clipped to [0, 1].
+
+    Integer parameters are rounded unless rounded=False.
+    """
+    _, low, high, _, kind, _ = _row(param)
+    u = min(1.0, max(0.0, u))
+    if not high > low or u == 0.0:
+        value = low
+    elif u == 1.0:
+        value = high
+    elif (scale or param_scale(param)) == LOG:
+        value = min(high, max(low, low * math.exp(u * math.log(high / low))))
+    else:
+        value = low + u * (high - low)
+    return int(round(value)) if kind is int and rounded else value
+
+
+def offset_value(param, value, offset, scale=None, rounded=True):
+    """Move a physical value by offset tuning coordinates, within the bounds."""
+    return from_unit(param, to_unit(param, value, scale) + offset, scale, rounded)
+
+
+def require_tunable(names):
+    """Raise ValueError if any of names is frozen."""
+    frozen = sorted(set(names) & FROZEN_PARAMS)
+    if frozen:
+        raise ValueError('Frozen parameters cannot be tuned: ' + ', '.join(frozen)
+                         + ' (see FROZEN_PARAMS in param_metadata.py)')
+
 
 STRATEGY_PARAM_NAMES = set()
 EFFECTIVE_DEPTH_PARAM_NAMES = set()
@@ -421,16 +528,22 @@ for name, *etc in PARAM_METADATA:
         elif name.startswith(("SCHED_LOCAL_WEIGHT", "PERIOD_MATRIX_")):
             STRATEGY_PARAM_GROUPS["period-matrix"].add(name)
 
-def get_active_param_names(tune_mode, size):
+def get_active_param_names(tune_mode, size, include_frozen=False):
+    """Parameters a tune mode tunes for a size, without FROZEN_PARAMS.
+
+    include_frozen=True gives the membership before freezing, e.g. to read
+    historical runs that still tuned them.
+    """
     active_math = set(MATH_PARAM_GROUPS["all"])
     if str(size) in MATH_PARAM_GROUPS:
         active_math.update(MATH_PARAM_GROUPS[str(size)])
 
     if tune_mode == "effective-depth":
-        return set(EFFECTIVE_DEPTH_PARAM_NAMES)
+        names = set(EFFECTIVE_DEPTH_PARAM_NAMES)
     elif tune_mode == "math":
-        return active_math
+        names = active_math
     elif tune_mode == "strategy":
-        return STRATEGY_PARAM_NAMES
+        names = set(STRATEGY_PARAM_NAMES)
     else:
-        return STRATEGY_PARAM_NAMES.union(active_math)
+        names = STRATEGY_PARAM_NAMES.union(active_math)
+    return names if include_frozen else names - FROZEN_PARAMS

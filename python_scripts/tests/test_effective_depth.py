@@ -9,7 +9,27 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python_scripts'))
-from param_metadata import PARAM_METADATA, PARAMETER_MAPPING, PARAM_CONSTRAINTS, get_active_param_names
+from param_metadata import (PARAM_METADATA, PARAMETER_MAPPING, PARAM_CONSTRAINTS, from_unit,
+                            get_active_param_names, to_unit)
+
+
+# The native group runs without NumPy, so these mirror spsa_tune's theta
+# helpers with param_metadata alone (same to_unit/from_unit round trip).
+def get_default_theta():
+    return [to_unit(row, row[3]) for row in PARAM_METADATA]
+
+
+def get_physical_params(theta):
+    return {row[0]: from_unit(row, value) for row, value in zip(PARAM_METADATA, theta)}
+
+
+def get_env_for_theta(theta):
+    """Legacy CLI override mapping {name: str(value)} of a theta.
+
+    Tuning passes parameters to the interface directly; this only checks the
+    physical values against the CLI's parameter override names.
+    """
+    return {name: str(value) for name, value in get_physical_params(theta).items()}
 
 
 class EffectiveDepthTests(unittest.TestCase):
@@ -34,7 +54,6 @@ class EffectiveDepthTests(unittest.TestCase):
             self.assertIn('checks passed', result.stdout)
 
     def test_joint_tuning_and_export(self):
-        from spsa_tune import get_default_theta, get_physical_params, get_env_for_theta
         spec = importlib.util.spec_from_file_location(
             'overrides', ROOT / 'python_scripts/examples/apply_env_overrides.py')
         overrides = importlib.util.module_from_spec(spec)

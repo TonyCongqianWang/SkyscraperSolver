@@ -79,6 +79,6 @@ pip install -r python_solver/requirements.txt
 
 ## Auxiliary tools and benchmarking
 
-[python_scripts/](python_scripts/) contains tools for puzzle generation, benchmarking, verification, and parameter tuning (including SPSA). [benchmark_sets/](benchmark_sets/) and [puzzle_bank/](puzzle_bank/) hold test and evaluation instances. These tools are not required to build or run the C solver.
+[python_scripts/](python_scripts/) contains tools for puzzle generation, benchmarking, verification, and parameter tuning (including SPSA). [benchmark_sets/](benchmark_sets/) and [puzzle_bank/](puzzle_bank/) hold test and evaluation instances. The binary tuning and calibration puzzle databases are described in [python_scripts/puzzle_data/README.md](python_scripts/puzzle_data/README.md). These tools are not required to build or run the C solver.
 
 For release highlights and earlier development notes, see [Version History](HISTORY.md).

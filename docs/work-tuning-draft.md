@@ -31,12 +31,12 @@ includes the deployed model file and its SHA256.
 ## Calibration workflow
 
 The default calibration now draws a *fresh random seed* and prints it.
-A supplied `--seed N` deterministically reproduces puzzle sampling,
-puzzle-level train/validation splits and simultaneous antithetic
-SPSA-style perturbation pairs. The default has six such random
-perturbation pairs per size (plus baseline) and 512 symmetry-distinct
-puzzles of each size 7, 8 and 9. Source datasets are exclusively the
-SPSA training files.
+A supplied `--seed N` deterministically reproduces puzzle sampling, the
+square-level train/validation split and the antithetic SPSA-style
+perturbation pairs (by default one independent pair per puzzle). It runs
+on the Python interface and draws 6000 puzzles of each size 7, 8 and 9
+from the train split of the binary puzzle databases; see
+`docs/work-calibration.md` for the data, budgets and native timing.
 
 The fitter uses **milliseconds internally** for better numerical
 convergence tolerance, but exports and predicts **seconds**. The fitted
@@ -63,8 +63,8 @@ Outputs:
 - `scratch/work_calibration.collinearity.json`: merged-group splits and timing evidence
 - `scratch/work_calibration.micro.json`: independent micro plausibility checks
 
-The final timed-section validation checks up to 32 fresh SPSA validation
-puzzles per size. `--no-micro-verify` skips this independent check, but
+The final timed-section validation checks 32 puzzles per size from the
+puzzle databases' `val` split (see `docs/work-calibration.md`). `--no-micro-verify` skips this independent check, but
 not the controlled microbenchmark required for the coefficient split.
 `--no-section-timing` skips solver-section samples, leaving controlled
 measurements as the sole timing source. If a newly observed merged group

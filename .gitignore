@@ -20,3 +20,8 @@ scratch/
 /obj_work_tuning/
 
 /python_interface/build/
+
+# The tuning databases themselves are committed; their generation reports and
+# interrupted temporary files are not (see python_scripts/puzzle_data/README.md).
+/puzzle_bank/tuning_data/*.report.json
+/puzzle_bank/tuning_data/*.tmp

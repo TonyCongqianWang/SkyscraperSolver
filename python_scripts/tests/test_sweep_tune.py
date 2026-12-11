@@ -12,14 +12,36 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python_scripts'))
+import numpy as np
+
 import sweep_tune as sweep
 from param_metadata import (D3_PARAM_NAMES, EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
-                            STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS,
-                            get_active_param_names)
-from spsa_metrics import get_sgm_shifts, mean_log_shifted
+                            STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS, FROZEN_PARAMS,
+                            MATH_PARAM_GROUPS, get_active_param_names)
+from spsa_metrics import get_sgm_shifts
+from tuning_objective import REFERENCES, size_losses
+from tuning_work_runtime import open_database
+from tuning_data import FakeEvaluator, make_databases
 
 
 class SweepTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT / 'scratch').mkdir(exist_ok=True)
+        cls.data = tempfile.TemporaryDirectory(dir=ROOT / 'scratch')
+        make_databases(cls.data.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.data.cleanup()
+
+    def databases(self, groups):
+        databases = {group: open_database(Path(self.data.name) / f'{name}.sqlite')
+                     for group, name in groups.items()}
+        for db in databases.values():
+            self.addCleanup(db.close)
+        return databases
+
     def test_strategy_subsections_are_disjoint_complete_and_at_most_20(self):
         groups = STRATEGY_PARAM_GROUPS
         expected_counts = {
@@ -39,12 +61,12 @@ class SweepTests(unittest.TestCase):
         for mode, names in groups.items():
             self.assertFalse(seen & names, mode)
             seen.update(names)
-            self.assertEqual(set(sweep.active_parameters(mode)), names)
+            self.assertEqual(set(sweep.active_parameters(mode)), names - FROZEN_PARAMS)
             self.assertEqual(sweep.mode_sizes(mode), [8, 9])
             self.assertEqual(sweep.parse_args(['--mode', mode]).mode, mode)
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
-        self.assertEqual(seen, set(sweep.active_parameters('strategy')))
+        self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
         self.assertEqual(len(D3_PARAM_NAMES), 10)
         self.assertFalse(D3_PARAM_NAMES & seen)
         self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
@@ -59,7 +81,8 @@ class SweepTests(unittest.TestCase):
         args = sweep.parse_args(['--mode', 'check-main', '--mode', 'period-matrix'])
         self.assertEqual(args.mode, 'check-main+period-matrix')
         self.assertEqual(set(sweep.active_parameters(args.mode)),
-                         STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+                         - FROZEN_PARAMS)
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
         self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
         # math8 tunes [8] only; strategy groups tune [8, 9], in either order.
@@ -75,7 +98,10 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            self.assertEqual(len(names), 19)
+            # 19 math parameters per size, minus the frozen ones (issue #110).
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), 19)
+            self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
+            self.assertEqual(len(names), {7: 18, 8: 17, 9: 18}[size])
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))
@@ -85,8 +111,8 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES)
         self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES <= set(sweep.active_parameters('strategy')))
         args = sweep.parse_args(['--mode', 'math9'])
-        self.assertEqual((args.s7_single, args.s7_enumeration), (2048, 512))
-        self.assertEqual((args.s8_single, args.s8_enumeration, args.s9_single), (1024, 64, 2084))
+        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (2048, 1024, 2048))
+        self.assertEqual(args.max_solutions, 2)
         self.assertEqual(sweep.mode_sizes('math7'), [7])
         for mode in ('strategy', 'effective-depth'):
             self.assertEqual(sweep.mode_sizes(mode), [8, 9])
@@ -94,42 +120,47 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(sweep.affected_sizes('NUM_SET_WARP_0_LE7', [7, 8, 9]), [7])
 
     def test_fixed_panels_are_seeded_and_sample_without_replacement(self):
-        clues = [' '.join([str(i)] * 32) for i in range(6)]
-        data = dict(s8_train=clues)
-        counts = {(8, False): 4, (8, True): 2}
-        a = sweep.sample_panels(data, [8], counts, random.Random(42))
-        b = sweep.sample_panels(data, [8], counts, random.Random(42))
-        self.assertEqual(a, b)
-        for panel in a.values():
-            self.assertEqual(len(panel['indices']), len(set(panel['indices'])))
-        with self.assertRaisesRegex(ValueError, 'need 7'):
-            sweep.sample_panels(data, [8], {(8, False): 7}, random.Random(1))
+        databases = self.databases({8: 's8', 9: 's9'})
+        counts = {8: 30, 9: 12}
+        a = sweep.sample_panels(databases, [8, 9], counts, random.Random(42))
+        b = sweep.sample_panels(databases, [8, 9], counts, random.Random(42))
+        c = sweep.sample_panels(databases, [8, 9], counts, random.Random(43))
+        for group in (8, 9):
+            refs = a[group][group].refs
+            self.assertEqual(len(refs), counts[group])
+            self.assertTrue(np.array_equal(refs, b[group][group].refs))
+            self.assertTrue(np.array_equal(a[group][group].clues, b[group][group].clues))
+            self.assertEqual(len({tuple(r) for r in refs}), len(refs))
+        self.assertFalse(np.array_equal(a[8][8].refs, c[8][8].refs))
+        self.assertEqual(sweep.panel_identities(a), sweep.panel_identities(b))
+        with self.assertRaisesRegex(ValueError, 'cannot sample'):
+            sweep.sample_panels(databases, [8], {8: 41}, random.Random(1))
 
-    def test_objective_preserves_mode_means_not_sample_count_weights(self):
+    def test_objective_scores_each_group_from_its_size_losses(self):
         values = sweep.default_values()
-        panels = dict(single=dict(size=8, enumeration=False, clues=['a'] * 4),
-                      enum=dict(size=8, enumeration=True, clues=['b']),
-                      nine=dict(size=9, enumeration=False, clues=['c'] * 2))
-        def evaluate(env, tasks, max_workers, use_stdin):
-            if tasks[0][0] == '-s 0':
-                return [3.] * len(tasks), [300000] * len(tasks)
-            return [0.3] * len(tasks), [30000] * len(tasks)
-        with patch.object(sweep.spsa, 'evaluate_subset', side_effect=evaluate):
-            results = sweep.PanelObjective(panels, 4, True)(values, [8, 9])
-        t8 = .5 * mean_log_shifted([.3], .2, .1) + 1.5 * mean_log_shifted([3.], 2., 1.)
-        n8 = .5 * mean_log_shifted([30000], 10000, 5000) + 1.5 * mean_log_shifted([300000], 100000, 50000)
+        panels = sweep.sample_panels(self.databases({8: 's8', 9: 's9'}), [8, 9],
+                                     {8: 4, 9: 2}, random.Random(5))
+        evaluator = FakeEvaluator(lambda batch, _: (0.003, 600) if batch.size == 8 else (0.02, 2000))
+        names = ['WEIGHT_CELL_CONSTR_RATIO_S8', 'EFFECTIVE_DEPTH_C0']
+        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=names)(
+            values, [8, 9])
+        t8, n8, _, _ = size_losses(8, 2, [0.003] * 4, [600] * 4, 'elapsed')
         self.assertAlmostEqual(results[8]['time'], t8)
         self.assertAlmostEqual(results[8]['nodes'], n8)
         self.assertAlmostEqual(results[8]['score'], .64 * t8 + .36 * n8)
-        t9, n9 = get_sgm_shifts(9)
-        expected9 = .66 * mean_log_shifted([.3], t9, .1) + .34 * mean_log_shifted([30000], n9, 20000)
-        self.assertAlmostEqual(results[9]['score'], expected9)
-        self.assertAlmostEqual(sweep.combined_score(results), (results[8]['score'] + expected9) / 2)
+        t9, n9, _, _ = size_losses(9, 2, [0.02] * 2, [2000] * 2, 'elapsed')
+        self.assertAlmostEqual(results[9]['score'], .66 * t9 + .34 * n9)
+        self.assertEqual((results[8]['rows'], results[9]['rows']), (4, 2))
+        self.assertAlmostEqual(sweep.combined_score(results), (results[8]['score'] + results[9]['score']) / 2)
+        # The swept parameters reach the evaluator as physical values.
+        self.assertEqual(evaluator.calls[0][2], {n: values[n] for n in names})
+        work = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)(values, [8])[8]
+        self.assertAlmostEqual(work['score'], size_losses(8, 2, [0.003] * 4, [600] * 4, 'work')[0])
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
-        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25'
-        high = 'CONSTR_LOCAL_MAX_ENTROPY_P25'
+        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50'
+        high = 'CONSTR_LOCAL_MAX_ENTROPY_P50'
         for name in (low, high):
             for value in sweep.candidate_values(name, values, 50):
                 candidate = dict(values, **{name: value})
@@ -158,53 +189,78 @@ class SweepTests(unittest.TestCase):
             grid = sweep.candidate_values(name, values, .03)
             self.assertEqual(min(grid), 1500)
 
-    def test_le7_panels_preserve_mixed_sizes_and_match_size8_mode_weights(self):
-        clues = [' '.join(['1'] * (4 * size)) for size in (5, 6, 7)]
-        panels = sweep.sample_panels({'s7_train': clues}, [7],
-                    {(7, False): 3, (7, True): 2}, random.Random(42))
-        self.assertEqual(set(panels), {'s7_single', 's7_enumeration'})
-        self.assertEqual(sorted(len(c.split()) for c in panels['s7_single']['clues']), [20, 24, 28])
-        def evaluate(env, tasks, max_workers, use_stdin):
-            t, n = (.04, 6000) if tasks[0][0] == '-s 0' else (.01, 500)
-            return [t] * len(tasks), [n] * len(tasks)
-        with patch.object(sweep.spsa, 'evaluate_subset', side_effect=evaluate):
-            result = sweep.PanelObjective(panels, 1, True)(sweep.default_values(), [7])[7]
-        self.assertEqual(sweep.MODE_WEIGHTS[7], sweep.MODE_WEIGHTS[8])
-        time_loss = (.5 * mean_log_shifted([.01], .002, .005)
-                     + 1.5 * mean_log_shifted([.04], .005, .01))
-        node_loss = (.5 * mean_log_shifted([500], 100, 350)
-                     + 1.5 * mean_log_shifted([6000], 1000, 2000))
+    def test_le7_panels_spread_sizes_1_5_20_and_weight_them(self):
+        panels = sweep.sample_panels(self.databases({7: 'le7'}), [7], {7: 52}, random.Random(42))
+        self.assertEqual({size: len(batch) for size, batch in panels[7].items()},
+                         {5: 2, 6: 10, 7: 40})
+        times = {5: .001, 6: .002, 7: .004}
+        evaluator = FakeEvaluator(lambda batch, _: (times[batch.size], 100 * batch.size))
+        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[])(
+            sweep.default_values(), [7])[7]
+        time_loss = sum(w * size_losses(s, 2, [times[s]], [100 * s], 'elapsed')[0]
+                        for s, w in ((5, 1 / 26), (6, 5 / 26), (7, 20 / 26)))
         self.assertAlmostEqual(result['time'], time_loss)
-        self.assertAlmostEqual(result['nodes'], node_loss)
-        self.assertAlmostEqual(result['score'], .7 * time_loss + .3 * node_loss)
+        self.assertAlmostEqual(result['score'], .7 * time_loss + .3 * result['nodes'])
+        self.assertEqual(sorted(call[0] for call in evaluator.calls), [5, 6, 7])
+        self.assertGreater(REFERENCES[(7, 2)]['elapsed'], 0)
+        self.assertNotEqual(get_sgm_shifts(5, 2, 'elapsed'),
+                            get_sgm_shifts(7, 2, 'elapsed'))  # per size
+
+    def test_only_swept_parameters_override_the_library_defaults(self):
+        """Unswept parameters are not sent, so they keep the compiled C values,
+        which can differ from the PARAM_METADATA defaults in the last digits."""
+        panels = sweep.sample_panels(self.databases({8: 's8'}), [8], {8: 2}, random.Random(1))
+        evaluator = FakeEvaluator()
+        names = sweep.active_parameters('prune-line')
+        values = sweep.default_values()
+        objective = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)
+        sweep.coordinate_sweep(values, names[:2], [8], objective, random.Random(2), .03,
+                               log=lambda *_: None)
+        self.assertTrue(evaluator.calls)
+        for _, _, parameters in evaluator.calls:
+            self.assertEqual(set(parameters), set(names))
+            self.assertFalse(set(parameters) & FROZEN_PARAMS)
+        with self.assertRaisesRegex(ValueError, 'Unknown parameters'):
+            sweep.PanelObjective(panels, evaluator, names=['NOT_A_PARAMETER'])
 
     def test_math7_main_loads_only_le7_and_dispatches_its_comparison(self):
-        (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:
             path = Path(folder) / 'le7_winner.txt'
-            clues = [' '.join(['1'] * 20), ' '.join(['1'] * 28)]
-            data = dict(s7_train=clues, s7_val=clues)
             for skip in (True, False):
-                argv = ['--mode', 'math7', '--nodes-time', '--seed', '42',
-                        '--s7-single', '2', '--s7-enumeration', '1']
+                argv = ['--mode', 'math7', '--nodes-time', '--seed', '42', '--s7-panel', '26',
+                        '--data-dir', self.data.name]
                 if skip:
                     argv.append('--no-compare')
+                evaluator = FakeEvaluator()
                 with patch.object(sweep, 'output_path', return_value=path), \
                      patch.object(sweep, 'active_parameters', return_value=['WEIGHT_CELL_CONSTR_RATIO_LE7']), \
-                     patch.object(sweep.spsa, 'load_datasets', return_value=data) as load, \
-                     patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.01] * len(tasks), [500] * len(tasks))), \
-                     patch.object(sweep.spsa, 'native_binary', return_value='solver'), \
-                     patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
+                     patch.object(sweep.spsa, 'open_evaluator', return_value=evaluator), \
+                     patch.object(sweep, 'open_database', wraps=open_database) as opened, \
+                     patch.object(sweep.spsa, 'run_post_tuning_comparison',
+                                  return_value={'train': 't', 'val': 'v'}) as compare, \
+                     redirect_stdout(io.StringIO()):
                     sweep.main(argv)
-                load.assert_called_once_with(7)
+                self.assertEqual([Path(c.args[0]).name for c in opened.call_args_list], ['le7.sqlite'])
+                self.assertEqual(sorted({call[0] for call in evaluator.calls}), [5, 6, 7])
                 metadata = json.loads(path.with_suffix('.json').read_text())
                 self.assertTrue(metadata['complete'])
                 self.assertEqual(metadata['sizes'], [7])
-                self.assertEqual(set(metadata['panels']), {'s7_single', 's7_enumeration'})
-                self.assertEqual(set(metadata['datasets']), {'s7_train', 's7_val'})
+                self.assertEqual(metadata['max_solutions'], 2)
+                self.assertEqual(set(metadata['panels']), {'le7'})
+                self.assertEqual(metadata['panels']['le7']['sizes'], {'5': 1, '6': 5, '7': 20})
+                self.assertEqual(set(metadata['datasets']), {'le7'})
+                self.assertEqual(metadata['datasets']['le7']['seed'], 11)
+                self.assertEqual(len(metadata['datasets']['le7']['sha256']), 64)
+                self.assertEqual(metadata['timeouts_total'], 0)
                 self.assertEqual(compare.call_count, 0 if skip else 1)
                 if not skip:
-                    self.assertEqual(compare.call_args.args[0].size, 7)
+                    comparison_args, db, identity, train_refs, tuned = compare.call_args.args
+                    self.assertEqual(comparison_args.size, 7)
+                    self.assertEqual(db.group, 'le7')
+                    # First 10% of each size of the fixed panel.
+                    self.assertEqual({s: len(r) for s, r in train_refs.items()}, {5: 1, 6: 1, 7: 2})
+                    self.assertEqual(set(tuned), {'WEIGHT_CELL_CONSTR_RATIO_LE7'})
+                    self.assertEqual(metadata['comparison_summaries'], {'le7': {'train': 't', 'val': 'v'}})
 
     def test_sequential_updates_cache_no_move_and_preserve_frozen_parameters(self):
         values = sweep.default_values()
@@ -245,23 +301,19 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(final, values)
 
     def test_main_exports_sparse_complete_winner_and_comparison_dispatch(self):
-        (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:
             path = Path(folder) / 'winner.txt'
-            clue = ' '.join(['1'] * 32)
-            data = {f's{s}_{split}': [clue] * 2 for s in (8, 9) for split in ('train', 'val')}
             for skip in (True, False):
-                argv = ['--mode', 'strategy', '--nodes-time', '--seed', '3', '--s8-single', '1',
-                        '--s8-enumeration', '1', '--s9-single', '1']
+                argv = ['--mode', 'strategy', '--nodes-time', '--seed', '3', '--s8-panel', '2',
+                        '--s9-panel', '2', '--data-dir', self.data.name]
                 if skip:
                     argv.append('--no-compare')
                 name = 'EFFECTIVE_DEPTH_C0'
                 with patch.object(sweep, 'output_path', return_value=path), \
                      patch.object(sweep, 'active_parameters', return_value=[name]), \
-                     patch.object(sweep.spsa, 'load_datasets', return_value=data), \
-                     patch.object(sweep.spsa, 'evaluate_subset', side_effect=lambda env, tasks, *a: ([.1] * len(tasks), [100] * len(tasks))), \
-                     patch.object(sweep.spsa, 'native_binary', return_value='solver'), \
-                     patch.object(sweep.spsa, 'run_post_tuning_comparison') as compare, redirect_stdout(io.StringIO()):
+                     patch.object(sweep.spsa, 'open_evaluator', return_value=FakeEvaluator()), \
+                     patch.object(sweep.spsa, 'run_post_tuning_comparison', return_value={}) as compare, \
+                     redirect_stdout(io.StringIO()):
                     sweep.main(argv)
                 metadata = json.loads(path.with_suffix('.json').read_text())
                 self.assertTrue(metadata['complete'])
@@ -269,6 +321,7 @@ class SweepTests(unittest.TestCase):
                 self.assertEqual(metadata['active_parameters'], [name])
                 self.assertEqual(len(metadata['history']), 1)
                 self.assertEqual(metadata['parameter_order'], [name])
+                self.assertEqual(metadata['evaluated_rows'], 4 * (1 + len(metadata['history'][0]['trials']) - 1))
                 self.assertEqual([line.split()[1] for line in path.read_text().splitlines() if line.startswith('#define')], [name])
                 self.assertEqual(compare.call_count, 0 if skip else 2)
                 if not skip:
@@ -286,6 +339,20 @@ class SweepTests(unittest.TestCase):
                                 text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('Compiling', result.stdout)
+
+    def test_wrapper_runs_from_any_directory(self):
+        script = str(ROOT / 'setup_and_tune.sh')
+        with tempfile.TemporaryDirectory() as elsewhere:
+            result = subprocess.run(['bash', script, '--sweep', '--help'], cwd=elsewhere,
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('math8', result.stdout)
+            # Arguments are validated by the tuner before any build.
+            result = subprocess.run(['bash', script, '--size', '8', '--directions', '999'],
+                                    cwd=elsewhere, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('batch size', result.stderr)
+            self.assertNotIn('Building', result.stdout)
 
 
 if __name__ == '__main__':

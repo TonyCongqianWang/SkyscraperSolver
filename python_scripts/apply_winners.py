@@ -8,7 +8,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.append(SCRIPT_DIR)
 
-from param_metadata import PARAMETER_MAPPING
+from param_metadata import PARAMETER_MAPPING, FROZEN_PARAMS
 
 def parse_winners(winners_path):
     parsed = {}
@@ -46,6 +46,12 @@ def main():
     if not winners:
         print("No valid parameters found in the winners file.")
         sys.exit(1)
+    # Frozen parameters keep their current defaults; older winner files
+    # (from before they were frozen) may still list them.
+    frozen = sorted(name for name in winners if name in FROZEN_PARAMS)
+    if frozen:
+        print(f"Warning: skipping frozen parameters: {', '.join(frozen)}")
+        winners = {name: value for name, value in winners.items() if name not in FROZEN_PARAMS}
         
     # Check if overrides are currently applied
     needs_unapply = False

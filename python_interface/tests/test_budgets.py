@@ -68,9 +68,11 @@ class BudgetTests(unittest.TestCase):
         sources = [str(path) for path in sorted((ROOT / "src").glob("*.c"))]
         # The repository's own model loader and header generator build the
         # reference, as `make INSTRUMENT=1 WORK_TIMEOUT=1` does.
-        import python_scripts.calibrate_work  # noqa: F401  (adds python_scripts to sys.path)
+        # Standard-library modules only: this job does not install NumPy.
+        if str(ROOT / "python_scripts") not in sys.path:
+            sys.path.insert(0, str(ROOT / "python_scripts"))
         from generate_work_calibration_header import write_header
-        from tuning_work_runtime import load_model
+        from work_model import load_model
         model, cls.model_sha = load_model(MODEL)
         write_header(model, cls.model_sha, directory / "work_calibration_coefficients.h")
         cls.cli = directory / "cli"
