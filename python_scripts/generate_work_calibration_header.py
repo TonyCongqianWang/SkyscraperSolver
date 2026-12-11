@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Generate a model-specific C header and build an isolated tuning solver."""
+"""Generate the model-specific C header for `make INSTRUMENT=1 WORK_TIMEOUT=1`.
+
+Tuning no longer builds a special solver: it sets the work model on the
+Python interface (python_scripts/tuning_work_runtime.py).
+"""
 import argparse
-import os
 from pathlib import Path
 import re
-import subprocess
 
-from calibrate_work import COUNTER_NAMES, ROOT, build
+from calibrate_work import COUNTER_NAMES, ROOT
 from tuning_work_runtime import DEFAULT_MODEL, load_model
 
 
@@ -33,27 +35,6 @@ def write_header(model, digest, target):
     if not target.exists() or target.read_text(encoding="utf-8") != content:
         target.write_text(content, encoding="utf-8")
     return target
-
-
-def build_tuning_solver(model, digest, directory, cc=None):
-    """Compile against the validated model with the calibration runtime overrides.
-
-    The caller owns an isolated directory for the lifetime of the tuning run.
-    Ordinary native/calibration binaries and the source tree are untouched.
-    """
-    directory = Path(directory).resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    write_header(model, digest, directory / "work_calibration_coefficients.h")
-    binary, _ = build(directory, {"name": "skyscraper_solver_tuning",
-                                  "parameters": {}}, True,
-                      cc or os.environ.get("CC", "gcc"),
-                      ["-DWORK_TIMEOUT", "-ffp-contract=off", "-I", str(directory)])
-    reported = subprocess.run([str(binary), "--work-model-sha256"],
-                              capture_output=True, text=True, check=True,
-                              timeout=10).stdout.strip()
-    if reported != digest:
-        raise RuntimeError("Tuning solver calibration SHA-256 mismatch")
-    return binary
 
 
 def main():

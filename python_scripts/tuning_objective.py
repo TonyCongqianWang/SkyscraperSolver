@@ -1,51 +1,110 @@
-"""Single source of truth for sweep and SPSA training objective definitions.
+"""Single source of truth for the SPSA and sweep training objective.
 
-Predicted work is measured in seconds and uses the existing *time* log
-shift/reference. The original nodes+time objective remains explicitly
-selectable; its SPSA and sweep mixing policies are intentionally preserved.
+The primary objective solves every puzzle with max_solutions=2: find a
+solution and prove that it is unique (the CLI's -s 2). max_solutions=0 (full
+enumeration) and 1 (first solution) stay selectable with --max-solutions; the
+CLI-era mixing of -s 1 and -s 0 panels is gone.
+
+For each puzzle size the loss is the mean of log((x + shift) / (reference +
+shift)) over the panel, for the time measure x (predicted work seconds or
+native CPU seconds) and for search nodes. Shifts come from spsa_metrics;
+references centre the loss at the defaults and do not change its gradient.
+A size group's loss is the SIZE_WEIGHTS-weighted sum of its sizes' losses.
 """
 import math
 
-from spsa_metrics import get_sgm_shifts, mean_log_shifted, shifted_geo_mean
+from spsa_metrics import get_sgm_shifts, mean_log_shifted, shifted_geo_mean, size_group
 
-MODE_WEIGHTS = {7: (1.0, 1.5), 8: (0.5, 1.5), 9: (1.0, 0.0)}
-SWEEP_MODE_WEIGHTS = {7: (0.5, 1.5), 8: (0.5, 1.5), 9: (1.0, 0.0)}
+WORK = "work"
+TIME_NODES = "nodes-time"  # native CPU time + search nodes
+DEFAULT_OBJECTIVE = WORK
+OBJECTIVE_TIME_MEASURE = {WORK: "work", TIME_NODES: "cpu"}
+
+DEFAULT_MAX_SOLUTIONS = 2
+MAX_SOLUTIONS_CHOICES = (0, 1, 2)
+
+# SPSA puzzles per iteration. max_solutions=2 solves take a median of about
+# 0.3 ms (size 7), 0.8 ms (size 8) and 1.8 ms (size 9) of CPU with the
+# defaults, so s8 no longer needs the small batch (32) that -s 0 forced.
+DEFAULT_BATCH_SIZES = {7: 128, 8: 128, 9: 256}
+
+# Tuning size argument -> puzzle database group and its puzzle sizes.
+GROUPS = {7: "le7", 8: "s8", 9: "s9"}
+GROUP_SIZES = {7: (5, 6, 7), 8: (8,), 9: (9,)}
+
+# Loss weight of each puzzle size within its group. le7 uses the 1:5:20 ratio
+# in which its database (and the CLI-era le7 panels) hold sizes 5, 6 and 7, so
+# the group loss is the mean per-puzzle loss of a proportionally drawn panel.
+SIZE_WEIGHTS = {7: {5: 1 / 26, 6: 5 / 26, 7: 20 / 26}, 8: {8: 1.0}, 9: {9: 1.0}}
+
+# (size, max_solutions): {"work": s, "cpu": s, "nodes": n}. For -s 2 these are
+# the shifted geometric means of the defaults on the measured train sample
+# (with the spsa_metrics shifts), so the loss of the defaults is about zero.
 REFERENCES = {
+    (5, 2): {"work": 0.0015, "cpu": 0.000045, "nodes": 65.0},
+    (6, 2): {"work": 0.0023, "cpu": 0.00013, "nodes": 250.0},
+    (7, 2): {"work": 0.0033, "cpu": 0.00026, "nodes": 270.0},
+    (8, 2): {"work": 0.0056, "cpu": 0.00084, "nodes": 680.0},
+    (9, 2): {"work": 0.0090, "cpu": 0.0018, "nodes": 1300.0},
+}
+_LEGACY_REFERENCES = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.005, 350.0), (0.01, 2000.0)),
     8: ((0.1, 5000.0), (1.0, 50000.0)),
     9: ((0.1, 20000.0), (0.1, 20000.0)),
 }
+for _size in (5, 6, 7, 8, 9):
+    for _max_solutions, (_seconds, _nodes) in (
+            (1, _LEGACY_REFERENCES[size_group(_size)][0]),
+            (0, _LEGACY_REFERENCES[size_group(_size)][1])):
+        REFERENCES[(_size, _max_solutions)] = {
+            "work": _seconds, "cpu": _seconds, "nodes": _nodes}
+
+# nodes-time sweeps score fraction * time + (1 - fraction) * nodes.
 SWEEP_TIME_WEIGHTS = {7: 0.7, 8: 0.64, 9: 0.66}
-WORK = "work"
-TIME_NODES = "nodes-time"  # measured wall time + search nodes, fully supported
-DEFAULT_OBJECTIVE = WORK
 
 
-def mode_losses(size, enumeration, predicted_or_wall_times, nodes):
-    """Return centered log losses (seconds-like time, nodes) and their SGMs."""
-    time_shift, node_shift = get_sgm_shifts(size, enumeration)
-    time_ref, node_ref = REFERENCES[size][bool(enumeration)]
+def get_references(size, max_solutions=DEFAULT_MAX_SOLUTIONS, measure="cpu"):
+    entry = REFERENCES[(int(size), int(max_solutions))]
+    return entry[measure], entry["nodes"]
+
+
+def size_losses(size, max_solutions, seconds, nodes, measure="cpu"):
+    """Centred mean-log losses (time, nodes) of one size and their SGMs."""
+    time_shift, node_shift = get_sgm_shifts(size, max_solutions, measure)
+    time_ref, node_ref = get_references(size, max_solutions, measure)
     return (
-        mean_log_shifted(predicted_or_wall_times, time_shift, time_ref),
+        mean_log_shifted(seconds, time_shift, time_ref),
         mean_log_shifted(nodes, node_shift, node_ref),
-        shifted_geo_mean(predicted_or_wall_times, time_shift),
+        shifted_geo_mean(seconds, time_shift),
         shifted_geo_mean(nodes, node_shift),
     )
 
 
-def weighted_modes(size, values_by_mode, objective=DEFAULT_OBJECTIVE,
-                   tuner="spsa"):
-    """Aggregate mode losses independently of how many puzzles each has."""
-    time_loss = 0.0
-    nodes_loss = 0.0
-    for enumeration, (times, nodes) in values_by_mode.items():
-        weights = (SWEEP_MODE_WEIGHTS if
-                   objective == TIME_NODES and tuner == "sweep" else MODE_WEIGHTS)
-        weight = weights[size][int(bool(enumeration))]
-        t, n, _, _ = mode_losses(size, enumeration, times, nodes)
-        time_loss += weight * t
-        nodes_loss += weight * n
-    return time_loss, nodes_loss
+def group_weights(group, sizes):
+    """SIZE_WEIGHTS of the sizes present, normalised to sum to one."""
+    weights = {size: SIZE_WEIGHTS[group][size] for size in sizes}
+    total = sum(weights.values())
+    if not weights or total <= 0:
+        raise ValueError(f"no weighted sizes for group {group}: {sorted(sizes)}")
+    return {size: weight / total for size, weight in weights.items()}
+
+
+def group_losses(group, max_solutions, by_size, measure="cpu"):
+    """Aggregate {size: (seconds, nodes)} into weighted (time, nodes) losses.
+
+    Returns (time_loss, nodes_loss, per_size) where per_size maps each size to
+    its weight, losses and SGMs.
+    """
+    weights = group_weights(group, by_size)
+    time_loss = nodes_loss = 0.0
+    per_size = {}
+    for size, (seconds, nodes) in sorted(by_size.items()):
+        t, n, sgm_t, sgm_n = size_losses(size, max_solutions, seconds, nodes, measure)
+        time_loss += weights[size] * t
+        nodes_loss += weights[size] * n
+        per_size[size] = dict(weight=weights[size], time_loss=t, nodes_loss=n,
+                              sgm_time=sgm_t, sgm_nodes=sgm_n)
+    return time_loss, nodes_loss, per_size
 
 
 def sweep_score(size, time_loss, nodes_loss, objective=DEFAULT_OBJECTIVE):

@@ -120,8 +120,8 @@ class OptimizerTests(unittest.TestCase):
     def args(self, **overrides):
         values = dict(size=8, tune_mode='strategy', seed=7, log=None, batch_size=2,
                       iterations=1, alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01,
-                      beta=0.9, grad_clip=2.5, mom_clip=1.5, stdin=True,
-                      enumeration_only=False, directions=1)
+                      beta=0.9, grad_clip=2.5, mom_clip=1.5, max_solutions=2,
+                      directions=1)
         values.update(overrides)
         return argparse.Namespace(**values)
 
@@ -130,13 +130,14 @@ class OptimizerTests(unittest.TestCase):
         probes = []
         def loss(theta):
             probes.append(tuning.get_physical_params(theta))
-            return sum(theta), sum(theta), (.1, 100, .2, 200)
+            return sum(theta), sum(theta), {'rows': 2, 'timeouts': 0, 'limits': 0}
         path = self.folder / 'winner.txt'
         random.seed(args.seed)
         with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
              patch.object(tuning, 'build_loss_evaluator', return_value=loss), \
+             patch.object(tuning, 'sample_training_panel', return_value={}), \
              patch.object(tuning, 'RUN_METADATA', None), redirect_stdout(io.StringIO()):
-            final = tuning.run_spsa(args, {'s8_train': ['clue'], 's8_val': ['other']}, 1)
+            final = tuning.run_spsa(args, None, None, 1).theta
         return probes, final, path
 
     def test_spsa_probes_log_parameters_multiplicatively(self):
@@ -236,7 +237,7 @@ class FrozenTests(unittest.TestCase):
         with patch.object(tuning, 'get_active_param_names', return_value={frozen}), \
              patch.object(tuning, 'build_loss_evaluator') as evaluator, \
              redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'Frozen'):
-            tuning.run_spsa(args, {}, 1)
+            tuning.run_spsa(args, None, None, 1)
         evaluator.assert_not_called()
 
     def test_apply_winners_keeps_frozen_defaults(self):

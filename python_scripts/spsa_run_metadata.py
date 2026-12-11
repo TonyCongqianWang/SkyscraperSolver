@@ -8,18 +8,26 @@ import sys
 from datetime import datetime, timezone
 
 from param_metadata import FROZEN_PARAMS, param_scale
+from tuning_objective import DEFAULT_BATCH_SIZES
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
 def _json_compatible(value):
-    """Make filesystem paths portable without masking other JSON type errors."""
+    """Make paths portable (relative to the repository when inside it) and
+    NumPy values plain, without masking other JSON type errors."""
     if isinstance(value, Path):
-        return str(value)
+        try:
+            return value.resolve().relative_to(ROOT_DIR).as_posix()
+        except ValueError:
+            return str(value)
     if isinstance(value, dict):
         return {key: _json_compatible(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_compatible(item) for item in value]
+    if isinstance(value, (list, tuple, set, frozenset)):
+        items = sorted(value) if isinstance(value, (set, frozenset)) else value
+        return [_json_compatible(item) for item in items]
+    if hasattr(value, 'item') and hasattr(value, 'dtype'):  # NumPy scalar
+        return value.item()
     return value
 
 
@@ -31,6 +39,12 @@ def clue_identity(clues):
 
 def build_run_metadata(args, datasets, parameters, active_names, workers,
                        initial_parameters):
+    """Provenance of a tuning run.
+
+    datasets maps a name to an identity mapping (e.g. a puzzle database's
+    meta identity, see tuning_work_runtime.database_identity) or, for older
+    callers, to a list of clue strings that is hashed with clue_identity.
+    """
     def git(*arguments):
         try:
             return subprocess.check_output(
@@ -42,12 +56,14 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
     revision = git('rev-parse', 'HEAD')
     status = git('status', '--porcelain', '--untracked-files=no')
     sources = {}
-    for pattern in ('src/*.c', 'src/*.h', 'python_scripts/*.py', 'Makefile'):
+    for pattern in ('src/*.c', 'src/*.h', 'python_scripts/*.py', 'python_scripts/puzzle_data/*.py',
+                    'python_interface/*.c', 'python_interface/*.h', 'python_interface/*.py',
+                    'Makefile'):
         for path in sorted(ROOT_DIR.glob(pattern)):
             sources[path.relative_to(ROOT_DIR).as_posix()] = hashlib.sha256(
                 path.read_bytes()).hexdigest()
     return {
-        'schema_version': 1,
+        'schema_version': 2,
         'created_at_utc': datetime.now(timezone.utc).isoformat(),
         'size': args.size,
         'tune_mode': args.tune_mode,
@@ -57,13 +73,11 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
         'source_sha256': sources,
         'python_version': sys.version,
         'platform': platform.platform(),
-        'solver_sha256': hashlib.sha256((ROOT_DIR / 'skyscraper_solver').read_bytes()).hexdigest()
-                         if (ROOT_DIR / 'skyscraper_solver').is_file() else None,
         'config': {key: _json_compatible(value) for key, value in
                    vars(args).items() if key != 'log'},
         'workers': workers,
         'batch_size': args.batch_size if args.batch_size is not None else
-                      {7: 128, 8: 32, 9: 256}[args.size],
+                      DEFAULT_BATCH_SIZES.get(args.size),
         'defaults': {row[0]: row[3] for row in parameters},
         'initial_parameters': initial_parameters,
         'active_parameters': sorted(active_names),
@@ -73,8 +87,8 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
              'scale': param_scale(name)}
             for name, low, high, default, kind, scale in parameters],
         'frozen_parameters': sorted(FROZEN_PARAMS),
-        'datasets': {key: clue_identity(clues)
-                     for key, clues in sorted(datasets.items())},
+        'datasets': {key: dict(value) if isinstance(value, dict) else clue_identity(value)
+                     for key, value in sorted(datasets.items())},
     }
 
 

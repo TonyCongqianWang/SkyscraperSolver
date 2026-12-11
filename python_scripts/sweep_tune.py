@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""One randomized coordinate-sweep pass on fixed SPSA training panels."""
+"""One randomized coordinate-sweep pass on fixed training panels.
+
+The panels are drawn once, with the run's seed, from the train split of the
+puzzle databases (<data-dir>/<le7|s8|s9>.sqlite) and scored on the Python
+interface by one persistent InterfaceRunner. See SPSA_WORKFLOW.md.
+"""
 import argparse
-import json
+import contextlib
 import math
 import os
 from pathlib import Path
@@ -9,24 +14,25 @@ import random
 from types import SimpleNamespace
 
 import spsa_tune as spsa
-from compare_performance import default_environment
 from comparison_statistics import validate_policy
 from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES,
                             FROZEN_PARAMS, offset_value, require_tunable, to_unit)
-from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE,
-                              SWEEP_MODE_WEIGHTS, MODE_WEIGHTS as WORK_MODE_WEIGHTS,
-                              SWEEP_TIME_WEIGHTS, REFERENCES,
-                              mode_losses, sweep_score)
-from spsa_run_metadata import build_run_metadata, clue_identity, save_run_metadata
-from symmetry import get_symmetries_from_clue_str
+from tuning_objective import (TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
+                              GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
+                              SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, group_losses, sweep_score)
+from tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,
+                                 DEFAULT_WORK_WATCHDOG, database_identity, database_path,
+                                 generator, open_database, refs_identity, sample_panel)
+from spsa_run_metadata import build_run_metadata, save_run_metadata
 
 ROOT = Path(__file__).resolve().parent.parent
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 MULTIPLIERS = (-4, -2, -1, -0.5, 0, 0.5, 1, 2, 4)
 TIME_WEIGHTS = SWEEP_TIME_WEIGHTS
-MODE_WEIGHTS = SWEEP_MODE_WEIGHTS  # public sweep weighting
+# Fixed panel sizes per size group; le7 spreads its panel 1:5:20 over 5, 6, 7.
+PANEL_SIZES = {7: 2048, 8: 1024, 9: 2048}
 
 
 SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', 'd3-lookahead',
@@ -97,56 +103,68 @@ def candidate_values(name, values, perturb, multipliers=MULTIPLIERS):
     return candidates
 
 
-def sample_panels(datasets, sizes, counts, rng):
+def sample_panels(databases, sizes, counts, rng):
+    """{group: {size: PuzzleBatch}} drawn once from each group's train split.
+
+    rng is a random.Random; each group's draw uses a NumPy Generator seeded
+    from it, so the seed fixes every panel.
+    """
     panels = {}
-    for size in sizes:
-        for enum in ([False, True] if size in (7, 8) else [False]):
-            count = counts[(size, enum)]
-            bank = datasets[f's{size}_train']
-            if len(bank) < count:
-                raise ValueError(f'Size {size} training bank has {len(bank)} clues; need {count}')
-            indices = rng.sample(range(len(bank)), count)
-            clues = [rng.choice(get_symmetries_from_clue_str(bank[i])) for i in indices]
-            key = f's{size}_{"enumeration" if enum else "single"}'
-            panels[key] = dict(size=size, enumeration=enum, indices=indices, clues=clues,
-                               identity=clue_identity(clues))
+    for group in sizes:
+        db = databases[group]
+        panels[group] = sample_panel(db, 'train', counts[group], generator(rng))
     return panels
 
 
-def environment(values):
-    env = default_environment()
-    env.update({n: str(v) for n, v in values.items()})
-    return env
+def panel_identities(panels):
+    return {GROUPS[group]: dict(refs_identity({s: b.refs for s, b in panel.items()}),
+                                sizes={s: len(b) for s, b in panel.items()})
+            for group, panel in panels.items()}
+
+
+def comparison_train_refs(panel, limit):
+    """The first 10% of every size of a fixed panel, at most limit in all."""
+    head = spsa.PanelHead(limit)
+    head.add({size: SimpleNamespace(refs=batch.refs[:math.ceil(
+        spsa.COMPARISON_TRAIN_FRACTION * len(batch))]) for size, batch in panel.items()})
+    return head.refs
+
+
+def check_parameters(values):
+    return {name: value for name, value in values.items() if name in PARAMETERS}
 
 
 class PanelObjective:
-    def __init__(self, panels, workers, use_stdin, objective=TIME_NODES):
+    """values (physical) -> {group: time, nodes, score, rows, timeouts, limits}."""
+
+    def __init__(self, panels, evaluator, objective=DEFAULT_OBJECTIVE,
+                 max_solutions=DEFAULT_MAX_SOLUTIONS):
         self.panels = panels
-        self.workers = workers
-        self.use_stdin = use_stdin
+        self.evaluator = evaluator
         self.objective = objective
+        self.max_solutions = max_solutions
+        self.timeouts = 0
+        self.rows = 0
 
     def __call__(self, values, sizes):
-        env = environment(values)
-        results = {size: dict(time=0.0, nodes=0.0) for size in sizes}
-        for panel in self.panels.values():
-            size, enum = panel['size'], panel['enumeration']
-            if size not in results:
-                continue
-            tasks = [('-s 0' if enum else '-s 1', clue) for clue in panel['clues']]
-            times, nodes = spsa.evaluate_subset(env, tasks, self.workers, self.use_stdin)
-            if len(times) != len(tasks) or len(nodes) != len(tasks):
-                raise RuntimeError('Incomplete training evaluation')
-            weight = (WORK_MODE_WEIGHTS if self.objective == WORK
-                      else MODE_WEIGHTS)[size][int(enum)]
-            time_loss, node_loss, _, _ = mode_losses(size, enum, times, nodes)
-            results[size]['time'] += weight * time_loss
-            results[size]['nodes'] += weight * node_loss
-        for size, result in results.items():
-            result['score'] = sweep_score(
-                size, result['time'], result['nodes'], self.objective)
+        parameters = check_parameters(values)
+        results = {}
+        for group in sizes:
+            evaluations = {size: self.evaluator.evaluate(batch, parameters)
+                           for size, batch in sorted(self.panels[group].items())}
+            time_loss, node_loss, _ = group_losses(
+                group, self.max_solutions,
+                {size: (e.seconds, e.nodes) for size, e in evaluations.items()},
+                OBJECTIVE_TIME_MEASURE[self.objective])
+            result = dict(time=time_loss, nodes=node_loss,
+                          score=sweep_score(group, time_loss, node_loss, self.objective))
+            for key in ('rows', 'timeouts', 'limits'):
+                result[key] = sum(e.counts()[key] for e in evaluations.values())
             if not all(math.isfinite(x) for x in result.values()):
                 raise RuntimeError('Nonfinite training objective')
+            self.timeouts += result['timeouts']
+            self.rows += result['rows']
+            results[group] = result
         return results
 
 
@@ -217,35 +235,53 @@ def parse_args(argv=None):
     parser.add_argument('--mode', choices=SWEEP_MODES, required=True, action='append',
                         help='Repeat to sweep the union of several groups in one pass')
     parser.add_argument('--nodes-time', action='store_const', dest='objective',
-                        const=TIME_NODES, help='Tune with measured wall time + search nodes instead of calibrated work')
+                        const=TIME_NODES, help='Tune with native CPU time + search nodes '
+                                               'instead of predicted work')
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
-    parser.add_argument('--work-model', type=Path, default=spsa.DEFAULT_MODEL,
+    parser.add_argument('--max-solutions', type=int, choices=MAX_SOLUTIONS_CHOICES,
+                        default=DEFAULT_MAX_SOLUTIONS,
+                        help='Solutions to search for per puzzle (default: 2, prove uniqueness)')
+    parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA_DIR,
+                        help='Directory with le7/s8/s9.sqlite (default: puzzle_bank/tuning_data)')
+    parser.add_argument('--work-model', type=Path, default=DEFAULT_MODEL,
                         help='Pooled v1 work model used by default')
-    parser.add_argument('--work-timeout', type=float, default=10.0,
-                        help='Deterministic predicted runtime limit; PAR-4 on timeout (default: 10s)')
-    parser.add_argument('--work-watchdog', type=float, default=60.0,
-                        help='Emergency wall-clock limit per work solve; aborts tuning without scoring (default: 60s)')
+    parser.add_argument('--work-timeout', type=spsa.positive_float, default=None,
+                        help='Predicted-work budget per puzzle in seconds (default: per size group)')
+    parser.add_argument('--work-watchdog', type=spsa.positive_float, default=DEFAULT_WORK_WATCHDOG,
+                        help='Thread-CPU watchdog per puzzle for the work objective; a trip '
+                             f'aborts the sweep without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)')
+    parser.add_argument('--cpu-timeout', type=spsa.positive_float, default=None,
+                        help='CPU budget per puzzle for --nodes-time (default: per size group)')
+    parser.add_argument('--main-node-limit', type=int, default=None,
+                        help='Optional main-node budget per puzzle (default: off)')
+    parser.add_argument('--timeout-penalty', type=float, default=DEFAULT_TIMEOUT_PENALTY,
+                        help=f'Timeout charge multiplier (default: {DEFAULT_TIMEOUT_PENALTY:g})')
     parser.add_argument('--no-compare', action='store_true')
     parser.add_argument('--seed', type=int)
     parser.add_argument('--log', help='Progress log; defaults beside the unique winner file')
     parser.add_argument('--max-workers', type=int, default=4)
-    parser.add_argument('--no-stdin', dest='stdin', action='store_false', default=True)
     parser.add_argument('--perturb', type=float, default=0.03,
                         help='Normal perturbation fraction (default: 0.03)')
     parser.add_argument('--sweep-grid', metavar='MULTIPLIERS',
                         help='Comma-separated offsets in perturbation widths '
                              '(default: -4,-2,-1,-0.5,0,0.5,1,2,4). '
                              'Use --sweep-grid=... for negative offsets; zero is automatic.')
-    parser.add_argument('--s7-single', type=int, default=2048, help='le7 single-solution panel size (math7 only)')
-    parser.add_argument('--s7-enumeration', type=int, default=512, help='le7 enumeration panel size (math7 only)')
-    parser.add_argument('--s8-single', type=int, default=1024)
-    parser.add_argument('--s8-enumeration', type=int, default=64)
-    parser.add_argument('--s9-single', type=int, default=2084)
+    parser.add_argument('--s7-panel', type=int, default=PANEL_SIZES[7],
+                        help=f'le7 panel size, spread 1:5:20 over sizes 5-7 (default: {PANEL_SIZES[7]})')
+    parser.add_argument('--s8-panel', type=int, default=PANEL_SIZES[8],
+                        help=f'Size 8 panel size (default: {PANEL_SIZES[8]})')
+    parser.add_argument('--s9-panel', type=int, default=PANEL_SIZES[9],
+                        help=f'Size 9 panel size (default: {PANEL_SIZES[9]})')
+    parser.add_argument('--comparison-count', type=int, default=spsa.DEFAULT_COMPARISON_COUNT,
+                        help='Val puzzles per size group in the post-sweep comparison')
+    parser.add_argument('--comparison-seed', type=int, default=spsa.DEFAULT_COMPARISON_SEED)
     parser.add_argument('--comparison-repeats', type=int, default=2)
     parser.add_argument('--comparison-warmup', type=int, default=1)
     parser.add_argument('--comparison-timeout', type=float, default=10.0)
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0)
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10)
+    parser.add_argument('--report-work-prediction', action='store_true',
+                        help='Also report predicted work in the post-sweep comparisons')
     args = parser.parse_args(argv)
     args.mode = '+'.join(dict.fromkeys(args.mode))
     try:
@@ -264,13 +300,15 @@ def parse_args(argv=None):
         if not any(offsets):
             parser.error('--sweep-grid requires at least one nonzero offset')
         args.sweep_grid = tuple(sorted({0.0, *offsets}))
-    if min(args.max_workers, args.s7_single, args.s7_enumeration,
-           args.s8_single, args.s8_enumeration, args.s9_single) < 1:
-        parser.error('Workers and panel sizes must be positive')
-    try:
-        spsa.validate_work_timeouts(args.work_timeout, args.work_watchdog)
-    except ValueError as error:
-        parser.error(str(error))
+    if min(args.max_workers, args.s7_panel, args.s8_panel, args.s9_panel,
+           args.comparison_count) < 1:
+        parser.error('Workers, panel sizes and the comparison count must be positive')
+    if args.work_timeout is not None and args.work_watchdog <= args.work_timeout:
+        parser.error('the work watchdog must exceed the work timeout')
+    if not math.isfinite(args.timeout_penalty) or args.timeout_penalty < 1:
+        parser.error('timeout penalty must be finite and at least 1')
+    if args.main_node_limit is not None and args.main_node_limit < 0:
+        parser.error('main node limit must be non-negative')
     if not math.isfinite(args.perturb) or args.perturb <= 0:
         parser.error('Perturbation fraction must be finite and positive')
     try:
@@ -285,84 +323,99 @@ def parse_args(argv=None):
     return args
 
 
-def _main_impl(argv=None):
+def _main_impl(argv=None, library_dir=None):
     args = parse_args(argv)
-    spsa.configure_objective(args)
     sizes = mode_sizes(args.mode)
     workers = min(args.max_workers, os.cpu_count() or 1)
     rng = random.Random(args.seed)
     names = active_parameters(args.mode)
     values = default_values()
-    datasets = {}
-    for size in sizes:
-        datasets.update(spsa.load_datasets(size))
-        if not datasets[f's{size}_val'] and not args.no_compare:
-            raise ValueError(f'Missing size {size} validation dataset')
-    counts = {(7, False): args.s7_single, (7, True): args.s7_enumeration,
-              (8, False): args.s8_single, (8, True): args.s8_enumeration,
-              (9, False): args.s9_single}
-    panels = sample_panels(datasets, sizes, counts, rng)
-    path = output_path(args.mode)
-    if args.log is None:
-        args.log = str(path.with_suffix('.log'))
-    log_path = Path(args.log)
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_args = SimpleNamespace(
-        **{name: str(value) if isinstance(value, Path) else value
-           for name, value in vars(args).items()},
-        size=sizes[0], tune_mode=args.mode, batch_size=None)
-    metadata = build_run_metadata(metadata_args, datasets, PARAM_METADATA, names, workers, values)
-    metadata.update(optimizer='coordinate_sweep', mode=args.mode,
-                    size=sizes[0] if len(sizes) == 1 else None, sizes=sizes,
-                    batch_size=None, panels=panels, multipliers=args.sweep_grid,
-                    objective=dict(kind=args.objective, work_model_sha256=spsa.WORK_MODEL_SHA256,
-                                    time_weights=TIME_WEIGHTS, size_weights={s: 1/len(sizes) for s in sizes},
-                                   s8_mode_weights=dict(single=0.5, enumeration=1.5),
-                                   mode_weights={s: dict(single=MODE_WEIGHTS[s][0],
-                                                        enumeration=MODE_WEIGHTS[s][1]) for s in sizes}),
-                    comparison_status='skipped' if args.no_compare else 'pending')
-    objective = PanelObjective(panels, workers, args.stdin, args.objective)
-    with log_path.open('w') as handle:
-        def log(message):
-            print(message, flush=True)
-            print(message, file=handle, flush=True)
+    counts = {7: args.s7_panel, 8: args.s8_panel, 9: args.s9_panel}
+    with contextlib.ExitStack() as stack:
+        databases = {group: stack.enter_context(open_database(database_path(args.data_dir, group)))
+                     for group in sizes}
+        identities = {group: database_identity(db) for group, db in databases.items()}
+        panels = sample_panels(databases, sizes, counts, rng)
+        path = output_path(args.mode)
+        if args.log is None:
+            args.log = str(path.with_suffix('.log'))
+        log_path = Path(args.log)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with spsa.open_evaluator(args, workers, library_dir) as evaluator:
+            description = evaluator.describe()
+            metadata_args = SimpleNamespace(
+                **{name: str(value) if isinstance(value, Path) else value
+                   for name, value in vars(args).items()},
+                size=sizes[0], tune_mode=args.mode, batch_size=None)
+            datasets = {GROUPS[group]: dict(identity, split='train')
+                        for group, identity in identities.items()}
+            metadata = build_run_metadata(metadata_args, datasets, PARAM_METADATA, names, workers, values)
+            metadata.update(
+                optimizer='coordinate_sweep', mode=args.mode,
+                size=sizes[0] if len(sizes) == 1 else None, sizes=sizes,
+                batch_size=None, panels=panel_identities(panels), multipliers=args.sweep_grid,
+                objective_mode=args.objective, max_solutions=args.max_solutions,
+                evaluation=description, build_info=description['build_info'],
+                work_model_sha256=description['work_model_sha256'],
+                objective=dict(kind=args.objective, max_solutions=args.max_solutions,
+                               work_model_sha256=description['work_model_sha256'],
+                               time_weights=TIME_WEIGHTS,
+                               group_weights={s: 1 / len(sizes) for s in sizes},
+                               size_weights={s: SIZE_WEIGHTS[s] for s in sizes},
+                               **{f'group_{s}': spsa.objective_metadata(s, args.objective,
+                                                                        args.max_solutions)
+                                  for s in sizes}),
+                timeouts_total=0, evaluated_rows=0,
+                comparison_status='skipped' if args.no_compare else 'pending')
+            objective = PanelObjective(panels, evaluator, args.objective, args.max_solutions)
+            with log_path.open('w') as handle:
+                def log(message):
+                    print(message, flush=True)
+                    print(message, file=handle, flush=True)
 
-        def checkpoint(current, results, history, order, initial_results):
-            metadata.update(results=results, history=history, parameter_order=order,
-                            initial_results=initial_results, final_parameters=current)
-            save_checkpoint(path, current, names, metadata, f'Coordinate {len(history)}/{len(order)}')
+                def checkpoint(current, results, history, order, initial_results):
+                    metadata.update(results=results, history=history, parameter_order=order,
+                                    initial_results=initial_results, final_parameters=current,
+                                    timeouts_total=objective.timeouts, evaluated_rows=objective.rows)
+                    save_checkpoint(path, current, names, metadata, f'Coordinate {len(history)}/{len(order)}')
 
-        log(f'Sweep seed: {args.seed}; mode: {args.mode}; parameters: {len(names)}')
-        log(f'Sweep winners: {path}; log: {log_path}')
-        log(f'Fixed panels: { {k: p["identity"] for k, p in panels.items()} }')
-        save_checkpoint(path, values, names, metadata, 'Started')
-        final, results, history = coordinate_sweep(values, names, sizes, objective, rng,
-                                                  args.perturb, log, checkpoint,
-                                                  multipliers=args.sweep_grid)
-        save_checkpoint(path, final, names, metadata, 'Final')
-        log(f'Sweep complete: score={combined_score(results):.10g}; winners={path}')
-    if not args.no_compare:
-        theta = [to_unit(row, final[row[0]]) for row in PARAM_METADATA]
-        try:
-            for size in sizes:
-                comparison_args = SimpleNamespace(**vars(args), size=size, enumeration_only=False)
-                if len(sizes) > 1:
-                    comparison_args.log = str(log_path.with_name(f'{log_path.stem}_s{size}{log_path.suffix}'))
-                spsa.run_post_tuning_comparison(comparison_args, datasets, theta)
-        except Exception:
-            metadata['comparison_status'] = 'failed'
+                log(f'Sweep seed: {args.seed}; mode: {args.mode}; parameters: {len(names)}')
+                log(f'Sweep winners: {path}; log: {log_path}')
+                log(f'Objective: {args.objective} on {description["variant"]}, max_solutions='
+                    f'{args.max_solutions}, budget {description["time_budget_seconds"]}, '
+                    f'penalty {args.timeout_penalty:g}')
+                log(f'Fixed panels: {panel_identities(panels)}')
+                save_checkpoint(path, values, names, metadata, 'Started')
+                final, results, history = coordinate_sweep(values, names, sizes, objective, rng,
+                                                          args.perturb, log, checkpoint,
+                                                          multipliers=args.sweep_grid)
+                metadata.update(timeouts_total=objective.timeouts, evaluated_rows=objective.rows)
+                save_checkpoint(path, final, names, metadata, 'Final')
+                log(f'Sweep complete: score={combined_score(results):.10g}; winners={path}; '
+                    f'timeouts {objective.timeouts} of {objective.rows} scored rows')
+        if not args.no_compare:
+            tuned = {name: final[name] for name in names}
+            summaries = {}
+            try:
+                for group in sizes:
+                    comparison_args = SimpleNamespace(**vars(args), size=group)
+                    if len(sizes) > 1:
+                        comparison_args.log = str(log_path.with_name(
+                            f'{log_path.stem}_s{group}{log_path.suffix}'))
+                    train_refs = comparison_train_refs(panels[group], args.comparison_count)
+                    summaries[GROUPS[group]] = spsa.run_post_tuning_comparison(
+                        comparison_args, databases[group], identities[group], train_refs, tuned)
+            except Exception:
+                metadata['comparison_status'] = 'failed'
+                save_checkpoint(path, final, names, metadata, 'Final')
+                raise
+            metadata.update(comparison_status='complete', comparison_summaries=summaries)
             save_checkpoint(path, final, names, metadata, 'Final')
-            raise
-        metadata['comparison_status'] = 'complete'
-        save_checkpoint(path, final, names, metadata, 'Final')
-
+    return path
 
 
 def main(argv=None):
-    try:
-        return _main_impl(argv)
-    finally:
-        spsa.reset_objective()
+    return _main_impl(argv)
 
 
 if __name__ == '__main__':

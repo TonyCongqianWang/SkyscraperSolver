@@ -44,22 +44,23 @@ class ReportingTests(unittest.TestCase):
         args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
                                   batch_size=2, iterations=3, alpha=0, gamma=0,
                                   perturb=.03, lr=.01, beta=.9, grad_clip=2.5,
-                                  mom_clip=1.5, stdin=True, enumeration_only=False)
+                                  mom_clip=1.5, max_solutions=2)
         metadata = dict(tune_mode='math')
         output = io.StringIO()
         path = self.folder / 'winner.txt'
         evaluations = []
         def loss(theta):
             evaluations.append(theta)
-            return theta[0], theta[0], (.1, 100, .2, 200)
+            return theta[0], theta[0], {'rows': 2, 'timeouts': 0, 'limits': 0}
         with patch.object(tuning, 'PARAM_METADATA', parameters), \
              patch.object(tuning, 'project_constraints', side_effect=list), \
              patch.object(tuning, 'get_active_param_names', return_value={'ACTIVE_FLOAT', 'ACTIVE_INT', 'FROZEN'}), \
              patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
              patch.object(tuning, 'build_run_metadata', return_value=metadata) as build, \
              patch.object(tuning, 'RUN_METADATA', None), \
-             patch.object(tuning, 'build_loss_evaluator', return_value=loss), redirect_stdout(output):
-            final = tuning.run_spsa(args, {'s8_train': ['clue'], 's8_val': ['other']}, 1)
+             patch.object(tuning, 'build_loss_evaluator', return_value=loss), \
+             patch.object(tuning, 'sample_training_panel', return_value={}), redirect_stdout(output):
+            final = tuning.run_spsa(args, None, None, 1).theta
             physical = tuning.get_physical_params(final)
         self.assertEqual(len(evaluations), 2 * args.iterations)
         self.assertEqual(build.call_args.args[3], {'ACTIVE_FLOAT', 'ACTIVE_INT'})

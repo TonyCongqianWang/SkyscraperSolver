@@ -32,49 +32,16 @@ module.parse_args()
 PY
 fi
 
-echo "=== Step 1: Compiling clean baseline solver ==="
-make fclean
-make
-
-echo "=== Step 2: Saving baseline solver ==="
-cp skyscraper_solver skyscraper_solver_main
-echo "Saved baseline to: ./skyscraper_solver_main"
-
-echo "=== Step 3: Injecting environment overrides ==="
-python3 python_scripts/examples/apply_env_overrides.py
-
-echo "=== Step 4: Rebuilding tunable solver ==="
-make re
-echo "Saved tunable solver to: ./skyscraper_solver"
-
-# The work executable must see the same environment-overridable
-# parameters as the native tunable solver. Build before unapplying patches.
-objective=work
-for argument in "$@"; do
-    if [ "$argument" = "--nodes-time" ]; then
-        objective=nodes-time
-    fi
-done
-# A nodes-time tuning run may still request work predictions in comparisons.
-report_work_prediction=false
-for argument in "$@"; do
-    if [ "$argument" = "--report-work-prediction" ]; then
-        report_work_prediction=true
-    fi
-done
-if [ "$objective" = "work" ] || [ "$report_work_prediction" = true ]; then
-    echo "=== Step 4b: Compiling instrumented tunable solver ==="
-    make INSTRUMENT=1 clean
-    make INSTRUMENT=1
-fi
-
-echo "=== Step 5: Unapplying environment overrides ==="
-python3 python_scripts/examples/apply_env_overrides.py --unapply
+# Tuning runs on the Python interface (python_interface/): no CLI binaries,
+# parameter-override builds or instrumented solvers are needed.
+echo "=== Building the Python interface libraries ==="
+python3 python_interface/build.py
 
 echo "=========================================================="
 echo "Setup Complete!"
 echo "=========================================================="
-echo "You can now run the SPSA tuning script, for example:"
+echo "Tuning reads puzzle_bank/tuning_data/{le7,s8,s9}.sqlite; see"
+echo "python_scripts/SPSA_WORKFLOW.md to download or generate them. For example:"
 echo "  python3 python_scripts/spsa_tune.py --size 7 --iterations 100 --log scratch/s7_tune.log"
 echo "  python3 python_scripts/spsa_tune.py --size 8 --iterations 100 --log scratch/s8_tune.log"
 echo "  python3 python_scripts/spsa_tune.py --size 9 --iterations 100 --log scratch/s9_tune.log"
