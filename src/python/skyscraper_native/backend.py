@@ -4,10 +4,12 @@ A thin adapter over Solver: tuning, budgets, work counters, workspaces,
 cancellation and the process runner stay on Solver and runner directly.
 """
 
+from pathlib import Path
+
 from skyscraper_api import (BackendUnavailableError, SolveOptions, SolveResult,
                             Status as ApiStatus)
 
-from .build import HERE
+from .build import HERE, SUFFIX
 from .solver import Solver, Status
 
 _STATUS = {
@@ -27,12 +29,12 @@ class NativeBackend:
     name = "native"
 
     def __init__(self, variant="native_fixed", *, library_dir=None):
-        directory = HERE / "build" if library_dir is None else library_dir
+        directory = Path(HERE / "build" if library_dir is None else library_dir)
         try:
             self.solver = Solver(variant, library_dir=directory)
         except FileNotFoundError as error:
             raise BackendUnavailableError(
-                f"The {variant} library is not built ({error.filename}); "
+                f"The {variant} library is not built ({directory / (variant + SUFFIX)}); "
                 f"run `python -m skyscraper_native.build`") from error
         except (OSError, RuntimeError) as error:
             raise BackendUnavailableError(
