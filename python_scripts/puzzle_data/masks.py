@@ -1,4 +1,4 @@
-"""Masks as a pure function of (seed, square_id, attempt): mask RNG splitmix64-v1.
+"""Masks as a pure function of (seed, square_id, attempt): mask RNG splitmix64-v2.
 
 Only unsigned 64-bit integer arithmetic (wrapping), shifts and comparisons
 are used, so the stream is the same on every platform and NumPy version.
@@ -8,7 +8,11 @@ in every database's meta table. reference_mask is a scalar reimplementation.
 
 import numpy as np
 
-MASK_RNG = "splitmix64-v1"
+MASK_RNG = "splitmix64-v2"
+MASK_COUNT = "geometric pool/20"
+# Count distribution: failures before the first success, success iff a
+# uniform u in [0, COUNT_SCALE + pool) is below COUNT_SCALE.
+COUNT_SCALE = 20
 SPEC = """\
 Algorithm, for a square of size n with C = 4n clues and G = n*n cells:
 
@@ -17,15 +21,28 @@ Algorithm, for a square of size n with C = 4n clues and G = n*n cells:
   key      = mix64(mix64(mix64(seed mod 2**64) ^ square_id) ^ attempt)
   word(c)  = mix64(key + (c + 1) * 0x9E3779B97F4A7C15),  c = 0, 1, 2, ...
 
-  Words are consumed in order. word(0) gives k_removed = min(ctz(word), C)
-  and word(1) gives k_shown = min(ctz(word), G), where ctz is the number of
-  trailing zero bits (64 for a zero word), so P(k) = 2**-(k+1) before the
-  cap. Then a partial Fisher-Yates shuffle of [0, 1, ..., C-1] picks the
-  hidden clues: for j in 0..k_removed-1, swap entries j and j + r with
-  r = bounded(C - j), and entry j is the j-th hidden clue. The same with
-  [0, ..., G-1] and k_shown picks the shown cells. bounded(m) takes
-  x = next word >> 32 and returns x mod m if x < floor(2**32 / m) * m;
-  otherwise it rejects x and takes the next word.
+  Words are consumed in order by bounded(M), for 1 <= M <= 2**56: it takes
+  x = next word and returns x mod M if x < 2**64 - (2**64 mod M); otherwise
+  it rejects x and takes the next word. A draw u = bounded(b0 * b1 * ...)
+  yields independent uniform digits d_i in [0, b_i) by mixed radix:
+  d_0 = u mod b0, u = u div b0, d_1 = u mod b1, and so on. block(b0, b1, ...)
+  takes the longest prefix of the bases whose product is <= 2**56.
+
+  count(pool): b = 20 + pool, k = 0. Repeat: draw digits for the block
+  (b, b, b, ...); for each digit in turn, return k if it is < 20 (a
+  success), else k += 1 and return pool if k == pool. Before the cap this
+  is geometric on {0, 1, 2, ...} with success probability p = 20 / (20 +
+  pool), so P(k) = p * (1 - p)**k and the mean is pool / 20; the cap gives
+  min(K, pool). Trials are exact rational coin flips; unused digits of the
+  last draw are discarded. count(0) = 0 draws nothing.
+
+  pick(k, m): a partial Fisher-Yates shuffle of deck = [0, 1, ..., m-1]
+  with j = 0. While j < k: draw digits for the block (m - j, m - j - 1,
+  ..., m - k + 1); for each digit r in turn: swap deck[j] and deck[j + r],
+  j += 1. The picked items are deck[0..k-1] in order.
+
+  k_removed = count(C), then k_shown = count(G), then the hidden clues are
+  pick(k_removed, C) and the shown cells are pick(k_shown, G).
 
   The mask has L = C + G bits: bit i < C is set when clue i is shown and
   bit C + p is set when cell p is shown as a given. In memory bit i is bit
@@ -48,11 +65,7 @@ _U64 = (1 << 64) - 1
 _GAMMA = 0x9E3779B97F4A7C15
 _MIX1 = 0xBF58476D1CE4E5B9
 _MIX2 = 0x94D049BB133111EB
-_DEBRUIJN = 0x03F79D71B4CB0A89
-_CTZ = np.zeros(64, dtype=np.int64)
-for _bit in range(64):
-    _CTZ[((_DEBRUIJN << _bit) & _U64) >> 58] = _bit
-_S30, _S27, _S31, _S32, _S58 = (np.uint64(s) for s in (30, 27, 31, 32, 58))
+_S30, _S27, _S31, _S32 = (np.uint64(s) for s in (30, 27, 31, 32))
 
 
 def mix64(z):
@@ -77,57 +90,114 @@ def _word(keys, counters):
         return mix64(keys + (counters.astype(np.uint64) + np.uint64(1)) * np.uint64(_GAMMA))
 
 
-def _ctz(words):
-    with np.errstate(over="ignore"):
-        low = words & (~words + np.uint64(1))
-        out = _CTZ[((low * np.uint64(_DEBRUIJN)) >> _S58).astype(np.int64)]
-    out[words == 0] = 64
-    return out
+_BLOCK_LIMIT = 1 << 56
+_U64_RANGE = 1 << 64
 
 
-def _bounded(keys, counters, rows, m):
-    """Unbiased draws in [0, m) for rows; advances counters[rows]."""
-    limit = ((1 << 32) // m) * m
-    out = np.empty(rows.size, dtype=np.int64)
-    pending = np.arange(rows.size)
+def _block(bases):
+    """Length and product of the longest prefix of bases with product <= 2**56."""
+    product, length = 1, 0
+    for base in bases:
+        if product * base > _BLOCK_LIMIT:
+            break
+        product *= base
+        length += 1
+    return length, product
+
+
+def _last_accepted(m):
+    """Largest accepted word for bounded(m): 2**64 - 1 - (2**64 mod m)."""
+    return _U64 - (_U64_RANGE % m)
+
+
+def _bounded64(keys, counters, rows, ranges, last):
+    """Unbiased draws in [0, ranges[i]) for rows; ranges and last are uint64 arrays."""
+    x = _word(keys[rows], counters[rows])
+    counters[rows] += 1
+    out = x % ranges
+    pending = np.flatnonzero(x > last)  # probability below 2**-8 per word
     while pending.size:
         target = rows[pending]
-        x = (_word(keys[target], counters[target]) >> _S32).astype(np.int64)
+        x = _word(keys[target], counters[target])
         counters[target] += 1
-        good = x < limit
-        out[pending[good]] = x[good] % m
+        good = x <= last[pending]
+        out[pending[good]] = x[good] % ranges[pending[good]]
         pending = pending[~good]
     return out
 
 
-def _fisher_yates(keys, counters, counts, m):
-    """Yield (rows, positions) for step j of a partial Fisher-Yates over range(m).
+def _count(keys, counters, pool):
+    """Capped geometric counts with mean pool/20, exactly (see SPEC)."""
+    count = np.zeros(keys.size, dtype=np.int64)
+    if pool == 0:
+        return count
+    base = np.uint64(COUNT_SCALE + pool)
+    length, product = _block([COUNT_SCALE + pool] * 64)
+    ranges = np.full(keys.size, product, dtype=np.uint64)
+    last = np.full(keys.size, _last_accepted(product), dtype=np.uint64)
+    active = np.arange(keys.size)
+    while active.size:
+        draws = _bounded64(keys, counters, active, ranges[:active.size], last[:active.size])
+        # index into active, remaining digits and the count so far, for rows still failing
+        index, k = np.arange(active.size), count[active]
+        for _ in range(length):
+            fail = draws % base >= COUNT_SCALE
+            index, draws, k = index[fail], draws[fail] // base, k[fail] + 1
+            count[active[index]] = k
+            going = k < pool
+            index, draws, k = index[going], draws[going], k[going]
+            if not index.size:
+                break
+        active = active[index]
+    return count
 
-    The deck starts as the identity, so step 0 picks r directly; a deck is
-    kept only for the rows that need a second step.
+
+def _fisher_yates(keys, counters, counts, m):
+    """Yield (rows, positions) for each step j of the partial Fisher-Yates over range(m).
+
+    Rows are ordered by decreasing count, so the rows still drawing at step j
+    are a prefix. The deck is kept sparse: column i records the position
+    written at step i and its new value; a later column overrides an
+    earlier one, and an unrecorded position holds its own index.
     """
     rows = np.flatnonzero(counts > 0)
     if not rows.size:
         return
-    first = _bounded(keys, counters, rows, m)
-    yield rows, first
-    later = np.flatnonzero(counts[rows] > 1)
-    if not later.size:
-        return
-    deck = np.tile(np.arange(m, dtype=np.uint8), (later.size, 1))
-    index = np.arange(later.size)
-    deck[index, first[later]] = 0
-    deck[index, 0] = first[later]
-    need = counts[rows[later]]
-    rows = rows[later]
-    active = index
-    for j in range(1, int(need.max())):
-        active = active[need[active] > j]
-        swap = j + _bounded(keys, counters, rows[active], m - j)
-        chosen = deck[active, swap]
-        deck[active, swap] = deck[active, j]
-        deck[active, j] = chosen
-        yield rows[active], chosen.astype(np.int64)
+    order = -counts[rows]
+    # Counts are at most 81 here; a stable sort of int8 keys is a fast radix sort.
+    rows = rows[np.argsort(order.astype(np.int8) if m < 128 else order, kind="stable")]
+    need = counts[rows]
+    descending = -need
+    written, values = [], []
+
+    def lookup(position, live):
+        value = np.broadcast_to(position, (live,)).copy()
+        for where, what in zip(written, values):
+            hit = where[:live] == position
+            value[hit] = what[:live][hit]
+        return value
+
+    j = 0
+    while j < need[0]:
+        active = int(np.searchsorted(descending, -j, side="left"))
+        full, _ = _block(range(m - j, 0, -1))
+        # Block for a row that needs t more items: the first min(t, full) bases.
+        blocks = [_block(range(m - j, m - j - t, -1)) for t in range(1, full + 1)]
+        range_table = np.array([product for _, product in blocks], dtype=np.uint64)
+        last_table = np.array([_last_accepted(product) for _, product in blocks], dtype=np.uint64)
+        index = np.minimum(need[:active] - j, full) - 1
+        draws = _bounded64(keys, counters, rows[:active], range_table[index], last_table[index])
+        for step in range(j, min(j + full, int(need[0]))):
+            live = int(np.searchsorted(descending, -step, side="left"))
+            radix = np.uint64(m - step)
+            swap = (draws[:live] % radix).astype(np.int64) + step
+            draws[:live] //= radix
+            here = lookup(step, live)
+            chosen = lookup(swap, live)
+            written.append(swap)
+            values.append(here)
+            yield rows[:live], chosen
+        j += full
 
 
 def draw_words(seed, square_ids, attempts, size):
@@ -136,9 +206,9 @@ def draw_words(seed, square_ids, attempts, size):
     width = -(-(clues + cells) // 64)
     keys = stream_keys(seed, square_ids, attempts)
     count = keys.size
-    removed = np.minimum(_ctz(_word(keys, np.zeros(count, np.int64))), clues)
-    shown = np.minimum(_ctz(_word(keys, np.ones(count, np.int64))), cells)
-    counters = np.full(count, 2, dtype=np.int64)
+    counters = np.zeros(count, dtype=np.int64)
+    removed = _count(keys, counters, clues)
+    shown = _count(keys, counters, cells)
     words = np.repeat(full_clue_words(size)[None, :], count, axis=0)
     for rows, position in _fisher_yates(keys, counters, removed, clues):
         words[rows, position >> 6] &= ~(np.uint64(1) << (position & 63).astype(np.uint64))
@@ -183,26 +253,44 @@ def reference_mask(seed, square_id, attempt, size):
         counter += 1
         return mix((key + counter * _GAMMA) & _U64)
 
-    def ctz(z):
-        return 64 if z == 0 else (z & -z).bit_length() - 1
-
     def bounded(m):
-        limit = ((1 << 32) // m) * m
         while True:
-            x = word() >> 32
-            if x < limit:
+            x = word()
+            if x <= _last_accepted(m):
                 return x % m
+
+    def digits(bases):
+        length, product = _block(bases)
+        u = bounded(product)
+        out = []
+        for base in bases[:length]:
+            out.append(u % base)
+            u //= base
+        return out
+
+    def geometric(pool):
+        k = 0
+        while k < pool:
+            for digit in digits([COUNT_SCALE + pool] * 64):
+                if digit < COUNT_SCALE:
+                    return k
+                k += 1
+                if k == pool:
+                    return k
+        return k
 
     def pick(k, m):
         deck = list(range(m))
-        for j in range(k):
-            r = j + bounded(m - j)
-            deck[j], deck[r] = deck[r], deck[j]
+        j = 0
+        while j < k:
+            for r in digits(list(range(m - j, m - k, -1))):
+                deck[j], deck[j + r] = deck[j + r], deck[j]
+                j += 1
         return deck[:k]
 
     clues, cells = 4 * size, size * size
-    removed = min(ctz(word()), clues)
-    shown = min(ctz(word()), cells)
+    removed = geometric(clues)
+    shown = geometric(cells)
     return removed, shown, pick(removed, clues), pick(shown, cells)
 
 
@@ -333,8 +421,11 @@ def candidates(budget):
 
 
 def initial_budget(needed):
-    """Attempts to try first: about 1.4 attempts per mask are needed on average."""
-    return np.asarray(needed, dtype=np.int64) * 7 // 5 + 12
+    """Attempts to try first; squares that need more are extended.
+
+    About 1.07 attempts per mask are needed for size 9 and more for small sizes.
+    """
+    return np.asarray(needed, dtype=np.int64) * 5 // 4 + 8
 
 
 def accepted_masks(seed, ids, squares, size, needed, skips, quota, perms):

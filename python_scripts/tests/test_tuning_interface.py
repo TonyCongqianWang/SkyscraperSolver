@@ -296,7 +296,7 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(head.count, 4)
         identity = database_identity(db)
         self.assertEqual((identity['group'], identity['seed'], identity['format_version']),
-                         ('le7', 11, 2))
+                         ('le7', 11, 3))
 
 
 if __name__ == '__main__':

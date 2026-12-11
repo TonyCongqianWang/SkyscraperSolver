@@ -72,6 +72,9 @@ def _generate(args):
     print(f"Wrote {args.output} ({report['bytes']:,} bytes) in "
           f"{timings['total_seconds']:.1f} s; mask skips {report['mask_skips']:,}; "
           f"report {report_path}", flush=True)
+    for size, stats in sorted(report["square_generation"].items(), key=lambda item: int(item[0])):
+        print(f"  size {size}: {stats['duplicates_rejected']:,} duplicate squares and "
+              f"{stats['clue_sets_rejected']:,} repeated clue sets rejected", flush=True)
 
 
 def main(argv=None):

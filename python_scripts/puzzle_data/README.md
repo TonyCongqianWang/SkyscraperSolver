@@ -1,8 +1,8 @@
 # Puzzle databases for tuning and calibration
 
 Each size group has one SQLite file: `le7` (sizes 5, 6, 7), `s8` and `s9`.
-A record stores a uniformly sampled Latin square and its full visibility
-clues. Each square has 100 masks that pick the clues and cells to show. The
+A record stores a sampled Latin square and its full visibility clues; no two
+squares of a file share their full clue set modulo symmetry. Each square has 100 masks that pick the clues and cells to show. The
 masks are not stored: they are regenerated from a counter-based integer RNG
 keyed by (seed, square id, attempt), plus a short list of attempts to skip.
 Every mask makes a puzzle, and every puzzle has the generator square as a
@@ -46,8 +46,8 @@ or cell is hidden, so `clues` and `givens` go straight to
 `Solver.solve_batch`. `materialize` reads all rows of a batch with one query
 and regenerates, vectorised in NumPy, only the masks of the referenced
 squares up to the largest mask index requested. On s9, 10,000 random train
-refs take about 0.4–0.5 s, and a full pass with `iter_batches` takes about
-1.2 s per million puzzles.
+refs take about 0.8 s, and a full pass with `iter_batches` takes about
+1.8 s per million puzzles.
 
 Additions beyond the table: `db.mask_seed`, `db.skip_count`, `db.perms(size)`
 (the 8 symmetry permutations of a puzzle vector) and
@@ -58,15 +58,17 @@ Squares are shuffled within each split, so any prefix of `refs` is
 representative. In `le7` the sizes keep the 1:5:20 ratio of
 `dataset_generation/le7.py` in every split.
 
-## Format (version 2)
+## Format (version 3)
 
-Version 1 files, which stored the masks, are not readable. Opening one
-raises an error that names the version.
+Only version 3 is readable. Version 1 stored the masks, and version 2 drew
+the counts with mean 1. Opening an older file raises an error that names
+its version.
 
 - **`meta(key TEXT PRIMARY KEY, value TEXT)`:** JSON values. It holds:
   - the format version, group, sizes and `bits_per_value`;
-  - the mask layout, `mask_rng` (`"splitmix64-v1"`), `mask_rng_spec`,
-    `mask_selection`, `mask_seed` and the mask distribution;
+  - the mask layout, `mask_rng` (`"splitmix64-v2"`), `mask_count`
+    (`"geometric pool/20"`), `mask_rng_spec`, `mask_selection`, `mask_seed`
+    and the mask distribution;
   - the Latin square sampler and its parameters, the seed and how its
     streams derive from it;
   - the generator commit and `created_at`;
@@ -78,11 +80,8 @@ raises an error that names the version.
   - `clues`: the 4n clues of the full square in solver/CLI order: top, bottom,
     left, right, with top/bottom from column 0 and left/right from row 0.
 - **`mask_skips(square_id, attempt)`,** `WITHOUT ROWID`: the attempts the
-  selection rule must skip (see below). In the published files, s8 and s9
-  have none. le7 has 57,959, almost all of them for size 5: its 5,000
-  squares have only 4,284 distinct full clue sets modulo symmetry, so the
-  full-clue and one-change puzzles of squares that share a clue set
-  collide, and each repeat of such an attempt is listed.
+  selection rule must skip (see below). The list is short: it holds only
+  collisions with the puzzles of other squares.
 - **Packing:** every value takes `bits_per_value = max(1, size.bit_length())`
   bits, 3 for `le7` and 4 for `s8`/`s9`. Values form one bit stream, least
   significant bit first, where bit k is bit k % 8 of byte k // 8. Unused high
@@ -90,7 +89,7 @@ raises an error that names the version.
 
 Later per-puzzle measurements, such as node counts or work under a given
 build, belong in a separate table keyed by `(square_id, mask_index)`. Version
-2 has none.
+3 has none.
 
 ## Masks: generator and selection rule
 
@@ -107,17 +106,57 @@ mix64(z):  z ^= z >> 30; z *= 0xBF58476D1CE4E5B9
 key      = mix64(mix64(mix64(seed mod 2^64) ^ square_id) ^ attempt)
 word(c)  = mix64(key + (c + 1) * 0x9E3779B97F4A7C15)      c = 0, 1, 2, ...
 
-k_removed = min(ctz(word(0)), 4n)    # ctz(0) = 64; P(k) = 2^-(k+1)
-k_shown   = min(ctz(word(1)), n^2)
-hidden clues: partial Fisher-Yates over [0, 4n): for j < k_removed,
-              swap entries j and j + bounded(4n - j); entry j is hidden
-shown cells:  the same over [0, n^2) with k_shown
-bounded(m):   x = next word >> 32; accept x mod m if x < floor(2^32 / m) * m,
-              else reject and take the next word
+bounded(M):   1 <= M <= 2^56. x = next word; accept x mod M if
+              x < 2^64 - (2^64 mod M), else reject and take the next word
+digits(b0, b1, ...):
+              t = the largest prefix length with b0 * ... * b(t-1) <= 2^56;
+              u = bounded(b0 * ... * b(t-1));
+              d_i = u mod b_i, u = u div b_i for i < t; returns d_0 .. d(t-1)
+count(pool):  k = 0; b = 20 + pool
+              loop: for d in digits(b, b, b, ...):
+                      if d < 20: return k        (a success)
+                      k += 1; if k == pool: return pool
+              (pool = 0 returns 0 and draws nothing)
+pick(k, m):   deck = [0, 1, ..., m - 1]; j = 0
+              while j < k: for r in digits(m - j, m - j - 1, ..., m - k + 1):
+                             swap deck[j] and deck[j + r]; j += 1
+              returns deck[0 .. k-1]
+k_removed = count(4n);  k_shown = count(n^2)
+hidden clues = pick(k_removed, 4n);  shown cells = pick(k_shown, n^2)
 ```
 
-Words are consumed in order: the two count words first, then the clue
-shuffle, then the cell shuffle.
+Words are consumed in that order. Unused digits of a draw are discarded,
+and each call to `digits` starts a fresh draw. A uniform u over a product of
+bases is equivalent to independent uniform digits, so `count` makes
+independent trials that each succeed with probability 20 / (20 + pool),
+and `pick` is an ordinary partial Fisher–Yates shuffle with
+r uniform in [0, m − j). Packing up to 2^56 of range into one 64-bit word
+needs about 4 words per mask at size 9, against about 14 for one 32-bit
+draw per trial. The rejection probability per word is below 2^-8.
+
+**Count distribution.** Each count counts the failures before the first
+success, where a trial succeeds when a uniform integer in [0, 20 + pool) is
+below 20. Before the cap it is geometric on {0, 1, 2, …} with
+p = 20 / (20 + pool), so P(k) = p (1 − p)^k and the mean is pool / 20. The pool
+is 4n clues for k_removed and n² cells for k_shown. The cap at the pool
+stops the trials early, giving min(K, pool). Sampling is exact and uses
+integers only (no floating point).
+
+| Size | Clue pool | Mean k_removed | Cell pool | Mean k_shown |
+| --- | --- | --- | --- | --- |
+| 5 | 20 | 1.00 | 25 | 1.25 |
+| 6 | 24 | 1.20 | 36 | 1.80 |
+| 7 | 28 | 1.40 | 49 | 2.45 |
+| 8 | 32 | 1.60 | 64 | 3.20 |
+| 9 | 36 | 1.80 | 81 | 4.05 |
+
+These means are of the drawn distribution, before deduplication. They are
+5% of the pool, so the masks scale with the size, and large sizes get more
+givens. Version 2 used mean 1 for both counts at every size, which made
+near-empty masks frequent: the full clue set with no givens had
+probability 1/4 per attempt. Repeats of it had to be redrawn, and many
+squares that share a clue set collided. Since version 3, squares also have
+distinct clue sets (below).
 
 The selection rule turns attempts into the 100 masks of a square. Try
 attempt = 0, 1, 2, … in order:
@@ -136,14 +175,21 @@ rejected. If rule 2 does not already reject it, it goes into `mask_skips`.
 That is usually a collision with another square's puzzle, and rarely one
 with the same square under a symmetry that does not fix the square.
 
-**Realised distribution.** Both counts are drawn as geometric with mean 1,
-but the stored puzzles have higher means: k_removed / k_shown are
-1.44 / 1.46 for size 5, 1.39 / 1.41 for size 6, 1.37 / 1.39 for size 7,
-1.36 / 1.38 for size 8 and 1.35 / 1.37 for size 9. Duplicate puzzles are forbidden, so the frequent
-small masks get redrawn: the full clue set (k = 0, 0, probability 1/4) can
-appear only once per square, and masks with one clue hidden or one cell
-shown often repeat. About 1.4 attempts are needed per accepted mask. The
-realised histogram and means are in `meta` and in the generation report.
+**Realised distribution.** Duplicate puzzles are forbidden, so the frequent
+small masks are redrawn more often than large ones. That raises the stored
+means a little above pool / 20. The realised histogram and means are in
+`meta` (`mask_k_histogram`, `mask_k_means`) and in the generation report.
+For the published files (seed 20261210, 100 masks per square):
+
+| Size | Mean k_removed (drawn) | Realised | Mean k_shown (drawn) | Realised | Attempts per mask | mask_skips |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 | 1.00 | 1.35 | 1.25 | 1.70 | 1.40 | 1,506 |
+| 6 | 1.20 | 1.46 | 1.80 | 2.20 | 1.23 | 262 |
+| 7 | 1.40 | 1.60 | 2.45 | 2.81 | 1.15 | 23 |
+| 8 | 1.60 | 1.76 | 3.20 | 3.52 | 1.10 | 0 |
+| 9 | 1.80 | 1.92 | 4.05 | 4.33 | 1.07 | 0 |
+
+Nearly all redrawn attempts repeat a mask of the same square (rule 2).
 
 ## How the data is generated
 
@@ -159,6 +205,19 @@ realised histogram and means are in `meta` and in the generation report.
   modulo the 8 dihedral symmetries, which also move and reverse the clue
   sides. Relabelling values is not a symmetry. A square whose canonical form
   has been seen before is dropped.
+- **Unique clue sets:** a square is also dropped if its full clue set
+  equals, modulo the same symmetries, the clue set of a square kept earlier,
+  across all splits. So no two squares share the full-clue puzzle, and no
+  puzzle that shows only cells (and all clues) can come from two squares;
+  only masks that hide clues can still collide across squares, when the two
+  clue sets differ only in hidden positions, and those land in `mask_skips`.
+  The rule changes the sample: squares are uniform among those whose clue
+  set has not been taken, not over all Latin squares, which favours squares
+  with rare clue sets. It matters only for sizes 5 and 6: order 5 has
+  161,280 Latin squares but only 12,982 clue sets modulo symmetry. The
+  counts are in `meta` under `square_generation`: `duplicates_rejected`,
+  `clue_sets_rejected`, and `distinct_clue_sets_without_rule` (the distinct
+  clue sets among the squares the orbit rule alone would have kept).
 - **Unique puzzles:** every (shown clues, givens) puzzle is unique within the
   file modulo the same symmetries (see the selection rule above).
   Generation compares puzzles by a 64-bit hash of the canonical form; a rare
@@ -173,7 +232,7 @@ realised histogram and means are in `meta` and in the generation report.
 
 ## Generating and publishing
 
-The files are 9–12 MB each and are not committed. Write them
+The files are about 10 MB each and are not committed. Write them
 to the gitignored `puzzle_bank/tuning_data/` and publish them as release
 assets. The command records each file's group, counts, seed, generator
 commit, SHA-256 and size in `puzzle_bank/tuning_data_manifest.json`, which is
