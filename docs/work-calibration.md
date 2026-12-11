@@ -123,19 +123,35 @@ For each block and configuration, in this order:
    the regression.
 3. **Native runtime (a), `--native-repeats` runs (default 2).**
    `native_tunable` with `timing=True`. The runtime of a row is
-   **`setup_ns + solve_ns`**: monotonic nanoseconds around the native
-   reset, initialization and search, without Python, IPC or output copies.
-   Setup is included because the counters include setup work
-   (`setup_cell`, `setup_cache_slot`); it is 1-3% of the runtime. The
-   repeats run in **ABBA** order across configurations (repeat 0: plus then
-   minus; repeat 1: minus then plus; ...), so slow drift cancels in the
-   pair comparison. The first solve of a puzzle after a different one runs
-   measurably slower (cold caches and branch predictors: about +30% for
-   size 7 and +5% for size 9), so each timed row of a puzzle whose counter
-   runs needed at most 20,000 nodes follows a **discarded warm-up solve**
-   of the same row, with the same parameters, on the same worker. Heavier
-   rows skip it; their cold-start cost is negligible. The runtime fitted is
-   the median of the repeats; the spread is saved as a stability proxy.
+   **`setup_ns + solve_ns`**: elapsed time on the monotonic clock
+   (`CLOCK_MONOTONIC`, `QueryPerformanceCounter` on Windows) around the
+   native reset, initialization and search, without Python, IPC or output
+   copies. It is not CPU time; only the `cpu_seconds` budget is. Setup is
+   included because the counters include setup work (`setup_cell`,
+   `setup_cache_slot`); it is 1-3% of the runtime. The repeats run in
+   **ABBA** order across configurations (repeat 0: plus then minus; repeat
+   1: minus then plus; ...), so slow drift cancels in the pair comparison.
+   Two kinds of discarded solves keep cold-start costs out of the timed
+   rows:
+   - **Primer.** Setting parameters that differ from a worker's current
+     ones invalidates the solver's depth-schedule tables, and the next
+     solve of a size rebuilds them inside its `setup_ns`: about 0.25 ms at
+     size 7 and 0.75 ms at size 9, invisible to the counters. With the ABBA
+     order every native call changes the parameters, so before the timed
+     rows of each call, after its parameters are applied, every worker
+     solves a trivial puzzle (no clues, every cell given) of the block's
+     size and discards it. This is calibration's own step and does not
+     depend on the runner warming up its workers; it costs one setup per
+     worker and call.
+   - **Same-row warm-up.** The first solve of a puzzle after a different
+     one also runs slower (cold caches and branch predictors), so each
+     timed row of a puzzle whose counter runs needed at most 20,000 nodes
+     follows a discarded solve of the same row, with the same parameters,
+     on the same worker. Heavier rows skip it; there the cache effect is
+     negligible next to the solve.
+
+   The runtime fitted is the median of the repeats; the spread is saved as
+   a stability proxy.
 
 Native runs must agree with the counter run on status, solutions, nodes
 and main nodes, or calibration stops. Each run solves with
@@ -162,8 +178,16 @@ exclusion is counted: `sample_counts.excluded_timeouts` in the report
 gone. Any other non-finished status (`INVALID`, `ERROR`, `CANCELLED`) stops
 calibration.
 
+The compact model records the budgets (`calibration_cpu_seconds_by_size`)
+and native repeats (`calibration_native_repeats`) of its run. A
+`--micro-only` refresh and `benchmark_work_calibration.py` use the recorded
+budgets unless `--cpu-seconds-sizeN` is given, so the same puzzles time
+out; models exported before they were recorded fall back to the defaults
+above.
+
 A preflight log prints the workload (distinct puzzles, configuration
-pairs, counter rows of each variant, native timed and warm-up rows) before
+pairs, counter rows of each variant, native timed and warm-up rows, and
+native primer calls) before
 anything runs, and progress lines report elapsed time and exclusions per
 size.
 
@@ -179,9 +203,10 @@ adds noise. `--workers 0` runs in the calling process.
 Rough wall times on a 4-core machine (serial defaults, measured on 150-400
 puzzle samples of the published databases and extrapolated): about 13 ms
 per size-7 puzzle, 35 ms per size-8 puzzle and 110-170 ms per size-9
-puzzle, so 15-20 minutes of measurement for 6000 puzzles per size,
-dominated by the heavy tail of size 9 (rows that run for seconds or time
-out). The pure-Python fit of 36,000 rows adds about 5 minutes and the
+puzzle, so 15-20 minutes of measurement for 6000 puzzles per size, most
+of it on size 9. No single row dominates: on the format 3 databases the
+slowest default-parameter size-9 solve takes about 0.25 s, far below the
+5 s budget. The pure-Python fit of 36,000 rows adds about 5 minutes and the
 controlled microbenchmark about a minute (more if adaptive retries kick
 in). `--puzzles-per-pair 16 --workers 2 --pin-cpus` measured size 9 about
 1.9 times faster.
@@ -193,11 +218,16 @@ appended to `scratch/work_calibration.raw.jsonl` as soon as its runner
 call returns. A row is keyed by (database, square, mask, configuration,
 kind, repeat). The companion `.raw.build.json` manifest binds the journal to
 the run plan (seed, sizes, puzzles per size and per pair, perturbation,
-repeats, ordering, warm-up rule, section timing, `max_solutions`, CPU
+repeats, ordering, warm-up and primer rules, section timing, `max_solutions`, CPU
 budgets), the database identities, the interface build of every variant
 (`runner.build_info`: commit with a `-dirty` suffix for a modified
 checkout, compiler, variant, ABI, plus the SHA-256 of the library file,
-which also covers the compiler flags) and the machine. Existing journals are
+which also covers the compiler flags) and the machine: CPU model, logical
+CPU count, architecture and operating system. The hostname and kernel
+version are deliberately not bound (they are recorded in the report's
+`provenance.host`): container and cloud hosts are renamed on restart, and a
+kernel update does not change the measured native code, so neither should
+make an interrupted run unresumable. Existing journals are
 protected from accidental overwriting. If calibration stops, keep the
 journal and resume with the **original seed and options**:
 
@@ -212,7 +242,10 @@ schema, or duplicates. A final line cut off mid-write is dropped. Journaled
 rows are reused, including timeouts, so exclusions are reproduced, and only
 missing rows run. Rows left unused at the end are an error. Journals of
 the earlier CLI-based calibration have no such manifest and cannot be
-resumed; keep them and use a new `--output` path. `--fresh` explicitly
+resumed; keep them and use a new `--output` path. Journals written before
+the native primer (or with the old hostname/kernel machine identity) have a
+different manifest and are refused as well: their native rows carry the
+parameter-change cost. `--fresh` explicitly
 starts over; never use it to recover an interrupted run.
 
 ## Numerical fitting and cost splits
@@ -460,27 +493,50 @@ A zero merged coefficient is allocated exactly to all-zero member weights, witho
 
 ### Validate or refresh a fixed regression
 
-`python3 python_scripts/benchmark_work_calibration.py --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs, the same budgets and timeout exclusion, `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, which also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the benchmark puzzles and the timeout exclusions.
+`python3 python_scripts/benchmark_work_calibration.py --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs with the same primer and warm-up solves, the same timeout exclusion, the first model's recorded CPU budgets unless `--cpu-seconds-sizeN` overrides them (older models: the calibration defaults), `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, which also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the CPU budgets, the benchmark puzzles and the timeout exclusions.
 
-`python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from a compact model by rebuilding its training sample and configurations from the model metadata (`--data-dir`) and regenerating their counters with `work_tunable` (no native timing or regression; rows that time out are skipped and counted). Counters are deterministic, but a refresh cannot claim the original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
+`python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from a compact model by rebuilding its training sample and configurations from the model metadata (`--data-dir`) and regenerating their counters with `work_tunable` (no native timing or regression; with the model's recorded CPU budgets unless overridden; a puzzle that times out in any configuration is excluded from all of them and counted, as in calibration). Counters are deterministic, but a refresh cannot claim the original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
 
 Both validation and compact-model refresh use the saved calibration seed unless `--seed` is explicitly supplied; older models without seed metadata require that option. New compact exports preserve the original seed as decimal text.
 
 The tracked deployment models live in `calibration/`, not `scratch/`. Full calibration and refresh write candidate artifacts and diagnostics to `scratch/` by default; promote a validated candidate explicitly to `calibration/work_calibration.model.json`. `--work-model` selects an alternative model without changing the bundled default.
 
-## Tuning watchdog
+## Tuning budgets and watchdog
 
-Work-based SPSA and sweep compile an isolated tuning executable against a generated `work_calibration_coefficients.h` (exact binary64 literals, named counter designators, and model SHA-256 verified at startup). The ordinary instrumented calibration solver retains CPU-time limits. The tuning build uses `SOLVER_WORK_TIMEOUT` (set by `--work-timeout SECONDS`, default 10 predicted seconds), checks at the existing outer DFS checkpoints, and checks again at final reporting even if a solution was found. A budget hit receives PAR-4 based on the configured predicted budget. The separate emergency wall-clock `--work-watchdog` defaults to 60 seconds and must exceed the work budget; a watchdog/stream failure aborts instead of introducing a wall-clock-derived work loss. Predicted native runtime is not an upper bound on actual instrumented runtime. Measured nodes/time tuning and native performance comparison retain their existing PAR-4 timeout policy. The calibration workload deliberately need not include every tuning solve mode: diverse counter observations and independence are the calibration goals, with native end-to-end comparison assessing tuning effectiveness.
+Tuning (SPSA and sweeps) runs on the same Python interface, with no
+subprocess, generated header or environment variable. The work objective
+sets the model with `InterfaceRunner.set_work_model` and gives every row a
+`work_seconds` budget of predicted seconds; the library checks it at
+main-node checkpoints. The default work (`--work-timeout`) and CPU
+(`--cpu-timeout`) budgets are per size group: 0.05 s for le7, 0.1 s for s8
+and 1.0 s for s9. A row over budget reports
+TIMEOUT and is charged the budget times `--timeout-penalty` (default 4,
+PAR-4), and is counted. A 10 s thread-CPU watchdog (`--work-watchdog`)
+stops runaway rows of the work objective; a watchdog trip before the work
+budget is a measurement failure that stops the run, never a score.
+Predicted seconds are not an upper bound on the time a row actually takes.
+See `python_scripts/SPSA_WORKFLOW.md`, "Budgets, timeouts and failures",
+for the details.
 
-Manual header/build inspection: `make INSTRUMENT=1 WORK_TIMEOUT=1 WORK_MODEL=calibration/work_calibration.model.json` builds a separate `skyscraper_solver_work_tuning` binary. The actual Python tuners compile a private temporary executable with runtime parameter overrides, without changing source files or relying on a previously built model-specific executable. Use `--work-model-sha256` on a work-timeout binary to inspect the embedded model identity.
+The calibration workload need not include every tuning solve mode: diverse
+counter observations and independence are the calibration goals, and the
+native end-to-end comparison assesses tuning effectiveness. The legacy CLI
+still has a work-timeout build (`make INSTRUMENT=1 WORK_TIMEOUT=1
+WORK_MODEL=calibration/work_calibration.model.json`, which embeds the model
+in a generated header; `--work-model-sha256` prints its identity), but the
+tuners do not use it.
 
 ## Clocks
 
-- **Native runtime:** `setup_ns + solve_ns` of the interface, monotonic
-  elapsed nanoseconds of the native code only.
-- **Budgets:** `cpu_seconds` is the CPU time of the solving thread (other
-  threads of the process do not count; the CLI's `SOLVER_CPU_TIMEOUT` counts
-  process CPU time).
+- **Native runtime:** `setup_ns + solve_ns` of the interface: elapsed
+  (wall-clock) nanoseconds of the native code only, on `CLOCK_MONOTONIC`
+  (`QueryPerformanceCounter` on Windows). It is not CPU time, so machine
+  load and preemption show up in it; the repeats, ABBA order and discarded
+  solves above control for that.
+- **Budgets:** only `cpu_seconds` uses CPU time: that of the solving thread
+  (`CLOCK_THREAD_CPUTIME_ID`, `GetThreadTimes` on Windows; other threads of
+  the process do not count; the CLI's `SOLVER_CPU_TIMEOUT` counts process
+  CPU time).
 - **Section micro timing** and the **controlled microbenchmark** use the
   process CPU clock: POSIX `CLOCK_PROCESS_CPUTIME_ID` or Windows
   `GetProcessTimes` (kernel plus user CPU time, converted from 100 ns units).
