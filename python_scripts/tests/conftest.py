@@ -4,8 +4,9 @@ Every test module belongs to exactly one CI group, selected with --group:
 
 - native: C harnesses that link the real solver sources (solver behaviour).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
-- data:   dataset generation, puzzle bank curation, website assets and the
-          independent Python solver backends.
+- data:   dataset generation, puzzle bank curation, the binary puzzle
+          databases (puzzle_data), website assets and the independent Python
+          solver backends.
 
 Modules outside the selected group are not imported at all, so a group's
 job only needs that group's dependencies (e.g. NumPy only for `data`); a
@@ -50,7 +51,8 @@ GROUPS = {
         "test_cpsat_backend", "test_curate_puzzle_bank",
         "test_curation_policy", "test_dataset_generation",
         "test_dataset_sessions", "test_fill_curated",
-        "test_fill_curated_retry", "test_python_solver_verification",
+        "test_fill_curated_retry", "test_puzzle_data",
+        "test_puzzle_data_solver", "test_python_solver_verification",
         "test_size9_verification", "test_unique_puzzle_bank",
         "test_web_assets", "test_z3_backend",
     ),
