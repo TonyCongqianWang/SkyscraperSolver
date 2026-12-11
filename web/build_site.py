@@ -4,16 +4,13 @@ import argparse
 from html import escape
 import json
 from pathlib import Path
-import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from python_scripts.puzzle_bank.export_api_metadata import LEVELS, export_curated
-from python_scripts.puzzle_bank.curate import SCORE_LEVELS
+from skyscraper_tools.puzzle_bank.export_api_metadata import LEVELS, export_curated
+from skyscraper_tools.puzzle_bank.curate import SCORE_LEVELS
 from endpoint_registry import EndpointRegistry
 from solver_assets import register_solver_assets
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def build_site(output, bank_root=ROOT / "puzzle_bank"):

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skyscraper-solver"
+# Not published to an index; solver releases are git tags.
+version = "0.0.0"
+description = "Skyscraper puzzle solver: native bindings, reference solvers and tooling"
+readme = "README.MD"
+requires-python = ">=3.11"
+# The packages need no third-party dependency to import. NumPy is needed by
+# the batch runner (skyscraper_native.runner) and most tools; the reference
+# solvers need Z3 or OR-Tools. Pinned versions for CI live in
+# src/python/skyscraper_reference/requirements.txt and
+# src/python/skyscraper_tools/generation/requirements.txt.
+dependencies = []
+
+[project.optional-dependencies]
+runner = ["numpy"]
+tools = ["numpy"]
+generation = ["numpy", "numba"]
+reference = ["z3-solver", "ortools"]
+
+[tool.setuptools.packages.find]
+where = ["src/python"]
+include = ["skyscraper_native*", "skyscraper_reference*", "skyscraper_tools*"]
+
+[tool.pytest.ini_options]
+# Packages from src/python, shared test helpers from tests/python. See
+# tests/python/conftest.py for the CI test groups (--group).
+pythonpath = ["src/python", "tests/python"]
+testpaths = ["tests/python"]

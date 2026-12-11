@@ -1,0 +1,72 @@
+{
+  "format_version": 1,
+  "description": "The puzzle_data generator moved from python_scripts/puzzle_data/ to src/python/skyscraper_tools/puzzle_data/ in the repository restructure (#111). The hash names each source under the unchanged virtual prefix python_scripts/puzzle_data/, so the move alone kept generator_source_sha256. The edits below (repository root depth, module name in the CLI and in messages, comments) did change it. They do not change the generated data; the committed databases were not regenerated and their manifest entries are unchanged. Reverting these edits in the current sources reproduces the historical hash (tests/python/test_puzzle_data.py checks this). To reproduce a committed database byte for byte, check out its generator_commit and run its recorded command.",
+  "historical": {
+    "generator_source_sha256": "b46b4e06d826fc9aac7137b4db80d879927506c0dfbd6bf1b3ad0525d505d66e",
+    "generator_commit": "65de284560bcb184f304820081ff702ea02bd923",
+    "source_directory": "python_scripts/puzzle_data/",
+    "module": "python_scripts.puzzle_data"
+  },
+  "current": {
+    "generator_source_sha256": "34fd3bfab07f9bd4307cd5e6f15cf60403735ee49a1e8eef57374921ebcc1dac",
+    "source_directory": "src/python/skyscraper_tools/puzzle_data/",
+    "module": "skyscraper_tools.puzzle_data"
+  },
+  "edits": [
+    {
+      "file": "__main__.py",
+      "historical": "\"\"\"CLI: python -m python_scripts.puzzle_data {generate,verify,info} --help.\"\"\"\n",
+      "current": "\"\"\"CLI: python -m skyscraper_tools.puzzle_data {generate,verify,info} --help.\"\"\"\n"
+    },
+    {
+      "file": "__main__.py",
+      "historical": "    parser = argparse.ArgumentParser(prog=\"python -m python_scripts.puzzle_data\",\n",
+      "current": "    parser = argparse.ArgumentParser(prog=\"python -m skyscraper_tools.puzzle_data\",\n"
+    },
+    {
+      "file": "__main__.py",
+      "historical": "    parts = [\"python\", \"-m\", \"python_scripts.puzzle_data\", \"generate\",\n",
+      "current": "    parts = [\"python\", \"-m\", \"skyscraper_tools.puzzle_data\", \"generate\",\n"
+    },
+    {
+      "file": "generate.py",
+      "historical": "ROOT = Path(__file__).resolve().parents[2]\n",
+      "current": "ROOT = Path(__file__).resolve().parents[4]\n"
+    },
+    {
+      "file": "generate.py",
+      "historical": "# Repository-relative directory of the generator sources, as hashed.\n",
+      "current": "# Virtual directory of the generator sources in the hash: their historical\n# location (python_scripts/puzzle_data/), kept so that moving the package\n# does not by itself change generator_source_sha256.\n"
+    },
+    {
+      "file": "generate.py",
+      "historical": "# Size ratio of python_scripts/dataset_generation/le7.py (TRAIN_COUNTS).\n",
+      "current": "# Size ratio of skyscraper_tools/generation/le7.py (TRAIN_COUNTS).\n"
+    },
+    {
+      "file": "generate.py",
+      "historical": "    These are every python_scripts/puzzle_data/*.py file: the generator, its\n",
+      "current": "    These are every *.py file of this package, named under SOURCE_PREFIX: the generator, its\n"
+    },
+    {
+      "file": "latin.py",
+      "historical": "The cycle-switch chain of dataset_generation/generator.py is not ergodic: for\n",
+      "current": "The cycle-switch chain of skyscraper_tools/generation/generator.py is not ergodic: for\n"
+    },
+    {
+      "file": "reader.py",
+      "historical": "    hidden, ready for python_interface.Solver.solve_batch(clues, givens=...).\n",
+      "current": "    hidden, ready for skyscraper_native.Solver.solve_batch(clues, givens=...).\n"
+    },
+    {
+      "file": "reader.py",
+      "historical": "                \"; generate it with python -m python_scripts.puzzle_data generate\")\n",
+      "current": "                \"; generate it with python -m skyscraper_tools.puzzle_data generate\")\n"
+    },
+    {
+      "file": "reader.py",
+      "historical": "                             \"it with python -m python_scripts.puzzle_data generate\")\n",
+      "current": "                             \"it with python -m skyscraper_tools.puzzle_data generate\")\n"
+    }
+  ]
+}
