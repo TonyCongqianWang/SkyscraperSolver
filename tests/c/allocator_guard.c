@@ -8,7 +8,7 @@
 #include <time.h>
 #include "work_instrumentation.h"
 #include "lookahead_dive_internal.h"
-#include "../solver_api.h"
+#include "skyscraper/solver_api.h"
 
 void *__wrap_malloc(size_t size) { (void)size; abort(); }
 void *__wrap_calloc(size_t count, size_t size) { (void)count; (void)size; abort(); }

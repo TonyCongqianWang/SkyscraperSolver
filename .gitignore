@@ -6,6 +6,7 @@ skyscraper_solver*
 venv/
 obj/
 obj_instrumented/
+obj_micro_timing/
 *.log
 benchmark_sets/*rand*.txt
 benchmark_sets/*subset*.txt
@@ -19,9 +20,11 @@ scratch/
 /generated/
 /obj_work_tuning/
 
-/python_interface/build/
+/src/python/skyscraper_native/build/
+*.egg-info/
+__pycache__/
 
 # The tuning databases themselves are committed; their generation reports and
-# interrupted temporary files are not (see python_scripts/puzzle_data/README.md).
+# interrupted temporary files are not (see src/python/skyscraper_tools/puzzle_data/README.md).
 /puzzle_bank/tuning_data/*.report.json
 /puzzle_bank/tuning_data/*.tmp

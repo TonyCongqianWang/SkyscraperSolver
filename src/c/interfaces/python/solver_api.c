@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "solver_api.h"
+#include "skyscraper/solver_api.h"
 #include "puzzle_init.h"
 #include "puzzle_solver.h"
 #include "solution_storage.h"
