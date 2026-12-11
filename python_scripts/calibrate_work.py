@@ -120,7 +120,7 @@ def database_identity(db):
         "file": db.path.name,
         "format_version": meta.get("format_version"),
         "seed": meta.get("seed"),
-        "generator_commit": meta.get("generator_commit"),
+        "generator_source_sha256": meta.get("generator_source_sha256"),
         "created_at": meta.get("created_at"),
         "masks_per_square": db.masks_per_square,
         "counts": meta.get("counts"),

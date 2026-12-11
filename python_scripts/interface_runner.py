@@ -1193,7 +1193,12 @@ class InterfaceRunner:
 def _allowed_cpus():
     """Sorted ids of the CPUs this process may run on."""
     if hasattr(os, "sched_getaffinity"):
-        return sorted(os.sched_getaffinity(0))
+        try:
+            allowed = sorted(os.sched_getaffinity(0))
+        except OSError:
+            allowed = []
+        if allowed:
+            return allowed
     return list(range(os.cpu_count() or 1))
 
 

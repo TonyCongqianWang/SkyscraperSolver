@@ -63,14 +63,9 @@ DEFAULT_TIMEOUT_PENALTY = 4.0             # PAR-4
 
 
 def _available_cpus():
-    """Number of CPUs this process may run on: its affinity mask where the OS
-    reports one (os.sched_getaffinity), else os.cpu_count()."""
-    if hasattr(os, "sched_getaffinity"):
-        try:
-            return max(1, len(os.sched_getaffinity(0)))
-        except OSError:
-            pass
-    return os.cpu_count() or 1
+    """CPUs this process may run on (interface_runner.available_cpus)."""
+    from python_scripts.interface_runner import available_cpus
+    return available_cpus()
 
 
 def effective_work_budget(work_timeout, groups):
@@ -177,7 +172,7 @@ def database_identity(db, sha256=True):
     """The meta identity of a database, plus its file hash and size."""
     meta = db.meta
     identity = {key: meta.get(key) for key in (
-        "group", "format_version", "seed", "generator_commit", "created_at",
+        "group", "format_version", "seed", "generator_source_sha256", "created_at",
         "masks_per_square")}
     identity.update(path=portable_path(db.path), bytes=db.path.stat().st_size,
                     sha256=file_sha256(db.path) if sha256 else None)
