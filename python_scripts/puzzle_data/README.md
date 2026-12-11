@@ -54,6 +54,11 @@ Additions beyond the table: `db.mask_seed`, `db.skip_count`, `db.perms(size)`
 `db.mask_words(ids, squares, size, needed)`, which returns the raw mask
 words.
 
+Opening a path that is not an existing file raises `FileNotFoundError`.
+A file that is not a readable puzzle database of this format version (not
+SQLite, corrupt, a missing table or `meta` key, another version) raises
+`ValueError` with the reason, and the connection is closed.
+
 Squares are shuffled within each split, so any prefix of `refs` is
 representative. In `le7` the sizes keep the 1:5:20 ratio of
 `dataset_generation/le7.py` in every split.
@@ -71,7 +76,9 @@ its version.
     and the mask distribution;
   - the Latin square sampler and its parameters, the seed and how its
     streams derive from it;
-  - the generator commit and `created_at`;
+  - `generator_source_sha256` (a hash of the generator sources, see
+    below) and `created_at`. The git commit is not stored, so the bytes do
+    not depend on it;
   - the per-split and per-size counts;
   - the selection statistics: attempts, local skips and `mask_skips`;
   - the realised `(k_removed, k_shown)` histogram and its means.
@@ -80,8 +87,11 @@ its version.
   - `clues`: the 4n clues of the full square in solver/CLI order: top, bottom,
     left, right, with top/bottom from column 0 and left/right from row 0.
 - **`mask_skips(square_id, attempt)`,** `WITHOUT ROWID`: the attempts the
-  selection rule must skip (see below). The list is short: it holds only
-  collisions with the puzzles of other squares.
+  selection rule must skip (see below). The list is short: it holds the
+  rejected attempts that rule 2 below does not already skip, i.e.
+  collisions with the puzzles of other squares, and collisions with an
+  earlier puzzle of the same square under a symmetry that does not map the
+  square onto itself.
 - **Packing:** every value takes `bits_per_value = max(1, size.bit_length())`
   bits, 3 for `le7` and 4 for `s8`/`s9`. Values form one bit stream, least
   significant bit first, where bit k is bit k % 8 of byte k // 8. Unused high
@@ -179,7 +189,7 @@ with the same square under a symmetry that does not fix the square.
 small masks are redrawn more often than large ones. That raises the stored
 means a little above pool / 20. The realised histogram and means are in
 `meta` (`mask_k_histogram`, `mask_k_means`) and in the generation report.
-For the published files (seed 20261210, 100 masks per square):
+For the files in the manifest (seed 20261210, 100 masks per square):
 
 | Size | Mean k_removed (drawn) | Realised | Mean k_shown (drawn) | Realised | Attempts per mask | mask_skips |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -226,45 +236,72 @@ Nearly all redrawn attempts repeat a mask of the same square (rule 2).
 - **Determinism:** the Latin square streams are PCG64 Generators seeded from
   `SeedSequence(seed, spawn_key=...)`. Square chains run as independent tasks,
   in parallel with `--workers`, and are consumed in order. Masks depend only
-  on (seed, square id, attempt) and the skips. The same seed, code, SQLite
-  version and `--created-at` give a byte-identical file, whatever the worker
-  count and whether or not Numba is installed.
+  on (seed, square id, attempt) and the skips. The same generator sources,
+  seed, counts, SQLite version and `--created-at` give a byte-identical
+  file, whatever the worker count, the git commit and whether or not Numba
+  is installed.
 
-## Generating and publishing
+## Generating and checking the files
 
-The files are about 10 MB each and are not committed. Write them
-to the gitignored `puzzle_bank/tuning_data/` and publish them as release
-assets. The command records each file's group, counts, seed, generator
-commit, SHA-256 and size in `puzzle_bank/tuning_data_manifest.json`, which is
-committed.
+The files are about 10 MB each and are not committed or published. Generate
+them locally into the gitignored `puzzle_bank/tuning_data/` (about 25
+minutes for all three groups with 4 workers and Numba) and check them
+against the SHA-256 in `puzzle_bank/tuning_data_manifest.json`, which is
+committed. Publishing them as release assets is optional and has not been
+done yet.
 
 ```bash
 pip install -r python_scripts/dataset_generation/requirements.txt  # Numba, optional but much faster
 for group in le7 s8 s9; do
   nice python -m python_scripts.puzzle_data generate --group $group \
-      --output puzzle_bank/tuning_data/$group.sqlite --workers 4
+      --output puzzle_bank/tuning_data/$group.sqlite --workers 4 \
+      --created-at 2026-12-11T00:00:00Z
 done
-python -m python_scripts.puzzle_data verify puzzle_bank/tuning_data/s9.sqlite
+sha256sum puzzle_bank/tuning_data/*.sqlite   # compare with the manifest
 python -m python_scripts.puzzle_data info puzzle_bank/tuning_data/s9.sqlite
 ```
 
 The defaults are seed 20261210 and 100,000 train, 10,000 val and 20,000
 benchmark squares per group, each with 100 masks. Override them with `--seed`,
-`--train`, `--val`, `--benchmark` and `--masks`. `generate` runs `verify`
-unless you pass `--no-verify`, and writes `<output>.report.json` with
-timings, selection statistics and the realised histogram. To reproduce a
-published file byte for byte, check out its `generator_commit` and pass its
-seed and `--created-at` value from the manifest.
+`--train`, `--val`, `--benchmark` and `--masks`. `generate` writes
+`<output>.tmp`, verifies it (unless you pass `--no-verify`) and only then
+replaces `<output>`. If verification fails, it prints `FAILED: …`, removes
+the temporary file, exits with status 1 and leaves the old file and the
+manifest untouched. On success it writes `<output>.report.json` with
+timings, selection statistics, the realised histogram and the provenance
+below. `verify <path>` re-runs the full check on any file. The CLI prints
+`FAILED: …` and exits with status 1 for missing, corrupt or non-database
+files too.
+
+**Reproducing a file.** For each file the manifest records its group,
+counts, seed, `created_at`, SHA-256, size, `generator_source_sha256` and
+`command`, the generate command line with every option that affects the
+bytes spelled out, `--created-at` included. To reproduce a file byte for
+byte, check out any commit whose generator sources hash to the recorded
+`generator_source_sha256` (`python -c "from python_scripts.puzzle_data.generate
+import generator_source_sha256 as h; print(h())"`), run the recorded command
+from the repository root and compare the SHA-256. The SQLite library
+version can in principle change the bytes, so the manifest also records
+`sqlite_version`, and `numpy_version` for reference.
+
+`generator_source_sha256` is a SHA-256 over every
+`python_scripts/puzzle_data/*.py` file, sorted by repository-relative path.
+Each file contributes its path in UTF-8, a NUL byte, its length as an 8-byte
+little-endian integer and its bytes. The README and the tests are not part
+of it. The package imports nothing else from the repository, so these files
+are the whole generator. The hash is over the bytes as checked out, so a
+checkout that rewrites line endings (Git `core.autocrlf` on Windows) gets a
+different hash.
 
 The manifest's top-level `format_version` is the manifest's own schema
 version (1); each entry records its database's `format_version`.
 
-`generator_commit` is `git rev-parse HEAD`. If tracked files differ from it,
-`-dirty-<diff hash>` is appended. The diff ignores
+The entries also record `generator_commit`, for information only: squash
+merges can make the commit disappear, and it is not needed to reproduce a
+file. It is `git rev-parse HEAD`, with `-dirty-<diff hash>` appended if
+tracked files differ from it. The diff ignores
 `puzzle_bank/tuning_data_manifest.json`, which `generate` rewrites after
-each group, so generating several groups in a row stamps them all with the
-same clean commit. Untracked files are not included in the stamp, so
-generate from a clean checkout.
+each group. Untracked files are not included.
 
 `verify` regenerates every mask and checks the following:
 

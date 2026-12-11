@@ -19,7 +19,7 @@ class VerificationError(Exception):
 
 
 def info(path):
-    """Summary: group, sizes, per-split/size counts, seed, commit, size on disk."""
+    """Summary: group, sizes, per-split/size counts, seed, source hash, size on disk."""
     with PuzzleDatabase(path) as db:
         return {
             "path": str(db.path),
@@ -32,7 +32,7 @@ def info(path):
                         for split in SPLITS},
             "puzzles": {split: db.puzzle_count(split) for split in SPLITS},
             "seed": db.meta.get("seed"),
-            "generator_commit": db.meta.get("generator_commit"),
+            "generator_source_sha256": db.meta.get("generator_source_sha256"),
             "created_at": db.meta.get("created_at"),
             "mask_rng": db.meta.get("mask_rng"),
             "mask_skips": db.skip_count,

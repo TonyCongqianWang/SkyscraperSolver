@@ -32,6 +32,10 @@ class PuzzleBatch:
         return self.refs.shape[0]
 
 
+REQUIRED_META = ("format_version", "group", "mask_rng", "mask_seed", "masks_per_square",
+                 "bits_per_value")
+
+
 def _check_split(split):
     if split not in SPLITS:
         raise ValueError(f"unknown split {split!r}; expected one of {SPLITS}")
@@ -45,33 +49,68 @@ class PuzzleDatabase:
     """
 
     def __init__(self, path):
-        path = Path(path).resolve(strict=True)
+        """Open path read-only.
+
+        Raises FileNotFoundError if path is not an existing file, and
+        ValueError if it is not a readable puzzle database of this format
+        version (not SQLite, corrupt, missing tables or meta keys, other
+        versions). The connection is closed on any error.
+        """
+        path = Path(path).resolve()
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"puzzle database {path} " + ("is not a file" if path.exists() else
+                                              "does not exist") +
+                "; generate it with python -m python_scripts.puzzle_data generate")
         self.path = path
-        self._connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True,
-                                           check_same_thread=False)
         self._lock = threading.Lock()
         self._ids = {}
-        rows = self._connection.execute("SELECT key, value FROM meta").fetchall()
-        self.meta = {key: json.loads(value) for key, value in rows}
-        version = self.meta.get("format_version")
-        if version != FORMAT_VERSION:
+        self._perms = {}
+        self._connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True,
+                                           check_same_thread=False)
+        try:
+            self._load()
+        except sqlite3.DatabaseError as error:
             self.close()
+            raise ValueError(f"{path} is not a readable puzzle database: {error}") from error
+        except BaseException:
+            self.close()
+            raise
+
+    def _load(self):
+        path = self.path
+        rows = self._query("SELECT key, value FROM meta")
+        meta = {}
+        for key, value in rows:
+            try:
+                meta[key] = json.loads(value)
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"{path}: meta value of {key!r} is not JSON") from error
+        self.meta = meta
+        version = meta.get("format_version")
+        if version != FORMAT_VERSION:
             raise ValueError(f"{path} has puzzle database format version {version}; this "
                              f"reader supports only version {FORMAT_VERSION}. Regenerate "
                              "it with python -m python_scripts.puzzle_data generate")
-        if self.meta.get("mask_rng") != mask_rng.MASK_RNG:
-            self.close()
-            raise ValueError(f"unsupported mask generator {self.meta.get('mask_rng')!r}")
-        self.mask_seed = int(self.meta["mask_seed"])
-        self._perms = {}
-        self.group = self.meta["group"]
-        self.masks_per_square = int(self.meta["masks_per_square"])
-        self.bits = int(self.meta["bits_per_value"])
+        missing = [key for key in REQUIRED_META if key not in meta]
+        if missing:
+            raise ValueError(f"{path}: meta lacks {', '.join(missing)}")
+        if meta["mask_rng"] != mask_rng.MASK_RNG:
+            raise ValueError(f"{path}: unsupported mask generator {meta['mask_rng']!r}")
+        try:
+            self.mask_seed = int(meta["mask_seed"])
+            self.masks_per_square = int(meta["masks_per_square"])
+            self.bits = int(meta["bits_per_value"])
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"{path}: malformed meta value ({error})") from error
+        self.group = meta["group"]
+        if self.masks_per_square < 1 or not 1 <= self.bits <= 8:
+            raise ValueError(f"{path}: masks_per_square or bits_per_value out of range")
         self.sizes = sorted(size for (size,) in self._query(
             "SELECT DISTINCT size FROM squares"))
-        if any(size.bit_length() > self.bits for size in self.sizes):
-            self.close()
-            raise ValueError("bits_per_value is too small for the stored sizes")
+        if any(not isinstance(size, int) or size < 1 or size.bit_length() > self.bits
+               for size in self.sizes):
+            raise ValueError(f"{path}: bits_per_value is too small for the stored sizes")
         skips = self._query("SELECT square_id, attempt FROM mask_skips")
         self.skip_count = len(skips)
         self._skips = np.sort(mask_rng.skip_codes(

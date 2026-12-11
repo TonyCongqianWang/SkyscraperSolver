@@ -3,12 +3,14 @@
 import argparse
 import json
 from pathlib import Path
+import shlex
+import sqlite3
 import sys
 
 from .format import GROUPS
 from .generate import (
     DATA_DIR, DEFAULT_COUNTS, DEFAULT_MASKS, DEFAULT_SEED, MANIFEST, generate,
-    update_manifest,
+    read_manifest, update_manifest,
 )
 from .reader import PuzzleDatabase
 from .verify import VerificationError, info, verify
@@ -48,22 +50,44 @@ def _parser():
     return parser
 
 
+def reproduce_command(args, created_at):
+    """The generate command line with every option that affects the file spelled
+    out, including the created_at actually used. --workers is kept for
+    information; it does not change the output."""
+    parts = ["python", "-m", "python_scripts.puzzle_data", "generate",
+             "--group", args.group, "--output", args.output.as_posix(),
+             "--seed", str(args.seed), "--train", str(args.train), "--val", str(args.val),
+             "--benchmark", str(args.benchmark), "--masks", str(args.masks)]
+    if args.burn_in is not None:
+        parts += ["--burn-in", str(args.burn_in)]
+    if args.gap is not None:
+        parts += ["--gap", str(args.gap)]
+    parts += ["--workers", str(args.workers), "--created-at", created_at]
+    return shlex.join(parts)
+
+
 def _generate(args):
     counts = {"train": args.train, "val": args.val, "benchmark": args.benchmark}
-    print(f"Generating {args.group} into {args.output}", flush=True)
-    report = generate(args.group, args.output, seed=args.seed, counts=counts,
-                      masks=args.masks, workers=args.workers, burn_in=args.burn_in,
-                      gap=args.gap, created_at=args.created_at)
-    if not args.no_verify:
-        print("Verifying", flush=True)
-        verify(args.output, log=lambda message: print(message, flush=True))
     manifest = args.manifest
     if manifest is None and not args.no_manifest:
         if args.output.resolve().parent == DATA_DIR.resolve():
             manifest = MANIFEST
     if manifest is not None and not args.no_manifest:
+        # Fail before the long generation, not after it.
+        read_manifest(manifest)
+    print(f"Generating {args.group} into {args.output}", flush=True)
+    report = generate(args.group, args.output, seed=args.seed, counts=counts,
+                      masks=args.masks, workers=args.workers, burn_in=args.burn_in,
+                      gap=args.gap, created_at=args.created_at, check=not args.no_verify,
+                      log=lambda message: print(message, flush=True))
+    report["command"] = reproduce_command(args, report["created_at"])
+    if manifest is not None and not args.no_manifest:
         with PuzzleDatabase(args.output) as db:
-            report["manifest_entry"] = update_manifest(manifest, args.output, db.meta)
+            report["manifest_entry"] = update_manifest(
+                manifest, args.output, db.meta, command=report["command"],
+                generator_commit=report["generator_commit"],
+                sqlite_version=report["sqlite_version"],
+                numpy_version=report["numpy_version"])
         print(f"Updated {manifest}", flush=True)
     report_path = args.output.with_name(args.output.name + ".report.json")
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -79,14 +103,20 @@ def _generate(args):
 
 def main(argv=None):
     args = _parser().parse_args(argv)
+    try:
+        _run(args)
+    except (VerificationError, OSError, ValueError, KeyError, sqlite3.Error) as error:
+        message = error.args[0] if isinstance(error, KeyError) and error.args else error
+        print(f"FAILED: {message}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _run(args):
     if args.command == "generate":
         _generate(args)
     elif args.command == "verify":
-        try:
-            summary = verify(args.path, log=lambda message: print(message, flush=True))
-        except VerificationError as error:
-            print(f"FAILED: {error}", file=sys.stderr)
-            return 1
+        summary = verify(args.path, log=lambda message: print(message, flush=True))
         print(f"OK: {summary['squares']:,} squares, {summary['puzzles']:,} puzzles")
     else:
         if args.meta:
@@ -94,7 +124,6 @@ def main(argv=None):
                 print(json.dumps(db.meta, indent=2, sort_keys=True))
         else:
             print(json.dumps(info(args.path), indent=2, sort_keys=True))
-    return 0
 
 
 if __name__ == "__main__":
