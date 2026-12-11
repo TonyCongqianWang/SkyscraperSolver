@@ -9,8 +9,9 @@ Every test module belongs to exactly one CI group, selected with --group:
 
 - native: C harnesses that link the real solver sources (solver behaviour)
           and the shared build component definition.
-- interface: the native Python interface (python-interface CI job, which
-          runs them with unittest and needs neither NumPy nor pytest).
+- interface: the native Python interface, the skyscraper_api contract and
+          the skyscraper frontend (python-interface CI job, which runs them
+          with unittest and needs neither NumPy nor pytest).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
 - data:   dataset generation, puzzle bank curation, the binary puzzle
           databases (puzzle_data), website assets and the independent Python
@@ -44,7 +45,7 @@ GROUPS = {
         "test_build_components",
     ),
     "interface": (
-        "test_interface", "test_budgets",
+        "test_interface", "test_budgets", "test_api", "test_package_boundaries",
     ),
     "tuning": (
         "test_aggregate_runs",
