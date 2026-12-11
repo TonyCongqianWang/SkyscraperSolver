@@ -15,7 +15,10 @@ is no stable release, it offers and defaults to the latest prerelease alone.
 Older prereleases are omitted. “Newer” refers to publication time, not tag
 spelling. Drafts and bare tags are excluded. With no published versions at all,
 publishing fails with a clear error rather than deploying unreleased code.
-Published versions must include `web/wasm_api.c` and `web/smoke_test.cjs`;
+Published versions must include the WASM adapter and `web/smoke_test.cjs`;
+`scripts/build_wasm.sh` (from `main`) builds both the current layout
+(`make wasm`, adapter in `src/c/interfaces/wasm/`) and the flat `src/` layout
+of earlier releases (adapter in `web/wasm_api.c`);
 `v0.9.1` can supply the initial build even while marked as a prerelease.
 
 CI's WASM job still builds the code under test on `main` pushes and pull
@@ -66,12 +69,14 @@ mkdir -p scratch/pages-bank-assets
 gh release download puzzle-banks-v2-linear \
   --pattern 'puzzle-bank-v1.tar.gz' --pattern 'puzzle-bank-v2-training.jsonl.gz' \
   --dir scratch/pages-bank-assets
-python3 -m python_scripts.puzzle_bank.release_assets stage \
+export PYTHONPATH=src/python  # or: pip install -e .
+python3 -m skyscraper_tools.puzzle_bank.release_assets stage \
   --assets scratch/pages-bank-assets --destination scratch/pages-banks
 python3 web/build_site.py --output public --bank-root scratch/pages-banks
 ```
 
-Compile Emscripten output into `public/assets/solver/solver.js` first. Without a
+Compile Emscripten output into `public/assets/solver/solver.js` first
+(`bash scripts/build_wasm.sh . public/assets/solver/solver.js`). Without a
 staged `versions.json`, local builds and PR previews receive a single
 “Development build” option. Production stages its version manifest and each
 selected build before generating the site. The top-level `solver.js` and

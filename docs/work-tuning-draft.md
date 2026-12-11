@@ -11,7 +11,7 @@ tuning objectives. Calibrated work is the default, while the explicit
 `--nodes-time` flag selects measured time and node counts for both SPSA
 and sweep. Neither option is deprecated. The same numerical loss policy,
 mode weighting and shifted-log references are centralized in
-`python_scripts/tuning_objective.py`.
+`src/python/skyscraper_tools/tuning/tuning_objective.py`.
 
 With the bundled `calibration/work_calibration.model.json`, work-based
 tuning can be launched with:
@@ -51,8 +51,8 @@ group coefficients.
 Run calibration with:
 
 ```sh
-python3 python_scripts/calibrate_work.py
-python3 python_scripts/calibrate_work.py --seed 123456
+python3 -m skyscraper_tools.calibration.calibrate_work
+python3 -m skyscraper_tools.calibration.calibrate_work --seed 123456
 ```
 
 Outputs:

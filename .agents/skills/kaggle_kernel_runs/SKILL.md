@@ -5,7 +5,8 @@ description: Inspect historical Kaggle tuning versions and execution statuses, d
 
 # Kaggle tuning run artifacts
 
-Use `python_scripts/fetch_kaggle_runs.py` from the repository root. The configured
+Use `python3 -m skyscraper_tools.tuning.fetch_kaggle_runs` from the repository root
+(with `src/python` importable: `pip install -e .` or `PYTHONPATH=src/python`). The configured
 SDK environment is `micromamba run -n default python3`; network access and normal
 Kaggle authentication are required. Keep downloaded artifacts and manifests under
 `scratch/`. For analysis and application, follow the
@@ -14,8 +15,8 @@ Kaggle authentication are required. Keep downloaded artifacts and manifests unde
 ## Select and freeze the versions
 
 ```bash
-micromamba run -n default python3 python_scripts/fetch_kaggle_runs.py --list 10 --workers 2
-micromamba run -n default python3 python_scripts/fetch_kaggle_runs.py \
+micromamba run -n default python3 -m skyscraper_tools.tuning.fetch_kaggle_runs --list 10 --workers 2
+micromamba run -n default python3 -m skyscraper_tools.tuning.fetch_kaggle_runs \
   --size 8 --count 10 --workers 2 --dest 'scratch/kaggle_s8/v{version}/{filename}'
 ```
 
@@ -30,7 +31,7 @@ micromamba run -n default python3 python_scripts/fetch_kaggle_runs.py \
   with the actual numeric bounds. Example of a historical interval:
 
 ```bash
-micromamba run -n default python3 python_scripts/fetch_kaggle_runs.py \
+micromamba run -n default python3 -m skyscraper_tools.tuning.fetch_kaggle_runs \
   --versions 717..766 --filter '*winner*.txt' \
   --dest 'scratch/kaggle_snapshot/v{version}/{filename}'
 ```
@@ -92,7 +93,7 @@ these instead of fetching whole output archives or reimplementing pagination.
 ## Hand off to analysis
 
 ```bash
-python3 python_scripts/analyze_spsa_runs.py \
+python3 -m skyscraper_tools.tuning.analyze_spsa_runs \
   'scratch/kaggle_snapshot/v*/spsa_winners*.txt' \
   --alpha 0.05 --json scratch/kaggle_analysis.json
 ```

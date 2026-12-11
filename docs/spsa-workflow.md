@@ -2,18 +2,21 @@
 
 SPSA (`spsa_tune.py`), the coordinate sweep (`sweep_tune.py`) and the
 post-tuning comparison (`compare_performance.py`) all run puzzles through the
-Python interface (`python_interface/`, driven by
-`python_scripts/interface_runner.py`). There are no solver subprocesses, no
+Python interface (`src/python/skyscraper_native/`, driven by
+`src/python/skyscraper_native/runner.py`). There are no solver subprocesses, no
 per-puzzle process start-ups, no CLI text parsing and no parameter environment
 variables: parameters go to the library as a physical `{name: value}` mapping
 in each `InterfaceRunner.run(parameters=...)` call.
 
 ## Setup
 
+The commands in this document need the `src/python` packages importable: install them
+with `pip install -e .` or set `PYTHONPATH=src/python`.
+
 1. Build the interface libraries (all four variants, about a minute):
 
    ```bash
-   python3 python_interface/build.py
+   python3 -m skyscraper_native.build
    ```
 
    `./setup_and_tune.sh [tuner arguments]` does the same build and then runs
@@ -25,7 +28,7 @@ in each `InterfaceRunner.run(parameters=...)` call.
    committed (about 31 MB in total); nothing needs to be generated.
    `puzzle_bank/tuning_data_manifest.json` records their SHA-256 and the
    exact command that made each one. To reproduce them, see
-   `python_scripts/puzzle_data/README.md` ("Generating and checking the
+   `src/python/skyscraper_tools/puzzle_data/README.md` ("Generating and checking the
    files", about 25 minutes for all three with 4 workers).
 
    `--data-dir` points the tuners at another directory, and
@@ -41,11 +44,11 @@ instead of a traceback.
 ## Running
 
 ```bash
-python3 python_scripts/spsa_tune.py --size 8 --tune-mode math \
+python3 -m skyscraper_tools.tuning.spsa_tune --size 8 --tune-mode math \
   --iterations 500 --seed 42 --log scratch/tune_s8.log
-python3 python_scripts/spsa_tune.py --size 7 --nodes-time --iterations 500 --seed 42
-python3 python_scripts/sweep_tune.py --mode math9 --seed 42
-python3 python_scripts/compare_performance.py --size 8 \
+python3 -m skyscraper_tools.tuning.spsa_tune --size 7 --nodes-time --iterations 500 --seed 42
+python3 -m skyscraper_tools.tuning.sweep_tune --mode math9 --seed 42
+python3 -m skyscraper_tools.benchmarking.compare_performance --size 8 \
   --winners scratch/spsa_winners_s8_0.txt --log scratch/comparison_s8.log
 ```
 
@@ -145,7 +148,7 @@ for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 ## Budgets, timeouts and failures
 
 SPSA and the sweep run every puzzle on the Python interface under per-row
-budgets (`python_interface/README.md`, "Search budgets and the work model");
+budgets (`src/python/skyscraper_native/README.md`, "Search budgets and the work model");
 no subprocess, CLI build or wall-clock timer is involved. The per-group
 defaults are:
 
@@ -282,7 +285,7 @@ For a standalone comparison give a database (or a size, which selects
 file:
 
 ```bash
-python3 python_scripts/compare_performance.py --database puzzle_bank/tuning_data/s8.sqlite \
+python3 -m skyscraper_tools.benchmarking.compare_performance --database puzzle_bank/tuning_data/s8.sqlite \
   --split val --count 2000 --winners scratch/spsa_winners_s8_0.txt \
   --max-workers 4 --repeats 4 --warmup 1 --timeout 10 --log scratch/comparison.log
 ```
@@ -381,7 +384,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - **Data.** The rule of distinct full clue sets makes small squares
   (sizes 5 and 6) non-uniform, favouring rare clue sets, and forbidding duplicate puzzles shifts
   the realised mask means a little above pool / 20; both are documented with
-  numbers in `python_scripts/puzzle_data/README.md`.
+  numbers in `src/python/skyscraper_tools/puzzle_data/README.md`.
 
 ## Fetching and analysing runs
 
@@ -392,9 +395,9 @@ rate-limit and server errors are retried with bounded backoff; downloads replace
 the destination only after success.
 
 ```bash
-python3 python_scripts/analyze_spsa_runs.py --size 8 'scratch/run_s8_*.txt' \
+python3 -m skyscraper_tools.tuning.analyze_spsa_runs --size 8 'scratch/run_s8_*.txt' \
   --json scratch/analysis.json
-python3 -m unittest discover -s python_scripts/tests -v
+python3 -m pytest tests/python
 ```
 
 Analysis uses recorded initial values and groups by size, mode, defaults,
@@ -484,7 +487,7 @@ Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 D3 lookahead is off by default, so its five thresholds and five period-matrix
 entries are outside `strategy` and its subsections; `--mode d3-lookahead`
 sweeps them alone. It is only meaningful once D3 is enabled in `g_probe_depths`
-(`src/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
+(`src/c/parameters/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
 change the search.
 
 The SPSA `--tune-mode strategy` also includes effective depth;
@@ -525,11 +528,11 @@ log path. The JSON includes the seed, parameter order, fixed panels, candidate
 scores, selected values, database identities, the evaluation (variant, budgets,
 penalty, build info, work model hash), timeout counts, source hashes, and
 completion/comparison status.
-Winners can be applied with `python_scripts/apply_winners.py`; sweeps do not
+Winners can be applied with `src/python/skyscraper_tools/tuning/apply_winners.py`; sweeps do not
 change defaults automatically.
 
 Several complete runs of one mode from the same start (for example, different
-seeds) can be combined with `python_scripts/aggregate_runs.py`, which shrinks
+seeds) can be combined with `src/python/skyscraper_tools/tuning/aggregate_runs.py`, which shrinks
 their mean displacement towards the start with positive-part James-Stein and
 writes one winner file plus a JSON report. Displacements are measured in tuning
 coordinates `u` (below) in each optimizer's own step unit: perturbation widths

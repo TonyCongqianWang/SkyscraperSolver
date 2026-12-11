@@ -94,6 +94,47 @@ Run relevant lightweight checks: make, Norminette, native correctness and harnes
 
 Use reviewable commits, no force-push, update existing draft PR #112 with findings. At Phase 1 checkpoint report actual tree, changes, dependency/build boundaries, compatibility decisions, exact commands and results, remaining risks and recommended next phase. Stop; do not automatically proceed to later phases.
 
+## Phase 1 status (checkpoint)
+
+Phase 1 is implemented on this branch; later phases have not started. The
+checkpoint report, with commands and results, is on PR #112.
+
+Layout as implemented:
+
+```text
+include/skyscraper/solver_api.h      # only public header (native ABI)
+src/c/components.mk                  # component membership, read by make and Python
+src/c/{core,parameters,search_control,instrumentation,cli}/
+src/c/interfaces/{python,wasm}/
+src/python/{skyscraper_native,skyscraper_reference,skyscraper_tools}/
+tests/{c,python}/
+scripts/  examples/  docs/
+```
+
+Decisions and known boundaries, deferred where noted:
+
+- Components: CORE, PARAMETERS, SEARCH_CONTROL, INSTRUMENTATION,
+  CLI_FRONTEND, CLI_ENTRY (main.c, cli_env.c), PYTHON_ADAPTER, WASM_ADAPTER.
+  LIBRARY = the first four; CLI = LIBRARY + CLI_FRONTEND + CLI_ENTRY;
+  PYTHON = LIBRARY + PYTHON_ADAPTER; WASM = LIBRARY + CLI_FRONTEND +
+  WASM_ADAPTER. WASM still goes through the CLI front end (argv), as before
+  (Phase 2).
+- search_control/search_timeout.h includes cli/cli_env.h, so every
+  component searches src/c/cli for headers (Phase 2).
+- `make norm` checks the CLI closure (SKY_NORM_DIRS). Exempt, as before
+  the move: include/skyscraper/solver_api.h, the adapters, the harnesses and
+  the generated WORK_TIMEOUT header, which does not pass Norminette (Phase 2
+  or Phase 4 generation).
+- The native Python build writes to src/python/skyscraper_native/build, so
+  the libraries are found from a source checkout or an editable install.
+- The root setup_and_tune.sh is kept as a wrapper for
+  scripts/setup_and_tune.sh; other shell entry points moved to scripts/.
+- puzzle_data's generator hash keeps the virtual prefix
+  python_scripts/puzzle_data/. Edits made by the move changed the hash; the
+  committed databases keep their recorded provenance, and
+  puzzle_bank/tuning_data_generator_relocation.json records the reverse
+  edits that reproduce the historical hash (checked by test_puzzle_data).
+
 ## References
 
 - https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/
