@@ -20,3 +20,6 @@ scratch/
 /obj_work_tuning/
 
 /python_interface/build/
+
+# Binary tuning databases (release assets; see python_scripts/puzzle_data/README.md)
+/puzzle_bank/tuning_data/
