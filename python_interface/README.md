@@ -140,6 +140,9 @@ validate every key and value before applying the complete change.
 `get_default_parameters()` returns the defaults compiled into the library.
 For multiprocessing, initialize a solver per worker. Use the spawn start method
 when the parent is running solver threads.
+`python_scripts/interface_runner.py` provides such a pool, with chunked
+batches, parameter caching, cancellation and NumPy results; see
+`docs/interface-runner.md`.
 
 ## Cancellation and reusable buffers
 
