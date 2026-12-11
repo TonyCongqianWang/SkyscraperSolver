@@ -7,24 +7,25 @@ CLI-era mixing of -s 1 and -s 0 panels is gone.
 
 For each puzzle size the loss is the mean of log((x + shift) / (reference +
 shift)) over the panel, for the time measure x (predicted work seconds or
-native CPU seconds) and for search nodes. Shifts come from spsa_metrics;
+elapsed native seconds) and for search nodes. Shifts come from spsa_metrics;
 references centre the loss at the defaults and do not change its gradient.
 A size group's loss is the SIZE_WEIGHTS-weighted sum of its sizes' losses.
 """
 import math
 
-from spsa_metrics import get_sgm_shifts, mean_log_shifted, shifted_geo_mean, size_group
+from spsa_metrics import (get_sgm_shifts, mean_log_shifted, shifted_geo_mean, size_group,
+                          time_measure)
 
 WORK = "work"
-TIME_NODES = "nodes-time"  # native CPU time + search nodes
+TIME_NODES = "nodes-time"  # elapsed native time + search nodes
 DEFAULT_OBJECTIVE = WORK
-OBJECTIVE_TIME_MEASURE = {WORK: "work", TIME_NODES: "cpu"}
+OBJECTIVE_TIME_MEASURE = {WORK: "work", TIME_NODES: "elapsed"}
 
 DEFAULT_MAX_SOLUTIONS = 2
 MAX_SOLUTIONS_CHOICES = (0, 1, 2)
 
 # SPSA puzzles per iteration. max_solutions=2 solves take a median of about
-# 0.26 ms (size 7), 0.75 ms (size 8) and 1.6 ms (size 9) of CPU with the
+# 0.26 ms (size 7), 0.75 ms (size 8) and 1.6 ms (size 9) elapsed with the
 # defaults, so s8 no longer needs the small batch (32) that -s 0 forced.
 DEFAULT_BATCH_SIZES = {7: 128, 8: 128, 9: 256}
 
@@ -37,15 +38,15 @@ GROUP_SIZES = {7: (5, 6, 7), 8: (8,), 9: (9,)}
 # the group loss is the mean per-puzzle loss of a proportionally drawn panel.
 SIZE_WEIGHTS = {7: {5: 1 / 26, 6: 5 / 26, 7: 20 / 26}, 8: {8: 1.0}, 9: {9: 1.0}}
 
-# (size, max_solutions): {"work": s, "cpu": s, "nodes": n}. For -s 2 these are
+# (size, max_solutions): {"work": s, "elapsed": s, "nodes": n}. For -s 2 these are
 # the shifted geometric means of the defaults on the measured format 3 train sample
 # (with the spsa_metrics shifts), so the loss of the defaults is about zero.
 REFERENCES = {
-    (5, 2): {"work": 0.0015, "cpu": 0.000038, "nodes": 58.0},
-    (6, 2): {"work": 0.0023, "cpu": 0.00015, "nodes": 220.0},
-    (7, 2): {"work": 0.0031, "cpu": 0.00027, "nodes": 190.0},
-    (8, 2): {"work": 0.0050, "cpu": 0.00073, "nodes": 440.0},
-    (9, 2): {"work": 0.0081, "cpu": 0.0016, "nodes": 880.0},
+    (5, 2): {"work": 0.0015, "elapsed": 0.000038, "nodes": 58.0},
+    (6, 2): {"work": 0.0023, "elapsed": 0.00015, "nodes": 220.0},
+    (7, 2): {"work": 0.0031, "elapsed": 0.00027, "nodes": 190.0},
+    (8, 2): {"work": 0.0050, "elapsed": 0.00073, "nodes": 440.0},
+    (9, 2): {"work": 0.0081, "elapsed": 0.0016, "nodes": 880.0},
 }
 _LEGACY_REFERENCES = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.005, 350.0), (0.01, 2000.0)),
@@ -57,18 +58,18 @@ for _size in (5, 6, 7, 8, 9):
             (1, _LEGACY_REFERENCES[size_group(_size)][0]),
             (0, _LEGACY_REFERENCES[size_group(_size)][1])):
         REFERENCES[(_size, _max_solutions)] = {
-            "work": _seconds, "cpu": _seconds, "nodes": _nodes}
+            "work": _seconds, "elapsed": _seconds, "nodes": _nodes}
 
 # nodes-time sweeps score fraction * time + (1 - fraction) * nodes.
 SWEEP_TIME_WEIGHTS = {7: 0.7, 8: 0.64, 9: 0.66}
 
 
-def get_references(size, max_solutions=DEFAULT_MAX_SOLUTIONS, measure="cpu"):
+def get_references(size, max_solutions=DEFAULT_MAX_SOLUTIONS, measure="elapsed"):
     entry = REFERENCES[(int(size), int(max_solutions))]
-    return entry[measure], entry["nodes"]
+    return entry[time_measure(measure)], entry["nodes"]
 
 
-def size_losses(size, max_solutions, seconds, nodes, measure="cpu"):
+def size_losses(size, max_solutions, seconds, nodes, measure="elapsed"):
     """Centred mean-log losses (time, nodes) of one size and their SGMs."""
     time_shift, node_shift = get_sgm_shifts(size, max_solutions, measure)
     time_ref, node_ref = get_references(size, max_solutions, measure)
@@ -89,7 +90,7 @@ def group_weights(group, sizes):
     return {size: weight / total for size, weight in weights.items()}
 
 
-def group_losses(group, max_solutions, by_size, measure="cpu"):
+def group_losses(group, max_solutions, by_size, measure="elapsed"):
     """Aggregate {size: (seconds, nodes)} into weighted (time, nodes) losses.
 
     Returns (time_loss, nodes_loss, per_size) where per_size maps each size to

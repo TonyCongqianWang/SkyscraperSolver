@@ -112,7 +112,8 @@ class TuningInterfaceTests(unittest.TestCase):
         args = spsa_args(objective=TIME_NODES, seed=9)
         result, metadata = self.run_spsa(self.evaluator(TIME_NODES, workers=1), args)
         self.assertEqual(metadata['evaluation']['variant'], 'native_tunable')
-        self.assertEqual(metadata['evaluation']['time_measure'], 'cpu_seconds_setup_plus_solve')
+        self.assertEqual(metadata['evaluation']['time_measure'], 'elapsed_seconds_setup_plus_solve')
+        self.assertEqual(metadata['evaluation']['time_budget_clock'], 'thread CPU (cpu_seconds)')
         self.assertIsNone(metadata['evaluation']['work_model_sha256'])
         self.assertEqual(metadata['objective_mode'], TIME_NODES)
         self.assertEqual(len(result.theta), len(tuning.PARAM_METADATA))
@@ -150,7 +151,7 @@ class TuningInterfaceTests(unittest.TestCase):
     def test_sweep_candidate_evaluation_on_the_interface(self):
         db = self.database()
         panels = sweep.sample_panels({7: db}, [7], {7: 26}, random.Random(3))
-        objective = sweep.PanelObjective(panels, self.evaluator(WORK), WORK, 2)
+        objective = sweep.PanelObjective(panels, self.evaluator(WORK), WORK, 2, names=[PARAMETER])
         values = sweep.default_values()
         start = objective(values, [7])[7]
         self.assertEqual(objective(values, [7])[7], start)  # deterministic

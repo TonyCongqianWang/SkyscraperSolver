@@ -7,14 +7,17 @@ and draw their puzzles from the binary puzzle databases
 (python_scripts/puzzle_data). Nothing here starts solver subprocesses, parses
 CLI output or reads environment variables.
 
-Scoring rules (see SPSA_WORKFLOW.md, "Budgets and timeouts"):
+Scoring rules (see SPSA_WORKFLOW.md, "Budgets, timeouts and failures"):
 
 - work objective: variant work_tunable with the work model set. Each row runs
   with a predicted-work budget (``work_timeout``) and a thread-CPU watchdog
   (``work_watchdog``). Its time is the predicted seconds, intercept +
   counters . seconds_per_count.
 - nodes-time objective: variant native_tunable with timing=True. Each row
-  runs with a CPU budget (``cpu_timeout``); its time is setup_ns + solve_ns.
+  runs with a thread-CPU budget (``cpu_timeout``, the interface's
+  ``cpu_seconds``); its time is setup_ns + solve_ns, the elapsed (monotonic)
+  native time. The workers are pinned to one CPU each to reduce noise. The
+  budget and the measured time use different clocks.
 - A TIMEOUT row is charged ``budget * timeout_penalty`` seconds and its nodes
   at the trip times the penalty. Every timeout is counted and reported.
 - COMPLETE and LIMIT (the max_solutions limit was reached) rows are scored as
@@ -27,6 +30,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import sys
 import warnings
@@ -49,14 +53,32 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
 # defaults under max_solutions=2 the slowest of 26,000 le7, 20,000 s8 and
 # 15,000 s9 format 3 train puzzles predicted 0.0052, 0.010 and 0.32 s of work
-# and took 0.0067, 0.019 and 0.25 s of CPU (see SPSA_WORKFLOW.md), so none
-# timed out: a timeout marks a candidate that made a puzzle about 3x (s9) to
-# 5-10x (le7, s8) slower than the worst default solve.
+# and took 0.0067, 0.019 and 0.25 s of elapsed native time (see
+# SPSA_WORKFLOW.md), so none timed out: a timeout marks a candidate that made a
+# puzzle about 3x (s9) to 5-10x (le7, s8) slower than the worst default solve.
 WORK_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}  # predicted work seconds
-CPU_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # native CPU seconds (nodes-time)
+CPU_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # thread CPU seconds (nodes-time budget)
 DEFAULT_WORK_WATCHDOG = 10.0               # thread CPU seconds per row (work)
 DEFAULT_TIMEOUT_PENALTY = 4.0             # PAR-4
 
+
+def _available_cpus():
+    """Number of CPUs this process may run on: its affinity mask where the OS
+    reports one (os.sched_getaffinity), else os.cpu_count()."""
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            return max(1, len(os.sched_getaffinity(0)))
+        except OSError:
+            pass
+    return os.cpu_count() or 1
+
+
+def effective_work_budget(work_timeout, groups):
+    """The largest per-row work budget of the size groups a run evaluates:
+    work_timeout if given, else the WORK_TIMEOUTS of those groups."""
+    if work_timeout is not None:
+        return float(work_timeout)
+    return max(WORK_TIMEOUTS[group] for group in groups)
 
 
 class BadStatusError(RuntimeError):
@@ -214,7 +236,7 @@ def refs_identity(refs_by_size):
 class Evaluation:
     """Charged per-row scores of one batch under one parameter set."""
     size: int
-    seconds: np.ndarray   # predicted work or CPU seconds; timeouts charged
+    seconds: np.ndarray   # predicted work or elapsed native seconds; timeouts charged
     nodes: np.ndarray     # nodes; timeouts charged nodes at the trip x penalty
     timeouts: int
     limits: int
@@ -266,6 +288,8 @@ class TuningEvaluator:
 
     ``evaluate(batch, parameters)`` runs a PuzzleBatch with the physical
     parameter mapping (None = library defaults) and returns an Evaluation.
+    groups (size groups 7, 8, 9), if given, limits the check that the work
+    watchdog exceeds the work budget to the groups the run evaluates.
     Use it as a context manager or call close().
     """
 
@@ -273,7 +297,7 @@ class TuningEvaluator:
                  work_model=DEFAULT_MODEL, work_timeout=None,
                  work_watchdog=DEFAULT_WORK_WATCHDOG, cpu_timeout=None,
                  main_node_limit=None, timeout_penalty=DEFAULT_TIMEOUT_PENALTY,
-                 library_dir=None, pin_cpus=None):
+                 library_dir=None, pin_cpus=None, groups=None):
         from python_scripts.interface_runner import InterfaceRunner
         if objective not in (WORK, TIME_NODES):
             raise ValueError(f"Unknown tuning objective: {objective}")
@@ -294,9 +318,13 @@ class TuningEvaluator:
             self.watchdog = float(work_watchdog)
             if not math.isfinite(self.watchdog) or self.watchdog <= 0:
                 raise ValueError("work watchdog must be positive and finite")
-            budgets = self.budgets.values() if isinstance(self.budgets, dict) else [self.budgets]
-            if max(budgets) >= self.watchdog:
-                raise ValueError("the work watchdog must exceed the work timeout")
+            if isinstance(self.budgets, dict):
+                budget = max(self.budgets[g] for g in (groups or self.budgets))
+            else:
+                budget = float(self.budgets)
+            if budget >= self.watchdog:
+                raise ValueError(f"the work watchdog ({self.watchdog:g}s) must exceed the "
+                                 f"work budget ({budget:g}s)")
             self.model, self.model_sha256 = load_model(work_model)
             self.model_source = portable_path(work_model)
             self.variant = "work_tunable"
@@ -306,7 +334,7 @@ class TuningEvaluator:
             self.watchdog = None
             self.variant = "native_tunable"
         if pin_cpus is None:
-            pin_cpus = objective == TIME_NODES  # CPU timings: one CPU per worker
+            pin_cpus = objective == TIME_NODES  # elapsed timings: one CPU per worker
         self.runner = InterfaceRunner(self.variant, workers=workers,
                                       library_dir=library_dir, pin_cpus=pin_cpus)
         try:
@@ -346,7 +374,9 @@ class TuningEvaluator:
             "objective": self.objective, "variant": self.variant,
             "max_solutions": self.max_solutions,
             "time_measure": "predicted_work_seconds" if self.objective == WORK
-                            else "cpu_seconds_setup_plus_solve",
+                            else "elapsed_seconds_setup_plus_solve",
+            "time_budget_clock": "predicted work" if self.objective == WORK
+                                 else "thread CPU (cpu_seconds)",
             "time_budget_seconds": budgets,
             "work_watchdog_cpu_seconds": self.watchdog,
             "main_node_limit": self.main_node_limit,

@@ -141,18 +141,20 @@ class SweepTests(unittest.TestCase):
         panels = sweep.sample_panels(self.databases({8: 's8', 9: 's9'}), [8, 9],
                                      {8: 4, 9: 2}, random.Random(5))
         evaluator = FakeEvaluator(lambda batch, _: (0.003, 600) if batch.size == 8 else (0.02, 2000))
-        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2)(values, [8, 9])
-        t8, n8, _, _ = size_losses(8, 2, [0.003] * 4, [600] * 4, 'cpu')
+        names = ['WEIGHT_CELL_CONSTR_RATIO_S8', 'EFFECTIVE_DEPTH_C0']
+        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=names)(
+            values, [8, 9])
+        t8, n8, _, _ = size_losses(8, 2, [0.003] * 4, [600] * 4, 'elapsed')
         self.assertAlmostEqual(results[8]['time'], t8)
         self.assertAlmostEqual(results[8]['nodes'], n8)
         self.assertAlmostEqual(results[8]['score'], .64 * t8 + .36 * n8)
-        t9, n9, _, _ = size_losses(9, 2, [0.02] * 2, [2000] * 2, 'cpu')
+        t9, n9, _, _ = size_losses(9, 2, [0.02] * 2, [2000] * 2, 'elapsed')
         self.assertAlmostEqual(results[9]['score'], .66 * t9 + .34 * n9)
         self.assertEqual((results[8]['rows'], results[9]['rows']), (4, 2))
         self.assertAlmostEqual(sweep.combined_score(results), (results[8]['score'] + results[9]['score']) / 2)
-        # The candidate parameters reach the evaluator as physical values.
-        self.assertEqual(evaluator.calls[0][2], values)
-        work = sweep.PanelObjective(panels, evaluator, 'work', 2)(values, [8])[8]
+        # The swept parameters reach the evaluator as physical values.
+        self.assertEqual(evaluator.calls[0][2], {n: values[n] for n in names})
+        work = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)(values, [8])[8]
         self.assertAlmostEqual(work['score'], size_losses(8, 2, [0.003] * 4, [600] * 4, 'work')[0])
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
@@ -193,14 +195,33 @@ class SweepTests(unittest.TestCase):
                          {5: 2, 6: 10, 7: 40})
         times = {5: .001, 6: .002, 7: .004}
         evaluator = FakeEvaluator(lambda batch, _: (times[batch.size], 100 * batch.size))
-        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2)(sweep.default_values(), [7])[7]
-        time_loss = sum(w * size_losses(s, 2, [times[s]], [100 * s], 'cpu')[0]
+        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[])(
+            sweep.default_values(), [7])[7]
+        time_loss = sum(w * size_losses(s, 2, [times[s]], [100 * s], 'elapsed')[0]
                         for s, w in ((5, 1 / 26), (6, 5 / 26), (7, 20 / 26)))
         self.assertAlmostEqual(result['time'], time_loss)
         self.assertAlmostEqual(result['score'], .7 * time_loss + .3 * result['nodes'])
         self.assertEqual(sorted(call[0] for call in evaluator.calls), [5, 6, 7])
-        self.assertGreater(REFERENCES[(7, 2)]['cpu'], 0)
-        self.assertNotEqual(get_sgm_shifts(5, 2, 'cpu'), get_sgm_shifts(7, 2, 'cpu'))  # per size
+        self.assertGreater(REFERENCES[(7, 2)]['elapsed'], 0)
+        self.assertNotEqual(get_sgm_shifts(5, 2, 'elapsed'),
+                            get_sgm_shifts(7, 2, 'elapsed'))  # per size
+
+    def test_only_swept_parameters_override_the_library_defaults(self):
+        """Unswept parameters are not sent, so they keep the compiled C values,
+        which can differ from the PARAM_METADATA defaults in the last digits."""
+        panels = sweep.sample_panels(self.databases({8: 's8'}), [8], {8: 2}, random.Random(1))
+        evaluator = FakeEvaluator()
+        names = sweep.active_parameters('prune-line')
+        values = sweep.default_values()
+        objective = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)
+        sweep.coordinate_sweep(values, names[:2], [8], objective, random.Random(2), .03,
+                               log=lambda *_: None)
+        self.assertTrue(evaluator.calls)
+        for _, _, parameters in evaluator.calls:
+            self.assertEqual(set(parameters), set(names))
+            self.assertFalse(set(parameters) & FROZEN_PARAMS)
+        with self.assertRaisesRegex(ValueError, 'Unknown parameters'):
+            sweep.PanelObjective(panels, evaluator, names=['NOT_A_PARAMETER'])
 
     def test_math7_main_loads_only_le7_and_dispatches_its_comparison(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:
@@ -318,6 +339,20 @@ class SweepTests(unittest.TestCase):
                                 text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('Compiling', result.stdout)
+
+    def test_wrapper_runs_from_any_directory(self):
+        script = str(ROOT / 'setup_and_tune.sh')
+        with tempfile.TemporaryDirectory() as elsewhere:
+            result = subprocess.run(['bash', script, '--sweep', '--help'], cwd=elsewhere,
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('math8', result.stdout)
+            # Arguments are validated by the tuner before any build.
+            result = subprocess.run(['bash', script, '--size', '8', '--directions', '999'],
+                                    cwd=elsewhere, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('batch size', result.stderr)
+            self.assertNotIn('Building', result.stdout)
 
 
 if __name__ == '__main__':

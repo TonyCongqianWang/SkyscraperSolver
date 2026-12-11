@@ -2,9 +2,13 @@
 # Exit on any error
 set -e
 
-tuner=python_scripts/spsa_tune.py
+# Run from anywhere: the scripts are found relative to this file, while
+# relative paths in the tuner arguments stay relative to the caller's directory.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+tuner="$root/python_scripts/spsa_tune.py"
 if [ "${1:-}" = "--sweep" ]; then
-    tuner=python_scripts/sweep_tune.py
+    tuner="$root/python_scripts/sweep_tune.py"
     shift
     if [ "$#" -eq 0 ]; then
         python3 "$tuner" --help
@@ -21,11 +25,12 @@ if [ "$#" -gt 0 ]; then
     done
     python3 - "$tuner" "$@" <<'PY'
 import importlib.util
+import os
 import sys
 
 sys.argv[0] = sys.argv.pop(1)
 spec = importlib.util.spec_from_file_location("tuner", sys.argv[0])
-sys.path.insert(0, "python_scripts")
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.parse_args()
@@ -35,7 +40,7 @@ fi
 # Tuning runs on the Python interface (python_interface/): no CLI binaries,
 # parameter-override builds or instrumented solvers are needed.
 echo "=== Building the Python interface libraries ==="
-python3 python_interface/build.py
+python3 "$root/python_interface/build.py"
 
 echo "=========================================================="
 echo "Setup Complete!"

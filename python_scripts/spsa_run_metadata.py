@@ -4,8 +4,11 @@ import json
 from pathlib import Path
 import subprocess
 import platform
+import sqlite3
 import sys
 from datetime import datetime, timezone
+
+import numpy
 
 from param_metadata import FROZEN_PARAMS, param_scale
 from tuning_objective import DEFAULT_BATCH_SIZES
@@ -72,6 +75,8 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
         'tracked_worktree_dirty': bool(status) if status is not None else None,
         'source_sha256': sources,
         'python_version': sys.version,
+        'numpy_version': numpy.__version__,
+        'sqlite_version': sqlite3.sqlite_version,
         'platform': platform.platform(),
         'config': {key: _json_compatible(value) for key, value in
                    vars(args).items() if key != 'log'},
@@ -81,6 +86,8 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
         'defaults': {row[0]: row[3] for row in parameters},
         'initial_parameters': initial_parameters,
         'active_parameters': sorted(active_names),
+        # perturb_scale and scale are read back by aggregate_runs.py, so
+        # runs stay comparable after either changes in param_metadata.py.
         'parameter_metadata': [
             {'name': name, 'min': low, 'max': high, 'default': default,
              'type': kind.__name__, 'perturb_scale': scale,

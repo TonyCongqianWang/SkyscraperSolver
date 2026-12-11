@@ -5,8 +5,10 @@ Both arms run on the same native_tunable library: the baseline with the
 compiled-in defaults, the optimized arm with ``parameters=tuned``. Puzzles
 come from a puzzle database split (val by default). Each comparison runs
 balanced AB/BA rounds with warmup, times every row with timing=True
-(setup + solve CPU nanoseconds) under a cpu_seconds timeout, charges
-timeouts ``timeout * penalty`` and writes every row to a JSONL file.
+(setup_ns + solve_ns, elapsed monotonic native time; the workers are pinned to
+one CPU each to reduce noise) under a cpu_seconds timeout, which counts thread
+CPU time (a different clock), charges timeouts ``timeout * penalty`` and
+writes every row to a JSONL file.
 
     python python_scripts/compare_performance.py --size 9 --winners scratch/spsa_winners_s9_0.txt
     python python_scripts/compare_performance.py --database puzzle_bank/tuning_data/le7.sqlite \\
@@ -36,9 +38,10 @@ from comparison_statistics import (DEFAULT_TIMEOUT, DEFAULT_TIMEOUT_PENALTY,  # 
 from param_metadata import PARAM_METADATA, FROZEN_PARAMS  # noqa: E402
 from spsa_metrics import get_sgm_shifts, shifted_geo_mean, size_group  # noqa: E402
 from tuning_objective import DEFAULT_MAX_SOLUTIONS, MAX_SOLUTIONS_CHOICES  # noqa: E402
-from tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, database_identity,  # noqa: E402
-                                 database_path, load_model, model_coefficients,
-                                 open_database, refs_identity, sample_panel)
+from tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, _available_cpus,  # noqa: E402
+                                 database_identity, database_path, load_model,
+                                 model_coefficients, open_database, refs_identity,
+                                 sample_panel)
 
 DEFAULT_COUNT = 2000          # puzzles per comparison database (spread over its sizes)
 DEFAULT_SUBSET_SEED = 0       # fixed: every run compares on the same subset
@@ -102,7 +105,7 @@ def work_prediction_report(work, batch, tuned_parameters, label, log_print, reco
         report['shifted_geo_mean_seconds'] = {'Baseline': base, 'Optimized': tuned}
         report['change_pct'] = (tuned / base - 1.0) * 100 if base > 0 else None
         change = report['change_pct']
-        log_print(f"Predicted work (48-counter model, not CPU time): Baseline={base:.8g}s, "
+        log_print(f"Predicted work (48-counter model, not measured time): Baseline={base:.8g}s, "
                   f"Optimized={tuned:.8g}s, change="
                   f"{'n/a' if change is None else f'{change:+.3f}%'}; "
                   f"pairs={len(pairs)}/{len(batch)}; failures={report['failures']}")
@@ -119,12 +122,13 @@ def evaluate_set(runner, batch, label, tuned_parameters=None, log_print=print, r
     validate_policy(timeout, timeout_penalty, win_tolerance)
     if repeats < 1 or repeats % 2:
         raise ValueError('repeats must be a positive even number for AB/BA balance')
-    shifts = get_sgm_shifts(batch.size, max_solutions, 'cpu')
+    shifts = get_sgm_shifts(batch.size, max_solutions, 'elapsed')
     log_print(f"\nEvaluating {label} ({len(batch)} puzzles, size {batch.size}, "
               f"max_solutions={max_solutions})...")
     log_print(f"SGM shifts: time={shifts[0]:g}s, nodes={shifts[1]:g}; "
               f"workers={runner.workers}, repeats={repeats}, warmup={warmup}")
-    log_print(f"CPU timeout={timeout:g}s; timeouts charged {timeout_penalty:g} × limit "
+    log_print(f"Time: elapsed native setup + solve; thread-CPU timeout={timeout:g}s; "
+              f"timeouts charged {timeout_penalty:g} × limit "
               f"({timeout * timeout_penalty:g}s); win tolerance={win_tolerance:.0%}")
     parameters = {'Baseline': None, 'Optimized': tuned_parameters or None}
     work_report = None
@@ -287,7 +291,8 @@ def parse_args(argv=None):
     parser.add_argument('--warmup', type=int, default=1,
                         help='Unmeasured rows per worker before each measured batch')
     parser.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT,
-                        help=f'Per-puzzle CPU limit in seconds (default: {DEFAULT_TIMEOUT:g})')
+                        help='Per-puzzle thread-CPU limit in seconds; times are elapsed '
+                             f'native time (default: {DEFAULT_TIMEOUT:g})')
     parser.add_argument('--timeout-penalty', type=float, default=DEFAULT_TIMEOUT_PENALTY,
                         help='Timeout runtime multiplier (default: 4, PAR-4)')
     parser.add_argument('--win-tolerance', type=float, default=DEFAULT_WIN_TOLERANCE,
@@ -316,12 +321,21 @@ def parse_args(argv=None):
 
 
 def main(argv=None):
-    from python_scripts.interface_runner import InterfaceRunner
     args = parse_args(argv)
+    try:
+        return _main_impl(args)
+    except (FileNotFoundError, ValueError) as error:
+        print(f'{Path(__file__).name}: error: {error}', file=sys.stderr)
+        return 2
+
+
+def _main_impl(args):
+    from python_scripts.interface_runner import InterfaceRunner
     tuned = None
     if args.winners:
         print(f'Loading tuned parameters from: {args.winners}')
         tuned = load_winners(args.winners)
+    workers = min(args.max_workers, _available_cpus())
     with ExitStack() as stack:
         db = stack.enter_context(open_database(args.database))
         if args.size is not None and args.size not in db.sizes:
@@ -329,8 +343,8 @@ def main(argv=None):
             return 2
         tasks = database_tasks(db, args.split, args.count, args.seed, args.size)
         runner = stack.enter_context(InterfaceRunner(
-            'native_tunable', workers=args.max_workers, pin_cpus=args.pin_cpus))
-        work = (open_work_prediction(stack, args.max_workers, args.work_model)
+            'native_tunable', workers=workers, pin_cpus=args.pin_cpus))
+        work = (open_work_prediction(stack, workers, args.work_model)
                 if args.report_work_prediction else None)
         reports = run_comparison(
             runner, tasks, tuned, log_path=args.log, repeats=args.repeats, warmup=args.warmup,
