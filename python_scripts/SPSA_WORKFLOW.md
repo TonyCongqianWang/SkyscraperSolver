@@ -1,36 +1,179 @@
 # SPSA runs and comparisons
 
-The tuner and comparison script share `spsa_metrics.py`. Training shifts remain:
+SPSA (`spsa_tune.py`), the coordinate sweep (`sweep_tune.py`) and the
+post-tuning comparison (`compare_performance.py`) all run puzzles through the
+Python interface (`python_interface/`, driven by
+`python_scripts/interface_runner.py`). There are no solver subprocesses, no
+per-puzzle process start-ups, no CLI text parsing and no parameter environment
+variables: parameters go to the library as a physical `{name: value}` mapping
+in each `InterfaceRunner.run(parameters=...)` call.
 
-| Size | Mode | Time shift (seconds) | Node shift |
-|---|---|---:|---:|
-| 7 | Single | 0.002 | 100 |
-| 7 | Enumeration | 0.005 | 1,000 |
-| 8 | Single | 0.2 | 10,000 |
-| 8 | Enumeration | 2.0 | 100,000 |
-| 9 | Both | 1.0 | 120,000 |
+## Setup
 
-For a reproducible sampling and perturbation sequence, pass `--seed`:
+1. Build the interface libraries (all four variants, about a minute):
+
+   ```bash
+   python3 python_interface/build.py
+   ```
+
+   `./setup_and_tune.sh [tuner arguments]` does the same build and then runs
+   the tuner; `./setup_and_tune.sh --sweep ...` runs the sweep.
+
+2. Get the puzzle databases `puzzle_bank/tuning_data/{le7,s8,s9}.sqlite`.
+   Download the release assets listed in
+   `puzzle_bank/tuning_data_manifest.json`, or generate them (see
+   `python_scripts/puzzle_data/README.md`):
+
+   ```bash
+   for group in le7 s8 s9; do
+     nice python -m python_scripts.puzzle_data generate --group $group \
+         --output puzzle_bank/tuning_data/$group.sqlite --workers 4
+   done
+   ```
+
+   `--data-dir` points the tuners at another directory, and
+   `spsa_tune.py --database PATH` at one file. A missing database fails at
+   start-up with the command to generate it.
+
+## Running
 
 ```bash
 python3 python_scripts/spsa_tune.py --size 8 --tune-mode math \
-  --iterations 500 --lr 0.0001 --seed 42 --directions 4 --log scratch/tune.log
+  --iterations 500 --seed 42 --log scratch/tune_s8.log
+python3 python_scripts/spsa_tune.py --size 7 --nodes-time --iterations 500 --seed 42
+python3 python_scripts/sweep_tune.py --mode math9 --seed 42
+python3 python_scripts/compare_performance.py --size 8 \
+  --winners scratch/spsa_winners_s8_0.txt --log scratch/comparison_s8.log
 ```
 
-Without `--seed`, the tuner generates one and records it. Timing still depends on
-the machine and system load. Each winner has an adjacent JSON sidecar containing
-mode, seed, defaults, projected initial values, active parameters, optimizer
-settings, revision, source/binary hashes, and hashes/counts of the loaded datasets.
-Metadata starts as incomplete and is marked complete with the final winner.
-Winner text files (including intermediate checkpoints) contain only parameters
-actually tuned for the selected mode and size; frozen parameters are excluded.
-Active parameters whose final value happens to equal their start value are still
-included. The JSON sidecar retains full defaults and initial values for provenance.
-The final console/log table shows each tuned parameter's projected starting value,
-final SWA value and absolute change in physical units (rounded for integer settings).
-The sensitivity table also reports that absolute change and includes only tuned
-parameters.
-Training uses mean log((value + shift) / (reference + shift)) for each time/node term, preserving the existing mode weights and separate time/node gradient normalization, clipping and momentum. The shifted geometric means remain the comparison metrics. Final SPSA winners use SWA over at most the last 10 iterations. Training uses PAR-4 time charging (40 scored seconds for a 10-second timeout or subprocess failure) in both stdin and standalone modes, matching the default post-tuning comparison timeout policy; the legacy 100,000-node fallback remains for training failures.
+`--size 7` tunes the le7 group (sizes 5, 6 and 7), `--size 8` and `--size 9`
+the s8 and s9 groups. Pass `--seed` for a reproducible run; without it the
+tuner draws a seed and records it. The seed fixes the training panels and the
+perturbation sequence. With the default work objective it fixes the whole run,
+since predicted work does not depend on timing or load. `--max-workers N`
+(default 4, capped at the CPU count) sets the runner's worker processes.
+
+## Training data
+
+Each SPSA iteration draws `--batch-size` puzzles (default 128 for le7 and s8,
+256 for s9) from the database's `train` split with `PuzzleDatabase.sample`.
+For le7 the batch is split over sizes 5, 6 and 7 in the database's 1:5:20
+ratio (largest remainder), and each size runs in its own `runner.run` call.
+The sweep draws one fixed panel per group at the start of the pass
+(`--s7-panel 2048`, `--s8-panel 1024`, `--s9-panel 2048`) and records the
+references (square id, mask index) of every panel in its sidecar. The draw
+uses NumPy generators seeded from the run's `random.Random(--seed)`, so the
+same seed and database give the same puzzles. Symmetry augmentation is gone:
+the database already holds many masks of each Latin square.
+
+## Objective
+
+The primary objective is `max_solutions=2`: find a solution and prove it
+unique (the CLI's `-s 2`). Almost every database puzzle has a random clue mask
+and therefore two or more solutions; they end with status LIMIT after the
+second solution, which is a normal, scored result. `--max-solutions 0` (full
+enumeration) and `--max-solutions 1` stay available; `--enumeration-only` is
+an alias for `--max-solutions 0`. The CLI-era mixing of single-solution and
+enumeration panels (and their mode weights) is gone.
+
+Two objectives share the loss code in `tuning_objective.py`:
+
+| Objective | Flag | Library variant | Time measure |
+|---|---|---|---|
+| work (default) | — | `work_tunable` | predicted seconds: model intercept + counters · coefficients |
+| nodes-time | `--nodes-time` | `native_tunable` | CPU seconds, `setup_ns + solve_ns` (thread CPU time) |
+
+For each puzzle size the loss of a measure `x` is
+`mean(log((x + shift) / (reference + shift)))` over the batch, for the time
+measure and for search nodes. The work objective optimizes the time loss
+alone. Nodes-time keeps SPSA's separate time and node gradients
+(normalization, clipping and momentum); the sweep blends
+`w × time + (1 − w) × nodes` with `w` = 0.70 (le7), 0.64 (s8) and 0.66 (s9).
+The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/26, 5/26 and
+20/26, the database ratio, so it equals the mean per-puzzle loss of a
+proportionally drawn panel. Final SPSA winners use SWA over at most the last
+10 iterations.
+
+Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
+parsing, the initial propagation) depends on the tuned parameters too, and
+leaving it out would hide setup costs that the defaults pay. The workers are
+pinned to one CPU each for these timings.
+
+Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
+and `tuning_objective.py`. For `max_solutions=2` they come from one
+measurement of the defaults on train-split samples of the three databases
+(le7 about 26,000 puzzles in the 1:5:20 ratio, 20,000 size 8, 15,000 size 9;
+two workers, no budget): the shift is the median and the reference the
+shifted geometric mean at that shift, rounded to two figures, so each loss
+starts near zero.
+
+| Size | Work median / SGM (s) | CPU median / SGM (s) | Nodes median / SGM | Work max (s) |
+|---|---:|---:|---:|---:|
+| 5 | 0.00155 / 0.00153 | 0.000042 / 0.0000455 | 63 / 65 | 0.0017 |
+| 6 | 0.00232 / 0.00234 | 0.000115 / 0.000132 | 222 / 250 | 0.0043 |
+| 7 | 0.00352 / 0.00329 | 0.000271 / 0.000257 | 381 / 271 | 0.0050 |
+| 8 | 0.00570 / 0.00560 | 0.000812 / 0.000836 | 759 / 676 | 0.0088 |
+| 9 | 0.00897 / 0.00903 | 0.00177 / 0.00184 | 1,171 / 1,261 | 0.45 |
+
+Predicted work includes the model's 0.5 ms intercept, so it is several times
+the measured CPU time on these short solves; only ratios matter for the loss.
+`max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
+for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
+1 s / 120,000) until they are measured on the databases.
+
+## Budgets, timeouts and failures
+
+Every puzzle runs under a budget:
+
+| Group | `--work-timeout` (predicted s) | `--cpu-timeout` (CPU s) |
+|---|---:|---:|
+| le7 | 0.05 | 0.05 |
+| s8 | 0.1 | 0.1 |
+| s9 | 1.0 | 1.0 |
+
+The defaults are 8 to 11 times the slowest measured le7 and s8 default solve
+(work or CPU) and 2.2 (work) or 3.8 (CPU) times the slowest s9 one, so no
+default solve timed out; they bound
+the cost of a bad candidate without biting on normal ones. A TIMEOUT row is
+charged `budget × --timeout-penalty` (default 4, PAR-4) seconds and its nodes
+at the trip × the penalty, and is counted: the log reports timeouts per
+iteration, and the sidecar keeps per-iteration and total counts.
+`--main-node-limit N` adds a main-search node budget; a trip is also a
+charged TIMEOUT.
+
+The work objective's budget is the library's `work_seconds` check of the
+predicted value. A thread-CPU watchdog (`--work-watchdog`, default 10 s, which
+must exceed the work budget) stops runaway rows; a watchdog trip before the
+work budget is a measurement failure, not a score, and stops the run with an
+error that names the flags to change.
+
+Rows with any other status stop the run: INVALID, ERROR and CANCELLED raise
+with the offending (square id, mask index) references. LIMIT (the
+`max_solutions` count was reached) is a complete result and is scored.
+
+## Sidecars
+
+Each winner file has a JSON sidecar (schema version 2) written when the run
+starts and marked complete with the final winner. It records the seed, the
+config, defaults, initial and active parameters, the database identity (group,
+format version, generator seed and commit, creation time, path, bytes,
+SHA-256), the objective (`objective_mode`, `max_solutions`, shifts,
+references and size weights per size), the evaluation (variant, budgets,
+watchdog, node limit, penalty, workers, library `build_info`, work model
+SHA-256 and source), per-iteration row/timeout/LIMIT counts and
+`timeouts_total`, source hashes, and the comparison status and summary paths.
+`analyze_spsa_runs.py` and `aggregate_runs.py` read these and the older
+CLI-era sidecars alike.
+
+Winner text files (including intermediate checkpoints) contain only the
+parameters tuned for the selected mode and size; frozen parameters are
+excluded. Active parameters whose final value equals their start are still
+included. The final console/log table shows each tuned parameter's projected
+starting value, final SWA value and absolute change in physical units
+(rounded for integer settings). The sensitivity table also reports that
+absolute change and includes only tuned parameters.
+
+## Directions and sensitivity
 
 The tuner defaults to four perturbation pairs per iteration; `--directions N`
 controls this, and `--directions 1` retains the original single-pair sampling
@@ -39,51 +182,71 @@ with the same instances evaluated at its plus/minus perturbations. For a
 power-of-two number of active parameters, Hadamard directions are exactly
 orthogonal when the requested count does not exceed that number. Otherwise
 independent randomized sign vectors are used. The requested direction count
-must not exceed the batch size. Each iteration evaluates only the paired perturbations. The progress log reports gradient norms from those probes.
+must not exceed the batch size. Each iteration evaluates only the paired
+perturbations. The progress log reports gradient norms from those probes.
 
 For two or more directions, sensitivity reports the average across iterations
 of the absolute *combined* raw gradient (after directional averaging, before
-clipping and momentum). One direction reports N/A for sensitivity, while still showing absolute parameter
-changes; a single SPSA pair cannot distinguish per-parameter absolute sensitivity.
+clipping and momentum). One direction reports N/A for sensitivity, while still
+showing absolute parameter changes; a single SPSA pair cannot distinguish
+per-parameter absolute sensitivity.
 
-Post-tuning comparisons honor `--max-workers` and `--no-stdin`. By default they
-run two rounds, baseline/optimized followed by optimized/baseline, with one
-unmeasured warmup instance per worker per arm. This doubles measured comparison
-work compared with the old single round. Adjust with `--comparison-repeats`
-(a positive even number) and `--comparison-warmup`. The per-instance comparison
-limit defaults to **10 seconds**, configurable with `--comparison-timeout`.
-`--comparison-timeout-penalty` defaults to 4 and
-`--comparison-win-tolerance` to 0.10. Training still applies a 10-second per-instance runtime limit, but now scores timeouts at 40 seconds by default (PAR-4).
+## Post-tuning comparison
 
-For a standalone comparison:
+Unless `--no-compare` is given, SPSA and the sweep compare the tuned
+parameters with the library defaults on one `native_tunable` runner
+(`timing=True`, workers pinned, time = `setup_ns + solve_ns`) on:
+
+- the first 10% of the training puzzles the run drew (capped at
+  `--comparison-count`), per size, and
+- a `val`-split subset of `--comparison-count` puzzles (default 2,000, spread
+  over the group's sizes) drawn with `--comparison-seed` (default 0), so every
+  run of a group compares on the same subset.
+
+The comparison runs balanced rounds, baseline/optimized and then
+optimized/baseline (`--comparison-repeats`, a positive even number, default
+2), each arm preceded by an unmeasured warmup of
+`--comparison-warmup × workers` puzzles (default 1). Each puzzle has a
+`cpu_seconds` limit of `--comparison-timeout` (default 10 s); timeouts are
+charged `--comparison-timeout-penalty × limit` (default 4, PAR-4) and do not
+invalidate the comparison. `--comparison-win-tolerance` defaults to 0.10.
+`--report-work-prediction` adds a predicted-work comparison on a
+`work_tunable` runner. The final winner is saved before the comparison, so a
+comparison failure does not discard completed tuning.
+
+For a standalone comparison give a database (or a size, which selects
+`<data-dir>/<group>.sqlite`), a split and optionally a size and a winners
+file:
 
 ```bash
-python3 python_scripts/compare_performance.py --size 8 \
-  --winners scratch/spsa_winners_s8_0.txt --max-workers 4 \
-  --repeats 4 --warmup 1 --timeout 10 --timeout-penalty 4 \
-  --win-tolerance 0.10 --log scratch/comparison.log
+python3 python_scripts/compare_performance.py --database puzzle_bank/tuning_data/s8.sqlite \
+  --split val --count 2000 --winners scratch/spsa_winners_s8_0.txt \
+  --max-workers 4 --repeats 4 --warmup 1 --timeout 10 --log scratch/comparison.log
 ```
 
-The standalone baseline uses `--baseline`. With winners and no `--tunable`, the
-tuned side is a temporary build of the current `src/` that reads parameter
-overrides from the environment; a plain `make` build compiles the parameters in
-and ignores them. Post-tuning comparisons use that override build on both sides
-with default versus tuned environments. Baseline environments exclude inherited
-parameter overrides. Use the same binary without overrides for an A/A control.
-`--no-use-stdin` selects the subprocess-per-instance mode.
+Flags: `--database`, `--data-dir`, `-s/--size {5..9}`, `--split
+{train,val,benchmark}` (default `val`), `--count` (2000), `--seed` (0),
+`-w/--winners` (`#define NAME VALUE` lines; without it the defaults are
+compared with themselves, an A/A control), `--max-solutions` (2), `-l/--log`,
+`--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),
+`--timeout-penalty` (4), `--win-tolerance` (0.10), `--records`,
+`--report-work-prediction`, `--work-model` and `--no-pin-cpus`.
 
 Each comparison writes per-instance JSONL and a JSON summary alongside its log
-(or to `scratch/` if no log is supplied). `--records` selects the standalone JSONL
-path. Records include dataset label, input index/clue, round, evaluation order,
-arm, time, nodes, status and solution count when available. Summary tables show
-median per-round metrics, median paired percentage changes and their ranges.
-Timeouts are normal benchmark outcomes and do not invalidate a comparison.
-Timing summaries include every instance, assigning each timeout `penalty × limit`
-seconds: by default **40 seconds (PAR-4)**. Raw elapsed time and status are preserved
-alongside `scored_seconds`, timeout and penalty in JSONL. The timing shift is
-applied after charging timeouts. Errors, missing/misaligned records and differing
-known solution counts still invalidate the comparison and cause a nonzero exit.
-A successful-versus-timeout pair cannot be checked for matching solution counts.
+(or to `scratch/` if no log is supplied). `--records` selects the standalone
+JSONL path. Records include the dataset label, row index, square id and mask
+index, round, evaluation order, arm, time, nodes, main nodes, status, raw
+interface status, solution count and worker. The summaries also record the
+database identity, split, subset seed and refs hash, `max_solutions` and the
+library `build_info`. Summary tables show median per-round metrics, median
+paired percentage changes and their ranges. Timing summaries include every
+instance, assigning each timeout `penalty × limit` seconds. Raw time and status
+are preserved alongside `scored_seconds`, timeout and penalty in JSONL. The
+timing shift (the CPU shift of the size and `max_solutions`) is applied after
+charging timeouts. Errors (INVALID, ERROR, CANCELLED), misaligned records and
+differing solution counts invalidate the comparison and cause a nonzero exit.
+A successful-versus-timeout pair cannot be checked for matching solution
+counts.
 
 Node summaries use only pairs completed by both solvers within each round; their
 sample counts are printed. A timeout has no trustworthy final node count, so no
@@ -110,9 +273,27 @@ our PAR-4 multiplier is an explicit policy choice, not a universal benchmark
 standard. Balanced repeated comparisons retain timing variability, consistent
 with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles/26992650628369-How-can-I-make-accurate-comparisons).
 
-The current C stdin protocol reports nodes but no solution count; its records
-therefore contain `solutions: null`. Use subprocess mode or
-`verify_consistency.py` to check counts.
+## What changed from the CLI flow
+
+- Execution: one persistent `InterfaceRunner` per run replaces per-puzzle
+  solver subprocesses, the stdin protocol and the environment-override build.
+  `--no-stdin`, `--no-use-stdin`, `--baseline` and `--tunable` are gone, as
+  is the instrumented tuning solver build (`build_tuning_solver`).
+- Data: SQLite databases with train/val/benchmark splits replace the
+  `puzzle_bank/spsa_datasets/*.txt` banks and symmetry augmentation.
+- Objective: `max_solutions=2` replaces the -s 1 / -s 0 mixture and its mode
+  weights; shifts and references are measured for it; le7 sizes are weighted
+  1:5:20.
+- Budgets: per-group work and CPU budgets (milliseconds to a second) replace
+  the 10-second training limit and the 100,000-node failure fallback.
+  INVALID/ERROR rows stop the run instead of being charged.
+- Sweep panel flags: `--s7-panel`, `--s8-panel`, `--s9-panel` replace
+  `--s7-single`, `--s7-enumeration`, `--s8-single`, `--s8-enumeration` and
+  `--s9-single`.
+- Comparison: a val subset of the database (seed 0) replaces the full
+  validation text files; the standalone CLI takes a database, split and size.
+
+## Fetching and analysing runs
 
 Fetch winners with the existing `fetch_kaggle_runs.py` commands. Adjacent JSON
 metadata is downloaded automatically, and multiple winners in a version receive
@@ -127,7 +308,9 @@ python3 -m unittest discover -s python_scripts/tests -v
 ```
 
 Analysis uses recorded initial values and groups by size, mode, defaults,
-datasets, sources and optimizer settings; seeds may differ within a cohort.
+datasets, sources, the objective (objective, max_solutions, budgets, penalty)
+and optimizer settings; seeds may differ within a cohort. Keys missing from
+CLI-era sidecars read as empty, so those runs still group together.
 Legacy downloads can use a sibling historical `param_metadata.py` snapshot
 (parsed without executing it), plus the fetch manifest for mode. Otherwise the
 analyzer explicitly labels its current-defaults fallback as unverified.
@@ -160,7 +343,6 @@ signal-to-spread labels remain descriptive heuristics, not significance decision
 
 Method references: [exact binomial test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/binom.test.html)
 and [Holm adjustment](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html).
-
 ## Single-parameter sweeps
 
 Use `--sweep` as the **first** wrapper argument to select the coordinate-sweep
@@ -230,30 +412,27 @@ can merge candidates; the script evaluates each distinct value once. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
 
-The fixed, randomly subsampled training panels contain 2,048 le7 single-solution
-instances and 512 le7 enumeration instances for `math7`, or 1,024 size-8
-single-solution instances, 64 size-8 enumeration instances, and 2,084 size-9
-single-solution instances. A math sweep loads only its own size. Each clue's
-sampled symmetry is held fixed throughout the pass, and the sampled source
-indices and transformed clues are recorded. `--s7-single`, `--s7-enumeration`,
-`--s8-single`, `--s8-enumeration`
-and `--s9-single` can override these counts; undersized banks fail explicitly.
+The fixed training panels hold `--s7-panel` (2,048) le7, `--s8-panel` (1,024)
+size-8 and `--s9-panel` (2,048) size-9 puzzles from the databases' `train`
+splits, drawn once per pass from the seed; the le7 panel is split 1:5:20 over
+sizes 5, 6 and 7. A math sweep loads only its own group. The sidecar records
+each panel's references (square id, mask index) and their hash.
 
-The evaluator reuses SPSA's shifted-log losses and training timeout scoring.
-The le7 objective uses `0.5 × single mean + 1.5 × enumeration mean` for each
-loss (25% single / 75% enumeration, matching size 8), with a 70% time / 30% node
-blend. Its shifts and reference scales remain the same as SPSA's le7 objective.
-Size 8 retains `0.5 × single mean + 1.5 × enumeration mean` for each loss,
-then combines `0.64 × time loss + 0.36 × node loss`. Size 9 combines
-`0.66 × time loss + 0.34 × node loss`. Shared-parameter sweeps give the two
-resulting size objectives equal weight. These fixed time/node weights approximate
-recent SPSA gradient normalization. Cached current scores supply the no-move
-candidate; only affected sizes are re-evaluated.
+The evaluator is the SPSA one: the same objective (`work` by default,
+`--nodes-time`), `--max-solutions`, budgets, watchdog, node limit and timeout
+penalty. A group's score is its time loss for the work objective, or
+`w × time loss + (1 − w) × node loss` with `w` = 0.70 (le7), 0.64 (s8) and
+0.66 (s9) for nodes-time. Shared-parameter sweeps give the evaluated groups
+equal weight. Cached current scores supply the no-move candidate; only
+affected groups are re-evaluated. Timeouts and scored rows are counted in the
+sidecar (`timeouts_total`, `evaluated_rows`).
 
 Unique sparse winners, progress logs and JSON provenance/checkpoints are written
 under `scratch/sweep_winners_<mode>_<index>.*` by default. `--log` selects a progress
 log path. The JSON includes the seed, parameter order, fixed panels, candidate
-scores, selected values, source/binary hashes, and completion/comparison status.
+scores, selected values, database identities, the evaluation (variant, budgets,
+penalty, build info, work model hash), timeout counts, source hashes, and
+completion/comparison status.
 Winners can be applied with `python_scripts/apply_winners.py`; sweeps do not
 change defaults automatically.
 
@@ -271,13 +450,13 @@ records; sidecars from before scales were recorded were linear. A mode that
 mixes sweep and SPSA runs, or runs with different scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
-Without `--no-compare`, the script invokes the same training-first-10% and full
-validation comparisons as SPSA, for each applicable size. Math7 compares both
-solution modes on le7 training and validation sets. Size 8 compares both
-solution modes; size 9 compares single-solution mode. Shared sweeps use separate
-`_s8` and `_s9` comparison filenames. Comparison repeats, warmup, timeout and
-penalty flags match SPSA. The final winner is saved before comparison, so a
-comparison failure does not discard completed tuning.
+Without `--no-compare`, the sweep runs the post-tuning comparison of each
+swept group (see [Post-tuning comparison](#post-tuning-comparison)): the
+first 10% of its training panel and the seeded val subset. Shared sweeps use
+separate `_s8` and `_s9` comparison filenames. Comparison repeats, warmup,
+timeout, penalty, count and seed flags match SPSA. The final winner is saved
+before the comparison, so a comparison failure does not discard completed
+tuning.
 
 
 ## Parameter scales and frozen parameters
