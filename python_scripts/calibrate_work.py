@@ -1,40 +1,49 @@
 #!/usr/bin/env python3
-"""Reproducible issue #72 work-counter calibration; Python standard library only."""
+"""Reproducible issue #72 work-counter calibration on the Python interface.
+
+Puzzles come from the train split of the binary puzzle databases
+(python_scripts/puzzle_data). Every puzzle is measured under the same
+parameter configurations with three library variants of the interface
+(python_scripts/interface_runner.py):
+
+- native_tunable, timing=True: native runtime (setup_ns + solve_ns);
+- work_tunable, work=True: the 48 deterministic work counters;
+- work_timing_tunable, micro=True: the same counters plus sampled section
+  timing, for one configuration of each antithetic pair.
+
+The pooled and per-size models are then fitted and exported in the compact
+model format. No subprocesses, no CLI text and no environment variables are
+involved. See docs/work-calibration.md.
+"""
 import argparse
 import hashlib
-import heapq
 import json
 import math
 import os
 import platform
-import shutil
-import warnings
-from pathlib import Path
 import random
-import re
 import statistics
-import subprocess
 import sys
-import tempfile
-import threading
 import time
+from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from symmetry import canonize_nums
-from work_collinearity import analyze_and_merge, collapse_row
-from work_ranking import ranking_diagnostics
-from work_model_export import export_compact_model, export_collinearity
-from param_metadata import PARAM_METADATA, PARAMETER_MAPPING, get_active_param_names
-from work_section_plausibility import parse_micro_lines, summarize_plausibility
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+for _path in (Path(__file__).resolve().parent, ROOT):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+from work_collinearity import analyze_and_merge, collapse_row  # noqa: E402
+from work_ranking import ranking_diagnostics  # noqa: E402
+from work_model_export import export_compact_model, export_collinearity  # noqa: E402
+from param_metadata import (  # noqa: E402
+    PARAM_CONSTRAINTS, PARAM_METADATA, PARAMETER_MAPPING, from_unit,
+    get_active_param_names, to_unit)
+from work_section_plausibility import (  # noqa: E402
+    micro_sections_from_array, summarize_plausibility)
+
 SCHEMA = "v1"
-DEFAULT_DATASETS = (
-    "puzzle_bank/spsa_datasets/le7_train.txt",
-    "puzzle_bank/spsa_datasets/size8_train.txt",
-    "puzzle_bank/spsa_datasets/size9_train.txt",
-)
-COUNTER_RE = re.compile(r"^WORK_COUNTERS (v\d+) (.+)$", re.MULTILINE)
 COUNTER_NAMES = (
     "setup_cell", "setup_cache_slot", "cache_state_copy", "cache_pair_copy",
     "cache_pair_copy_call", "cache_build_candidate", "compact_check", "compact_move",
@@ -55,108 +64,211 @@ COUNTER_NAMES = (
 )
 CALIBRATION_PERTURB = 0.03
 CALIBRATION_RADIUS = 4.0
+# Sizes and the database group that holds each (le7 also holds sizes 5
+# and 6, which calibration never used).
+SIZE_GROUPS = {7: "le7", 8: "s8", 9: "s9"}
+DEFAULT_SIZES = (7, 8, 9)
+DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
+# Per-row thread-CPU budgets (seconds) of every solve; a row that runs out
+# reports TIMEOUT and its puzzle is excluded from the fit.
 DEFAULT_CPU_LIMITS = {7: 2.0, 8: 2.0, 9: 5.0}
-DEFAULT_HARD_TIMEOUT = 60.0
+DEFAULT_MAX_SOLUTIONS = 2
+# Native rows of puzzles whose counter runs needed at most this many nodes
+# get a discarded warm-up solve first; for heavier rows the cold-start cost
+# (well under a millisecond) is negligible next to the solve.
+WARMUP_MAX_NODES = 20000
+JOURNAL_VERSION = 2
+# Statuses of a finished search (python_interface.Status names).
+FINISHED = ("COMPLETE", "LIMIT")
+RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: monotonic "
+                   "nanoseconds around native reset, initialization and search, "
+                   "without Python or output-copy overhead")
+TIMEOUT_POLICY = (
+    "Every solve has a per-row thread-CPU budget (cpu_seconds). A puzzle with a "
+    "TIMEOUT in any configuration or run is excluded from the fit for all of its "
+    "configurations, since the fit needs complete searches, and is counted in "
+    "sample_counts.excluded_timeouts. Native runs are skipped for puzzles whose "
+    "counter run already timed out.")
 
 
+# --- puzzle data -------------------------------------------------------------
 
-def read_puzzles(paths, limit, seed=0):
-    """Select deterministic, symmetry-distinct puzzles from each size.
+def database_path(data_dir, size):
+    return Path(data_dir) / f"{SIZE_GROUPS[size]}.sqlite"
 
-    Sample across entire SPSA training files, rather than taking the first
-    128 lines (SPSA datasets may be organized into difficulty blocks).
-    A bounded hash-priority reservoir keeps at most `limit` per size.
+
+def file_sha256(path, chunk=1 << 22):
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for block in iter(lambda: source.read(chunk), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def database_identity(db):
+    """What identifies a database file: its meta identity plus the file SHA-256."""
+    meta = db.meta
+    return {
+        "group": db.group,
+        "file": db.path.name,
+        "format_version": meta.get("format_version"),
+        "seed": meta.get("seed"),
+        "generator_commit": meta.get("generator_commit"),
+        "created_at": meta.get("created_at"),
+        "masks_per_square": db.masks_per_square,
+        "counts": meta.get("counts"),
+        "sha256": file_sha256(db.path),
+    }
+
+
+def open_databases(data_dir, sizes):
+    """{group: PuzzleDatabase} for the groups that hold the requested sizes."""
+    from python_scripts.puzzle_data import PuzzleDatabase
+    databases = {}
+    for size in sizes:
+        group = SIZE_GROUPS[size]
+        if group in databases:
+            continue
+        path = database_path(data_dir, size)
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Puzzle database missing: {path}. Generate it with "
+                f"python -m python_scripts.puzzle_data generate --group {group} "
+                f"--output {path} (see python_scripts/puzzle_data/README.md), "
+                "or pass --data-dir")
+        databases[group] = PuzzleDatabase(path)
+        if size not in databases[group].sizes:
+            raise ValueError(f"{path} holds no size-{size} puzzles")
+    return databases
+
+
+def close_databases(databases):
+    for db in databases.values():
+        db.close()
+
+
+def _row_text(values):
+    return " ".join(str(int(v)) for v in values)
+
+
+def sample_puzzles(databases, sizes, per_size, seed, split_name="train"):
+    """A seeded uniform sample of per_size puzzles of each size from one split.
+
+    A puzzle is a (square, mask) of a database; several masks of one square
+    may be drawn. Its "square_key" is what holdouts split on. Returns
+    (puzzles, arrays) where arrays[size] = (clues, givens) holds the puzzles
+    of that size in order and puzzle["index"] is the row within them.
     """
-    if limit < 1:
-        raise ValueError("puzzles-per-size must be positive")
-    selected = {7: [], 8: [], 9: []}
-    seen = set()
-    serial = 0
-    for path in paths:
-        source = Path(path)
-        if not source.is_absolute():
-            source = ROOT / source
-        if not source.is_file():
-            raise ValueError(f"Dataset not found: {source}")
-        raw_bytes = source.read_bytes()
-        sha = hashlib.sha256(raw_bytes).hexdigest()
-        for index, raw in enumerate(raw_bytes.decode("utf-8").splitlines(), 1):
-            if not raw.strip() or raw.lstrip().startswith("#"):
-                continue
-            parts = re.findall(r'"([^"]+)"', raw)
-            clue = parts[0] if parts else raw.strip()
-            tokens = clue.split()
-            n = len(tokens) // 4
-            if len(tokens) != 4 * n or n < 5 or n > 9:
-                raise ValueError(f"Invalid size-5..9 puzzle at {source}:{index}")
-            # SPSA le7 training is a mixture of sizes 5, 6, and 7.
-            if n < 7:
-                continue
-            grid = parts[1] if len(parts) > 1 else None
-            if grid is not None and len(grid.split()) != n * n:
-                raise ValueError(f"Invalid grid at {source}:{index}")
-            identity = (n, canonize_nums(tuple(map(int, tokens))), grid)
-            if identity in seen:
-                continue
-            seen.add(identity)
-            identity_hash = hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
-            priority = int(hashlib.sha256(
-                f"{seed}:{identity_hash}".encode("utf-8")).hexdigest(), 16)
-            serial += 1
-            puzzle = {
-                "dataset": str(source.relative_to(ROOT)) if source.is_relative_to(ROOT) else str(source),
-                "dataset_sha256": sha,
-                "line": index, "size": n, "clue": clue, "grid": grid,
-                "identity": identity_hash,
-            }
-            candidate = (-priority, serial, puzzle)
-            heap = selected[n]
-            if len(heap) < limit:
-                heapq.heappush(heap, candidate)
-            elif candidate[0] > heap[0][0]:
-                heapq.heapreplace(heap, candidate)
-    puzzles = []
-    for n in (7, 8, 9):
-        puzzles.extend(item[2] for item in sorted(selected[n], reverse=True))
-    if not puzzles:
-        raise ValueError("No puzzles in input")
-    return puzzles
+    if per_size < 1:
+        raise ValueError("puzzles per size must be positive")
+    puzzles, arrays = [], {}
+    for size in sizes:
+        db = databases[SIZE_GROUPS[size]]
+        available = db.puzzle_count(split_name, size)
+        if available < per_size:
+            raise ValueError(
+                f"Only {available} size-{size} puzzles in the {split_name} split of "
+                f"{db.path.name}; requested {per_size}. Coverage is never silently "
+                "reduced: use a larger database or lower the per-size count.")
+        rng = np.random.default_rng([int(seed), size, 72])
+        refs = db.sample(split_name, size, per_size, rng)
+        batch = db.materialize(refs)
+        arrays[size] = (batch.clues, batch.givens)
+        for index, (square, mask) in enumerate(refs.tolist()):
+            puzzles.append({
+                "database": db.group, "size": size, "square": int(square),
+                "mask": int(mask), "index": index,
+                "identity": f"{db.group}:{square}:{mask}",
+                "square_key": f"{db.group}:{square}",
+                "clues": _row_text(batch.clues[index]),
+                "givens": _row_text(batch.givens[index]),
+            })
+    return puzzles, arrays
 
 
-def puzzle_mode(puzzle, max_solutions_override):
-    """0 = full enumeration (size 7 default), 1 = first solution."""
-    if max_solutions_override is not None:
-        return max_solutions_override
-    return 0 if puzzle["size"] == 7 else 1
+def holdout_squares(puzzles, validation_fraction, seed):
+    """Square keys of the seeded, size-stratified holdout of a puzzle sample.
+
+    Computed on the whole sample before any exclusion, so it can be
+    reconstructed from the seed alone. All masks of a square, and every
+    configuration of a puzzle, fall on the same side.
+    """
+    _, heldout = split(puzzles, validation_fraction, seed)
+    return {puzzle["square_key"] for puzzle in heldout}
 
 
-def applicable(variant, puzzle):
-    """Only run a configuration against its own sampled puzzle."""
-    identity = variant.get("puzzle_identity")
-    return identity is None or identity == puzzle["identity"]
+# --- parameter configurations ------------------------------------------------
 
+def make_blocks(puzzles, puzzles_per_pair):
+    """Consecutive groups of same-size puzzles that share one configuration pair.
 
-def variants(puzzles, perturb, seed=0, c=CALIBRATION_PERTURB,
-             radius=CALIBRATION_RADIUS):
-    """One independently sampled antithetic ellipsoid pair for each puzzle."""
-    from spsa_tune import get_default_theta, get_physical_params, project_constraints
-    default = project_constraints(get_default_theta())
-    configs = []
+    The puzzles of a size are in random sample order, so blocks are random.
+    With puzzles_per_pair=1 every puzzle has its own antithetic pair.
+    """
+    if puzzles_per_pair < 1:
+        raise ValueError("puzzles-per-pair must be positive")
+    blocks = []
+    by_size = {}
     for puzzle in puzzles:
-        identity = puzzle["identity"]
-        size = puzzle["size"]
-        prefix = f"s{size}_{identity}"
+        by_size.setdefault(puzzle["size"], []).append(puzzle)
+    for size in sorted(by_size):
+        members = by_size[size]
+        for number, start in enumerate(range(0, len(members), puzzles_per_pair)):
+            blocks.append({"name": f"s{size}_b{number:05d}", "size": size,
+                           "puzzles": members[start:start + puzzles_per_pair]})
+    return blocks
+
+
+def project_constraints(theta):
+    """Project tuning coordinates onto PARAM_CONSTRAINTS (the SPSA rule)."""
+    index = {name: i for i, (name, *_) in enumerate(PARAM_METADATA)}
+    projected = list(theta)
+    for _ in range(5):
+        changed = False
+        for low_name, high_name, eps in PARAM_CONSTRAINTS:
+            if low_name not in index or high_name not in index:
+                continue
+            i, j = index[low_name], index[high_name]
+            row_i, row_j = PARAM_METADATA[i], PARAM_METADATA[j]
+            x = from_unit(row_i, projected[i], rounded=False)
+            y = from_unit(row_j, projected[j], rounded=False)
+            if x > y + eps:
+                diff = x - y - eps
+                projected[i] = to_unit(row_i, x - diff / 2.0)
+                projected[j] = to_unit(row_j, y + diff / 2.0)
+                changed = True
+        if not changed:
+            break
+    return projected
+
+
+def default_theta():
+    return project_constraints([to_unit(row, row[3]) for row in PARAM_METADATA])
+
+
+def variants(blocks, perturb, seed=0, c=CALIBRATION_PERTURB,
+             radius=CALIBRATION_RADIUS):
+    """One independently sampled antithetic ellipsoid pair for each block.
+
+    Every parameter active for the block's size is perturbed in tuning
+    coordinates (param_metadata.to_unit/from_unit, so log-scaled parameters
+    move multiplicatively); frozen and other-size parameters keep the library
+    defaults. Without perturbation each block has one baseline configuration.
+    """
+    default = default_theta()
+    configs = []
+    for block in blocks:
+        size = block["size"]
         if not perturb:
-            configs.append({"name": prefix + "_baseline",
-                            "puzzle_identity": identity, "parameters": {}})
+            configs.append({"name": block["name"] + "_baseline",
+                            "block": block["name"], "parameters": {}})
             continue
         active_names = get_active_param_names("all", size)
-        indices = [i for i, (name, low, high, *_)
-                   in enumerate(PARAM_METADATA)
+        indices = [i for i, (name, low, high, *_) in enumerate(PARAM_METADATA)
                    if name in active_names and high > low]
         if not indices:
-            raise ValueError(f"No active SPSA parameters for size {size}")
-        rng = random.Random(f"{seed}:ellipsoid:{identity}")
+            raise ValueError(f"No active parameters for size {size}")
+        rng = random.Random(f"{seed}:ellipsoid:{block['name']}")
         direction = [rng.gauss(0.0, 1.0) for _ in indices]
         norm = math.sqrt(sum(x * x for x in direction))
         if norm <= 0:
@@ -169,210 +281,574 @@ def variants(puzzles, perturb, seed=0, c=CALIBRATION_PERTURB,
             for delta, idx in zip(direction, indices):
                 scale = PARAM_METADATA[idx][5]
                 theta[idx] = max(0.0, min(1.0, theta[idx] + sign * factor * scale * delta))
-            physical = get_physical_params(project_constraints(theta))
+            theta = project_constraints(theta)
             configs.append({
-                "name": prefix + "_" + label,
-                "puzzle_identity": identity,
-                "parameters": {PARAM_METADATA[idx][0]: physical[PARAM_METADATA[idx][0]]
+                "name": block["name"] + "_" + label,
+                "block": block["name"],
+                "parameters": {PARAM_METADATA[idx][0]: from_unit(PARAM_METADATA[idx], theta[idx])
                                for idx in indices},
             })
     return configs
 
 
-def effective_instrumented_repeats(repeats, section_timing):
-    """Ensure the plain-run budget covers observations without section timing."""
-    if not math.isfinite(repeats) or repeats < 0:
-        raise ValueError("instrumented-repeats must be finite and nonnegative")
-    return max(0.5 if section_timing else 1, repeats)
+def configurations_by_block(configurations):
+    grouped = {}
+    for config in configurations:
+        grouped.setdefault(config["block"], []).append(config)
+    return grouped
 
 
-def instrumented_repeat_budget(observations, repeats):
-    """Whole repeats plus a nearest-integer (half-up) fractional budget."""
-    whole = int(repeats)
-    return whole * observations + math.floor((repeats - whole) * observations + 0.5)
+# --- schedules and workload --------------------------------------------------
 
+def section_timing_schedule(blocks, configurations, section_timing, seed):
+    """Names of the configurations whose counters come from the micro-timed run.
 
-def _observation_groups(puzzles, configurations):
-    by_identity = {}
-    for variant in configurations:
-        by_identity.setdefault(variant.get("puzzle_identity"), []).append(variant)
-    for puzzle in puzzles:
-        selected = (by_identity.get(puzzle["identity"], [])
-                    + by_identity.get(None, []))
-        yield puzzle, selected
-
-
-def section_timing_schedule(puzzles, configurations, section_timing, seed):
-    """Time one member of each pair; balance unpaired observations by size."""
+    One member of each antithetic pair, chosen by a seeded hash. Blocks with
+    a single configuration (--no-perturb) are timed for half of the blocks of
+    each size, rounded up.
+    """
     timed = set()
     if not section_timing:
         return timed
+    grouped = configurations_by_block(configurations)
     singles = {}
-    for puzzle, selected in _observation_groups(puzzles, configurations):
+    for block in blocks:
         ranked = sorted(
-            (hashlib.sha256(repr((seed, "section-pair-v1", puzzle["identity"],
-                                  variant["name"])).encode("utf-8")).digest(),
-             _raw_run_key(variant["name"], puzzle, "micro", 0)[:3])
-            for variant in selected)
+            (hashlib.sha256(repr((seed, "section-pair-v2", config["name"]))
+                            .encode("utf-8")).digest(), config["name"])
+            for config in grouped.get(block["name"], []))
         if len(ranked) == 1:
-            singles.setdefault(puzzle["size"], []).append(ranked[0])
+            singles.setdefault(block["size"], []).append(ranked[0])
         else:
-            timed.update(key for _, key in ranked[:len(ranked) // 2])
+            timed.update(name for _, name in ranked[:len(ranked) // 2])
     for observations in singles.values():
-        timed.update(key for _, key in sorted(observations)[:(len(observations) + 1) // 2])
+        timed.update(name for _, name in sorted(observations)[:(len(observations) + 1) // 2])
     return timed
 
 
-def instrumented_repeat_schedule(puzzles, configurations, repeats,
-                                 section_timing, seed):
-    """Cover untimed rows first, then allocate optional repeats deterministically."""
-    effective = effective_instrumented_repeats(repeats, section_timing)
-    timed = section_timing_schedule(puzzles, configurations, section_timing, seed)
+def calibration_workload_plan(blocks, configurations, native_repeats, timed):
+    """Count puzzle-configuration observations and solver rows before running."""
+    grouped = configurations_by_block(configurations)
     by_size = {}
-    for puzzle, selected in _observation_groups(puzzles, configurations):
-        for variant in selected:
-            key = _raw_run_key(variant["name"], puzzle, "instrumented", 0)[:3]
-            priority = hashlib.sha256(
-                repr((seed, "instrumented-parity-v2", puzzle["identity"],
-                      variant["name"])).encode("utf-8")).digest()
-            by_size.setdefault(puzzle["size"], []).append((priority, key))
-    schedule = {}
-    for observations in by_size.values():
-        whole = int(effective)
-        for _, key in observations:
-            schedule[key] = max(whole, int(key not in timed))
-        budget = instrumented_repeat_budget(len(observations), effective)
-        extra = budget - sum(schedule[key] for _, key in observations)
-        # For rates below one, additional runs check timed observations first.
-        eligible = [(priority, key) for priority, key in observations
-                    if whole or key in timed]
-        for _, key in sorted(eligible)[:max(0, extra)]:
-            schedule[key] += 1
-    return schedule
-
-
-def calibration_workload_plan(puzzle_counts, perturb, native_repeats,
-                              instrumented_repeats, section_timing):
-    """Count puzzle-parameter observations separately from exact repeats."""
-    puzzles = sum(puzzle_counts.values())
-    per_puzzle = 2 if perturb else 1
-    observations = puzzles * per_puzzle
+    observations = micro = 0
+    for block in blocks:
+        count = len(block["puzzles"])
+        by_size[block["size"]] = by_size.get(block["size"], 0) + count
+        configs = grouped.get(block["name"], [])
+        observations += count * len(configs)
+        micro += count * sum(config["name"] in timed for config in configs)
     native = observations * native_repeats
-    effective = effective_instrumented_repeats(
-        instrumented_repeats, section_timing)
-    instrumented = sum(instrumented_repeat_budget(count * per_puzzle, effective)
-                       for count in puzzle_counts.values())
-    section = (puzzles if perturb else sum((count + 1) // 2
-               for count in puzzle_counts.values())) if section_timing else 0
     return {
-        "puzzles_by_size": {str(size): count
-                            for size, count in sorted(puzzle_counts.items())},
-        "distinct_puzzles": puzzles,
-        "configurations_per_puzzle": per_puzzle,
+        "puzzles_by_size": {str(size): count for size, count in sorted(by_size.items())},
+        "distinct_puzzles": sum(by_size.values()),
+        "configuration_pairs": len(blocks),
+        "configurations": len(configurations),
         "puzzle_configuration_evaluations": observations,
-        "native_solver_executions": native,
-        "instrumented_solver_executions": instrumented,
-        "section_timing_solver_executions": section,
-        "total_solver_executions": native + instrumented + section,
+        "counter_rows_work_tunable": observations - micro,
+        "counter_rows_work_timing_tunable": micro,
+        "native_timed_rows": native,
+        "native_warmup_rows_at_most": native,
+        "total_solver_rows": observations + 2 * native,
+        "upper_bound": "rows of puzzles that time out are skipped in later runs",
     }
 
 
-def replace_parameter(text, name, factor):
-    pattern = re.compile(r"(?m)^(\s*double\s+" + re.escape(name)
-                         + r"\s*=\s*)([-+0-9.eE]+)(\s*;)")
-    match = pattern.search(text)
-    if not match:
-        raise ValueError(f"Missing parameter: {name}")
-    current = float(match.group(2))
-    value = max(0.0, current * factor)
-    # Zero parameters receive a small, explicit nonzero perturbation.
-    if current == 0.0:
-        value = 0.1 if factor < 1.0 else 1.0
-    return text[:match.start(2)] + format(value, ".17g") + text[match.end(2):]
+def calibration_run_plan(args, sizes, timed_count):
+    """Everything that decides which runs exist; a resumed journal must match."""
+    return {
+        "journal_version": JOURNAL_VERSION,
+        "seed": str(args.seed),
+        "sizes": list(sizes),
+        "puzzles_per_size": args.puzzles_per_size,
+        "puzzles_per_pair": args.puzzles_per_pair,
+        "perturbations": not args.no_perturb,
+        "perturbation_c": args.perturb,
+        "perturbation_radius_multiplier": args.perturb_radius,
+        "native_repeats": args.native_repeats,
+        "native_order": "ABBA",
+        "native_warmup": f"one_discarded_solve_of_the_same_row_if_nodes<={WARMUP_MAX_NODES}",
+        "section_timing": not args.no_section_timing,
+        "section_timed_configurations": timed_count,
+        "max_solutions": args.max_solutions,
+        "cpu_seconds_by_size": {str(size): args.cpu_limits[size] for size in sizes},
+        "data_split": "train",
+        "sampling": "PuzzleDatabase.sample per size, rng [seed, size, 72]",
+    }
 
 
-def runtime_override_source():
-    """Temporary runtime override constructor for the entire SPSA parameter set."""
-    declarations, assignments, seen = [], [], set()
-    for name, _, _, _, kind, _ in PARAM_METADATA:
-        if name not in PARAMETER_MAPPING:
-            raise ValueError(f"Missing SPSA parameter mapping: {name}")
-        _, symbol, c_type = PARAMETER_MAPPING[name]
-        if symbol in seen:
-            raise ValueError(f"Duplicated mapped parameter: {name}")
-        seen.add(symbol)
-        if c_type != ("int" if kind is int else "double"):
-            raise ValueError(f"C type mismatch: {name}")
-        declarations.append(f"extern {c_type} {symbol};")
-        conversion = "atoi" if kind is int else "atof"
-        assignments.append(
-            f'    value = getenv("{name}");\n'
-            f'    if (value != NULL) {symbol} = {conversion}(value);')
-    return ("\n#include <stdlib.h>\n" + "\n".join(declarations) +
-            "\n__attribute__((constructor))\n"
-            "static void calibration_runtime_overrides(void)\n{\n"
-            "    const char *value;\n" + "\n".join(assignments) +
-            "\n}\n")
+# --- interface runners -------------------------------------------------------
+
+COUNTER_KINDS = ("work", "micro")
+RUN_KINDS = ("work", "micro", "native")
+VARIANT_OF_KIND = {"native": "native_tunable", "work": "work_tunable",
+                   "micro": "work_timing_tunable"}
 
 
-def build(tempdir, variant, instrument, cc, flags):
-    """Compile once per mode; use env to vary parameters between puzzles."""
-    suffix = "_micro" if "-DWORK_MICRO_TIMING" in flags else (
-        "_instrumented" if instrument else "_native")
-    binary = tempdir / (variant["name"] + suffix + (".exe" if os.name == "nt" else ""))
-    overlay = tempdir / "calibration_runtime_overrides.c"
-    overlay.write_text(runtime_override_source(), encoding="utf-8")
-    sources = sorted((ROOT / "src").glob("*.c"))
-    cmd = [cc, "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-           "-I", str(ROOT / "src")]
-    if instrument:
-        cmd += ["-DWORK_INSTRUMENTED"]
-    cmd += flags + [str(source) for source in sources] + [
-        str(overlay), "-o", str(binary)]
-    subprocess.run(cmd, check=True, cwd=ROOT,
-                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    return binary, cmd
+class CalibrationRunners:
+    """The interface runners of one measurement: native timing, counters and,
+    optionally, micro-timed counters. Only the native runner is pinned."""
+
+    def __init__(self, workers=1, *, pin_cpus=False, library_dir=None,
+                 native=True, micro=True):
+        from python_scripts.interface_runner import InterfaceRunner
+        self.workers = workers
+        self.runners = {}
+        try:
+            for kind in RUN_KINDS:
+                if (kind == "native" and not native) or (kind == "micro" and not micro):
+                    continue
+                self.runners[kind] = InterfaceRunner(
+                    VARIANT_OF_KIND[kind], workers=workers, library_dir=library_dir,
+                    pin_cpus=pin_cpus and kind == "native")
+                names = self.runners[kind].work_names
+                if kind != "native" and tuple(names) != COUNTER_NAMES:
+                    raise RuntimeError(
+                        f"{VARIANT_OF_KIND[kind]} reports counters {names}, not the "
+                        f"WORK_COUNTERS {SCHEMA} schema of calibrate_work.COUNTER_NAMES")
+        except BaseException:
+            self.close()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        for runner in self.runners.values():
+            runner.close()
+
+    def __getitem__(self, kind):
+        if kind not in self.runners:
+            raise ValueError(f"No {kind} runner in this measurement")
+        return self.runners[kind]
+
+    @property
+    def pinned_cpus(self):
+        runner = self.runners.get("native")
+        return list(runner.pinned_cpus) if runner is not None else []
+
+    def build_identity(self):
+        """Per variant: build_info without the live state, plus the library
+        file's SHA-256 (which also covers the compiler flags)."""
+        from python_interface.build import SUFFIX
+        identity = {}
+        for kind, runner in self.runners.items():
+            info = {key: value for key, value in runner.build_info.items()
+                    if key not in ("parameters", "work_model_sha256")}
+            library = Path(runner.library_dir) / (runner.variant + SUFFIX)
+            info["library_sha256"] = file_sha256(library)
+            identity[runner.variant] = info
+        return identity
 
 
+def machine_identity():
+    return {"machine": platform.node(), "platform": platform.platform(),
+            "architecture": platform.machine(), "python": platform.python_version()}
 
-def execute(binary, puzzle, max_solutions, timeout, include_micro=False, env=None,
-            return_status=False):
-    argv = [str(binary), "-s", str(max_solutions), puzzle["clue"]]
-    if puzzle["grid"]:
-        argv.append(puzzle["grid"])
-    start = time.perf_counter_ns()
-    p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
-    elapsed = (time.perf_counter_ns() - start) / 1e9
-    if p.returncode:
-        raise RuntimeError(f"{argv[0]} failed ({p.returncode}): {p.stderr[:500]}")
-    def number(key):
-        m = re.search(r"(?m)^" + re.escape(key) + r":\s*(\d+)\s*$", p.stdout)
-        return int(m.group(1)) if m else None
-    match = COUNTER_RE.search(p.stdout)
-    counters = None
-    if match:
-        if match.group(1) != SCHEMA:
-            raise RuntimeError(f"Unexpected counter schema {match.group(1)}")
-        pairs = dict(part.split("=", 1) for part in match.group(2).split())
-        if set(pairs) != set(COUNTER_NAMES) | {"solutions", "nodes"}:
-            raise RuntimeError("Incomplete counter schema")
-        counters = {k: int(pairs[k]) for k in COUNTER_NAMES}
-        solutions, nodes = int(pairs["solutions"]), int(pairs["nodes"])
-    else:
-        solutions, nodes = number("Solutions found"), number("Nodes visited")
-    if solutions is None or nodes is None:
-        raise RuntimeError("Unable to parse solver results")
-    result = (elapsed, solutions, nodes, counters)
-    if include_micro:
-        result += (parse_micro_lines(p.stdout.splitlines(), COUNTER_NAMES),)
-    if return_status:
-        statuses = re.findall(r"(?m)^SEARCH_STATUS (complete|timeout)$", p.stdout)
-        main_nodes = number("Main nodes visited")
-        if len(statuses) != 1 or main_nodes is None or main_nodes > nodes:
-            raise RuntimeError("Missing or invalid search checkpoint status")
-        result += ({"complete": statuses[0] == "complete", "main_nodes": main_nodes},)
-    return result
 
+# --- raw journal --------------------------------------------------------------
+
+def journal_key(event):
+    """Identity of one solver row: database, square, mask, configuration,
+    kind and repeat. The database and build identities are pinned by the
+    journal manifest."""
+    return (event["database"], event["square"], event["mask"],
+            event["configuration"], event["kind"], event["repeat"])
+
+
+class Journal:
+    """Append-only JSONL record of every solver row, used to resume.
+
+    ``completed`` holds validated events of an earlier run; ``take`` hands
+    each out once. ``path=None`` keeps nothing (benchmarks, refresh).
+    """
+
+    def __init__(self, path=None, completed=None):
+        self.path = path
+        self.completed = dict(completed or {})
+        self.reused = 0
+        self.written = 0
+        self._file = None
+
+    def open(self, mode):
+        if self.path is not None:
+            self._file = self.path.open(mode, encoding="utf-8", buffering=1)
+        return self
+
+    def close(self):
+        if self._file is not None:
+            self._file.close()
+            self._file = None
+
+    def take(self, key):
+        event = self.completed.pop(key, None)
+        if event is not None:
+            self.reused += 1
+        return event
+
+    def record(self, events):
+        if self._file is not None:
+            self._file.write("".join(json.dumps(event, sort_keys=True) + "\n"
+                                     for event in events))
+            self._file.flush()
+        self.written += len(events)
+
+
+def journal_manifest(build, databases, run_plan):
+    return {"journal_version": JOURNAL_VERSION, "build": build,
+            "databases": databases, "run_plan": run_plan,
+            "machine": machine_identity()}
+
+
+def bind_journal(raw_path, manifest, resume):
+    """Write the journal manifest, or check it on resume (fail closed)."""
+    path = raw_path.with_suffix(".build.json")
+    if resume:
+        if not path.is_file():
+            raise ValueError(
+                f"Journal {raw_path} has no manifest {path.name}: it predates the "
+                "interface calibration (or is not a calibration journal) and cannot "
+                "be resumed. Preserve it and use a new --output path, or --fresh.")
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        if stored != manifest:
+            differing = sorted(key for key in set(stored) | set(manifest)
+                               if stored.get(key) != manifest.get(key))
+            raise ValueError(
+                f"Calibration journal manifest mismatch ({', '.join(differing)}): {path}. "
+                "Resume with the original seed, options, databases, libraries and "
+                "machine, or use a new --output path.")
+        return
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                         encoding="utf-8")
+    temporary.replace(path)
+
+
+def repair_journal_tail(path):
+    """Drop a final line cut off by an interruption mid-write; True if cut."""
+    data = path.read_bytes()
+    if not data or data.endswith(b"\n"):
+        return False
+    with path.open("r+b") as handle:
+        handle.truncate(data.rfind(b"\n") + 1)
+    return True
+
+
+def load_journal(path, blocks, configurations, timed, native_repeats, max_solutions):
+    """Validated events of a raw journal, keyed by journal_key.
+
+    Fails closed on any event that does not belong to this exact workload:
+    unknown puzzles or configurations, changed parameters, unscheduled runs,
+    a different max_solutions or counter schema, or duplicates.
+    """
+    from python_interface import Status
+    by_name = {config["name"]: config for config in configurations}
+    members = {block["name"]: {(p["database"], p["square"], p["mask"]) for p in block["puzzles"]}
+               for block in blocks}
+    statuses = {status.name for status in Status}
+    completed = {}
+    with path.open(encoding="utf-8") as source:
+        for line_number, line in enumerate(source, 1):
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+                if event.get("journal_version") != JOURNAL_VERSION:
+                    raise ValueError("journal version")
+                config = by_name[event["configuration"]]
+                key = journal_key(event)
+                kind, repeat = event["kind"], event["repeat"]
+                if (event["database"], event["square"], event["mask"]) not in members[config["block"]]:
+                    raise ValueError("puzzle is not in the configuration's block")
+                if event["parameters"] != config["parameters"]:
+                    raise ValueError("changed parameters")
+                if event["max_solutions"] != max_solutions:
+                    raise ValueError("different max_solutions")
+                if event["status"] not in statuses:
+                    raise ValueError("unknown status")
+                if kind == "native":
+                    if type(repeat) is not int or not 0 <= repeat < native_repeats:
+                        raise ValueError("unscheduled native repeat")
+                    if any(type(event[name]) is not int or event[name] < 0
+                           for name in ("setup_ns", "solve_ns")):
+                        raise ValueError("invalid timing")
+                elif kind in COUNTER_KINDS:
+                    if repeat != 0 or (kind == "micro") != (config["name"] in timed):
+                        raise ValueError("unscheduled counter run")
+                    counters = event["counters"]
+                    if (not isinstance(counters, dict) or set(counters) != set(COUNTER_NAMES)
+                            or any(type(v) is not int or v < 0 for v in counters.values())):
+                        raise ValueError("incompatible work counter schema")
+                    if (kind == "micro") != isinstance(event.get("micro_sections"), list):
+                        raise ValueError("malformed micro sections")
+                else:
+                    raise ValueError("unknown run kind")
+                if any(type(event[name]) is not int or event[name] < 0
+                       for name in ("solutions", "nodes", "main_nodes")):
+                    raise ValueError("invalid solver counts")
+                if key in completed:
+                    raise ValueError("duplicate solver row")
+                completed[key] = event
+            except (ValueError, TypeError, KeyError) as exc:
+                raise ValueError(
+                    f"Cannot resume {path}, line {line_number}: {exc}. "
+                    "Preserve the raw file; use the original seed and options.") from exc
+    return completed
+
+
+# --- measurement --------------------------------------------------------------
+
+def _status_name(code):
+    from python_interface import Status
+    return Status(int(code)).name
+
+
+def _event(puzzle, config, kind, repeat, max_solutions, result, j):
+    event = {
+        "journal_version": JOURNAL_VERSION,
+        "database": puzzle["database"], "square": puzzle["square"],
+        "mask": puzzle["mask"], "size": puzzle["size"],
+        "identity": puzzle["identity"],
+        "configuration": config["name"], "parameters": config["parameters"],
+        "kind": kind, "repeat": repeat, "max_solutions": max_solutions,
+        "status": _status_name(result.status[j]),
+        "solutions": int(result.solutions_found[j]), "nodes": int(result.nodes[j]),
+        "main_nodes": int(result.main_nodes[j]), "worker": int(result.worker[j]),
+    }
+    if kind in COUNTER_KINDS:
+        event["counters"] = {name: int(value) for name, value in
+                             zip(COUNTER_NAMES, result.work[j].tolist())}
+    if kind == "micro":
+        event["micro_sections"] = micro_sections_from_array(
+            result.micro[j], COUNTER_NAMES, result.micro_ticks_per_second)
+    if kind == "native":
+        event["setup_ns"] = int(result.setup_ns[j])
+        event["solve_ns"] = int(result.solve_ns[j])
+    return event
+
+
+def _check_status(event):
+    if event["status"] not in FINISHED and event["status"] != "TIMEOUT":
+        raise RuntimeError(
+            f"Solver returned {event['status']} for {event['identity']} "
+            f"({event['configuration']}, {event['kind']} run {event['repeat']})")
+    return event["status"] in FINISHED
+
+
+def _run_rows(runners, kind, block, positions, config, repeat, arrays, options, journal,
+              warmup=()):
+    """Events for block puzzles at positions (reused from the journal or run).
+
+    warmup holds the block positions whose native solves get a warm-up.
+    """
+    positions = list(positions)
+    puzzles = [block["puzzles"][i] for i in positions]
+    events = [journal.take((p["database"], p["square"], p["mask"], config["name"], kind, repeat))
+              for p in puzzles]
+    missing = [i for i, event in enumerate(events) if event is None]
+    if missing:
+        clues, givens = arrays[block["size"]]
+        rows = np.array([puzzles[i]["index"] for i in missing], dtype=np.int64)
+        runner = runners[kind]
+        common = {"max_solutions": options["max_solutions"],
+                  "parameters": config["parameters"] or None,
+                  "cpu_seconds": options["cpu_limits"][block["size"]]}
+        if kind == "native":
+            # A light timed row follows a discarded solve of the same row
+            # with the same parameters on the same worker: the first solve of
+            # a puzzle after another one runs measurably slower (cold caches
+            # and branch predictors), by up to ~30% for size-7 rows. Heavy
+            # rows skip it; there the effect is negligible. Warm pairs come
+            # first and chunks have an even size, so pairs stay together.
+            from python_scripts.interface_runner import default_chunk_size
+            warm = [n for n, i in enumerate(missing) if positions[i] in warmup]
+            cold = [n for n, i in enumerate(missing) if positions[i] not in warmup]
+            order = np.concatenate([np.repeat(rows[warm], 2), rows[cold]]).astype(np.int64)
+            measured = {n: 2 * k + 1 for k, n in enumerate(warm)}
+            measured_after_warmup = set(warm)
+            measured.update({n: 2 * len(warm) + k for k, n in enumerate(cold)})
+            chunk = 2 * default_chunk_size(len(rows), max(1, runner.workers))
+            result = runner.run(clues[order], givens=givens[order], timing=True,
+                                chunk_size=chunk, **common)
+            for n, i in enumerate(missing):
+                j = measured[n]
+                event = _event(puzzles[i], config, kind, repeat, options["max_solutions"],
+                               result, j)
+                if n in measured_after_warmup:
+                    event["warmup_ns"] = int(result.setup_ns[j - 1] + result.solve_ns[j - 1])
+                    event["warmup_status"] = _status_name(result.status[j - 1])
+                else:
+                    event["warmup_ns"] = None
+                    event["warmup_status"] = None
+                events[i] = event
+        else:
+            result = runner.run(clues[rows], givens=givens[rows], work=True,
+                                micro=kind == "micro", **common)
+            for n, i in enumerate(missing):
+                events[i] = _event(puzzles[i], config, kind, repeat,
+                                   options["max_solutions"], result, n)
+        if result.cancelled:
+            raise RuntimeError("Calibration run cancelled")
+        journal.record([events[i] for i in missing])
+    for event in events:
+        _check_status(event)
+    return events
+
+
+def measure_block(block, configs, arrays, runners, options, journal, timed=()):
+    """Measure every puzzle of a block under each of its configurations.
+
+    1. One counter run per configuration: work_timing_tunable (micro=True)
+       for a timed configuration, else work_tunable. Counters are
+       deterministic, so one run is exact.
+    2. Puzzles with a TIMEOUT in any counter run are excluded.
+    3. native_repeats native runs per configuration, in ABBA order across
+       repeats. A timed row of a puzzle with at most WARMUP_MAX_NODES nodes
+       is preceded by a discarded warm-up solve of the same row.
+       Puzzles that time out drop out of later runs and are excluded.
+    4. Native and counter runs must agree on status, solutions and nodes.
+
+    Returns (rows, exclusions): one fit row per included puzzle and
+    configuration, and one record per excluded puzzle.
+    """
+    puzzles = block["puzzles"]
+    everything = list(range(len(puzzles)))
+    counted = {}
+    for config in configs:
+        kind = "micro" if config["name"] in timed else "work"
+        counted[config["name"]] = (kind, _run_rows(
+            runners, kind, block, everything, config, 0, arrays, options, journal))
+    exclusions = {}
+    for i, puzzle in enumerate(puzzles):
+        failed = [name for name, (_, events) in counted.items()
+                  if events[i]["status"] not in FINISHED]
+        if failed:
+            exclusions[i] = {"identity": puzzle["identity"], "size": puzzle["size"],
+                             "reason": "counter_timeout", "configurations": failed}
+    warmup = {i for i in everything if i not in exclusions and max(
+        events[i]["nodes"] for _, events in counted.values()) <= WARMUP_MAX_NODES}
+    natives = {config["name"]: {} for config in configs}
+    for repeat in range(options["native_repeats"]):
+        order = configs if repeat % 2 == 0 else configs[::-1]
+        for config in order:
+            active = [i for i in everything if i not in exclusions]
+            if not active:
+                break
+            events = _run_rows(runners, "native", block, active, config, repeat,
+                               arrays, options, journal, warmup)
+            for i, event in zip(active, events):
+                natives[config["name"]].setdefault(i, []).append(event)
+                if event["status"] not in FINISHED:
+                    exclusions[i] = {"identity": puzzles[i]["identity"],
+                                     "size": puzzles[i]["size"], "reason": "native_timeout",
+                                     "configurations": [config["name"]], "repeat": repeat}
+    rows = []
+    for i, puzzle in enumerate(puzzles):
+        if i in exclusions:
+            continue
+        for config in configs:
+            kind, events = counted[config["name"]]
+            leader = events[i]
+            measured = natives[config["name"]][i]
+            for event in measured:
+                if any(event[field] != leader[field] for field in
+                       ("status", "solutions", "nodes", "main_nodes")):
+                    raise RuntimeError(
+                        f"Native and {kind} runs differ for {puzzle['identity']} "
+                        f"({config['name']}): the variants must search identically")
+            times = [(event["setup_ns"] + event["solve_ns"]) / 1e9 for event in measured]
+            mean = statistics.mean(times)
+            rows.append({
+                "configuration": config["name"], "block": block["name"], "database": puzzle["database"],
+                "square": puzzle["square"], "mask": puzzle["mask"],
+                "square_key": puzzle["square_key"], "identity": puzzle["identity"],
+                "size": puzzle["size"], "clues": puzzle["clues"], "givens": puzzle["givens"],
+                "max_solutions": options["max_solutions"],
+                "status": leader["status"], "solutions": leader["solutions"],
+                "nodes": leader["nodes"], "main_nodes": leader["main_nodes"],
+                "complete": True,
+                "counters": leader["counters"],
+                "counter_source": kind,
+                "micro_sections": leader.get("micro_sections", []),
+                "native_times_seconds": times,
+                "native_workers": [event["worker"] for event in measured],
+                "runtime_median_seconds": statistics.median(times),
+                "native_pair_spread_seconds": max(times) - min(times),
+                "native_pair_relative_spread": (max(times) - min(times)) / mean if mean > 0 else None,
+            })
+    return rows, [exclusions[i] for i in sorted(exclusions)]
+
+
+def summarize_exclusions(exclusions, sizes, configurations_per_puzzle):
+    """Timeout counts per size; every excluded puzzle is counted."""
+    summary = {}
+    for size in sizes:
+        mine = [e for e in exclusions if e["size"] == size]
+        summary[str(size)] = {
+            "puzzles": len(mine),
+            "observations": len(mine) * configurations_per_puzzle,
+            "counter_timeouts": sum(e["reason"] == "counter_timeout" for e in mine),
+            "native_timeouts": sum(e["reason"] == "native_timeout" for e in mine),
+        }
+    summary["total_puzzles"] = len(exclusions)
+    summary["policy"] = TIMEOUT_POLICY
+    return summary
+
+
+def measure(blocks, configurations, arrays, runners, options, journal,
+            timed=(), log=None):
+    """Measure all blocks in order; returns (rows, exclusions)."""
+    grouped = configurations_by_block(configurations)
+    rows, exclusions = [], []
+    start = time.monotonic()
+    done = {}
+    totals = {}
+    for block in blocks:
+        configs = grouped.get(block["name"])
+        if not configs:
+            raise ValueError(f"No configurations for block {block['name']}")
+        block_rows, block_exclusions = measure_block(
+            block, configs, arrays, runners, options, journal, timed)
+        rows.extend(block_rows)
+        exclusions.extend(block_exclusions)
+        size = block["size"]
+        done[size] = done.get(size, 0) + len(block["puzzles"])
+        totals.setdefault(size, sum(len(b["puzzles"]) for b in blocks if b["size"] == size))
+        if log is not None and (block is blocks[-1] or done[size] == totals[size]
+                                or done[size] % 256 < len(block["puzzles"])):
+            excluded = sum(e["size"] == size for e in exclusions)
+            log(f"Size {size}: {done[size]}/{totals[size]} puzzles | "
+                f"elapsed {time.monotonic() - start:.1f}s | timeouts excluded {excluded} | "
+                f"rows reused {journal.reused}, run {journal.written}")
+    return rows, exclusions
+
+
+def measure_counters(blocks, configurations, arrays, runners, options):
+    """Work counters only (work_tunable), e.g. to regenerate training counters.
+
+    Returns (rows, timeouts): a row per finished puzzle and configuration,
+    and the number of rows that timed out and were skipped.
+    """
+    grouped = configurations_by_block(configurations)
+    rows, timeouts = [], 0
+    journal = Journal()
+    for block in blocks:
+        for config in grouped[block["name"]]:
+            events = _run_rows(runners, "work", block, range(len(block["puzzles"])),
+                               config, 0, arrays, options, journal)
+            for puzzle, event in zip(block["puzzles"], events):
+                if event["status"] not in FINISHED:
+                    timeouts += 1
+                    continue
+                rows.append({"identity": puzzle["identity"],
+                             "square_key": puzzle["square_key"], "size": puzzle["size"],
+                             "configuration": config["name"], "counters": event["counters"]})
+    return rows, timeouts
+
+
+# --- fitting (unchanged by the interface move) --------------------------------
 
 def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
                     contrast_weight=0.0):
@@ -528,19 +1004,27 @@ def diagnostics(rows, model, noise_z=2.0, min_delta_seconds=5e-5):
             "error_basis": "matched complete and partial search prefixes", **ranking}
 
 
+
+def _split_key(row):
+    """Holdout unit: the database square, so all masks of a square stay on
+    one side. Rows without one fall back to the puzzle identity."""
+    if row.get("square_key") is not None:
+        return row["square_key"]
+    return row.get("identity", (row.get("dataset"), row.get("line")))
+
+
 def split(rows, validation_fraction, seed):
-    """Split symmetry-unique puzzle IDs separately in each size stratum."""
+    """Split squares (or puzzle IDs) separately in each size stratum."""
     rng = random.Random(seed)
     validation = set()
     for size in sorted({r["size"] for r in rows}):
-        keys = sorted({r.get("identity", (r["dataset"], r["line"]))
-                       for r in rows if r["size"] == size}, key=str)
+        keys = sorted({_split_key(r) for r in rows if r["size"] == size}, key=str)
         rng.shuffle(keys)
         n = min(len(keys) - 1, max(1, round(len(keys) * validation_fraction)))
         if len(keys) > 1:
             validation.update((size, key) for key in keys[:n])
     def in_holdout(row):
-        return (row["size"], row.get("identity", (row["dataset"], row["line"]))) in validation
+        return (row["size"], _split_key(row)) in validation
     return ([r for r in rows if not in_holdout(r)],
             [r for r in rows if in_holdout(r)])
 
@@ -654,351 +1138,240 @@ def fit_four_models(train, validation, correlation_threshold,
     return fits, comparisons
 
 
-def _raw_run_key(configuration, puzzle, kind, repeat):
-    """Identity of one deterministic solver invocation in the raw journal."""
-    return (configuration, puzzle["dataset"], puzzle["line"], kind, repeat)
 
 
-def _outcome_from_raw(event):
-    result = (event["elapsed_seconds"], event["solutions"], event["nodes"],
-              event["counters"])
-    if event["run_type"] == "micro":
-        result += (event["micro_sections"],)
-    if "complete" in event:
-        result += ({"complete": event["complete"], "main_nodes": event["main_nodes"]},)
-    return result
+# --- legacy CLI build helpers ---------------------------------------------------
+# Calibration no longer uses these. They stay only because code outside the
+# calibration scripts still imports them: generate_work_calibration_header.py
+# and spsa_tune.py (build), python_interface/tests/test_interface.py (the
+# runtime override overlay of its CLI reference) and tests/test_tuning_work.py
+# (read_puzzles). Remove them once those importers have moved on.
+
+def runtime_override_source():
+    """Runtime override constructor for the entire SPSA parameter set (CLI only)."""
+    declarations, assignments, seen = [], [], set()
+    for name, _, _, _, kind, _ in PARAM_METADATA:
+        if name not in PARAMETER_MAPPING:
+            raise ValueError(f"Missing SPSA parameter mapping: {name}")
+        _, symbol, c_type = PARAMETER_MAPPING[name]
+        if symbol in seen:
+            raise ValueError(f"Duplicated mapped parameter: {name}")
+        seen.add(symbol)
+        if c_type != ("int" if kind is int else "double"):
+            raise ValueError(f"C type mismatch: {name}")
+        declarations.append(f"extern {c_type} {symbol};")
+        conversion = "atoi" if kind is int else "atof"
+        assignments.append(
+            f'    value = getenv("{name}");\n'
+            f'    if (value != NULL) {symbol} = {conversion}(value);')
+    return ("\n#include <stdlib.h>\n" + "\n".join(declarations) +
+            "\n__attribute__((constructor))\n"
+            "static void calibration_runtime_overrides(void)\n{\n"
+            "    const char *value;\n" + "\n".join(assignments) +
+            "\n}\n")
 
 
-def journal_build_identity(cc, git_commit, compiler):
-    """Fingerprint actual source/overlay inputs, including uncommitted changes."""
-    digest = hashlib.sha256()
-    sources = sorted(p for p in (ROOT / "src").rglob("*")
-                     if p.is_file() and p.suffix in (".c", ".h"))
-    for source in sources:
-        digest.update(str(source.relative_to(ROOT)).encode())
-        digest.update(b"\0")
-        digest.update(hashlib.sha256(source.read_bytes()).digest())
-    digest.update(runtime_override_source().encode())
-    executable = shutil.which(cc)
-    return {
-        "version": 1,
-        "git_commit": git_commit,
-        "source_sha256": digest.hexdigest(),
-        "compiler": compiler,
-        "compiler_path": str(Path(executable).resolve()) if executable else cc,
-        "compile_flags": ["-Wall", "-Wextra", "-Werror", "-O2", "-flto"],
-        "machine": platform.node(),
-        "platform": platform.platform(),
-        "architecture": platform.machine(),
-    }
+def build(tempdir, variant, instrument, cc, flags):
+    """Compile a CLI solver with the runtime override overlay (legacy)."""
+    import subprocess
+    suffix = "_micro" if "-DWORK_MICRO_TIMING" in flags else (
+        "_instrumented" if instrument else "_native")
+    binary = tempdir / (variant["name"] + suffix + (".exe" if os.name == "nt" else ""))
+    overlay = tempdir / "calibration_runtime_overrides.c"
+    overlay.write_text(runtime_override_source(), encoding="utf-8")
+    sources = sorted((ROOT / "src").glob("*.c"))
+    cmd = [cc, "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
+           "-I", str(ROOT / "src")]
+    if instrument:
+        cmd += ["-DWORK_INSTRUMENTED"]
+    cmd += flags + [str(source) for source in sources] + [
+        str(overlay), "-o", str(binary)]
+    subprocess.run(cmd, check=True, cwd=ROOT,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return binary, cmd
 
 
-def bind_journal_build(raw_path, identity, resume):
-    """Bind new journals and migrate legacy ones under the current-build assumption."""
-    manifest = raw_path.with_suffix(".build.json")
-    if resume and manifest.exists():
-        if json.loads(manifest.read_text(encoding="utf-8")) != identity:
-            raise ValueError(f"Calibration journal build mismatch: {manifest}; "
-                             "resume with the original build or use a new output path")
-        return
-    if resume:
-        warnings.warn(f"Legacy journal {raw_path} has no build identity; "
-                      "assuming existing measurements use the current build",
-                      RuntimeWarning, stacklevel=2)
-    temporary = manifest.with_suffix(".tmp")
-    temporary.write_text(json.dumps(identity, indent=2, sort_keys=True) + "\n",
-                         encoding="utf-8")
-    temporary.replace(manifest)
-
-
-def calibration_run_plan(seed, native_repeats, instrumented_repeats,
-                         section_timing, cpu_limits=None, hard_timeout=None):
-    """Record the schedule inputs in new journal entries."""
-    plan = {"seed": seed, "native_repeats": native_repeats,
-            "instrumented_repeats": instrumented_repeats,
-            "section_timing": section_timing,
-            "parity_sampling": "seeded_size_stratified_hash_v2",
-            "section_sampling": "one_per_antithetic_pair_v1"}
-    if cpu_limits is not None:
-        plan.update(checkpoint_policy="outer_main_node_v1",
-                    cpu_limits={str(k): v for k, v in cpu_limits.items()},
-                    hard_timeout=hard_timeout)
-    return plan
-
-
-def load_completed_runs(path, puzzles, configurations, max_solutions,
-                        native_repeats, instrumented_repeats,
-                        section_timing, seed=0, cpu_limits=None, hard_timeout=None):
-    """Recover completed individual invocations, including partial puzzles.
-
-    Fail closed if a journal entry does not belong to this exact sampled
-    workload. Never silently mix different seeds, parameter choices, data
-    files, or counter schemas. Legacy journals need no added manifest.
-    """
-    by_puzzle = {(p["dataset"], p["line"]): p for p in puzzles}
-    by_configuration = {v["name"]: v for v in configurations}
-    schedule = instrumented_repeat_schedule(
-        puzzles, configurations, instrumented_repeats, section_timing, seed)
-    timed = section_timing_schedule(puzzles, configurations, section_timing, seed)
-    run_plan = calibration_run_plan(
-        seed, native_repeats, instrumented_repeats, section_timing,
-        cpu_limits, hard_timeout)
-    completed = {}
-    with path.open(encoding="utf-8") as source:
-        for line_number, line in enumerate(source, 1):
-            if not line.strip():
+def read_puzzles(paths, limit, seed=0):
+    """Seeded symmetry-distinct size-7/8/9 puzzles from text datasets (legacy)."""
+    import heapq
+    import re
+    from symmetry import canonize_nums
+    if limit < 1:
+        raise ValueError("puzzles-per-size must be positive")
+    selected = {7: [], 8: [], 9: []}
+    seen = set()
+    serial = 0
+    for path in paths:
+        source = Path(path)
+        if not source.is_absolute():
+            source = ROOT / source
+        if not source.is_file():
+            raise ValueError(f"Dataset not found: {source}")
+        raw_bytes = source.read_bytes()
+        sha = hashlib.sha256(raw_bytes).hexdigest()
+        for index, raw in enumerate(raw_bytes.decode("utf-8").splitlines(), 1):
+            if not raw.strip() or raw.lstrip().startswith("#"):
                 continue
-            try:
-                event = json.loads(line)
-                configuration = by_configuration[event["configuration"]]
-                puzzle = by_puzzle[(event["dataset"], event["line"])]
-                kind = event["run_type"]
-                repeat = event["run_index"]
-                key = _raw_run_key(configuration["name"], puzzle, kind, repeat)
-                if (cpu_limits is not None or "run_plan" in event) and event.get("run_plan") != run_plan:
-                    raise ValueError("mismatched calibration run plan")
-                limit = {"native": native_repeats,
-                         "instrumented": schedule.get(key[:3], 0),
-                         "micro": int(key[:3] in timed)}[kind]
-                if (type(repeat) is not int or not 0 <= repeat < limit
-                        or event["dataset_sha256"] != puzzle["dataset_sha256"]
-                        or event["identity"] != puzzle["identity"]
-                        or event["size"] != puzzle["size"]
-                        or event["max_solutions"] != puzzle_mode(puzzle, max_solutions)
-                        or event["parameters"] != configuration["parameters"]
-                        or not applicable(configuration, puzzle)):
-                    raise ValueError("mismatched puzzle, parameters, or run")
-                counters = event["counters"]
-                if kind == "native":
-                    if counters is not None:
-                        raise ValueError("native run has work counters")
-                elif (not isinstance(counters, dict)
-                      or set(counters) != set(COUNTER_NAMES)
-                      or any(type(value) is not int or value < 0
-                             for value in counters.values())):
-                    raise ValueError("incompatible work counter schema")
-                if (kind == "micro") != ("micro_sections" in event):
-                    raise ValueError("incompatible section-timing record")
-                if kind == "micro" and not isinstance(event["micro_sections"], list):
-                    raise ValueError("malformed micro sections")
-                seconds = event["elapsed_seconds"]
-                if (not isinstance(seconds, (int, float))
-                        or not math.isfinite(seconds) or seconds < 0
-                        or any(type(event[name]) is not int or event[name] < 0
-                               for name in ("solutions", "nodes"))):
-                    raise ValueError("invalid solver measurement")
-                if cpu_limits is not None:
-                    if (type(event["complete"]) is not bool
-                            or type(event["main_nodes"]) is not int
-                            or not 0 <= event["main_nodes"] <= event["nodes"]
-                            or (not event["complete"] and event["main_nodes"] == 0)):
-                        raise ValueError("invalid search checkpoint")
-                    leader_kind = "micro" if key[:3] in timed else "instrumented"
-                    leader_key = (*key[:3], leader_kind, 0)
-                    if key != leader_key:
-                        leader = completed.get(leader_key)
-                        if leader is None or any(event[field] != leader[field]
-                                for field in ("complete", "main_nodes", "nodes", "solutions")):
-                            raise ValueError("missing or mismatched leader checkpoint")
-                        if kind != "native" and counters != leader["counters"]:
-                            raise ValueError("checkpoint counter parity mismatch")
-                if key in completed:
-                    raise ValueError("duplicate solver invocation")
-                completed[key] = event
-            except (ValueError, TypeError, KeyError, IndexError) as exc:
-                raise ValueError(
-                    f"Cannot resume {path}, line {line_number}: {exc}. "
-                    "Preserve the raw file; use the original seed and options."
-                ) from exc
-    return completed
+            parts = re.findall(r'"([^"]+)"', raw)
+            clue = parts[0] if parts else raw.strip()
+            tokens = clue.split()
+            n = len(tokens) // 4
+            if len(tokens) != 4 * n or n < 5 or n > 9:
+                raise ValueError(f"Invalid size-5..9 puzzle at {source}:{index}")
+            if n < 7:
+                continue
+            grid = parts[1] if len(parts) > 1 else None
+            if grid is not None and len(grid.split()) != n * n:
+                raise ValueError(f"Invalid grid at {source}:{index}")
+            identity = (n, canonize_nums(tuple(map(int, tokens))), grid)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            identity_hash = hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+            priority = int(hashlib.sha256(
+                f"{seed}:{identity_hash}".encode("utf-8")).hexdigest(), 16)
+            serial += 1
+            puzzle = {
+                "dataset": str(source.relative_to(ROOT)) if source.is_relative_to(ROOT) else str(source),
+                "dataset_sha256": sha,
+                "line": index, "size": n, "clue": clue, "grid": grid,
+                "identity": identity_hash,
+            }
+            candidate = (-priority, serial, puzzle)
+            heap = selected[n]
+            if len(heap) < limit:
+                heapq.heappush(heap, candidate)
+            elif candidate[0] > heap[0][0]:
+                heapq.heapreplace(heap, candidate)
+    puzzles = []
+    for n in (7, 8, 9):
+        puzzles.extend(item[2] for item in sorted(selected[n], reverse=True))
+    if not puzzles:
+        raise ValueError("No puzzles in input")
+    return puzzles
 
 
-def measure_observation(run_or_reuse, instr, native, micro,
-                        scheduled_repeats, native_repeats):
-    """Use the assigned counter source; extra plain runs check parity."""
-    micro_sections = []
-    first = None
-    if micro is not None:
-        timed = run_or_reuse("micro", 0, micro, include_micro=True)
-        first, micro_sections = timed[:4], timed[4]
-        if first[3] is None:
-            raise RuntimeError("Section-timed build missing work counters")
-    instrumented = []
-    for repeat in range(scheduled_repeats):
-        result = run_or_reuse("instrumented", repeat, instr)
-        if result[3] is None:
-            raise RuntimeError("Instrumented build missing work counters")
-        if first is None:
-            first = result
-        elif result[1:4] != first[1:4]:
-            raise RuntimeError("Instrumented counter parity mismatch")
-        instrumented.append(result)
-    if first is None:
-        raise RuntimeError("No work counter source for observation")
-    times = []
-    for repeat in range(native_repeats):
-        seconds, native_sols, native_nodes, no_counts = run_or_reuse(
-            "native", repeat, native)
-        if (native_sols, native_nodes) != first[1:3]:
-            raise RuntimeError("Instrumented and native search results differ")
-        if no_counts is not None:
-            raise RuntimeError("Native build contains counter output")
-        times.append(seconds)
-    return first, times, instrumented, micro_sections
+# --- command line -----------------------------------------------------------------
+
+def _float_grid(text):
+    values = tuple(float(x) for x in text.split(","))
+    if not values or any(not math.isfinite(v) or v < 0 for v in values):
+        raise ValueError("Empty, negative or nonfinite hyperparameter")
+    return values
 
 
-def measure_checkpoint_observation(run_or_reuse, instr, native, micro,
-                                   scheduled_repeats, native_repeats, cpu_limit):
-    """Assigned counter source sets the checkpoint; other runs replay it."""
-    if micro is not None:
-        leader = run_or_reuse("micro", 0, micro, include_micro=True, cpu_limit=cpu_limit)
-        sections = leader[4]
-    else:
-        if scheduled_repeats < 1:
-            raise RuntimeError("No counter source for observation")
-        leader = run_or_reuse("instrumented", 0, instr, cpu_limit=cpu_limit)
-        sections = []
-    status = leader[-1]
-    if leader[3] is None or (not status["complete"] and status["main_nodes"] <= 0):
-        raise RuntimeError("Missing counters or invalid leader checkpoint")
-    checkpoint = None if status["complete"] else status["main_nodes"]
-    plain = [] if micro is not None else [leader]
-    def verify(result, instrumented):
-        if result[-1] != status or result[1:3] != leader[1:3]:
-            raise RuntimeError("Replay search checkpoint mismatch")
-        if instrumented and result[3] != leader[3]:
-            raise RuntimeError("Replay counter parity mismatch")
-        if not instrumented and result[3] is not None:
-            raise RuntimeError("Native build contains counter output")
-    for repeat in range(len(plain), scheduled_repeats):
-        result = run_or_reuse("instrumented", repeat, instr, checkpoint=checkpoint)
-        verify(result, True)
-        plain.append(result)
-    times = []
-    for repeat in range(native_repeats):
-        result = run_or_reuse("native", repeat, native, checkpoint=checkpoint)
-        verify(result, False)
-        times.append(result[0])
-    return leader[:4], times, plain, sections, status
-
-
-def checkpoint_environment(env, cpu_limit=None, checkpoint=None):
-    env = dict(os.environ if env is None else env)
-    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT", "SOLVER_WORK_TIMEOUT"):
-        env.pop(name, None)
-    env["SOLVER_SEARCH_STATUS"] = "1"
-    if cpu_limit is not None:
-        env["SOLVER_CPU_TIMEOUT"] = str(cpu_limit)
-    if checkpoint is not None:
-        env["SOLVER_MAIN_NODE_LIMIT"] = str(checkpoint)
-    return env
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", action="append", default=None,
-                        help="Repeat for multiple benchmark files; can include size 7/8/9")
-    parser.add_argument("--puzzles-per-size", "--limit-per-dataset", type=int,
-                        default=6000, dest="puzzles_per_size",
-                        help="Symmetry-distinct puzzles per size (default 6000)")
-    parser.add_argument("--native-repeats", type=int, default=2)
-    parser.add_argument("--instrumented-repeats", type=float, default=0.5,
-                        help="Plain instrumented runs per observation "
-                             "(default/minimum 0.5 with paired section timing; "
-                             "minimum one without section timing). Higher rates "
-                             "add deterministic parity checks")
-    parser.add_argument("--no-section-timing", action="store_true",
-                        help="Skip sampled CPU section timing and plausibility check")
-    parser.add_argument("--no-micro-verify", action="store_true",
-                        help="Skip independent end-of-calibration SPSA-validation micro check")
-    parser.add_argument("--micro-puzzles-per-size", type=int, default=32,
-                        help="Validation puzzles per size in independent micro check")
-    parser.add_argument("--micro-repeats", type=int, default=400000,
-                        help="Repeated real C operations per controlled micro point")
-    parser.add_argument("--micro-max-repeats", type=int, default=4000000,
-                        help="Adaptive controlled timing repetition ceiling")
-    parser.add_argument("--micro-rounds", type=int, default=5,
-                        help="Independent controlled timing rounds; must be >=3")
-    parser.add_argument("--ridge-grid", default="0,1e-6,1e-4,1e-2",
-                        help="Comma-separated nonnegative ridge penalties")
-    parser.add_argument("--contrast-grid", default="0,1,4,16",
-                        help="Comma-separated within-puzzle contrast weights")
-    parser.add_argument("--ranking-noise-z", type=float, default=2.0)
-    parser.add_argument("--ranking-min-delta-seconds", type=float, default=5e-5)
-    parser.add_argument("--max-solutions", type=int, default=None,
-                        help="Override default: size 7 full enumeration (0), 8/9 first solution (1)")
-    parser.add_argument("--perturb", type=float, default=CALIBRATION_PERTURB,
-                        help="SPSA-normalized perturbation c (default 0.03)")
-    parser.add_argument("--perturb-radius", type=float, default=CALIBRATION_RADIUS,
-                        help="Ellipsoid axis multiplier relative to c (default 4)")
-    parser.add_argument("--no-perturb", action="store_true",
-                        help="Skip default cache-period/lookahead parameter perturbations")
+def build_parser():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    data = parser.add_argument_group("data")
+    data.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
+                      help="Folder with le7.sqlite, s8.sqlite and s9.sqlite "
+                           "(default: puzzle_bank/tuning_data)")
+    data.add_argument("--sizes", type=int, nargs="+", choices=DEFAULT_SIZES,
+                      default=list(DEFAULT_SIZES), help="Puzzle sizes (default: 7 8 9)")
+    data.add_argument("--puzzles-per-size", type=int, default=6000,
+                      help="Train-split puzzles sampled per size (default 6000)")
+    data.add_argument("--validation-fraction", type=float, default=0.25,
+                      help="Seeded square-level holdout per size (default 0.25)")
+    data.add_argument("--seed", type=int, default=None,
+                      help="Random by default; pass an integer to reproduce puzzle "
+                           "sampling, holdout and perturbations")
+    run = parser.add_argument_group("measurement")
+    run.add_argument("--max-solutions", type=int, choices=(0, 1, 2),
+                     default=DEFAULT_MAX_SOLUTIONS,
+                     help="Solutions to search for: 2 finds one and proves uniqueness "
+                          "(default, the tuning objective), 1 stops at the first, "
+                          "0 enumerates all")
+    run.add_argument("--native-repeats", type=int, default=2,
+                     help="Timed native solves per puzzle and configuration (default 2, minimum 2)")
+    run.add_argument("--workers", type=int, default=1,
+                     help="Worker processes per interface runner (default 1; 0 runs "
+                          "in this process). Rows of one call share a configuration, so "
+                          "more workers only help with --puzzles-per-pair > 1")
+    run.add_argument("--pin-cpus", action="store_true",
+                     help="Pin native timing worker i to the i-th available CPU")
+    run.add_argument("--library-dir", type=Path, default=None,
+                     help="Interface libraries (default: python_interface/build)")
     for size, limit in DEFAULT_CPU_LIMITS.items():
-        parser.add_argument(f"--cpu-timeout-size{size}", type=float, default=limit,
-                            help=f"Instrumented CPU budget for size {size} (default {limit:g}s)")
-    parser.add_argument("--timeout", type=float, default=DEFAULT_HARD_TIMEOUT,
-                        help="Emergency per-subprocess wall timeout (default 60s)")
-    parser.add_argument("--resume", action="store_true",
-                        help="Reuse validated individual runs from the existing raw JSONL journal")
-    parser.add_argument("--fresh", action="store_true",
-                        help="Explicitly overwrite an existing raw journal and start over")
-    parser.add_argument("--validation-fraction", type=float, default=0.25)
-    parser.add_argument("--correlation-threshold", type=float, default=0.995)
-    parser.add_argument("--dependency-tolerance", type=float, default=1e-3)
-    parser.add_argument("--seed", type=int, default=None,
-                        help="Random default; pass an integer to reproduce puzzle splits and perturbations")
-    parser.add_argument("--cc", default=os.environ.get("CC", "gcc"))
-    parser.add_argument("--output", type=Path,
-                        default=ROOT / "scratch" / "work_calibration.json")
-    parser.add_argument("--model-output", type=Path,
-                        help="Compact pooled model path (default: output.model.json)")
-    parser.add_argument("--collinearity-output", type=Path,
-                        help="Pooled collinearity path (default: output.collinearity.json)")
-    parser.add_argument("--micro-only", type=Path, metavar="REPORT_OR_MODEL",
-                        help="Refresh timing allocation without regression or native runs")
-    args = parser.parse_args()
-    if args.micro_only:
-        from work_calibration_refresh import refresh
-        refresh(args)
-        return
+        run.add_argument(f"--cpu-seconds-size{size}", f"--cpu-timeout-size{size}",
+                         dest=f"cpu_seconds_size{size}", type=float, default=limit,
+                         help=f"Per-row thread-CPU budget of every size-{size} solve "
+                              f"(default {limit:g}s); a TIMEOUT excludes the puzzle")
+    run.add_argument("--no-section-timing", action="store_true",
+                     help="Take every counter from work_tunable; skip the micro-timed "
+                          "runs and the section plausibility check")
+    run.add_argument("--resume", action="store_true",
+                     help="Reuse validated rows from the existing raw JSONL journal")
+    run.add_argument("--fresh", action="store_true",
+                     help="Explicitly overwrite an existing raw journal and start over")
+    perturb = parser.add_argument_group("parameter configurations")
+    perturb.add_argument("--puzzles-per-pair", type=int, default=1,
+                         help="Puzzles that share one antithetic configuration pair "
+                              "(default 1: an independent pair per puzzle)")
+    perturb.add_argument("--perturb", type=float, default=CALIBRATION_PERTURB,
+                         help="SPSA-normalized perturbation c (default 0.03)")
+    perturb.add_argument("--perturb-radius", type=float, default=CALIBRATION_RADIUS,
+                         help="Ellipsoid axis multiplier relative to c (default 4)")
+    perturb.add_argument("--no-perturb", action="store_true",
+                         help="One baseline configuration (library defaults) per puzzle")
+    fit = parser.add_argument_group("fit")
+    fit.add_argument("--ridge-grid", default="0,1e-6,1e-4,1e-2",
+                     help="Comma-separated nonnegative ridge penalties")
+    fit.add_argument("--contrast-grid", default="0,1,4,16",
+                     help="Comma-separated within-puzzle contrast weights")
+    fit.add_argument("--ranking-noise-z", type=float, default=2.0)
+    fit.add_argument("--ranking-min-delta-seconds", type=float, default=5e-5)
+    fit.add_argument("--correlation-threshold", type=float, default=0.995)
+    fit.add_argument("--dependency-tolerance", type=float, default=1e-3)
+    micro = parser.add_argument_group("timing allocation and verification")
+    micro.add_argument("--no-micro-verify", action="store_true",
+                       help="Skip the independent micro verification on the val split")
+    micro.add_argument("--micro-puzzles-per-size", type=int, default=32,
+                       help="Val-split puzzles per size in the independent micro check")
+    micro.add_argument("--micro-repeats", type=int, default=400000,
+                       help="Repeated real C operations per controlled micro point")
+    micro.add_argument("--micro-max-repeats", type=int, default=4000000,
+                       help="Adaptive controlled timing repetition ceiling")
+    micro.add_argument("--micro-rounds", type=int, default=5,
+                       help="Independent controlled timing rounds; must be >=3")
+    micro.add_argument("--cc", default="gcc",
+                       help="C compiler of the controlled microbenchmark harness (default gcc)")
+    micro.add_argument("--micro-only", type=Path, metavar="REPORT_OR_MODEL",
+                       help="Refresh timing allocation without regression or native runs")
+    out = parser.add_argument_group("output")
+    out.add_argument("--output", type=Path, default=ROOT / "scratch" / "work_calibration.json")
+    out.add_argument("--model-output", type=Path,
+                     help="Compact pooled model path (default: output.model.json)")
+    out.add_argument("--collinearity-output", type=Path,
+                     help="Pooled collinearity path (default: output.collinearity.json)")
+    return parser
+
+
+def check_arguments(parser, args):
     if args.resume and args.fresh:
         parser.error("--resume and --fresh cannot be combined")
     if args.resume and args.seed is None:
         parser.error("--resume requires the original --seed")
-    if args.timeout is not None and (not math.isfinite(args.timeout)
-                                    or args.timeout <= 0):
-        parser.error("--timeout must be a positive number of seconds")
-    cpu_limits = {size: getattr(args, f"cpu_timeout_size{size}") for size in DEFAULT_CPU_LIMITS}
-    if any(not math.isfinite(v) or v <= 0 for v in cpu_limits.values()):
-        parser.error("CPU timeout budgets must be finite and positive")
-    if args.seed is None:
-        args.seed = random.SystemRandom().getrandbits(64)
-    print(f"Calibration seed: {args.seed}", flush=True)
+    args.cpu_limits = {size: getattr(args, f"cpu_seconds_size{size}")
+                       for size in DEFAULT_CPU_LIMITS}
+    if any(not math.isfinite(v) or v <= 0 for v in args.cpu_limits.values()):
+        parser.error("CPU budgets must be finite and positive")
     if args.micro_puzzles_per_size < 1:
         parser.error("micro-puzzles-per-size must be >= 1")
     if (not 1000 <= args.micro_repeats <= args.micro_max_repeats <= 4000000
             or args.micro_rounds < 3):
         parser.error("1000 <= micro-repeats <= micro-max-repeats <= 4000000 and micro-rounds >= 3 required")
-    if args.puzzles_per_size < 1 or args.native_repeats < 2:
-        parser.error("puzzles-per-size must be >= 1 and native-repeats >= 2")
-    if not math.isfinite(args.instrumented_repeats) or args.instrumented_repeats < 0:
-        parser.error("instrumented-repeats must be finite and nonnegative")
-    effective_repeats = effective_instrumented_repeats(
-        args.instrumented_repeats, not args.no_section_timing)
-    if args.instrumented_repeats < effective_repeats:
-        print(f"Using {effective_repeats} plain instrumented runs per observation "
-              "to ensure complete counter coverage", flush=True)
+    if args.puzzles_per_size < 1 or args.native_repeats < 2 or args.puzzles_per_pair < 1:
+        parser.error("puzzles-per-size and puzzles-per-pair must be >= 1, native-repeats >= 2")
+    if args.workers < 0:
+        parser.error("--workers cannot be negative")
     if (not math.isfinite(args.ranking_noise_z) or args.ranking_noise_z < 0
             or not math.isfinite(args.ranking_min_delta_seconds)
             or args.ranking_min_delta_seconds < 0):
         parser.error("Ranking noise and minimum delta must be nonnegative")
     try:
-        ridge_grid = tuple(float(x) for x in args.ridge_grid.split(","))
-        contrast_grid = tuple(float(x) for x in args.contrast_grid.split(","))
-        if (not ridge_grid or not contrast_grid or
-                any(not math.isfinite(v) or v < 0
-                    for v in ridge_grid + contrast_grid)):
-            raise ValueError("Empty, negative or nonfinite hyperparameter")
+        args.ridge_values = _float_grid(args.ridge_grid)
+        args.contrast_values = _float_grid(args.contrast_grid)
     except ValueError as exc:
         parser.error(f"Invalid regularization grid: {exc}")
     if not math.isfinite(args.perturb) or args.perturb <= 0:
@@ -1007,277 +1380,166 @@ def main():
         parser.error("--perturb-radius must be finite and positive")
     if not 0 < args.validation_fraction < 1:
         parser.error("validation-fraction must be between zero and one")
-    if args.max_solutions is not None and args.max_solutions < 0:
-        parser.error("max-solutions cannot be negative")
-    puzzles = read_puzzles(args.dataset or DEFAULT_DATASETS,
-                           args.puzzles_per_size, args.seed)
-    counts = {size: sum(p["size"] == size for p in puzzles)
-              for size in (7, 8, 9)}
-    # Fail before generating parameter vectors or compiling the solver if
-    # the datasets cannot supply the requested symmetry-distinct samples.
-    sizes_to_check = (7, 8, 9) if args.dataset is None else (
-        size for size in (7, 8, 9) if counts[size] > 0)
-    for size in sizes_to_check:
-        if counts[size] != args.puzzles_per_size:
-            raise ValueError(
-                f"Only {counts[size]} symmetry-distinct size-{size} puzzles "
-                f"available; requested {args.puzzles_per_size}. "
-                "Use larger datasets or explicitly reduce --puzzles-per-size; "
-                "coverage is never silently reduced.")
-    plan = calibration_workload_plan(
-        counts, not args.no_perturb, args.native_repeats,
-        args.instrumented_repeats, not args.no_section_timing)
-    print(
-        "Calibration workload plan (distinct puzzles vs evaluations):\n"
-        f"  Puzzles by size: {plan['puzzles_by_size']}\n"
-        f"  Distinct puzzles: {plan['distinct_puzzles']:,}\n"
-        f"  Configurations per puzzle: {plan['configurations_per_puzzle']}\n"
-        f"  Distinct puzzle-configuration evaluations: "
-        f"{plan['puzzle_configuration_evaluations']:,}\n"
-        f"  Native executions: {plan['native_solver_executions']:,}\n"
-        f"  Instrumented executions: "
-        f"{plan['instrumented_solver_executions']:,}\n"
-        f"  Section-timing executions: "
-        f"{plan['section_timing_solver_executions']:,}\n"
-        f"  Total solver executions: {plan['total_solver_executions']:,}",
-        flush=True)
-    variants_to_run = variants(puzzles, not args.no_perturb, args.seed,
-                               args.perturb, args.perturb_radius)
-    if all("puzzle_identity" in v for v in variants_to_run):
-        if len(variants_to_run) != plan["puzzle_configuration_evaluations"]:
-            raise ValueError("Generated parameter configurations do not "
-                             "match the preflight evaluation count")
-    schedule = instrumented_repeat_schedule(
-        puzzles, variants_to_run, args.instrumented_repeats,
-        not args.no_section_timing, args.seed)
-    timed = section_timing_schedule(
-        puzzles, variants_to_run, not args.no_section_timing, args.seed)
-    if (sum(schedule.values()) != plan["instrumented_solver_executions"]
-            or len(timed) != plan["section_timing_solver_executions"]
-            or any(not count and key not in timed for key, count in schedule.items())):
-        raise ValueError("Generated instrumentation schedule does not match preflight")
-    run_plan = calibration_run_plan(
-        args.seed, args.native_repeats, args.instrumented_repeats,
-        not args.no_section_timing, cpu_limits, args.timeout)
-    print(f"Instrumented CPU budgets: {cpu_limits}; hard timeout: {args.timeout}s", flush=True)
-    git_commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
-                                capture_output=True, text=True, check=True).stdout.strip()
-    compiler = subprocess.run([args.cc, "--version"], capture_output=True,
-                              text=True, check=True).stdout.splitlines()[0]
-    build_identity = journal_build_identity(args.cc, git_commit, compiler)
+    args.sizes = tuple(sorted(set(args.sizes)))
+
+
+def _print(message):
+    print(message, flush=True)
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.micro_only:
+        from work_calibration_refresh import refresh
+        refresh(args)
+        return None
+    check_arguments(parser, args)
+    if args.seed is None:
+        args.seed = random.SystemRandom().getrandbits(64)
+    _print(f"Calibration seed: {args.seed}")
+    sizes = args.sizes
+    databases = open_databases(args.data_dir, sizes)
+    try:
+        identities = {group: database_identity(db) for group, db in databases.items()}
+        puzzles, arrays = sample_puzzles(databases, sizes, args.puzzles_per_size, args.seed)
+    finally:
+        close_databases(databases)
+    counts = {size: sum(p["size"] == size for p in puzzles) for size in sizes}
+    blocks = make_blocks(puzzles, args.puzzles_per_pair)
+    configurations = variants(blocks, not args.no_perturb, args.seed,
+                              args.perturb, args.perturb_radius)
+    timed = section_timing_schedule(blocks, configurations,
+                                    not args.no_section_timing, args.seed)
+    plan = calibration_workload_plan(blocks, configurations, args.native_repeats, timed)
+    _print("Calibration workload plan (distinct puzzles vs evaluations):\n"
+           + "\n".join(f"  {key}: {value}" for key, value in plan.items()))
+    heldout_keys = holdout_squares(puzzles, args.validation_fraction, args.seed)
+    run_plan = calibration_run_plan(args, sizes, len(timed))
+    _print(f"Per-row CPU budgets: { {s: args.cpu_limits[s] for s in sizes} }; "
+           f"max_solutions={args.max_solutions}; workers={args.workers}")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    raw_path = args.output.with_suffix(".raw.jsonl")
+    if not args.resume and raw_path.exists() and not args.fresh:
+        raise FileExistsError(
+            f"Existing calibration journal: {raw_path}. Use --resume with its "
+            "original --seed to preserve completed work, or --fresh to explicitly "
+            "overwrite it.")
+    if args.resume and not raw_path.is_file():
+        raise FileNotFoundError(f"No raw journal to resume: {raw_path}")
+    options = {"max_solutions": args.max_solutions, "cpu_limits": args.cpu_limits,
+               "native_repeats": args.native_repeats}
+    with CalibrationRunners(args.workers, pin_cpus=args.pin_cpus,
+                            library_dir=args.library_dir, micro=bool(timed)) as runners:
+        build_identity = runners.build_identity()
+        pinned = runners.pinned_cpus
+        manifest = journal_manifest(build_identity, identities, run_plan)
+        completed = {}
+        if args.resume:
+            bind_journal(raw_path, manifest, True)
+            if repair_journal_tail(raw_path):
+                _print(f"Dropped an incomplete last line of {raw_path}")
+            completed = load_journal(raw_path, blocks, configurations, timed,
+                                     args.native_repeats, args.max_solutions)
+            _print(f"Resuming with {len(completed)} journaled solver rows from {raw_path}")
+        else:
+            bind_journal(raw_path, manifest, False)
+        journal = Journal(raw_path, completed).open("a" if args.resume else "w")
+        try:
+            rows, exclusions = measure(blocks, configurations, arrays, runners, options,
+                                       journal, timed, log=_print)
+        finally:
+            journal.close()
+    if journal.completed:
+        raise ValueError(f"{len(journal.completed)} unused journaled solver rows; "
+                         "preserve the raw journal and verify the options")
+    native_info = build_identity["native_tunable"]
     provenance = {
-        "git_commit": git_commit,
-        "compiler": compiler,
-        "journal_build_identity": build_identity,
-        "compile_flags": ["-Wall", "-Wextra", "-Werror", "-O2", "-flto"],
+        "git_commit": native_info.get("commit"),
+        "compiler": native_info.get("compiler"),
+        "build_info": build_identity,
+        "machine": manifest["machine"],
         "schema": SCHEMA,
-        "configurations": variants_to_run,
-        "datasets": sorted({(p["dataset"], p["dataset_sha256"]) for p in puzzles}),
+        "measurement": "python_interface via interface_runner",
+        "runtime_measure": RUNTIME_MEASURE,
+        "configurations": configurations,
+        "datasets": sorted((identity["file"], identity["sha256"])
+                           for identity in identities.values()),
+        "puzzle_databases": identities,
+        "data_split": "train",
+        "run_plan": run_plan,
         "native_repeats": args.native_repeats,
-        "instrumented_repeats": args.instrumented_repeats,
-        "effective_instrumented_repeats": effective_instrumented_repeats(
-            args.instrumented_repeats, not args.no_section_timing),
-        "parity_sampling": run_plan["parity_sampling"],
-        "section_sampling": run_plan["section_sampling"],
-        "counter_source": "instrumented" if args.no_section_timing else "paired_micro_and_instrumented",
+        "native_order": run_plan["native_order"],
+        "native_warmup": run_plan["native_warmup"],
+        "counter_source": ("work_tunable" if args.no_section_timing
+                           else "paired_work_timing_tunable_and_work_tunable"),
         "section_timing": not args.no_section_timing,
+        "section_timer": "sampled process CPU ticks (work_timing_tunable micro=True)",
         "micro_verification_enabled": not args.no_micro_verify,
-        "solver_timeout_seconds": args.timeout,
-        "cpu_timeout_seconds_by_size": run_plan["cpu_limits"],
-        "checkpoint_policy": run_plan["checkpoint_policy"],
+        "cpu_seconds_by_size": run_plan["cpu_seconds_by_size"],
+        "timeout_policy": TIMEOUT_POLICY,
+        "workers": args.workers,
+        "pin_cpus": args.pin_cpus,
+        "pinned_cpus": pinned,
         "resumed_from_raw": args.resume,
         "micro_validation_puzzles_per_size": args.micro_puzzles_per_size,
         "controlled_micro_repeats": args.micro_repeats,
         "controlled_micro_max_repeats": args.micro_max_repeats,
         "controlled_micro_rounds": args.micro_rounds,
-        "section_timer": "sampled process CPU nanoseconds, every 64th section",
-        "ridge_grid": ridge_grid,
-        "contrast_grid": contrast_grid,
+        "ridge_grid": args.ridge_values,
+        "contrast_grid": args.contrast_values,
         "ranking_noise_z": args.ranking_noise_z,
         "ranking_min_delta_seconds": args.ranking_min_delta_seconds,
-        "max_solutions_by_size": {
-            str(size): puzzle_mode({"size": size}, args.max_solutions)
-            for size in (7, 8, 9)},
-        "puzzles_per_size": counts,
+        "max_solutions": args.max_solutions,
+        "max_solutions_by_size": {str(size): args.max_solutions for size in sizes},
+        "sizes": list(sizes),
+        "puzzles_per_size": {str(size): count for size, count in counts.items()},
+        "puzzles_per_pair": args.puzzles_per_pair,
         "workload_plan": plan,
         "seed": args.seed, "validation_fraction": args.validation_fraction,
-        "sampling_strategy": "seeded_symmetry_unique_hash_priority",
-        "perturbation_strategy": "one_antithetic_ellipsoid_pair_per_puzzle_all_spsa_parameters",
-        "perturbation_pairs_per_puzzle": 1,
+        "holdout": "seeded square-level split per size, on the full sample before timeouts",
+        "sampling_strategy": "uniform_train_split_puzzles_per_size",
+        "perturbation_strategy": "one_antithetic_ellipsoid_pair_per_block_all_active_parameters",
         "perturbation_c": args.perturb,
         "perturbation_radius_multiplier": args.perturb_radius,
-        "runtime_parameter_overrides": True,
         "active_parameters_by_size": {
-            str(size): sorted(get_active_param_names("all", size))
-            for size in (7, 8, 9)},
+            str(size): sorted(get_active_param_names("all", size)) for size in sizes},
         "counter_schema": list(COUNTER_NAMES),
         "perturbations_enabled": not args.no_perturb,
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    raw_path = args.output.with_suffix(".raw.jsonl")
-    if args.resume:
-        if not raw_path.is_file():
-            raise FileNotFoundError(f"No raw journal to resume: {raw_path}")
-        completed = load_completed_runs(
-            raw_path, puzzles, variants_to_run, args.max_solutions,
-            args.native_repeats, args.instrumented_repeats,
-            not args.no_section_timing, seed=args.seed,
-            cpu_limits=cpu_limits, hard_timeout=args.timeout)
-        print(f"Resuming {len(completed)} completed solver runs from "
-              f"{raw_path}", flush=True)
-    else:
-        completed = {}
-        if raw_path.exists() and not args.fresh:
-            raise FileExistsError(
-                f"Existing calibration journal: {raw_path}. Use --resume "
-                "with its original --seed to preserve completed work, or "
-                "--fresh to explicitly overwrite it.")
-    bind_journal_build(raw_path, build_identity, args.resume)
-    rows = []
-    raw_mode = "a" if args.resume else ("w" if args.fresh else "x")
-    by_puzzle = {}
-    for variant in variants_to_run:
-        by_puzzle.setdefault(variant.get("puzzle_identity"), []).append(variant)
-    from spsa_tune import get_default_theta, get_physical_params, project_constraints
-    defaults = get_physical_params(project_constraints(get_default_theta()))
-    default_env = os.environ.copy()
-    default_env.update({name: str(value) for name, value in defaults.items()})
-    progress_start = time.monotonic()
-    size_progress = dict.fromkeys(counts, 0)
-    partial_progress = dict.fromkeys(counts, 0)
-    run_seconds = {size: dict.fromkeys(("native", "instrumented", "micro"), 0.0) for size in counts}
-    with raw_path.open(raw_mode, encoding="utf-8", buffering=1) as raw_file:
-        with tempfile.TemporaryDirectory(prefix="sky_work_") as directory:
-            build_dir = Path(directory)
-            fixed = {"name": "calibration", "parameters": {}}
-            instr = None
-            if plan["instrumented_solver_executions"]:
-                instr, instr_cmd = build(build_dir, fixed, True, args.cc, [])
-            native, native_cmd = build(build_dir, fixed, False, args.cc, [])
-            micro = None
-            if plan["section_timing_solver_executions"]:
-                micro, micro_cmd = build(
-                    build_dir, fixed, True, args.cc, ["-DWORK_MICRO_TIMING"])
-            for position, p in enumerate(puzzles, 1):
-                if size_progress[p["size"]] == 0:
-                    print(f"Starting size {p['size']} ({counts[p['size']]} puzzles)", flush=True)
-                selected = by_puzzle.get(p["identity"], []) + by_puzzle.get(None, [])
-                if not selected:
-                    raise ValueError("No configurations for selected puzzle")
-                for variant in selected:
-                    env = dict(default_env)
-                    env.update({name: str(value)
-                                for name, value in variant["parameters"].items()})
-                    mode = puzzle_mode(p, args.max_solutions)
-                    raw_runs = []
-                    def record(kind, repeat, outcome):
-                        elapsed, solutions, nodes, counters = outcome[:4]
-                        event = {
-                            "configuration": variant["name"],
-                            "parameters": variant["parameters"],
-                            "dataset": p["dataset"],
-                            "dataset_sha256": p["dataset_sha256"],
-                            "line": p["line"], "identity": p["identity"],
-                            "size": p["size"], "max_solutions": mode,
-                            "run_type": kind,
-                            "run_plan": run_plan,
-                            "instrumented": kind != "native",
-                            "run_index": repeat, "elapsed_seconds": elapsed,
-                            "solutions": solutions, "nodes": nodes,
-                            "counters": counters, **outcome[-1],
-                        }
-                        if kind == "micro":
-                            event["micro_sections"] = outcome[4]
-                        raw_file.write(json.dumps(event, sort_keys=True) + "\n")
-                        raw_runs.append(event)
-                    def run_or_reuse(kind, repeat, binary, include_micro=False,
-                                     cpu_limit=None, checkpoint=None):
-                        key = _raw_run_key(variant["name"], p, kind, repeat)
-                        event = completed.pop(key, None)
-                        if event is not None:
-                            raw_runs.append(event)
-                            result = _outcome_from_raw(event)
-                        else:
-                            run_env = checkpoint_environment(env, cpu_limit, checkpoint)
-                            label = f"size={p['size']} line={p['line']} variant={variant['name']} mode={kind} repeat={repeat}"
-                            timer = threading.Timer(10, lambda: print(f"Slow run (>10s): {label}", flush=True))
-                            timer.daemon = True
-                            timer.start()
-                            try:
-                                result = execute(binary, p, mode, args.timeout,
-                                                 include_micro=include_micro, env=run_env,
-                                                 return_status=True)
-                            except subprocess.TimeoutExpired as exc:
-                                raise RuntimeError(f"Emergency subprocess timeout: {label}; completed journal records preserved") from exc
-                            finally:
-                                timer.cancel()
-                                timer.join()
-                            record(kind, repeat, result)
-                        run_seconds[p["size"]][kind] += result[0]
-                        return result
+    return finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_path)
 
-                    key = _raw_run_key(variant["name"], p, "instrumented", 0)[:3]
-                    observation_micro = micro if key in timed else None
-                    first, times, instrumented, micro_sections, status = measure_checkpoint_observation(
-                        run_or_reuse, instr, native, observation_micro, schedule[key],
-                        args.native_repeats, cpu_limits[p["size"]])
-                    partial_progress[p["size"]] += int(not status["complete"])
-                    rows.append({
-                        "configuration": variant["name"],
-                        "parameters": variant["parameters"],
-                        "dataset": p["dataset"],
-                        "dataset_sha256": p["dataset_sha256"],
-                        "line": p["line"], "identity": p["identity"],
-                        "size": p["size"], "clue": p["clue"],
-                        "grid": p["grid"], "max_solutions": mode,
-                        "solutions": first[1], "nodes": first[2], **status,
-                        "counters": first[3],
-                        "counter_source": "micro" if observation_micro is not None else "instrumented",
-                        "native_times_seconds": times,
-                        "instrumented_times_seconds": [r[0] for r in instrumented],
-                        "micro_sections": micro_sections,
-                        "runtime_median_seconds": statistics.median(times),
-                        "native_pair_spread_seconds": max(times) - min(times),
-                        "native_pair_relative_spread": (
-                            (max(times) - min(times)) / statistics.mean(times)
-                            if statistics.mean(times) > 0 else None),
-                        "raw_runs": raw_runs,
-                    })
-                size = p["size"]
-                size_progress[size] += 1
-                if size_progress[size] % 16 == 0 or size_progress[size] == counts[size]:
-                    totals = run_seconds[size]
-                    print(f"Size {size}: {size_progress[size]}/{counts[size]} puzzles | "
-                          f"overall {position}/{len(puzzles)} | "
-                          f"elapsed {time.monotonic() - progress_start:.1f}s | "
-                          f"native {totals['native']:.1f}s | plain {totals['instrumented']:.1f}s | "
-                          f"section {totals['micro']:.1f}s | partial configurations {partial_progress[size]}",
-                          flush=True)
-    if completed:
-        raise ValueError(f"{len(completed)} unused cached solver runs; "
-                         "preserve the raw journal and verify the parameters")
-    train, heldout = split(rows, args.validation_fraction, args.seed)
+
+def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_path):
+    """Fit, allocate, export and verify; writes every report file."""
+    sizes = args.sizes
+    if not rows:
+        raise ValueError("Every sampled puzzle timed out; nothing to fit")
+    heldout = [row for row in rows if row["square_key"] in heldout_keys]
+    train = [row for row in rows if row["square_key"] not in heldout_keys]
+    if not train:
+        raise ValueError("No training rows remain after timeout exclusion")
     fits, agreement_metrics = fit_four_models(
         train, heldout, args.correlation_threshold, args.dependency_tolerance,
-        ridge_grid, contrast_grid, args.seed, args.ranking_noise_z,
+        args.ridge_values, args.contrast_values, args.seed, args.ranking_noise_z,
         args.ranking_min_delta_seconds)
-    training_ids = {r["identity"] for r in train}
+    if fits["all"]["status"] != "fitted":
+        raise ValueError("The pooled fit has no training observations")
     for row in rows:
-        row["split"] = "train" if row["identity"] in training_ids else "validation"
+        row["split"] = "validation" if row["square_key"] in heldout_keys else "train"
         row["predictions_seconds"] = {
             name: predict(row, fit["coefficients"])
             for name, fit in fits.items() if fit["status"] == "fitted"
             and (name == "all" or name == "size" + str(row["size"]))
         }
     pooled_metrics = {}
-    if fits["all"]["status"] == "fitted":
-        for size in (7, 8, 9):
-            pooled_metrics["size" + str(size)] = diagnostics(
-                [row for row in heldout if row["size"] == size],
-                fits["all"]["coefficients"],
-                args.ranking_noise_z, args.ranking_min_delta_seconds)
+    for size in (7, 8, 9):
+        pooled_metrics["size" + str(size)] = diagnostics(
+            [row for row in heldout if row["size"] == size],
+            fits["all"]["coefficients"],
+            args.ranking_noise_z, args.ranking_min_delta_seconds)
     plausibility = None
-    if not args.no_section_timing and fits["all"]["status"] == "fitted":
+    if not args.no_section_timing:
         timed_train = [row for row in train if row["counter_source"] == "micro"]
         timed_heldout = [row for row in heldout if row["counter_source"] == "micro"]
         plausibility = {
@@ -1293,11 +1555,13 @@ def main():
             },
         }
     # The pooled regression is complete; uncertain timing is not fatal.
-    warnings = []
+    warning_list = []
+
     def warn(message):
-        warnings.append(message)
+        warning_list.append(message)
         print(f"WARNING: {message}", file=sys.stderr, flush=True)
 
+    import subprocess
     from work_micro_probe import controlled_microbench
     from work_micro_constraints import allocate_merged_coefficients
     pooled_model = fits["all"]["coefficients"]
@@ -1318,14 +1582,11 @@ def main():
             "repeats_per_point": args.micro_repeats,
             "requested_rounds": args.micro_rounds,
         }
-
-    pooled_model = fits["all"]["coefficients"]
     timing_training = plausibility["train"] if plausibility else {"sections": {}}
     allocation = allocate_merged_coefficients(
         pooled_model, train, controlled, timing_training)
-    for warning in allocation["warnings"]:
-        warn(warning)
-
+    for message in allocation["warnings"]:
+        warn(message)
     if allocation["all_merged_groups_resolved"]:
         flat_weights = allocation["seconds_per_count"]
         allocated_model = {
@@ -1351,10 +1612,11 @@ def main():
         for row in rows:
             row["predictions_seconds"]["pooled_allocated"] = None
     allocation["regression_fits_changed"] = False
+    configurations_per_puzzle = 1 if not provenance["perturbations_enabled"] else 2
     payload = {
-        "version": 1, "provenance": provenance,
-        "status": "partial" if warnings else "complete",
-        "warnings": warnings,
+        "version": 2, "provenance": provenance,
+        "status": "partial" if warning_list else "complete",
+        "warnings": warning_list,
         "section_timing_plausibility": plausibility,
         "controlled_microbenchmark": controlled,
         "pooled_unmerging": allocation,
@@ -1363,12 +1625,14 @@ def main():
         "fits": fits, "agreement": agreement_metrics,
         "sample_counts": {
             "train": len(train), "validation": len(heldout),
-            "partial_by_size": {str(n): partial_progress[n] for n in (7, 8, 9)},
+            "excluded_timeouts": summarize_exclusions(
+                exclusions, sizes, configurations_per_puzzle),
             "train_by_size": {str(n): sum(r["size"] == n for r in train)
                               for n in (7, 8, 9)},
             "validation_by_size": {str(n): sum(r["size"] == n for r in heldout)
                                    for n in (7, 8, 9)},
         },
+        "excluded_puzzles": exclusions,
         "raw_jsonl": str(raw_path),
         "samples": rows,
         "objective": "predicted_seconds",
@@ -1382,11 +1646,11 @@ def main():
     creation_time = datetime.now(timezone.utc).isoformat()
     export_compact_model(payload, model_path, args.output, creation_time)
     export_collinearity(payload, collinearity_path, args.output, creation_time)
-    print(f"Saved pooled model to {model_path}")
-    print(f"Saved pooled collinearity to {collinearity_path}")
+    _print(f"Saved pooled model to {model_path}")
+    _print(f"Saved pooled collinearity to {collinearity_path}")
     # Always validate independently, including when individual allocations
-    # are unresolved. Use the already-fitted pooled predictor as a diagnostic
-    # projection; it is not an exported replacement for missing weights.
+    # are unresolved, with the fitted pooled predictor as a diagnostic
+    # projection; it is never exported as a replacement for missing weights.
     micro_path = args.output.with_suffix(".micro.json")
     from work_micro_probe import run_verification
     from work_model_export import pooled_validation_projection
@@ -1408,13 +1672,14 @@ def main():
                  "while unresolved per-counter cost ratios remain unverified")
         try:
             micro_report = run_verification(
-                model_path, collinearity_path, micro_path,
-                puzzles_per_size=args.micro_puzzles_per_size,
-                seed=args.seed + 1009, cc=args.cc, timeout=args.timeout,
-                controlled_result=controlled, cpu_limits=cpu_limits, **verification_options)
-            print(f"Micro split assessment: {micro_report['split_verification']}")
-        except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError,
-                subprocess.TimeoutExpired) as exc:
+                model_path, collinearity_path, micro_path, data_dir=args.data_dir,
+                sizes=sizes, puzzles_per_size=args.micro_puzzles_per_size,
+                seed=args.seed + 1009, max_solutions=args.max_solutions,
+                cpu_limits=args.cpu_limits, workers=args.workers,
+                library_dir=args.library_dir, cc=args.cc,
+                controlled_result=controlled, **verification_options)
+            _print(f"Micro split assessment: {micro_report['split_verification']}")
+        except (ValueError, RuntimeError, OSError) as exc:
             warn(f"Independent validation failed, retaining other results: {exc}")
             micro_report = {
                 "status": "failed", "warnings": [str(exc)],
@@ -1429,13 +1694,13 @@ def main():
             json.dumps(micro_report, indent=2, sort_keys=True,
                        allow_nan=False) + "\n", encoding="utf-8")
     payload["micro_verification_status"] = micro_report.get("status", "complete")
-    payload["status"] = "partial" if warnings else "complete"
-    payload["warnings"] = warnings
+    payload["status"] = "partial" if warning_list else "complete"
+    payload["warnings"] = warning_list
     args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
                            encoding="utf-8")
-    print(f"Saved micro verification report to {micro_path}")
-    print(f"Saved {len(rows)} samples to {args.output}")
-    print(f"Saved each raw solver run to {raw_path}")
+    _print(f"Saved micro verification report to {micro_path}")
+    _print(f"Saved {len(rows)} samples to {args.output}")
+    _print(f"Saved each raw solver row to {raw_path}")
     print(json.dumps({
         "sample_counts": payload["sample_counts"],
         "validation": {name: fit.get("validation") for name, fit in fits.items()},
@@ -1447,12 +1712,11 @@ def main():
         "section_timing_plausibility": (
             plausibility["validation"] if plausibility else None),
     }, indent=2))
-
+    return payload
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, RuntimeError, subprocess.CalledProcessError,
-            subprocess.TimeoutExpired) as exc:
+    except (ValueError, RuntimeError, OSError) as exc:
         sys.exit(f"Calibration failed: {exc}")

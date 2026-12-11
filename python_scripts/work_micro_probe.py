@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Independently check pooled counter cost splits on SPSA validation puzzles.
+"""Independently check pooled counter cost splits on validation puzzles.
 
-Runs the optional sampled-timing solver *after* fitting. It measures real
-sections on puzzles that were never used for calibration/inner selection.
-This is observational section micro-timing, NOT a synthetic isolated-loop
-benchmark: clock overhead and correlated nested operations can bias ratios.
-It never updates the model or chooses its hyperparameters.
+Runs the sampled-timing interface variant (work_timing_tunable, micro=True)
+*after* fitting, on puzzles of the databases' val split, which calibration
+never uses for fitting or inner selection. This is observational section
+micro-timing, NOT a synthetic isolated-loop benchmark: clock overhead and
+correlated nested operations can bias ratios. It never updates the model
+or chooses its hyperparameters. The controlled microbenchmark below is a
+separate C harness (work_micro_controlled.c), not the solver CLI.
 """
 import argparse
 import hashlib
@@ -16,17 +18,13 @@ from pathlib import Path
 import tempfile
 
 from calibrate_work import (
-    COUNTER_NAMES, SCHEMA, ROOT, build, execute, read_puzzles, puzzle_mode,
-    DEFAULT_CPU_LIMITS, checkpoint_environment, DEFAULT_HARD_TIMEOUT,
+    COUNTER_NAMES, DEFAULT_CPU_LIMITS, DEFAULT_DATA_DIR, DEFAULT_MAX_SOLUTIONS,
+    DEFAULT_SIZES, FINISHED, ROOT, SCHEMA, CalibrationRunners, close_databases,
+    database_identity, open_databases, sample_puzzles,
 )
 from work_model_export import load_compact_model
-from work_section_plausibility import TIMED_SECTIONS, summarize_plausibility, timed_affine_fit
-
-VALIDATION_DATASETS = (
-    "puzzle_bank/spsa_datasets/le7_val.txt",
-    "puzzle_bank/spsa_datasets/size8_val.txt",
-    "puzzle_bank/spsa_datasets/size9_val.txt",
-)
+from work_section_plausibility import (
+    micro_sections_from_array, summarize_plausibility, timed_affine_fit)
 
 
 def validate_model(model):
@@ -168,39 +166,64 @@ def verify_all_merged_groups(controlled, collinearity, model,
     }
 
 
-def verify_model(model, collinearity, puzzles, cc="gcc", timeout=30,
-                 unresolved_groups=(), cpu_limits=None):
-    validate_model(model)
+def measure_micro_rows(databases, sizes, puzzles_per_size, seed, *,
+                       max_solutions=DEFAULT_MAX_SOLUTIONS, cpu_limits=None,
+                       workers=1, library_dir=None, split_name="val"):
+    """Micro-timed rows of a seeded val-split sample at the default parameters.
+
+    Rows that time out are excluded and counted; returns (rows, timeouts).
+    """
     cpu_limits = DEFAULT_CPU_LIMITS if cpu_limits is None else cpu_limits
+    puzzles, arrays = sample_puzzles(databases, sizes, puzzles_per_size, seed, split_name)
+    rows, timeouts = [], {}
+    with CalibrationRunners(workers, library_dir=library_dir, native=False) as runners:
+        runner = runners["micro"]
+        for size in sizes:
+            clues, givens = arrays[size]
+            result = runner.run(clues, givens=givens, max_solutions=max_solutions,
+                                work=True, micro=True, cpu_seconds=cpu_limits[size])
+            if result.cancelled:
+                raise RuntimeError("Micro verification cancelled")
+            timeouts[str(size)] = 0
+            for puzzle in (p for p in puzzles if p["size"] == size):
+                j = puzzle["index"]
+                status = _status(result.status[j])
+                if status == "TIMEOUT":
+                    timeouts[str(size)] += 1
+                    continue
+                if status not in FINISHED:
+                    raise RuntimeError(f"Solver returned {status} for {puzzle['identity']}")
+                rows.append({
+                    "size": size, "identity": puzzle["identity"],
+                    "database": puzzle["database"], "square": puzzle["square"],
+                    "mask": puzzle["mask"], "status": status,
+                    "solutions": int(result.solutions_found[j]),
+                    "nodes": int(result.nodes[j]), "complete": True,
+                    "counters": dict(zip(COUNTER_NAMES, map(int, result.work[j].tolist()))),
+                    "micro_sections": micro_sections_from_array(
+                        result.micro[j], COUNTER_NAMES, result.micro_ticks_per_second),
+                })
+    return rows, timeouts
+
+
+def _status(code):
+    from python_interface import Status
+    return Status(int(code)).name
+
+
+def verify_model(model, collinearity, rows, unresolved_groups=(), timeouts=None):
+    """Compare a model's split candidates with section timings of rows."""
+    validate_model(model)
     if collinearity.get("counter_schema") != model["counter_schema"]:
         raise ValueError("Model and collinearity schemas differ")
-    rows = []
-    with tempfile.TemporaryDirectory(prefix="sky_micro_verify_") as directory:
-        binary, _ = build(Path(directory), {"name": "micro_validation",
-                                           "parameters": {}}, True, cc,
-                          ["-DWORK_MICRO_TIMING"])
-        for puzzle in puzzles:
-            mode = puzzle_mode(puzzle, None)
-            elapsed, solutions, nodes, counters, sections, status = execute(
-                binary, puzzle, mode, timeout or DEFAULT_HARD_TIMEOUT, include_micro=True,
-                env=checkpoint_environment(None, cpu_limits[puzzle["size"]]),
-                return_status=True)
-            rows.append({
-                "size": puzzle["size"], "identity": puzzle["identity"],
-                "dataset": puzzle["dataset"], "line": puzzle["line"],
-                "solutions": solutions, "nodes": nodes, **status,
-                "elapsed_timed_seconds": elapsed,
-                "counters": counters, "micro_sections": sections,
-            })
     grouped = group_model(model)
     overall = summarize_plausibility(rows, grouped, COUNTER_NAMES)
     return {
         "model_schema": model["counter_schema"],
         "model_source_commit": model.get("source_git_commit"),
-        "datasets": sorted({p["dataset"] for p in puzzles}),
         "puzzles": len(rows),
-        "partial_puzzles": sum(not r["complete"] for r in rows),
-        "measurement": "sampled CPU clock time in independently held-out SPSA validation puzzles",
+        "timeouts_excluded_by_size": timeouts or {},
+        "measurement": "sampled CPU clock time on independently held-out val-split puzzles",
         "overall": overall,
         "by_size": {
             "size" + str(n): summarize_plausibility(
@@ -350,11 +373,14 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
     }
 
 
-def run_verification(model_path, collinearity_path, output,
-                     puzzles_per_size=32, seed=1072, cc="gcc", timeout=None,
-                     datasets=VALIDATION_DATASETS, controlled_repeats=400000,
-                     controlled_rounds=5, controlled_result=None,
-                     diagnostic_model=None, unresolved_groups=(), cpu_limits=None):
+def run_verification(model_path, collinearity_path, output, *,
+                     data_dir=DEFAULT_DATA_DIR, sizes=DEFAULT_SIZES,
+                     puzzles_per_size=32, seed=1072,
+                     max_solutions=DEFAULT_MAX_SOLUTIONS, cpu_limits=None,
+                     workers=1, library_dir=None, cc="gcc",
+                     controlled_repeats=400000, controlled_rounds=5,
+                     controlled_result=None, diagnostic_model=None,
+                     unresolved_groups=()):
     model_path = Path(model_path)
     model = (diagnostic_model if diagnostic_model is not None
              else load_compact_model(model_path))
@@ -362,11 +388,21 @@ def run_verification(model_path, collinearity_path, output,
     collinearity = json.loads(Path(collinearity_path).read_text(encoding="utf-8"))
     if puzzles_per_size < 1:
         raise ValueError("puzzles_per_size must be positive")
-    puzzles = read_puzzles(datasets, puzzles_per_size, seed=seed)
-    if not puzzles:
-        raise ValueError("No validation puzzles for micro verification")
-    report = verify_model(model, collinearity, puzzles, cc, timeout,
-                          unresolved_groups=unresolved_groups, cpu_limits=cpu_limits)
+    validate_model(model)
+    databases = open_databases(data_dir, sizes)
+    try:
+        identities = {group: database_identity(db) for group, db in databases.items()}
+        rows, timeouts = measure_micro_rows(
+            databases, sizes, puzzles_per_size, seed, max_solutions=max_solutions,
+            cpu_limits=cpu_limits, workers=workers, library_dir=library_dir)
+    finally:
+        close_databases(databases)
+    report = verify_model(model, collinearity, rows,
+                          unresolved_groups=unresolved_groups, timeouts=timeouts)
+    report["puzzle_databases"] = identities
+    report["data_split"] = "val"
+    report["seed"] = str(seed)
+    report["max_solutions"] = max_solutions
     report["status"] = ("completed_with_unresolved_allocation"
                         if unresolved_groups else "complete")
     report["validation_basis"] = ("pooled_merged_regression_projection"
@@ -385,7 +421,7 @@ def run_verification(model_path, collinearity_path, output,
         unresolved_groups=unresolved_groups)
     report["model_file_sha256"] = hashlib.sha256(model_path.read_bytes()).hexdigest()
     report["puzzle_counts_by_size"] = {
-        str(n): sum(p["size"] == n for p in puzzles) for n in (7, 8, 9)
+        str(n): sum(r["size"] == n for r in rows) for n in (7, 8, 9)
     }
     target = Path(output)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -402,21 +438,37 @@ def main():
                         default=ROOT / "scratch" / "work_calibration.collinearity.json")
     parser.add_argument("--output", type=Path,
                         default=ROOT / "scratch" / "work_calibration.micro.json")
-    parser.add_argument("--puzzles-per-size", type=int, default=32)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
+                        help="Folder with the puzzle databases (default: puzzle_bank/tuning_data)")
+    parser.add_argument("--sizes", type=int, nargs="+", choices=DEFAULT_SIZES,
+                        default=list(DEFAULT_SIZES))
+    parser.add_argument("--puzzles-per-size", type=int, default=32,
+                        help="Val-split puzzles per size (default 32)")
     parser.add_argument("--seed", type=int, default=1072)
-    parser.add_argument("--cc", default="gcc")
-    parser.add_argument("--timeout", type=float, default=None,
-                        help="Optional per-solver timeout; default: unlimited")
+    parser.add_argument("--max-solutions", type=int, choices=(0, 1, 2),
+                        default=DEFAULT_MAX_SOLUTIONS)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--library-dir", type=Path, default=None)
+    for size, limit in DEFAULT_CPU_LIMITS.items():
+        parser.add_argument(f"--cpu-seconds-size{size}", type=float, default=limit,
+                            help=f"Per-row thread-CPU budget for size {size} (default {limit:g}s)")
+    parser.add_argument("--cc", default="gcc",
+                        help="C compiler of the controlled microbenchmark (default gcc)")
     parser.add_argument("--controlled-repeats", type=int, default=400000)
     parser.add_argument("--controlled-rounds", type=int, default=5)
     args = parser.parse_args()
     result = run_verification(
-        args.model, args.collinearity, args.output,
-        args.puzzles_per_size, args.seed, args.cc, args.timeout,
+        args.model, args.collinearity, args.output, data_dir=args.data_dir,
+        sizes=tuple(sorted(set(args.sizes))), puzzles_per_size=args.puzzles_per_size,
+        seed=args.seed, max_solutions=args.max_solutions,
+        cpu_limits={size: getattr(args, f"cpu_seconds_size{size}")
+                    for size in DEFAULT_CPU_LIMITS},
+        workers=args.workers, library_dir=args.library_dir, cc=args.cc,
         controlled_repeats=args.controlled_repeats,
         controlled_rounds=args.controlled_rounds)
     print(json.dumps({
         "puzzles": result["puzzle_counts_by_size"],
+        "timeouts_excluded": result["timeouts_excluded_by_size"],
         "plausibility_score": result["overall"]["plausibility_score"],
         "split_verification": result["split_verification"],
         "controlled_split_verification": result["controlled_split_verification"],

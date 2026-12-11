@@ -63,8 +63,8 @@ Outputs:
 - `scratch/work_calibration.collinearity.json`: merged-group splits and timing evidence
 - `scratch/work_calibration.micro.json`: independent micro plausibility checks
 
-The final timed-section validation checks up to 32 fresh SPSA validation
-puzzles per size. `--no-micro-verify` skips this independent check, but
+The final timed-section validation checks 32 puzzles per size from the
+puzzle databases' `val` split (see `docs/work-calibration.md`). `--no-micro-verify` skips this independent check, but
 not the controlled microbenchmark required for the coefficient split.
 `--no-section-timing` skips solver-section samples, leaving controlled
 measurements as the sole timing source. If a newly observed merged group

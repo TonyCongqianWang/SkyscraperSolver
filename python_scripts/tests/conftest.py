@@ -44,6 +44,7 @@ GROUPS = {
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
         "test_tuning_work", "test_verification_signature",
         "test_work_benchmark_seed", "test_work_calibration",
+        "test_work_calibration_interface",
         "test_work_micro_verification",
         "test_work_model_export", "test_work_section_plausibility",
     ),
