@@ -3,8 +3,12 @@
 These tests need no built library; test_tuning_interface.py runs the
 interface itself.
 """
+import io
 import json
 import math
+import os
+import re
+import sqlite3
 import tempfile
 from pathlib import Path
 import sys
@@ -22,8 +26,8 @@ from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_S
                               GROUP_SIZES, REFERENCES, SIZE_WEIGHTS, group_losses,
                               size_losses, spsa_components, sweep_score)
 from tuning_work_runtime import (CPU_TIMEOUTS, DEFAULT_MODEL, WORK_TIMEOUTS, Evaluation,
-                                 apportion, load_model, model_coefficients, predict_rows,
-                                 resolve_budget)
+                                 _available_cpus, apportion, effective_work_budget, load_model,
+                                 model_coefficients, predict_rows, resolve_budget)
 from calibrate_work import COUNTER_NAMES, SCHEMA
 from spsa_run_metadata import ROOT_DIR, build_run_metadata, save_run_metadata
 from param_metadata import PARAM_METADATA
@@ -133,7 +137,7 @@ class ObjectiveTableTests(unittest.TestCase):
     def test_every_size_and_limit_has_shifts_and_references(self):
         for size in range(5, 10):
             for limit in (0, 1, 2):
-                for measure in ("work", "cpu"):
+                for measure in ("work", "elapsed"):
                     with self.subTest(size=size, limit=limit, measure=measure):
                         time_shift, node_shift = get_sgm_shifts(size, limit, measure)
                         self.assertGreater(time_shift, 0)
@@ -142,34 +146,59 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual(set(SGM_SHIFTS), set(REFERENCES))
         # -s 1 / -s 0 keep the CLI-era group values for every size of the group.
         self.assertEqual(get_sgm_shifts(5, 0, "work"), (0.005, 1000.0))
-        self.assertEqual(get_sgm_shifts(8, 1, "cpu"), (0.2, 10000.0))
+        self.assertEqual(get_sgm_shifts(8, 1, "elapsed"), (0.2, 10000.0))
         with self.assertRaises(ValueError):
             get_sgm_shifts(9, 3)
         with self.assertRaises(ValueError):
             get_sgm_shifts(9, 2, "wall")
 
-    def test_references_centre_the_defaults(self):
-        # A panel at the reference values has zero loss.
+    def test_cpu_is_read_as_the_elapsed_measure(self):
+        """'cpu', the name stored by earlier runs, still reads the elapsed tables."""
         for size in range(5, 10):
-            ref = REFERENCES[(size, 2)]
-            t, n, _, _ = size_losses(size, 2, [ref["work"]] * 3, [ref["nodes"]] * 3, "work")
-            self.assertAlmostEqual(t, 0.0)
-            self.assertAlmostEqual(n, 0.0)
+            self.assertEqual(get_sgm_shifts(size, 2, "cpu"), get_sgm_shifts(size, 2, "elapsed"))
+            self.assertEqual(size_losses(size, 2, [0.001], [100], "cpu"),
+                             size_losses(size, 2, [0.001], [100], "elapsed"))
+        self.assertEqual(spsa_tune.OBJECTIVE_TIME_MEASURE[TIME_NODES], "elapsed")
+
+    def test_shifts_and_references_match_the_documented_measurement(self):
+        """SPSA_WORKFLOW.md records the measured median / SGM / max of the defaults;
+        the -s 2 shifts are the medians and the references the SGMs, each to two
+        significant figures."""
+        text = (Path(__file__).resolve().parents[1] / "SPSA_WORKFLOW.md").read_text()
+        rows = {int(m[1]): [[float(x.replace(",", "")) for x in cell.split(" / ")]
+                            for cell in m.group(2, 3, 4)]
+                for m in re.finditer(r"^\| (\d) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$",
+                                     text, re.M)}
+        self.assertEqual(sorted(rows), [5, 6, 7, 8, 9])
+
+        def close(rounded, measured):
+            # Within half a unit of the second significant figure (+2% slack
+            # for the table's own rounding of the measured value).
+            unit = 10 ** (math.floor(math.log10(measured)) - 1)
+            return abs(rounded - measured) <= 0.51 * unit
+
+        for size, columns in rows.items():
+            for measure, (median, sgm, _) in zip(("work", "elapsed", "nodes"), columns):
+                with self.subTest(size=size, measure=measure):
+                    self.assertTrue(close(SGM_SHIFTS[(size, 2)][measure], median),
+                                    (SGM_SHIFTS[(size, 2)][measure], median))
+                    self.assertTrue(close(REFERENCES[(size, 2)][measure], sgm),
+                                    (REFERENCES[(size, 2)][measure], sgm))
 
     def test_le7_sizes_contribute_by_documented_weights(self):
         self.assertEqual(GROUP_SIZES[7], (5, 6, 7))
         self.assertAlmostEqual(sum(SIZE_WEIGHTS[7].values()), 1.0)
         self.assertEqual([SIZE_WEIGHTS[7][s] * 26 for s in (5, 6, 7)], [1, 5, 20])
         by_size = {5: ([0.01], [100]), 6: ([0.02], [200]), 7: ([0.03], [300])}
-        time_loss, nodes_loss, per_size = group_losses(7, 2, by_size, "cpu")
-        expected = sum(SIZE_WEIGHTS[7][s] * size_losses(s, 2, *by_size[s], "cpu")[0]
+        time_loss, nodes_loss, per_size = group_losses(7, 2, by_size, "elapsed")
+        expected = sum(SIZE_WEIGHTS[7][s] * size_losses(s, 2, *by_size[s], "elapsed")[0]
                        for s in by_size)
         self.assertAlmostEqual(time_loss, expected)
         self.assertAlmostEqual(per_size[6]["weight"], 5 / 26)
         # A panel missing a size renormalises the remaining weights.
-        partial = group_losses(7, 2, {6: by_size[6], 7: by_size[7]}, "cpu")[0]
-        self.assertAlmostEqual(partial, (5 * size_losses(6, 2, *by_size[6], "cpu")[0]
-                                         + 20 * size_losses(7, 2, *by_size[7], "cpu")[0]) / 25)
+        partial = group_losses(7, 2, {6: by_size[6], 7: by_size[7]}, "elapsed")[0]
+        self.assertAlmostEqual(partial, (5 * size_losses(6, 2, *by_size[6], "elapsed")[0]
+                                         + 20 * size_losses(7, 2, *by_size[7], "elapsed")[0]) / 25)
 
     def test_budgets_and_apportioning(self):
         self.assertEqual(resolve_budget(WORK_TIMEOUTS, 5), WORK_TIMEOUTS[7])
@@ -191,7 +220,7 @@ class ObjectiveTableTests(unittest.TestCase):
         panel = {8: SimpleNamespace(size=8, seconds=[.004, .009], nodes=[500, 900])}
         theta = spsa_tune.project_constraints(spsa_tune.get_default_theta())
         spsa_loss = spsa_tune.build_loss_evaluator(Fake(), panel, 8, WORK, 2)(theta)
-        sweep_loss = sweep_tune.PanelObjective({8: panel}, Fake(), WORK, 2)(
+        sweep_loss = sweep_tune.PanelObjective({8: panel}, Fake(), WORK, 2, names=[])(
             sweep_tune.default_values(), [8])[8]
         expected = size_losses(8, 2, [.004, .009], [500, 900], "work")[0]
         self.assertAlmostEqual(spsa_loss[0], expected)
@@ -217,6 +246,11 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(metadata["datasets"]["train"]["group"], "s9")
         self.assertEqual(metadata["datasets"]["legacy"]["count"], 2)
         self.assertEqual(metadata["config"]["max_solutions"], 2)
+        self.assertEqual(metadata["numpy_version"], np.__version__)
+        self.assertEqual(metadata["sqlite_version"], sqlite3.sqlite_version)
+        recorded = {row["name"]: row for row in metadata["parameter_metadata"]}
+        self.assertEqual({name: recorded[name]["perturb_scale"] for name in recorded},
+                         {row[0]: row[5] for row in PARAM_METADATA})
         metadata["nested"] = {"extra": [Path(ROOT_DIR) / "scratch" / "calibration.json"],
                               "numpy": np.int64(3), "names": {"B", "A"}}
         with tempfile.TemporaryDirectory() as directory:
@@ -241,6 +275,98 @@ class MetadataTests(unittest.TestCase):
                                      "--main-node-limit", "1000"])
         self.assertEqual((args.work_timeout, args.main_node_limit), (0.5, 1000))
         self.assertTrue(math.isfinite(args.work_watchdog))
+
+    def test_watchdog_must_exceed_the_effective_group_budget(self):
+        self.assertEqual(effective_work_budget(None, [8]), WORK_TIMEOUTS[8])
+        self.assertEqual(effective_work_budget(None, [8, 9]), WORK_TIMEOUTS[9])
+        self.assertEqual(effective_work_budget(0.3, [9]), 0.3)
+        for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", "1.0"]),
+                            (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", "0.05"]),
+                            (sweep_tune.parse_args, ["--mode", "strategy", "--work-watchdog", "0.5"])):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit), \
+                    patch("sys.stderr", io.StringIO()) as stderr:
+                parse(argv)
+            self.assertIn("work budget", stderr.getvalue())
+        # Each group is checked against its own default budget ...
+        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--work-watchdog", "0.5"]).work_watchdog, 0.5)
+        self.assertEqual(sweep_tune.parse_args(["--mode", "math8", "--work-watchdog", "0.5"]).work_watchdog, 0.5)
+        # ... and the watchdog only applies to the work objective.
+        spsa_tune.parse_args(["--size", "9", "--nodes-time", "--work-watchdog", "0.5"])
+
+    def test_evaluator_checks_the_watchdog_against_the_evaluated_groups(self):
+        from tuning_work_runtime import TuningEvaluator
+        with self.assertRaisesRegex(ValueError, "work budget"):
+            TuningEvaluator(WORK, work_watchdog=0.5, groups=[9])
+        with self.assertRaisesRegex(ValueError, "work budget"):
+            TuningEvaluator(WORK, work_watchdog=0.5)  # all groups
+        # Size 8 alone passes the check and fails later, on the missing model.
+        with self.assertRaises(FileNotFoundError):
+            TuningEvaluator(WORK, work_watchdog=0.5, groups=[8],
+                            work_model=Path(tempfile.gettempdir()) / "no-such-model.json")
+
+    def test_directions_must_not_exceed_the_batch_size(self):
+        for argv in (["--size", "8", "--directions", "129"],
+                     ["--size", "9", "--batch-size", "4", "--directions", "5"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit), \
+                    patch("sys.stderr", io.StringIO()) as stderr:
+                spsa_tune.parse_args(argv)
+            self.assertIn("batch size", stderr.getvalue())
+        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--directions", "128"]).directions, 128)
+
+    def test_missing_inputs_exit_2_with_one_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = str(Path(directory) / "nowhere")
+            for main, argv in (
+                    (spsa_tune.main, ["--size", "8", "--data-dir", missing, "--no-compare"]),
+                    (sweep_tune.main, ["--mode", "math8", "--data-dir", missing, "--no-compare"])):
+                with self.subTest(main=main.__module__), \
+                        patch("sys.stderr", io.StringIO()) as stderr, \
+                        patch("sys.stdout", io.StringIO()):
+                    self.assertEqual(main(argv), 2)
+                message = stderr.getvalue()
+                self.assertEqual(message.count("\n"), 1, message)
+                self.assertIn("error: Puzzle database missing", message)
+            import compare_performance
+            with patch("sys.stderr", io.StringIO()) as stderr, patch("sys.stdout", io.StringIO()):
+                status = compare_performance.main(["--database", missing + ".sqlite"])
+            self.assertEqual(status, 2)
+            self.assertEqual(stderr.getvalue().count("\n"), 1)
+            with patch.object(spsa_tune, "open_database", side_effect=ValueError("bad database")), \
+                    patch("sys.stderr", io.StringIO()) as stderr, patch("sys.stdout", io.StringIO()):
+                self.assertEqual(spsa_tune.main(["--size", "8", "--no-compare"]), 2)
+            self.assertEqual(stderr.getvalue(), "spsa_tune.py: error: bad database\n")
+
+    def test_workers_are_capped_by_the_cpu_affinity(self):
+        if hasattr(os, "sched_getaffinity"):
+            self.assertEqual(_available_cpus(), len(os.sched_getaffinity(0)))
+            with patch("os.sched_getaffinity", return_value={3}):
+                self.assertEqual(_available_cpus(), 1)
+        with patch.object(os, "sched_getaffinity", side_effect=OSError, create=True), \
+                patch("os.cpu_count", return_value=6):
+            self.assertEqual(_available_cpus(), 6)
+        seen = []
+
+        class Database:
+            group = "s8"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        class Evaluator:
+            def __init__(self, *args, workers, **kwargs):
+                seen.append(workers)
+                raise ValueError("stop")
+        with patch.object(spsa_tune, "_available_cpus", return_value=1), \
+                patch.object(spsa_tune, "open_database", return_value=Database()), \
+                patch.object(spsa_tune, "database_identity",
+                             return_value={"path": "p", "group": "s8", "seed": 1, "sha256": "0" * 64}), \
+                patch.object(spsa_tune, "TuningEvaluator", Evaluator), \
+                patch("sys.stderr", io.StringIO()), patch("sys.stdout", io.StringIO()):
+            self.assertEqual(spsa_tune.main(["--size", "8", "--max-workers", "4", "--no-compare"]), 2)
+        self.assertEqual(seen, [1])
 
 if __name__ == "__main__":
     unittest.main()

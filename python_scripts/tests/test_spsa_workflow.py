@@ -83,7 +83,7 @@ class WorkflowTests(unittest.TestCase):
                         group, TIME_NODES, max_solutions)
                     _, _, info = loss(theta)
                     observed = info['per_size'][size]
-                    shifts = get_sgm_shifts(size, max_solutions, 'cpu')
+                    shifts = get_sgm_shifts(size, max_solutions, 'elapsed')
                     self.assertAlmostEqual(observed['sgm_time'], shifted_geo_mean([0.1, 0.5], shifts[0]))
                     self.assertAlmostEqual(observed['sgm_nodes'], shifted_geo_mean([100, 900], shifts[1]))
                     rows = [{'seconds': 0.1, 'nodes': 100}, {'seconds': 0.5, 'nodes': 900}]
@@ -109,9 +109,9 @@ class WorkflowTests(unittest.TestCase):
                                            {9: FakeBatch(2, 9)}, 9, TIME_NODES, 2)
         loss_time, loss_nodes, info = loss(theta)
         from tuning_objective import REFERENCES
-        time_shift, node_shift = get_sgm_shifts(9, 2, 'cpu')
+        time_shift, node_shift = get_sgm_shifts(9, 2, 'elapsed')
         self.assertAlmostEqual(loss_time, mean_log_shifted([0.1, 0.5], time_shift,
-                                                           REFERENCES[(9, 2)]['cpu']))
+                                                           REFERENCES[(9, 2)]['elapsed']))
         self.assertAlmostEqual(loss_nodes, mean_log_shifted([100, 900], node_shift,
                                                             REFERENCES[(9, 2)]['nodes']))
         self.assertEqual((info['rows'], info['timeouts']), (2, 0))
@@ -277,7 +277,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(all(call.kwargs['max_solutions'] == 2 for call in measured.call_args_list))
         self.assertTrue(reports[0]['valid'])
         self.assertAlmostEqual(reports[0]['summary']['total_time']['diff_pct'], -10)
-        self.assertEqual(reports[0]['sgm_shifts'], get_sgm_shifts(9, 2, 'cpu'))
+        self.assertEqual(reports[0]['sgm_shifts'], get_sgm_shifts(9, 2, 'elapsed'))
         self.assertEqual(reports[0]['workers'], 2)
         rows = [json.loads(line) for line in records.read_text().splitlines()]
         self.assertEqual(len(rows), 8)

@@ -33,9 +33,9 @@ from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_S
                               OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, get_references,
                               group_losses, spsa_components)
 from tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,  # noqa: E402
-                                 DEFAULT_WORK_WATCHDOG, TuningEvaluator, database_identity,
-                                 database_path, generator, open_database, refs_identity,
-                                 sample_panel)
+                                 DEFAULT_WORK_WATCHDOG, TuningEvaluator, _available_cpus,
+                                 database_identity, database_path, effective_work_budget,
+                                 generator, open_database, refs_identity, sample_panel)
 from spsa_run_metadata import build_run_metadata, save_run_metadata  # noqa: E402
 
 COMPARISON_TRAIN_FRACTION = 0.10
@@ -47,7 +47,14 @@ LOG_FILE_HANDLE = None
 RUN_METADATA = None
 
 
-def project_constraints(theta):
+def project_constraints(theta, movable=None):
+    """Enforce PARAM_CONSTRAINTS on theta (tuning coordinates).
+
+    A violated pair is moved halfway each. movable (a set of indices), if
+    given, restricts the projection to those coordinates: with one side
+    movable that side takes the whole correction, with neither the pair is
+    left alone, so inactive and frozen coordinates never move.
+    """
     name_to_idx = {name: idx for idx, (name, *_) in enumerate(PARAM_METADATA)}
     theta_projected = list(theta)
 
@@ -66,8 +73,15 @@ def project_constraints(theta):
 
             if x > y + eps:
                 diff = x - y - eps
-                theta_projected[i] = to_unit(row_i, x - diff / 2.0)
-                theta_projected[j] = to_unit(row_j, y + diff / 2.0)
+                move_i = movable is None or i in movable
+                move_j = movable is None or j in movable
+                if not (move_i or move_j):
+                    continue
+                share = 0.5 if move_i and move_j else 1.0
+                if move_i:
+                    theta_projected[i] = to_unit(row_i, x - diff * share)
+                if move_j:
+                    theta_projected[j] = to_unit(row_j, y + diff * share)
                 changed = True
         if not changed:
             break
@@ -96,22 +110,20 @@ def get_default_theta():
 
 
 def candidate_parameters(theta, active_names):
-    """Physical values to apply for theta: every active parameter, plus any
-    parameter a constraint projection moved off its default coordinate.
-    The others keep the library defaults."""
-    default = get_default_theta()
+    """Physical values of the active parameters of theta. Inactive and frozen
+    parameters are never sent, so they keep the library's compiled defaults
+    (run_spsa keeps their coordinates at the start)."""
     return {row[0]: from_unit(row, value)
-            for row, value, start in zip(PARAM_METADATA, theta, default)
-            if row[0] in active_names or value != start}
+            for row, value in zip(PARAM_METADATA, theta) if row[0] in active_names}
 
 
-def get_env_for_theta(theta):
-    """Legacy CLI override mapping {name: str(value)}.
-
-    Tuning passes parameters to the interface directly; this only remains
-    for checks that compare against the CLI's parameter override names.
-    """
-    return {name: str(value) for name, value in get_physical_params(theta).items()}
+def swa_average(swa_sum, count, start, active_indices):
+    """Tail average of the active coordinates; the others stay bit-identical
+    to start (averaging copies of a constant can drift by a few ulps)."""
+    average = list(start)
+    for i in active_indices:
+        average[i] = swa_sum[i] / count
+    return average
 
 
 # --- Training data ---
@@ -320,7 +332,7 @@ def run_post_tuning_comparison(args, database, identity, train_refs, parameters)
     val_tasks = compare_performance.database_tasks(
         database, 'val', args.comparison_count, args.comparison_seed,
         label=f'{group} val', identity=identity)
-    workers = min(os.cpu_count() or 1, args.max_workers)
+    workers = min(_available_cpus(), args.max_workers)
     options = dict(repeats=args.comparison_repeats, warmup=args.comparison_warmup,
                    timeout=args.comparison_timeout, max_solutions=args.max_solutions,
                    timeout_penalty=args.comparison_timeout_penalty,
@@ -373,13 +385,16 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         raise ValueError("directions must be between 1 and the batch size")
     log_print(f"SPSA Batch Size configured: {batch_size}; directions: {directions}")
 
-    theta = project_constraints(get_default_theta())
-    initial_values = get_physical_params(theta)
     requested_names = get_active_param_names(args.tune_mode, args.size)
     require_tunable(requested_names)
     active_indices = [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
                       if pmax > pmin and name in requested_names]
     active_names = {PARAM_METADATA[i][0] for i in active_indices}
+    active_index_set = set(active_indices)
+    # Only active coordinates move, also in the constraint projections.
+    theta = project_constraints(get_default_theta(), active_index_set)
+    theta_start = list(theta)
+    initial_values = get_physical_params(theta)
     swa_theta = [0.0] * len(theta)
     swa_count = 0
 
@@ -438,7 +453,6 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
             head.add(panel)
             loss_functions.append(build_loss_evaluator(
                 evaluator, panel, args.size, objective, max_solutions, active_names))
-        active_index_set = set(active_indices)
         perturbations = make_perturbation_directions(active_indices, len(theta), directions)
 
         grad_time = [0.0] * len(theta)
@@ -453,7 +467,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
                         scale = PARAM_METADATA[i][5]
                         value = max(0.0, min(1.0, value + sign * ck * scale * delta[i]))
                     perturbed.append(value)
-                losses.append(evaluator_fn(project_constraints(perturbed)))
+                losses.append(evaluator_fn(project_constraints(perturbed, active_index_set)))
             loss_time_plus, loss_nodes_plus, info_plus = losses[0]
             loss_time_minus, loss_nodes_minus, info_minus = losses[1]
             for info in (info_plus, info_minus):
@@ -525,11 +539,11 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
             else:
                 val = theta[i]
             theta_next.append(val)
-        theta = project_constraints(theta_next)
+        theta = project_constraints(theta_next, active_index_set)
 
         if k >= swa_start:
             swa_count += 1
-            for i in range(len(theta)):
+            for i in active_indices:
                 swa_theta[i] += theta[i]
 
         log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm,
@@ -537,7 +551,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
 
         if k % 100 == 0:
             if swa_count > 0:
-                current_theta = [x / swa_count for x in swa_theta]
+                current_theta = swa_average(swa_theta, swa_count, theta_start, active_indices)
                 label = f"SWA at Iter {k}"
             else:
                 current_theta = list(theta)
@@ -551,7 +565,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
               f"(each charged budget x penalty)")
 
     if swa_count > 0:
-        theta_final = [x / swa_count for x in swa_theta]
+        theta_final = swa_average(swa_theta, swa_count, theta_start, active_indices)
         log_print(f"Computed Stochastic Weight Average (SWA) over the last {swa_count} iterations.")
     else:
         theta_final = list(theta)
@@ -582,7 +596,8 @@ def parse_args(argv=None):
                                                  "on the Python interface.")
     parser.add_argument("--size", type=int, choices=[7, 8, 9], required=True, help="Solver size group to optimize (7 uses sizes 5–7)")
     parser.add_argument("--nodes-time", action="store_const", const=TIME_NODES,
-                        dest="objective", help="Tune with native CPU time + search nodes (native_tunable) instead of predicted work")
+                        dest="objective", help="Tune with elapsed native time (setup + solve, pinned workers) "
+                                               "+ search nodes (native_tunable) instead of predicted work")
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
     parser.add_argument("--max-solutions", type=int, choices=MAX_SOLUTIONS_CHOICES,
                         default=DEFAULT_MAX_SOLUTIONS,
@@ -605,7 +620,7 @@ def parse_args(argv=None):
                         help="Thread-CPU watchdog per puzzle for the work objective; a trip "
                              f"aborts tuning without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)")
     parser.add_argument("--cpu-timeout", type=positive_float, default=None,
-                        help="CPU budget per puzzle for --nodes-time; a timeout is charged "
+                        help="Thread-CPU budget per puzzle for --nodes-time; a timeout is charged "
                              "budget x --timeout-penalty (default: per size group)")
     parser.add_argument("--main-node-limit", type=int, default=None,
                         help="Optional main-node budget per puzzle; a trip is a timeout (default: off)")
@@ -635,7 +650,7 @@ def parse_args(argv=None):
                         help=f'Seed of the val comparison subset (default: {DEFAULT_COMPARISON_SEED})')
     parser.add_argument('--comparison-repeats', type=int, default=2, help='Even number of AB/BA comparison rounds')
     parser.add_argument('--comparison-warmup', type=int, default=1, help='Unmeasured puzzles per comparison worker')
-    parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-puzzle CPU limit in the comparison (default: 10)')
+    parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-puzzle thread-CPU limit in the comparison (default: 10)')
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0, help='Comparison timeout runtime multiplier (default: 4)')
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10, help='Comparison timing tie/near-best tolerance (default: 0.10)')
     args = parser.parse_args(argv)
@@ -646,25 +661,30 @@ def parse_args(argv=None):
         parser.error(str(error))
     if not math.isfinite(args.timeout_penalty) or args.timeout_penalty < 1:
         parser.error('timeout penalty must be finite and at least 1')
-    if args.work_timeout is not None and args.work_watchdog <= args.work_timeout:
-        parser.error('the work watchdog must exceed the work timeout')
+    budget = effective_work_budget(args.work_timeout, [args.size])
+    if args.objective == WORK and args.work_watchdog <= budget:
+        parser.error(f'--work-watchdog ({args.work_watchdog:g}s) must exceed the work budget '
+                     f'({budget:g}s per puzzle)')
     if args.main_node_limit is not None and args.main_node_limit < 0:
         parser.error('main node limit must be non-negative')
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
+    batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]
+    if args.directions > batch_size:
+        parser.error(f'--directions ({args.directions}) must not exceed the batch size ({batch_size})')
     if args.comparison_repeats < 2 or args.comparison_repeats % 2 or args.comparison_warmup < 0 \
             or args.comparison_count < 1:
         parser.error('comparison repeats must be positive and even; warmup nonnegative; count positive')
     return args
 
 
-def open_evaluator(args, workers, library_dir=None):
+def open_evaluator(args, workers, library_dir=None, groups=None):
     return TuningEvaluator(
         args.objective, workers=workers, max_solutions=args.max_solutions,
         work_model=args.work_model, work_timeout=args.work_timeout,
         work_watchdog=args.work_watchdog, cpu_timeout=args.cpu_timeout,
         main_node_limit=args.main_node_limit, timeout_penalty=args.timeout_penalty,
-        library_dir=library_dir)
+        library_dir=library_dir, groups=groups or [args.size])
 
 
 def _main_impl(argv=None):
@@ -672,7 +692,7 @@ def _main_impl(argv=None):
     if args.seed is None:
         args.seed = random.SystemRandom().getrandbits(64)
     random.seed(args.seed)
-    max_workers = min(os.cpu_count() or 1, args.max_workers)
+    max_workers = min(_available_cpus(), args.max_workers)
 
     global LOG_FILE_HANDLE
     if args.log:
@@ -690,7 +710,7 @@ def _main_impl(argv=None):
         log_print(f"Starting SPSA optimization for size {args.size} (iterations: {args.iterations})")
         log_print(f"Training data: {identity['path']} (group {identity['group']}, "
                   f"seed {identity['seed']}, sha256 {identity['sha256'][:12]})")
-        with open_evaluator(args, max_workers) as evaluator:
+        with open_evaluator(args, max_workers, groups=[args.size]) as evaluator:
             description = evaluator.describe()
             log_print(f"Training objective: {args.objective} on {description['variant']} "
                       f"(max_solutions={args.max_solutions}, budget "
@@ -719,6 +739,9 @@ def main(argv=None):
     global LOG_FILE_HANDLE
     try:
         return _main_impl(argv)
+    except (FileNotFoundError, ValueError) as error:
+        print(f'{Path(__file__).name}: error: {error}', file=sys.stderr)
+        return 2
     finally:
         if LOG_FILE_HANDLE:
             LOG_FILE_HANDLE.close()
@@ -726,4 +749,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

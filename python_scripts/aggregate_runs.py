@@ -12,9 +12,11 @@ its noise, are roughly equal across coordinates:
   * SPSA runs (sidecar without an optimizer key) use range units,
     u(value) - u(start), the normalised theta that SPSA steps in.
 
-Each run is read with the scale its sidecar records for each parameter;
-sidecars from before per-parameter scales were linear. Runs of one mode must
-agree on these scales. Frozen parameters (FROZEN_PARAMS) are dropped from the
+Each run is read with the scale and perturb_scale its sidecar records for
+each parameter (parameter_metadata). Sidecars from before per-parameter scales
+were linear; sidecars without a perturb_scale used 0.285 for
+PERIOD_COEF_SCALE_* (the value before issue #110) and the current one for the
+others. Runs of one mode must agree on both. Frozen parameters (FROZEN_PARAMS) are dropped from the
 runs, so they never reach the aggregated winner.
 
 The shrunk mean is converted back with the same unit. All runs of one mode must
@@ -51,6 +53,9 @@ from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LI
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 SWEEP, SPSA = 'coordinate_sweep', 'spsa'
 UNITS = {SWEEP: 'perturbation widths', SPSA: 'range units'}
+# perturb_scale of PERIOD_COEF_SCALE_* before issue #110 (commit 5fe11c6) set
+# it to 0.5 with the log scale; sidecars that do not record one used this.
+LEGACY_PERIOD_COEF_PERTURB_SCALE = 0.285
 
 
 def parse_winner_values(path):
@@ -84,7 +89,8 @@ def load_run(path):
         raise ValueError(f'{path}: unknown optimizer {optimizer!r}')
     return dict(path=str(path), mode=str(mode), seed=metadata.get('seed'),
                 optimizer=optimizer, start=start, values={n: values[n] for n in active},
-                scales=recorded_scales(metadata, active), frozen=frozen)
+                scales=recorded_scales(metadata, active),
+                perturb_scales=recorded_perturb_scales(metadata, active), frozen=frozen)
 
 
 def recorded_scales(metadata, names):
@@ -99,19 +105,39 @@ def recorded_scales(metadata, names):
     return {n: recorded.get(n, param_scale(n)) for n in names}
 
 
-def width(name, optimizer=SWEEP):
-    """Displacement unit in tuning coordinates: perturb_scale for sweeps, 1 for SPSA."""
-    return PARAMETERS[name][5] if optimizer == SWEEP else 1.0
+def legacy_perturb_scale(name):
+    """perturb_scale of a sidecar that does not record one."""
+    if name.startswith('PERIOD_COEF_SCALE_'):
+        return LEGACY_PERIOD_COEF_PERTURB_SCALE
+    return PARAMETERS[name][5]
 
 
-def displacement(name, start, value, optimizer=SWEEP, scale=None):
+def recorded_perturb_scales(metadata, names):
+    """Each parameter's perturb_scale as the run used it (see legacy_perturb_scale)."""
+    recorded = {row['name']: row['perturb_scale']
+                for row in metadata.get('parameter_metadata', []) if 'perturb_scale' in row}
+    return {n: float(recorded[n]) if n in recorded else legacy_perturb_scale(n) for n in names}
+
+
+def width(name, optimizer=SWEEP, perturb_scale=None):
+    """Displacement unit in tuning coordinates: perturb_scale for sweeps, 1 for SPSA.
+
+    perturb_scale is the run's recorded value; None uses the current one.
+    """
+    if optimizer != SWEEP:
+        return 1.0
+    return PARAMETERS[name][5] if perturb_scale is None else perturb_scale
+
+
+def displacement(name, start, value, optimizer=SWEEP, scale=None, perturb_scale=None):
     """start -> value in the optimizer's unit, measured in tuning coordinates."""
-    return (to_unit(name, value, scale) - to_unit(name, start, scale)) / width(name, optimizer)
+    return ((to_unit(name, value, scale) - to_unit(name, start, scale))
+            / width(name, optimizer, perturb_scale))
 
 
-def displaced(name, start, move, optimizer=SWEEP, scale=None):
+def displaced(name, start, move, optimizer=SWEEP, scale=None, perturb_scale=None):
     """Inverse of displacement(): the physical value move units from start."""
-    u = to_unit(name, start, scale) + move * width(name, optimizer)
+    u = to_unit(name, start, scale) + move * width(name, optimizer, perturb_scale)
     return from_unit(name, u, scale, rounded=False)
 
 
@@ -130,6 +156,9 @@ def cohorts(runs):
                              'displacement units differ; aggregate them separately')
         if any(run['scales'] != members[0]['scales'] for run in members):
             raise ValueError(f'{mode}: runs tuned with different parameter scales; '
+                             'aggregate them separately')
+        if any(run['perturb_scales'] != members[0]['perturb_scales'] for run in members):
+            raise ValueError(f'{mode}: runs tuned with different perturb_scale values; '
                              'aggregate them separately')
     return list(groups.items())
 
@@ -173,11 +202,13 @@ def aggregate(runs):
         names = sorted(members[0]['start'])
         optimizer = members[0]['optimizer']
         scales = members[0]['scales']
-        rows = [[displacement(n, run['start'][n], run['values'][n], optimizer, scales[n])
+        widths = members[0]['perturb_scales']
+        rows = [[displacement(n, run['start'][n], run['values'][n], optimizer, scales[n],
+                              widths[n])
                  for n in names] for run in members]
         mean, factor, noise, method = shrinkage(rows)
         start = members[0]['start']
-        values = project({n: displaced(n, start[n], factor * m, optimizer, scales[n])
+        values = project({n: displaced(n, start[n], factor * m, optimizer, scales[n], widths[n])
                           for n, m in zip(names, mean)})
         overlap = set(values) & set(merged)
         if overlap:
@@ -189,7 +220,8 @@ def aggregate(runs):
             mode=mode, runs=[r['path'] for r in members], seeds=[r['seed'] for r in members],
             optimizer=optimizer, unit=UNITS[optimizer], method=method, factor=factor, noise_variance=noise,
             frozen_skipped=sorted(set().union(*(r['frozen'] for r in members))),
-            parameters={n: dict(scale=scales[n], start=start[n], mean_displacement=mean[i],
+            parameters={n: dict(scale=scales[n], perturb_scale=widths[n], start=start[n],
+                                mean_displacement=mean[i],
                                 run_sd=spread[i], final=values[n],
                                 runs=[row[i] for row in rows])
                         for i, n in enumerate(names)}))

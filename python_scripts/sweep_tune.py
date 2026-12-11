@@ -8,9 +8,9 @@ interface by one persistent InterfaceRunner. See SPSA_WORKFLOW.md.
 import argparse
 import contextlib
 import math
-import os
 from pathlib import Path
 import random
+import sys
 from types import SimpleNamespace
 
 import spsa_tune as spsa
@@ -19,12 +19,13 @@ from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES,
                             FROZEN_PARAMS, offset_value, require_tunable, to_unit)
-from tuning_objective import (TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
+from tuning_objective import (TIME_NODES, WORK, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
                               GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
                               SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, group_losses, sweep_score)
 from tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,
-                                 DEFAULT_WORK_WATCHDOG, database_identity, database_path,
-                                 generator, open_database, refs_identity, sample_panel)
+                                 DEFAULT_WORK_WATCHDOG, _available_cpus, database_identity,
+                                 database_path, effective_work_budget, generator,
+                                 open_database, refs_identity, sample_panel)
 from spsa_run_metadata import build_run_metadata, save_run_metadata
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -130,24 +131,36 @@ def comparison_train_refs(panel, limit):
     return head.refs
 
 
-def check_parameters(values):
-    return {name: value for name, value in values.items() if name in PARAMETERS}
+def swept_parameters(values, names):
+    """The physical overrides of a candidate: the swept names only.
+
+    Every other parameter keeps the library's compiled default (PARAM_METADATA
+    defaults can differ from it in the last digits), as in SPSA.
+    """
+    return {name: values[name] for name in names}
 
 
 class PanelObjective:
-    """values (physical) -> {group: time, nodes, score, rows, timeouts, limits}."""
+    """values (physical) -> {group: time, nodes, score, rows, timeouts, limits}.
+
+    Only the swept parameters (names) are sent to the library.
+    """
 
     def __init__(self, panels, evaluator, objective=DEFAULT_OBJECTIVE,
-                 max_solutions=DEFAULT_MAX_SOLUTIONS):
+                 max_solutions=DEFAULT_MAX_SOLUTIONS, *, names):
+        unknown = sorted(set(names) - PARAMETERS.keys())
+        if unknown:
+            raise ValueError(f'Unknown parameters: {unknown}')
         self.panels = panels
         self.evaluator = evaluator
         self.objective = objective
         self.max_solutions = max_solutions
+        self.names = sorted(names)
         self.timeouts = 0
         self.rows = 0
 
     def __call__(self, values, sizes):
-        parameters = check_parameters(values)
+        parameters = swept_parameters(values, self.names)
         results = {}
         for group in sizes:
             evaluations = {size: self.evaluator.evaluate(batch, parameters)
@@ -235,8 +248,9 @@ def parse_args(argv=None):
     parser.add_argument('--mode', choices=SWEEP_MODES, required=True, action='append',
                         help='Repeat to sweep the union of several groups in one pass')
     parser.add_argument('--nodes-time', action='store_const', dest='objective',
-                        const=TIME_NODES, help='Tune with native CPU time + search nodes '
-                                               'instead of predicted work')
+                        const=TIME_NODES, help='Tune with elapsed native time (setup + solve, '
+                                               'pinned workers) + search nodes instead of '
+                                               'predicted work')
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
     parser.add_argument('--max-solutions', type=int, choices=MAX_SOLUTIONS_CHOICES,
                         default=DEFAULT_MAX_SOLUTIONS,
@@ -251,7 +265,7 @@ def parse_args(argv=None):
                         help='Thread-CPU watchdog per puzzle for the work objective; a trip '
                              f'aborts the sweep without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)')
     parser.add_argument('--cpu-timeout', type=spsa.positive_float, default=None,
-                        help='CPU budget per puzzle for --nodes-time (default: per size group)')
+                        help='Thread-CPU budget per puzzle for --nodes-time (default: per size group)')
     parser.add_argument('--main-node-limit', type=int, default=None,
                         help='Optional main-node budget per puzzle (default: off)')
     parser.add_argument('--timeout-penalty', type=float, default=DEFAULT_TIMEOUT_PENALTY,
@@ -285,7 +299,7 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     args.mode = '+'.join(dict.fromkeys(args.mode))
     try:
-        mode_sizes(args.mode)
+        sizes = mode_sizes(args.mode)
     except ValueError as error:
         parser.error(str(error))
     if args.sweep_grid is None:
@@ -303,8 +317,10 @@ def parse_args(argv=None):
     if min(args.max_workers, args.s7_panel, args.s8_panel, args.s9_panel,
            args.comparison_count) < 1:
         parser.error('Workers, panel sizes and the comparison count must be positive')
-    if args.work_timeout is not None and args.work_watchdog <= args.work_timeout:
-        parser.error('the work watchdog must exceed the work timeout')
+    budget = effective_work_budget(args.work_timeout, sizes)
+    if args.objective == WORK and args.work_watchdog <= budget:
+        parser.error(f'--work-watchdog ({args.work_watchdog:g}s) must exceed the work budget '
+                     f'({budget:g}s per puzzle)')
     if not math.isfinite(args.timeout_penalty) or args.timeout_penalty < 1:
         parser.error('timeout penalty must be finite and at least 1')
     if args.main_node_limit is not None and args.main_node_limit < 0:
@@ -326,7 +342,7 @@ def parse_args(argv=None):
 def _main_impl(argv=None, library_dir=None):
     args = parse_args(argv)
     sizes = mode_sizes(args.mode)
-    workers = min(args.max_workers, os.cpu_count() or 1)
+    workers = min(args.max_workers, _available_cpus())
     rng = random.Random(args.seed)
     names = active_parameters(args.mode)
     values = default_values()
@@ -341,7 +357,7 @@ def _main_impl(argv=None, library_dir=None):
             args.log = str(path.with_suffix('.log'))
         log_path = Path(args.log)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        with spsa.open_evaluator(args, workers, library_dir) as evaluator:
+        with spsa.open_evaluator(args, workers, library_dir, groups=sizes) as evaluator:
             description = evaluator.describe()
             metadata_args = SimpleNamespace(
                 **{name: str(value) if isinstance(value, Path) else value
@@ -367,7 +383,8 @@ def _main_impl(argv=None, library_dir=None):
                                   for s in sizes}),
                 timeouts_total=0, evaluated_rows=0,
                 comparison_status='skipped' if args.no_compare else 'pending')
-            objective = PanelObjective(panels, evaluator, args.objective, args.max_solutions)
+            objective = PanelObjective(panels, evaluator, args.objective, args.max_solutions,
+                                       names=names)
             with log_path.open('w') as handle:
                 def log(message):
                     print(message, flush=True)
@@ -415,8 +432,13 @@ def _main_impl(argv=None, library_dir=None):
 
 
 def main(argv=None):
-    return _main_impl(argv)
+    try:
+        return _main_impl(argv)
+    except (FileNotFoundError, ValueError) as error:
+        print(f'{Path(__file__).name}: error: {error}', file=sys.stderr)
+        return 2
 
 
 if __name__ == '__main__':
-    main()
+    status = main()
+    sys.exit(status if isinstance(status, int) else 0)

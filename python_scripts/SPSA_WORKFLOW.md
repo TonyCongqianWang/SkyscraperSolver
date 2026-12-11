@@ -17,7 +17,9 @@ in each `InterfaceRunner.run(parameters=...)` call.
    ```
 
    `./setup_and_tune.sh [tuner arguments]` does the same build and then runs
-   the tuner; `./setup_and_tune.sh --sweep ...` runs the sweep.
+   the tuner; `./setup_and_tune.sh --sweep ...` runs the sweep. The wrapper
+   can be started from any directory; relative paths in its arguments are
+   resolved from the caller's directory.
 
 2. Get the puzzle databases `puzzle_bank/tuning_data/{le7,s8,s9}.sqlite`.
    Download the release assets listed in
@@ -35,6 +37,12 @@ in each `InterfaceRunner.run(parameters=...)` call.
    `spsa_tune.py --database PATH` at one file. A missing database fails at
    start-up with the command to generate it.
 
+Invalid options stop before anything runs (argparse, exit code 2). A missing
+database or work model, or an unusable one (`FileNotFoundError` or
+`ValueError`), ends `spsa_tune.py`, `sweep_tune.py` and
+`compare_performance.py` with exit code 2 and a one-line `error:` message
+instead of a traceback.
+
 ## Running
 
 ```bash
@@ -51,7 +59,9 @@ the s8 and s9 groups. Pass `--seed` for a reproducible run; without it the
 tuner draws a seed and records it. The seed fixes the training panels and the
 perturbation sequence. With the default work objective it fixes the whole run,
 since predicted work does not depend on timing or load. `--max-workers N`
-(default 4, capped at the CPU count) sets the runner's worker processes.
+(default 4) sets the runner's worker processes, capped at the number of CPUs
+the process may run on (its affinity mask, `os.sched_getaffinity`, where the
+OS has one; otherwise the CPU count).
 
 ## Training data
 
@@ -86,7 +96,7 @@ Two objectives share the loss code in `tuning_objective.py`:
 | Objective | Flag | Library variant | Time measure |
 |---|---|---|---|
 | work (default) | — | `work_tunable` | predicted seconds: model intercept + counters · coefficients |
-| nodes-time | `--nodes-time` | `native_tunable` | CPU seconds, `setup_ns + solve_ns` (thread CPU time) |
+| nodes-time | `--nodes-time` | `native_tunable` | elapsed (monotonic) native seconds, `setup_ns + solve_ns` |
 
 For each puzzle size the loss of a measure `x` is
 `mean(log((x + shift) / (reference + shift)))` over the batch, for the time
@@ -101,8 +111,15 @@ proportionally drawn panel. Final SPSA winners use SWA over at most the last
 
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
 parsing, the initial propagation) depends on the tuned parameters too, and
-leaving it out would hide setup costs that the defaults pay. The workers are
-pinned to one CPU each for these timings.
+leaving it out would hide setup costs that the defaults pay. Both are elapsed
+(`CLOCK_MONOTONIC`) time of the native code, not CPU time, so they include
+any time the worker is descheduled; the workers are pinned to one CPU each to
+reduce that noise. Only the per-puzzle budget (`--cpu-timeout`, the
+interface's `cpu_seconds`) counts thread CPU time, so the budget and the
+measured time use different clocks. Sidecars name the measure
+`elapsed_seconds_setup_plus_solve` (`cpu_seconds_setup_plus_solve` in runs
+before this was corrected), and the shift and reference tables call it
+`elapsed` (`cpu` is still read as an alias).
 
 Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
 and `tuning_objective.py`. For `max_solutions=2` they come from one
@@ -110,13 +127,13 @@ measurement of the defaults on train-split samples of the format 3
 databases (le7 about 26,000 puzzles in the 1:5:20 ratio, 20,000 size 8,
 15,000 size 9; sampling seed 1, two workers, `nice`, a 20 s CPU watchdog and
 no budget; about one minute in all). Each puzzle ran once on `work_tunable`
-for predicted work and once on `native_tunable` for CPU time
+for predicted work and once on `native_tunable` for elapsed native time
 (`setup_ns + solve_ns`) and nodes. The shift is the median and the reference
 the shifted geometric mean (SGM) at that shift, both rounded to two
-significant figures, so each loss starts near zero. CPU times come from a
+significant figures, so each loss starts near zero. Elapsed times come from a
 shared machine and are only indicative.
 
-| Size | Work median / SGM / max (s) | CPU median / SGM / max (s) | Nodes median / SGM / max |
+| Size | Work median / SGM / max (s) | Elapsed median / SGM / max (s) | Nodes median / SGM / max |
 |---|---:|---:|---:|
 | 5 | 0.00154 / 0.00152 / 0.0017 | 0.000035 / 0.000038 / 0.00095 | 59 / 58 / 430 |
 | 6 | 0.00228 / 0.00229 / 0.0036 | 0.000136 / 0.000149 / 0.0012 | 201 / 217 / 2,895 |
@@ -125,40 +142,73 @@ shared machine and are only indicative.
 | 9 | 0.00840 / 0.00805 / 0.32 | 0.00162 / 0.00163 / 0.25 | 1,078 / 879 / 15,980 |
 
 Predicted work includes the model's 0.5 ms intercept, so it is several times
-the measured CPU time on these short solves; only ratios matter for the loss.
+the measured elapsed time on these short solves; only ratios matter for the loss.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
 
 ## Budgets, timeouts and failures
 
-Every puzzle runs under a budget:
+SPSA and the sweep run every puzzle on the Python interface under per-row
+budgets (`python_interface/README.md`, "Search budgets and the work model");
+no subprocess, CLI build or wall-clock timer is involved. The per-group
+defaults are:
 
-| Group | `--work-timeout` (predicted s) | `--cpu-timeout` (CPU s) |
+| Group | `--work-timeout` (predicted work s) | `--cpu-timeout` (thread CPU s) |
 |---|---:|---:|
 | le7 | 0.05 | 0.05 |
 | s8 | 0.1 | 0.1 |
 | s9 | 1.0 | 1.0 |
 
-The defaults are 5 to 10 times the slowest measured le7 and s8 default solve
-(work or CPU) and 3.1 (work) or 4.0 (CPU) times the slowest s9 one, so no
-default solve of the measurement timed out; they bound
-the cost of a bad candidate without biting on normal ones. A TIMEOUT row is
-charged `budget × --timeout-penalty` (default 4, PAR-4) seconds and its nodes
-at the trip × the penalty, and is counted: the log reports timeouts per
-iteration, and the sidecar keeps per-iteration and total counts.
-`--main-node-limit N` adds a main-search node budget; a trip is also a
-charged TIMEOUT.
+Either flag replaces the defaults of every group with one value.
 
-The work objective's budget is the library's `work_seconds` check of the
-predicted value. A thread-CPU watchdog (`--work-watchdog`, default 10 s, which
-must exceed the work budget) stops runaway rows; a watchdog trip before the
-work budget is a measurement failure, not a score, and stops the run with an
-error that names the flags to change.
+- **Work objective (default):** the budget is the library's `work_seconds`
+  check of the predicted work (intercept + counters · coefficients of the
+  work model set with `set_work_model`), the `SOLVER_WORK_TIMEOUT` of the
+  CLI's `make INSTRUMENT=1 WORK_TIMEOUT=1` build. It is checked at the main-node checkpoint
+  and once more when the search ends, so a row that finished but used up its
+  budget after the last checkpoint is also a TIMEOUT. Being predicted, it
+  does not depend on the machine or its load.
+- **Work watchdog:** the same rows also get a thread-CPU budget
+  (`--work-watchdog`, default 10 s; the interface's `cpu_seconds`) that only
+  stops runaway rows: predicted work is not an upper bound on the actual
+  run time, and a row is not stopped by its work budget before the next
+  checkpoint. It must exceed the work budget of every group the run
+  evaluates (`--work-timeout`, or the largest default of those groups);
+  otherwise the arguments are rejected. A row that timed out with less
+  predicted work than its budget and no node-limit trip was stopped by the
+  watchdog: that depends on the machine, so it is a measurement failure, not
+  a score. The run stops with `WatchdogError`, naming `--work-watchdog` and
+  the machine load as the things to change.
+- **Nodes-time objective:** the budget is `--cpu-timeout`, thread CPU time
+  of the worker (`cpu_seconds`, checked at the main-node checkpoint). The
+  scored time is elapsed native time (`setup_ns + solve_ns`, see
+  [Objective](#objective)), a different clock; on a pinned, otherwise idle
+  worker the two are close.
+- **Node budget:** `--main-node-limit N` (default off) adds a main-search
+  node budget to either objective; a trip is a charged TIMEOUT.
 
-Rows with any other status stop the run: INVALID, ERROR and CANCELLED raise
-with the offending (square id, mask index) references. LIMIT (the
-`max_solutions` count was reached) is a complete result and is scored.
+Budgets are checked only at the existing main-node checkpoints, so a row can
+overshoot its budget until the next one. The defaults are 5 to 10 times the
+slowest measured le7 and s8 default solve (predicted work, or elapsed time for
+the CPU budget) and 3.1 (work) or 4.0 (elapsed) times the slowest s9 one, so
+no default solve of the measurement timed out; they bound the cost of a bad
+candidate without biting on normal ones.
+
+A TIMEOUT row from the work, CPU or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
+4, PAR-4; at least 1) seconds and its nodes at the trip × the penalty, and is
+counted, never dropped: the log reports timeouts per iteration, the sweep log
+per pass, and the sidecar keeps per-iteration counts (SPSA) and
+`timeouts_total` (both; the sweep also `evaluated_rows`).
+
+Rows with any other status stop the run: INVALID, ERROR, CANCELLED and
+UNPROCESSED raise `BadStatusError` with the offending (square id, mask index)
+references. LIMIT (the `max_solutions` count was reached) is a complete result
+and is scored as measured.
+
+The post-tuning and standalone comparisons use their own budget,
+`--comparison-timeout` / `--timeout` (default 10 s of thread CPU per puzzle),
+charged `penalty × limit` (see [Post-tuning comparison](#post-tuning-comparison)).
 
 ## Sidecars
 
@@ -170,13 +220,19 @@ SHA-256), the objective (`objective_mode`, `max_solutions`, shifts,
 references and size weights per size), the evaluation (variant, budgets,
 watchdog, node limit, penalty, workers, library `build_info`, work model
 SHA-256 and source), per-iteration row/timeout/LIMIT counts and
-`timeouts_total`, source hashes, and the comparison status and summary paths.
+`timeouts_total`, source hashes, the Python, NumPy and SQLite versions, the
+`parameter_metadata` of every parameter (bounds, default, `scale` and
+`perturb_scale`), and the comparison status and summary paths.
 `analyze_spsa_runs.py` and `aggregate_runs.py` read these and the older
 CLI-era sidecars alike.
 
-Winner text files (including intermediate checkpoints) contain only the
-parameters tuned for the selected mode and size; frozen parameters are
-excluded. Active parameters whose final value equals their start are still
+Only the active parameters of a run are sent to the library, during training
+and in the comparison; every other parameter keeps the library's compiled
+default. Constraint projections move only active coordinates, and the SWA
+average covers only them, so inactive and frozen coordinates stay exactly at
+their start. Winner text files (including intermediate checkpoints) contain
+only the parameters tuned for the selected mode and size; frozen parameters
+are excluded. Active parameters whose final value equals their start are still
 included. The final console/log table shows each tuned parameter's projected
 starting value, final SWA value and absolute change in physical units
 (rounded for integer settings). The sensitivity table also reports that
@@ -191,7 +247,8 @@ with the same instances evaluated at its plus/minus perturbations. For a
 power-of-two number of active parameters, Hadamard directions are exactly
 orthogonal when the requested count does not exceed that number. Otherwise
 independent randomized sign vectors are used. The requested direction count
-must not exceed the batch size. Each iteration evaluates only the paired
+must not exceed the batch size; larger values are rejected with the
+arguments. Each iteration evaluates only the paired
 perturbations. The progress log reports gradient norms from those probes.
 
 For two or more directions, sensitivity reports the average across iterations
@@ -204,7 +261,8 @@ per-parameter absolute sensitivity.
 
 Unless `--no-compare` is given, SPSA and the sweep compare the tuned
 parameters with the library defaults on one `native_tunable` runner
-(`timing=True`, workers pinned, time = `setup_ns + solve_ns`) on:
+(`timing=True`, workers pinned to reduce noise, time = `setup_ns + solve_ns`,
+elapsed native time) on:
 
 - the first 10% of the training puzzles the run drew (capped at
   `--comparison-count`), per size, and
@@ -216,7 +274,8 @@ The comparison runs balanced rounds, baseline/optimized and then
 optimized/baseline (`--comparison-repeats`, a positive even number, default
 2), each arm preceded by an unmeasured warmup of
 `--comparison-warmup × workers` puzzles (default 1). Each puzzle has a
-`cpu_seconds` limit of `--comparison-timeout` (default 10 s); timeouts are
+thread-CPU (`cpu_seconds`) limit of `--comparison-timeout` (default 10 s);
+timeouts are
 charged `--comparison-timeout-penalty × limit` (default 4, PAR-4) and do not
 invalidate the comparison. `--comparison-win-tolerance` defaults to 0.10.
 `--report-work-prediction` adds a predicted-work comparison on a
@@ -251,7 +310,7 @@ library `build_info`. Summary tables show median per-round metrics, median
 paired percentage changes and their ranges. Timing summaries include every
 instance, assigning each timeout `penalty × limit` seconds. Raw time and status
 are preserved alongside `scored_seconds`, timeout and penalty in JSONL. The
-timing shift (the CPU shift of the size and `max_solutions`) is applied after
+timing shift (the elapsed shift of the size and `max_solutions`) is applied after
 charging timeouts. Errors (INVALID, ERROR, CANCELLED), misaligned records and
 differing solution counts invalidate the comparison and cause a nonzero exit.
 A successful-versus-timeout pair cannot be checked for matching solution
@@ -293,7 +352,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - Objective: `max_solutions=2` replaces the -s 1 / -s 0 mixture and its mode
   weights; shifts and references are measured for it; le7 sizes are weighted
   1:5:20.
-- Budgets: per-group work and CPU budgets (milliseconds to a second) replace
+- Budgets: per-group work and thread-CPU budgets (milliseconds to a second) replace
   the 10-second training limit and the 100,000-node failure fallback.
   INVALID/ERROR rows stop the run instead of being charged.
 - Sweep panel flags: `--s7-panel`, `--s8-panel`, `--s9-panel` replace
@@ -393,8 +452,10 @@ with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 The nine subsections are derived in `param_metadata.py`, alongside the existing
 `effective-depth` group, and cover every strategy parameter exactly once. A subsection
-sweep holds all other parameters at their current defaults; it does not
-automatically inherit winners from another sweep. Apply desired winners before
+sweep holds all other parameters at their current defaults: only the swept
+parameters are sent to the library, as in SPSA, so the others keep its
+compiled values (the `PARAM_METADATA` defaults can differ from them in the
+last digits). It does not automatically inherit winners from another sweep. Apply desired winners before
 starting a later session. Each mode writes its own uniquely named winner files.
 Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 
@@ -454,9 +515,12 @@ coordinates `u` (below) in each optimizer's own step unit: perturbation widths
 `optimizer: coordinate_sweep`) and range units `u(value) − u(start)`
 for SPSA (sidecar without `optimizer`). For a linear parameter these are
 `(value − start) / ((max − min) × perturb_scale)` and
-`(value − start) / (max − min)`. Each run is read with the scales its sidecar
-records; sidecars from before scales were recorded were linear. A mode that
-mixes sweep and SPSA runs, or runs with different scales, is rejected. Frozen
+`(value − start) / (max − min)`. Each run is read with the `scale` and
+`perturb_scale` its sidecar records; sidecars from before scales were recorded
+were linear, and sidecars without a `perturb_scale` used 0.285 for
+`PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
+others. A mode that mixes sweep and SPSA runs, or runs with different scales
+or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
 Without `--no-compare`, the sweep runs the post-tuning comparison of each

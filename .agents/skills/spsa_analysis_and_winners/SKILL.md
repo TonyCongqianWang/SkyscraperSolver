@@ -82,13 +82,17 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   subprocesses or parameter environment variables. The objective solves with
   `max_solutions=2` (sidecar `max_solutions`; CLI-era runs mixed -s 1 and -s 0
   and are a different cohort). The default `work` objective scores predicted
-  work on `work_tunable`; `--nodes-time` scores native CPU time
-  (`setup_ns + solve_ns`) and nodes. Read the sidecar's `evaluation` (variant,
-  budgets, penalty, `build_info`, work model hash), `datasets` (database
-  identity) and `timeouts_total` before comparing runs.
+  work on `work_tunable`; `--nodes-time` scores elapsed (monotonic) native
+  time (`setup_ns + solve_ns`, workers pinned to reduce noise; not CPU time)
+  and nodes, under a thread-CPU budget. Older sidecars call that measure
+  `cpu_seconds_setup_plus_solve`; it was elapsed time all along. Read the
+  sidecar's `evaluation` (variant, budgets, penalty, `build_info`, work model
+  hash), `datasets` (database identity) and `timeouts_total` before comparing
+  runs.
 - Training timeouts are charged budget × `timeout_penalty` (default 4) at
   per-group budgets of milliseconds to a second; INVALID/ERROR rows stop a run
-  instead of being charged. A high `timeouts_total` means the budgets were
+  instead of being charged. See SPSA_WORKFLOW.md "Budgets, timeouts and
+  failures" for the clocks and the work watchdog. A high `timeouts_total` means the budgets were
   binding, so check it before trusting a winner.
 - `spsa_tune.py` defaults to four perturbation directions, partitioning the batch
   budget between them. `--directions 1` retains the single-direction mode. Record
@@ -109,7 +113,7 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   [--winners FILE]`.
 - Comparisons default to two balanced AB/BA rounds, fixed worker settings and
   one unmeasured warmup per worker/arm. Current comparison timeout is **10 s**
-  of CPU per puzzle;
+  of thread CPU per puzzle (the timings themselves are elapsed native time);
   **PAR-4** assigns each timeout **40 s** in timing summaries. These are configurable
   with standalone `--timeout`/`--timeout-penalty` or tuning
   `--comparison-timeout`/`--comparison-timeout-penalty`.

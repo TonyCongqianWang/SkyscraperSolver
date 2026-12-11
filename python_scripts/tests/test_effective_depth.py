@@ -12,6 +12,16 @@ sys.path.insert(0, str(ROOT / 'python_scripts'))
 from param_metadata import PARAM_METADATA, PARAMETER_MAPPING, PARAM_CONSTRAINTS, get_active_param_names
 
 
+def get_env_for_theta(theta):
+    """Legacy CLI override mapping {name: str(value)} of a theta.
+
+    Tuning passes parameters to the interface directly; this only checks the
+    physical values against the CLI's parameter override names.
+    """
+    from spsa_tune import get_physical_params
+    return {name: str(value) for name, value in get_physical_params(theta).items()}
+
+
 class EffectiveDepthTests(unittest.TestCase):
     def test_production_evaluation_and_routing(self):
         (ROOT / 'scratch').mkdir(exist_ok=True)
@@ -34,7 +44,7 @@ class EffectiveDepthTests(unittest.TestCase):
             self.assertIn('checks passed', result.stdout)
 
     def test_joint_tuning_and_export(self):
-        from spsa_tune import get_default_theta, get_physical_params, get_env_for_theta
+        from spsa_tune import get_default_theta, get_physical_params
         spec = importlib.util.spec_from_file_location(
             'overrides', ROOT / 'python_scripts/examples/apply_env_overrides.py')
         overrides = importlib.util.module_from_spec(spec)

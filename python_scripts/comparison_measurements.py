@@ -115,7 +115,9 @@ def row_status(status):
 
 
 def interface_rows(result, refs):
-    """One comparison record per row of an interface RunResult with timing."""
+    """One comparison record per row of an interface RunResult with timing.
+
+    seconds is setup_ns + solve_ns: elapsed (monotonic) native time."""
     from python_interface import Status
     seconds = (result.setup_ns + result.solve_ns).astype(np.float64) / 1e9
     rows = []
@@ -143,8 +145,9 @@ def measure_batch(runner, batch, parameters=None, *, max_solutions=2, timeout=10
     """Time a PuzzleBatch on a native_tunable runner; one record per row.
 
     The first warmup * workers rows run once, unmeasured, before the batch.
-    Rows run with timing=True and a cpu_seconds=timeout budget; timeouts and
-    failures stay in the records.
+    Rows run with timing=True and a cpu_seconds=timeout budget (thread CPU
+    time); their seconds are setup_ns + solve_ns, elapsed (monotonic) native
+    time, a different clock. Timeouts and failures stay in the records.
     """
     if timeout <= 0 or warmup < 0:
         raise ValueError('timeout must be positive; warmup nonnegative')
