@@ -6,9 +6,10 @@ on:
     paths:
       - 'web/**'
       - 'puzzle_bank/**'
-      - 'python_scripts/puzzle_bank/curate.py'
-      - 'python_scripts/puzzle_bank/export_api_metadata.py'
-      - 'python_scripts/puzzle_bank/release_assets.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/curate.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/export_api_metadata.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/release_assets.py'
+      - 'scripts/build_wasm.sh'
       - '.github/workflows/preview-pages.yml'
       - '.github/workflows/publish-puzzle-bank.yml'
   workflow_dispatch:
@@ -35,17 +36,8 @@ jobs:
         env:
           BANK_ROOT: ${{ steps.banks.outputs.bank_root }}
         run: |
-          mkdir -p public/assets/solver
-          # The CLI entry point and its environment reader (src/cli_env.c) are
-          # never linked into the browser solver.
-          emcc -O3 -flto -Isrc $(ls src/*.c | grep -v -x -e src/main.c -e src/cli_env.c) web/wasm_api.c \
-            -s INVOKE_RUN=0 -s MODULARIZE=1 \
-            -s EXPORT_NAME=createSkyscraperSolver \
-            -s EXPORTED_FUNCTIONS='["_solve_web"]' \
-            -s EXPORTED_RUNTIME_METHODS='["ccall"]' \
-            -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864 \
-            -o public/assets/solver/solver.js
-          python3 web/build_site.py --output public --bank-root "$BANK_ROOT"
+          bash scripts/build_wasm.sh . public/assets/solver/solver.js
+          PYTHONPATH=src/python python3 web/build_site.py --output public --bank-root "$BANK_ROOT"
           test -s public/assets/index.json
           test -s public/assets/puzzles/puzzles.js
           test -s public/assets/puzzles/curated/v1/7/extreme_plus.json

@@ -13,6 +13,7 @@ else
   patterns+=(--pattern puzzle-bank-v2-training.jsonl.gz)
 fi
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" "${patterns[@]}" --dir "$assets" --clobber
-python3 -m python_scripts.puzzle_bank.release_assets stage \
+PYTHONPATH="$PWD/src/python${PYTHONPATH:+:$PYTHONPATH}" \
+  python3 -m skyscraper_tools.puzzle_bank.release_assets stage \
   --assets "$assets" --destination "$root" "${stage_options[@]}"
 printf 'bank_root=%s\n' "$root" >> "$GITHUB_OUTPUT"
