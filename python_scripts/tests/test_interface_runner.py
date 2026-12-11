@@ -5,11 +5,14 @@ skips when they are not built. Every run is a handful of easy benchmark
 puzzles, except the cancellation tests, which stop an endless enumeration.
 """
 import hashlib
+import json
+import os
 import re
 import signal
 import sys
 import threading
 import time
+from types import MappingProxyType
 
 import numpy as np
 import pytest
@@ -18,7 +21,7 @@ from python_interface import Solver, Status
 from python_interface.build import SUFFIX, VARIANTS
 from python_scripts.interface_runner import (
     BUILD_COMMAND, DEFAULT_LIBRARY_DIR, InterfaceRunner, LibraryMissingError, RunResult,
-    WorkerError, default_chunk_size, read_benchmark_rows)
+    WorkerError, available_cpus, default_chunk_size, read_benchmark_rows)
 
 if not all((DEFAULT_LIBRARY_DIR / (variant + SUFFIX)).is_file() for variant in VARIANTS):
     pytest.skip(f"interface libraries not built; run {BUILD_COMMAND}",
@@ -318,9 +321,19 @@ def test_missing_library_and_bad_arguments(tmp_path):
 
 
 def test_pinning_and_helpers():
-    with InterfaceRunner("native_fixed", workers=2, pin_cpus=True) as runner:
-        if hasattr(__import__("os"), "sched_setaffinity"):
-            assert all(cpu is not None for cpu in runner.pinned_cpus)
+    allowed = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") \
+        else list(range(os.cpu_count() or 1))
+    assert available_cpus() == len(allowed)
+    pinning = hasattr(os, "sched_setaffinity")
+    if pinning:
+        # One CPU per worker, never wrapping around: too many workers is an
+        # error raised before any process starts.
+        with pytest.raises(ValueError, match="pin_cpus needs one CPU per worker"):
+            InterfaceRunner("native_fixed", workers=available_cpus() + 1, pin_cpus=True)
+    workers = min(2, available_cpus())
+    with InterfaceRunner("native_fixed", workers=workers, pin_cpus=True) as runner:
+        if pinning:
+            assert runner.pinned_cpus == allowed[:workers]
         assert runner.run(CLUES_7, max_solutions=2).complete.all()
     assert default_chunk_size(0, 4) == 1
     assert default_chunk_size(100, 4) == 4
@@ -329,6 +342,148 @@ def test_pinning_and_helpers():
         DEFAULT_LIBRARY_DIR.parents[1] / "benchmark_sets" / "benchmarkSet9_minimal20.txt", 6)
     assert clues.shape == (6, 36) and givens.shape == (6, 81)
     assert np.array_equal(clues, np.stack([np.frombuffer(c, np.uint8) for c, _ in PUZZLES_9]))
+
+
+def large_chunk_rows(count):
+    """count easy 7x7 rows plus all-zero givens: 77 request bytes and, with
+    work counters, over 400 reply bytes per row, so 3000-row chunks exceed
+    the default socket buffer (about 208 KiB) both ways."""
+    clues = np.resize(np.stack([np.frombuffer(c, np.uint8) for c in CLUES_7]), (count, 28))
+    return clues, np.zeros((count, 49), np.uint8)
+
+
+@pytest.mark.parametrize("variant, workers, rows, chunk_size, outputs", [
+    ("work_tunable", 2, 12000, 3000, {"work": True}),
+    ("work_timing_tunable", 1, 6000, 3000, {"work": True, "micro": True, "grids": True}),
+])
+def test_large_chunks_do_not_deadlock(pools, variant, workers, rows, chunk_size, outputs):
+    # Requests and replies both larger than the pipe buffer: a parent that
+    # blocks sending the next chunk while the worker blocks sending its reply
+    # would hang here.
+    clues, givens = large_chunk_rows(rows)
+    with InterfaceRunner(variant, workers=workers) as runner:
+        result = call_with_timeout(lambda: runner.run(
+            clues, givens=givens, max_solutions=2, chunk_size=chunk_size, **outputs))
+        assert result.complete.all() and set(result.worker.tolist()) == set(range(workers))
+        # Small chunks after large ones: the pipes are still in step.
+        small = call_with_timeout(lambda: runner.run(CLUES_7, max_solutions=2, work=True))
+    assert_same(small, pools[3].run(CLUES_7, max_solutions=2, work=True))
+    expected = pools[3].run(clues[:24], givens=givens[:24], max_solutions=2, work=True)
+    np.testing.assert_array_equal(result.work[:24], expected.work)
+    np.testing.assert_array_equal(result.nodes[:24], expected.nodes)
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_bad_inputs_are_rejected_and_keep_the_pool(workers):
+    with InterfaceRunner("native_fixed", workers=workers) as runner:
+        limit = runner._max_solutions_limit
+        # Too large for the scratch size: rejected up front.
+        with pytest.raises(ValueError, match="max_solutions"):
+            runner.run(CLUES_7, max_solutions=2**62)
+        # Passes the parent's check but the worker cannot allocate the
+        # scratch: the worker rejects the chunk and stays alive.
+        with pytest.raises((OverflowError, MemoryError)):
+            call_with_timeout(lambda: runner.run(CLUES_7, max_solutions=limit, chunk_size=2))
+        assert not runner.closed
+        assert all(process.is_alive() for process in runner._processes)
+        # Values that cannot be sent to a worker raise TypeError, nothing else.
+        if workers:
+            with pytest.raises(TypeError, match="Cannot send"):
+                runner._broadcast(("stats", lambda: None))
+            assert not runner.closed
+        result = runner.run(CLUES_7, max_solutions=2)
+        assert result.complete.all() and not result.cancelled
+
+
+def test_work_model_is_read_once_and_kept_consistent(tmp_path):
+    sha = hashlib.sha256(MODEL.read_bytes()).hexdigest()
+    data = json.loads(MODEL.read_text())
+    mapping_sha = hashlib.sha256(json.dumps(
+        data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    reformatted = tmp_path / "model.json"
+    reformatted.write_text(json.dumps(data, indent=4))
+    budgets = np.array([1e-9, 100.0] * 6)
+    with InterfaceRunner("work_tunable", workers=2) as runner:
+        # A path: the digest is that of the file bytes, whatever the layout.
+        assert runner.set_work_model(MODEL) == sha
+        assert runner.set_work_model(reformatted) == \
+            hashlib.sha256(reformatted.read_bytes()).hexdigest()
+        # Any mapping, read-only views included, is normalised to JSON data.
+        assert runner.set_work_model(MappingProxyType(data)) == mapping_sha
+        assert runner.work_model_sha256 == mapping_sha
+        # Bad models raise cleanly and keep the pool and the previous model.
+        with pytest.raises(ValueError, match="JSON serializable"):
+            runner.set_work_model({**data, "extra": object()})
+        broken = tmp_path / "broken.json"
+        broken.write_text("{not json")
+        with pytest.raises(ValueError, match="not valid JSON"):
+            runner.set_work_model(broken)
+        with pytest.raises(FileNotFoundError):
+            runner.set_work_model(tmp_path / "missing.json")
+        with pytest.raises(ValueError, match="format"):
+            runner.set_work_model({**data, "format": "something else"})
+        assert not runner.closed and runner.work_model_sha256 == mapping_sha
+        assert runner.run(CLUES_7, work_seconds=budgets).timed_out.sum() == 6
+        # Some workers accepting and others rejecting would leave them
+        # disagreeing: the pool closes.
+        runner._inject_fault("reject", worker=1)
+        with pytest.raises(WorkerError, match="disagreed"):
+            runner.set_work_model(MODEL)
+        assert_stopped(runner)
+    with InterfaceRunner("work_tunable", workers=0) as local:
+        assert local.set_work_model(MappingProxyType(data)) == mapping_sha
+        assert local.set_work_model(MODEL) == sha
+        local.clear_work_model()
+
+
+def first_row_setup_ratio(result):
+    """Largest ratio of a worker's first-row setup_ns to the median setup_ns."""
+    median = np.median(result.setup_ns)
+    return max(result.setup_ns[np.flatnonzero(result.worker == worker)[0]] / median
+               for worker in set(result.worker.tolist()))
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_parameter_change_warms_up_before_timed_rows(workers):
+    # A parameter change invalidates the depth-schedule tables; without the
+    # warm-up the first timed row on each worker pays for rebuilding them
+    # (tens of times the usual setup_ns).
+    clues = [c for c in CLUES_7 for _ in range(2)]
+    with InterfaceRunner("native_tunable", workers=workers) as runner:
+        runner.run(clues, timing=True, chunk_size=6)  # first solves in a fresh process
+        ratios = []
+        for repetition in range(5):
+            result = runner.run(clues, timing=True, chunk_size=6,
+                                parameters=CHANGE if repetition % 2 == 0 else None)
+            assert (result.setup_ns > 0).all()
+            ratios.append(first_row_setup_ratio(result))
+        assert np.median(ratios) < 5, ratios
+        if not workers:
+            return
+        stats = runner.worker_stats()
+        warmups = [s["warmups"] for s in stats]
+        assert warmups == [6, 6]  # at load, then after each of the 5 changes
+        # The last set was CHANGE: running it again needs no warm-up, and
+        # untimed runs never warm up.
+        runner.run(clues, timing=True, chunk_size=6, parameters=CHANGE)
+        assert [s["warmups"] for s in runner.worker_stats()] == [6, 6]
+        runner.run(clues, chunk_size=6)  # defaults again, untimed
+        runner.run(clues, timing=True, chunk_size=6)  # tables built by the untimed run
+        assert [s["warmups"] for s in runner.worker_stats()] == [6, 6]
+        # A new size rebuilds the tables too.
+        runner.run([c for c, _ in PUZZLES_9], givens=[g for _, g in PUZZLES_9],
+                   timing=True, chunk_size=3)
+        assert [s["warmups"] for s in runner.worker_stats()] == [7, 7]
+
+
+def test_work_model_change_warms_up_micro_rows():
+    with InterfaceRunner("work_timing_tunable", workers=1) as runner:
+        runner.run(CLUES_7, micro=True)
+        before = runner.worker_stats()[0]["warmups"]
+        runner.set_work_model(MODEL)
+        result = runner.run(CLUES_7, micro=True, work=True)
+        assert runner.worker_stats()[0]["warmups"] == before + 1
+        assert result.micro.any()
 
 
 def test_runner_reads_no_environment():
