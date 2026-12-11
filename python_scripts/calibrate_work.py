@@ -19,7 +19,6 @@ import argparse
 import hashlib
 import json
 import math
-import os
 import platform
 import random
 import statistics
@@ -1140,12 +1139,10 @@ def fit_four_models(train, validation, correlation_threshold,
 
 
 
-# --- legacy CLI build helpers ---------------------------------------------------
-# Calibration no longer uses these. They stay only because code outside the
-# calibration scripts still imports them: generate_work_calibration_header.py
-# and spsa_tune.py (build), python_interface/tests/test_interface.py (the
-# runtime override overlay of its CLI reference) and tests/test_tuning_work.py
-# (read_puzzles). Remove them once those importers have moved on.
+# --- legacy CLI test helper ---------------------------------------------------
+# Calibration does not use this. python_interface/tests/test_interface.py
+# compiles an independent CLI reference with this environment-override
+# overlay (the CLI keeps its SOLVER_* environment reads).
 
 def runtime_override_source():
     """Runtime override constructor for the entire SPSA parameter set (CLI only)."""
@@ -1169,86 +1166,6 @@ def runtime_override_source():
             "static void calibration_runtime_overrides(void)\n{\n"
             "    const char *value;\n" + "\n".join(assignments) +
             "\n}\n")
-
-
-def build(tempdir, variant, instrument, cc, flags):
-    """Compile a CLI solver with the runtime override overlay (legacy)."""
-    import subprocess
-    suffix = "_micro" if "-DWORK_MICRO_TIMING" in flags else (
-        "_instrumented" if instrument else "_native")
-    binary = tempdir / (variant["name"] + suffix + (".exe" if os.name == "nt" else ""))
-    overlay = tempdir / "calibration_runtime_overrides.c"
-    overlay.write_text(runtime_override_source(), encoding="utf-8")
-    sources = sorted((ROOT / "src").glob("*.c"))
-    cmd = [cc, "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
-           "-I", str(ROOT / "src")]
-    if instrument:
-        cmd += ["-DWORK_INSTRUMENTED"]
-    cmd += flags + [str(source) for source in sources] + [
-        str(overlay), "-o", str(binary)]
-    subprocess.run(cmd, check=True, cwd=ROOT,
-                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    return binary, cmd
-
-
-def read_puzzles(paths, limit, seed=0):
-    """Seeded symmetry-distinct size-7/8/9 puzzles from text datasets (legacy)."""
-    import heapq
-    import re
-    from symmetry import canonize_nums
-    if limit < 1:
-        raise ValueError("puzzles-per-size must be positive")
-    selected = {7: [], 8: [], 9: []}
-    seen = set()
-    serial = 0
-    for path in paths:
-        source = Path(path)
-        if not source.is_absolute():
-            source = ROOT / source
-        if not source.is_file():
-            raise ValueError(f"Dataset not found: {source}")
-        raw_bytes = source.read_bytes()
-        sha = hashlib.sha256(raw_bytes).hexdigest()
-        for index, raw in enumerate(raw_bytes.decode("utf-8").splitlines(), 1):
-            if not raw.strip() or raw.lstrip().startswith("#"):
-                continue
-            parts = re.findall(r'"([^"]+)"', raw)
-            clue = parts[0] if parts else raw.strip()
-            tokens = clue.split()
-            n = len(tokens) // 4
-            if len(tokens) != 4 * n or n < 5 or n > 9:
-                raise ValueError(f"Invalid size-5..9 puzzle at {source}:{index}")
-            if n < 7:
-                continue
-            grid = parts[1] if len(parts) > 1 else None
-            if grid is not None and len(grid.split()) != n * n:
-                raise ValueError(f"Invalid grid at {source}:{index}")
-            identity = (n, canonize_nums(tuple(map(int, tokens))), grid)
-            if identity in seen:
-                continue
-            seen.add(identity)
-            identity_hash = hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
-            priority = int(hashlib.sha256(
-                f"{seed}:{identity_hash}".encode("utf-8")).hexdigest(), 16)
-            serial += 1
-            puzzle = {
-                "dataset": str(source.relative_to(ROOT)) if source.is_relative_to(ROOT) else str(source),
-                "dataset_sha256": sha,
-                "line": index, "size": n, "clue": clue, "grid": grid,
-                "identity": identity_hash,
-            }
-            candidate = (-priority, serial, puzzle)
-            heap = selected[n]
-            if len(heap) < limit:
-                heapq.heappush(heap, candidate)
-            elif candidate[0] > heap[0][0]:
-                heapq.heapreplace(heap, candidate)
-    puzzles = []
-    for n in (7, 8, 9):
-        puzzles.extend(item[2] for item in sorted(selected[n], reverse=True))
-    if not puzzles:
-        raise ValueError("No puzzles in input")
-    return puzzles
 
 
 # --- command line -----------------------------------------------------------------
