@@ -179,6 +179,44 @@ and printing in `src/c/cli` (`search_timeout_cli.h`,
   makes generated C deterministic and Norminette-compliant.
 - No ABI change (`sky_abi_version()` is 3).
 
+## Phase 3 status (checkpoint)
+
+Phase 3 (Python contract and backend discovery) is implemented on a branch
+stacked on Phase 2. Usage and the extension recipe are in
+[python-api.md](python-api.md).
+
+- `src/python/skyscraper_api`: dependency-free contract. It has `Puzzle`,
+  `SolveOptions`, `SolveResult`, `Status`, `check_solution`, the `Backend`
+  protocol with the optional `BatchBackend` capability, the backend errors and
+  `ENTRY_POINT_GROUP`.
+- `src/python/skyscraper`: the frontend.
+  - `solve`, `solve_many`, `get_backend`, `backend_names`,
+    `describe_backends`, and `python -m skyscraper`.
+  - It takes an injected instance or resolves a name lazily from the
+    `skyscraper.backends` entry points. Its code names no backend.
+  - Duplicate names, missing names and registered-but-unusable backends
+    raise distinct errors; listing reports them without raising.
+- Backends, registered in `pyproject.toml`:
+  - `native`: `skyscraper_native/backend.py`, a thin adapter over `Solver`.
+  - `z3` and `cpsat`: `skyscraper_reference/backends.py`. They use the
+    existing models, unrandomized, and enumerate solutions as `solve_sky`
+    does.
+  - The adapters are new modules: no existing solver, runner, tuning or
+    reference code changed. `solve_sky`, `verify`, `Solver`, the runner and
+    the tools behave as before.
+- Import direction: `skyscraper_api` imports no other package of the
+  repository; `skyscraper` imports only `skyscraper_api`; the backend packages
+  never import the frontend; `skyscraper_reference` and `skyscraper_native`
+  do not import each other (tests/python/test_package_boundaries.py).
+- Registration needs an installed distribution (`pip install -e .`).
+  `PYTHONPATH=src/python` alone keeps every package importable but registers
+  no names. One root `pyproject.toml` still builds every package; separate
+  distributions can follow if needed. The C CLI still needs no Python.
+- Only the common options (`max_solutions`, `return_solutions`) are in the
+  contract. Budgets, parameters and instrumentation stay native-specific,
+  and a common time limit is left for later (CPU versus wall time differs
+  between backends).
+
 ## References
 
 - https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/

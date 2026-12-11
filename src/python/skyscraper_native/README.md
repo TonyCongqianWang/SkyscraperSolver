@@ -212,3 +212,13 @@ points during calls. The suite compares CLI
 results, including under node and work budgets, checks invalid inputs and
 buffer reuse, and exercises stops in search, between rows, and racing a
 budget.
+
+## As a `skyscraper` backend
+
+`backend.py` adapts `Solver` to the `skyscraper_api` contract and is
+registered as the `native` backend of the `skyscraper` frontend (see
+[docs/python-api.md](../../../docs/python-api.md)). `NativeBackend(variant=
+"native_fixed", library_dir=None)` runs one batch per puzzle size and maps
+the native statuses one to one. `UNPROCESSED`, which cannot occur without a
+cancellation token, maps to `error`. Everything above stays available
+through `NativeBackend(...).solver` or `Solver` itself.
