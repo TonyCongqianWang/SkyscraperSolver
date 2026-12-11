@@ -1,0 +1,263 @@
+"""Tuning scales (log/linear) and frozen parameters (issue #110)."""
+import argparse
+from contextlib import redirect_stdout
+import io
+import json
+import math
+from pathlib import Path
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+
+import skyscraper_native.param_metadata as meta
+from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_SCALES, FROZEN_PARAMS, LINEAR, LOG,
+                            from_unit, offset_value, param_scale, to_unit)
+import skyscraper_tools.tuning.spsa_tune as tuning
+import skyscraper_tools.tuning.sweep_tune as sweep
+
+ROWS = {row[0]: row for row in PARAM_METADATA}
+LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
+LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
+INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
+
+
+class TransformTests(unittest.TestCase):
+    def test_declared_scales(self):
+        self.assertEqual(LOG_NAMES, sorted(n for n in ROWS if n.startswith('PERIOD_COEF_SCALE_')))
+        self.assertEqual(len(LOG_NAMES), 5)
+        self.assertEqual(set(PARAM_SCALES.values()), {LOG})
+        self.assertEqual(param_scale(LINEAR_FLOAT), LINEAR)
+        self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
+        self.assertEqual(param_scale(('NOT_A_PARAMETER', 0, 1, 0, float, 1)), LINEAR)
+        for name in LOG_NAMES:
+            # Bounds stay physical and unchanged.
+            self.assertEqual(ROWS[name][1:3], (2.5, 12500))
+
+    def test_round_trips_for_every_parameter(self):
+        for name, low, high, default, kind, _ in PARAM_METADATA:
+            with self.subTest(name=name):
+                self.assertLessEqual(low, default)
+                self.assertLessEqual(default, high)
+                self.assertEqual(from_unit(name, 0.0), kind(low))
+                self.assertEqual(from_unit(name, 1.0), kind(high))
+                self.assertEqual(to_unit(name, low), 0.0)
+                self.assertEqual(to_unit(name, high), 1.0)
+                u = to_unit(name, default)
+                self.assertTrue(0.0 <= u <= 1.0)
+                if kind is int:
+                    self.assertEqual(from_unit(name, u), default)
+                else:
+                    self.assertAlmostEqual(from_unit(name, u) / (default or 1), default / (default or 1), places=12)
+                for v in (0.0, 0.123, 0.5, 0.987, 1.0):
+                    self.assertAlmostEqual(to_unit(name, from_unit(name, v, rounded=False)), v, places=12)
+
+    def test_linear_and_log_formulas(self):
+        _, low, high, *_ = ROWS[LINEAR_FLOAT]
+        self.assertAlmostEqual(to_unit(LINEAR_FLOAT, low + 0.25 * (high - low)), 0.25)
+        self.assertAlmostEqual(from_unit(LINEAR_FLOAT, 0.25), low + 0.25 * (high - low))
+        name = LOG_NAMES[0]
+        _, low, high, *_ = ROWS[name]
+        middle = math.sqrt(low * high)  # geometric midpoint
+        self.assertAlmostEqual(to_unit(name, middle), 0.5)
+        self.assertAlmostEqual(from_unit(name, 0.5), middle)
+        self.assertAlmostEqual(to_unit(name, 100.0), math.log(100 / low) / math.log(high / low))
+        # An explicit scale overrides the declaration (older linear sidecars).
+        self.assertAlmostEqual(to_unit(name, middle, LINEAR), (middle - low) / (high - low))
+        self.assertAlmostEqual(from_unit(name, 0.5, LINEAR), (low + high) / 2)
+
+    def test_clipping_integers_and_fixed_ranges(self):
+        name = LOG_NAMES[0]
+        _, low, high, *_ = ROWS[name]
+        self.assertEqual(to_unit(name, 0.0), 0.0)  # below a log bound, even <= 0
+        self.assertEqual(to_unit(name, 1e9), 1.0)
+        self.assertEqual(from_unit(name, -3.0), low)
+        self.assertEqual(from_unit(name, 7.0), high)
+        _, low, high, *_ = ROWS[INTEGER]
+        value = from_unit(INTEGER, 0.3)
+        self.assertIsInstance(value, int)
+        self.assertEqual(value, round(low + 0.3 * (high - low)))
+        self.assertIsInstance(from_unit(INTEGER, 0.3, rounded=False), float)
+        fixed = ('FIXED', 3.0, 3.0, 3.0, float, 1.0)
+        self.assertEqual((to_unit(fixed, 7.0), from_unit(fixed, 0.6)), (0.0, 3.0))
+
+    def test_offsets_are_multiplicative_for_log_and_additive_for_linear(self):
+        name = LOG_NAMES[0]
+        _, low, high, *_ = ROWS[name]
+        for start in (10.0, 100.0, 1000.0):
+            self.assertAlmostEqual(offset_value(name, start, 0.1) / start, (high / low) ** 0.1)
+            self.assertAlmostEqual(offset_value(name, start, -0.1) / start, (high / low) ** -0.1)
+        _, low, high, *_ = ROWS[LINEAR_FLOAT]
+        for start in (2000.0, 5000.0):
+            self.assertAlmostEqual(offset_value(LINEAR_FLOAT, start, 0.1) - start, 0.1 * (high - low))
+
+    def test_invalid_declarations_are_rejected(self):
+        name = LOG_NAMES[0]
+        for bad in ({name: 'sqrt'}, {INTEGER: LOG}, {'SEL_WEIGHT_CELL_CONSTR_RATIO_S9': LOG}):
+            with self.subTest(bad=bad), patch.dict(meta.PARAM_SCALES, bad), \
+                 self.assertRaises(ValueError):
+                meta._validate_scales()
+        with patch.object(meta, 'FROZEN_PARAMS', FROZEN_PARAMS | {'NOT_A_PARAMETER'}), \
+             self.assertRaisesRegex(ValueError, 'Unknown frozen'):
+            meta._validate_scales()
+
+
+class OptimizerTests(unittest.TestCase):
+    def setUp(self):
+        (ROOT / 'scratch').mkdir(exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(dir=ROOT / 'scratch')
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+
+    def args(self, **overrides):
+        values = dict(size=8, tune_mode='strategy', seed=7, log=None, batch_size=2,
+                      iterations=1, alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01,
+                      beta=0.9, grad_clip=2.5, mom_clip=1.5, max_solutions=2,
+                      directions=1)
+        values.update(overrides)
+        return argparse.Namespace(**values)
+
+    def run_spsa(self, args):
+        """One seeded SPSA iteration with a fake loss; returns the probed physical values."""
+        probes = []
+        def loss(theta):
+            probes.append(tuning.get_physical_params(theta))
+            return sum(theta), sum(theta), {'rows': 2, 'timeouts': 0, 'limits': 0}
+        path = self.folder / 'winner.txt'
+        random.seed(args.seed)
+        with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
+             patch.object(tuning, 'build_loss_evaluator', return_value=loss), \
+             patch.object(tuning, 'sample_training_panel', return_value={}), \
+             patch.object(tuning, 'RUN_METADATA', None), redirect_stdout(io.StringIO()):
+            final = tuning.run_spsa(args, None, None, 1).theta
+        return probes, final, path
+
+    def test_spsa_probes_log_parameters_multiplicatively(self):
+        args = self.args()
+        probes, final, path = self.run_spsa(args)
+        self.assertEqual(len(probes), 2)
+        plus, minus = probes
+        start = tuning.get_physical_params(tuning.project_constraints(tuning.get_default_theta()))
+        for name in LOG_NAMES:
+            _, low, high, _, _, scale = ROWS[name]
+            factor = (high / low) ** (args.perturb * scale)
+            ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
+            self.assertAlmostEqual(ratios[0], 1 / factor)
+            self.assertAlmostEqual(ratios[1], factor)
+        _, low, high, _, _, scale = ROWS['PERIOD_COEF_UNSET_P25']  # linear, same group
+        self.assertAlmostEqual(abs(plus['PERIOD_COEF_UNSET_P25'] - start['PERIOD_COEF_UNSET_P25']),
+                               args.perturb * scale * (high - low))
+        # The step is also taken in log coordinates; winners stay physical.
+        physical = tuning.get_physical_params(final)
+        winners = {line.split()[1]: float(line.split()[2])
+                   for line in path.read_text().splitlines() if line.startswith('#define')}
+        for name in LOG_NAMES:
+            self.assertAlmostEqual(winners[name], physical[name])
+            self.assertAlmostEqual(to_unit(name, winners[name]), final[ROW_INDEX[name]])
+        sidecar = json.loads(path.with_suffix('.json').read_text())
+        recorded = {row['name']: row['scale'] for row in sidecar['parameter_metadata']}
+        self.assertEqual({n for n, s in recorded.items() if s == LOG}, set(LOG_NAMES))
+        self.assertEqual(sidecar['frozen_parameters'], sorted(FROZEN_PARAMS))
+        self.assertFalse(FROZEN_PARAMS & set(sidecar['active_parameters']))
+        self.assertFalse(FROZEN_PARAMS & set(winners))
+
+    def test_sweep_grid_is_multiplicative_for_log_parameters(self):
+        values = sweep.default_values()
+        for name in LOG_NAMES:
+            _, low, high, _, _, scale = ROWS[name]
+            grid = sweep.candidate_values(name, values, .03)
+            self.assertEqual(len(grid), len(sweep.MULTIPLIERS))
+            for value, multipliers in grid.items():
+                factor = (high / low) ** (multipliers[0] * .03 * scale)
+                self.assertAlmostEqual(value / values[name], factor)
+            # One width is a factor of about 1.14 (documented in param_metadata.py).
+            self.assertAlmostEqual((high / low) ** (.03 * scale), 1.136, places=3)
+        grid = sweep.candidate_values(LINEAR_FLOAT, values, .03)
+        _, low, high, _, _, scale = ROWS[LINEAR_FLOAT]
+        for value, multipliers in grid.items():
+            self.assertAlmostEqual(value - values[LINEAR_FLOAT],
+                                   multipliers[0] * .03 * scale * (high - low))
+
+    def test_sweep_comparison_theta_round_trips_log_winners(self):
+        values = sweep.default_values()
+        theta = [to_unit(row, values[row[0]]) for row in PARAM_METADATA]
+        physical = tuning.get_physical_params(theta)
+        for name in LOG_NAMES:
+            self.assertAlmostEqual(physical[name], values[name])
+
+
+ROW_INDEX = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+
+
+class FrozenTests(unittest.TestCase):
+    def test_frozen_set_matches_issue_110_and_keeps_defaults(self):
+        self.assertEqual(FROZEN_PARAMS, {
+            'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
+            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CONSTR_LOCAL_MAX_ENTROPY_P25',
+            'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'MAIN_CONTINUE_SLOPE_P1_64',
+            'SEL_CACHE_SORT_PERIOD_S8'})
+        defaults = tuning.get_physical_params(tuning.get_default_theta())
+        for name in FROZEN_PARAMS:
+            self.assertAlmostEqual(defaults[name], ROWS[name][3])
+
+    def test_no_active_set_contains_a_frozen_parameter(self):
+        for size in (7, 8, 9):
+            for mode in ('all', 'strategy', 'math', 'effective-depth'):
+                with self.subTest(size=size, mode=mode):
+                    active = meta.get_active_param_names(mode, size)
+                    self.assertFalse(active & FROZEN_PARAMS)
+                    historical = meta.get_active_param_names(mode, size, include_frozen=True)
+                    self.assertEqual(historical - FROZEN_PARAMS, active)
+        self.assertTrue(meta.get_active_param_names('all', 8, include_frozen=True) & FROZEN_PARAMS)
+        for mode in sweep.SWEEP_MODES:
+            with self.subTest(mode=mode):
+                self.assertFalse(set(sweep.active_parameters(mode)) & FROZEN_PARAMS)
+
+    def test_explicit_requests_fail(self):
+        frozen = 'MAIN_CONTINUE_SLOPE_P1_64'
+        with self.assertRaisesRegex(ValueError, frozen):
+            meta.require_tunable(['MAIN_CONTINUE_SLOPE_P00', frozen])
+        meta.require_tunable(['MAIN_CONTINUE_SLOPE_P00'])
+        values = sweep.default_values()
+        with self.assertRaisesRegex(ValueError, 'Frozen'):
+            sweep.candidate_values(frozen, values, .03)
+        with self.assertRaisesRegex(ValueError, 'Frozen'):
+            sweep.coordinate_sweep(values, ['MAIN_CONTINUE_SLOPE_P00', frozen], [8, 9],
+                                   lambda *_: {}, random.Random(1), .03, log=lambda *_: None)
+        args = argparse.Namespace(size=8, tune_mode='strategy', batch_size=2, iterations=1,
+                                  directions=1, perturb=.03, lr=.01, alpha=0, gamma=0)
+        with patch.object(tuning, 'get_active_param_names', return_value={frozen}), \
+             patch.object(tuning, 'build_loss_evaluator') as evaluator, \
+             redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'Frozen'):
+            tuning.run_spsa(args, None, None, 1)
+        evaluator.assert_not_called()
+
+    def test_apply_winners_keeps_frozen_defaults(self):
+        frozen, tuned = 'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'WEIGHT_CELL_CONSTR_RATIO_S9'
+        path = meta.PARAMETER_MAPPING[frozen][0]
+        self.assertEqual(path, meta.PARAMETER_MAPPING[tuned][0])
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / path).parent.mkdir(parents=True)
+            shutil.copy(ROOT / path, Path(folder) / path)
+            winners = Path(folder) / 'winners.txt'
+            winners.write_text(f'#define {frozen} 0.5\n#define {tuned} 0.6\n')
+            result = subprocess.run([sys.executable, '-m', 'skyscraper_tools.tuning.apply_winners',
+                                     str(winners), '--no-update-tune'],
+                                    cwd=folder, capture_output=True, text=True, check=True)
+            source = (Path(folder) / path).read_text()
+        self.assertIn(f'skipping frozen parameters: {frozen}', result.stdout)
+        original = (ROOT / path).read_text()
+        symbol = meta.PARAMETER_MAPPING[frozen][1]
+        line = next(l for l in original.splitlines() if re.search(rf'\b{symbol} =', l))
+        self.assertIn(line, source)
+        self.assertRegex(source, rf'\b{meta.PARAMETER_MAPPING[tuned][1]} = 0.6;')
+
+
+if __name__ == '__main__':
+    unittest.main()
