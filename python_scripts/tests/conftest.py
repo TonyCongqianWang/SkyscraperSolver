@@ -37,6 +37,7 @@ GROUPS = {
     ),
     "tuning": (
         "test_aggregate_runs", "test_comparison_datasets",
+        "test_interface_runner",
         "test_comparison_reader", "test_comparison_timeouts",
         "test_param_scales", "test_spsa_reporting",
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
