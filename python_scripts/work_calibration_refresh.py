@@ -44,17 +44,18 @@ def refresh(args):
         blocks = [dict(block, puzzles=[p for p in block["puzzles"]
                                        if p["square_key"] not in heldout])
                   for block in sample["blocks"]]
+        # The calibration's own budgets unless overridden (older models
+        # without them: DEFAULT_CPU_LIMITS), so the same puzzles time out.
         options = {"max_solutions": int(source.get("max_solutions", cal.DEFAULT_MAX_SOLUTIONS)),
-                   "cpu_limits": {size: getattr(args, f"cpu_seconds_size{size}",
-                                                cal.DEFAULT_CPU_LIMITS[size])
-                                  for size in cal.DEFAULT_CPU_LIMITS}}
+                   "cpu_limits": cal.cpu_limits(args, source)}
+        print(f"Per-row CPU budgets: {options['cpu_limits']}", flush=True)
         with cal.CalibrationRunners(getattr(args, "workers", 1), native=False, micro=False,
                                     library_dir=getattr(args, "library_dir", None)) as runners:
-            rows, timeouts = cal.measure_counters(
+            rows, exclusions = cal.measure_counters(
                 [block for block in blocks if block["puzzles"]], sample["configurations"],
                 sample["arrays"], runners, options)
-        print(f"Regenerated {len(rows)} training counter rows; "
-              f"{timeouts} timed out and were skipped", flush=True)
+        print(f"Regenerated {len(rows)} training counter rows; {len(exclusions)} puzzles "
+              "timed out and were excluded in every configuration", flush=True)
         section = {}
     else:
         if source["provenance"]["counter_schema"] != list(cal.COUNTER_NAMES):

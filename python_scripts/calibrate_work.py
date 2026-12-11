@@ -20,7 +20,9 @@ import hashlib
 import json
 import math
 import platform
+import os
 import random
+import sqlite3
 import statistics
 import sys
 import time
@@ -73,15 +75,21 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 DEFAULT_CPU_LIMITS = {7: 2.0, 8: 2.0, 9: 5.0}
 DEFAULT_MAX_SOLUTIONS = 2
 # Native rows of puzzles whose counter runs needed at most this many nodes
-# get a discarded warm-up solve first; for heavier rows the cold-start cost
-# (well under a millisecond) is negligible next to the solve.
+# get a discarded warm-up solve of the same row first (cold caches and
+# branch predictors); for heavier rows that cost is negligible next to the
+# solve. The parameter-change cost is handled separately by NATIVE_PRIMER.
 WARMUP_MAX_NODES = 20000
+# Before the timed rows of every native call, after its parameters are
+# applied, each worker solves a trivial full-grid puzzle of the call's size
+# and discards it (see prime_native).
+NATIVE_PRIMER = "one_discarded_full_grid_solve_per_worker_after_applying_the_parameters"
 JOURNAL_VERSION = 2
 # Statuses of a finished search (python_interface.Status names).
 FINISHED = ("COMPLETE", "LIMIT")
-RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: monotonic "
-                   "nanoseconds around native reset, initialization and search, "
-                   "without Python or output-copy overhead")
+RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: elapsed "
+                   "monotonic-clock nanoseconds (CLOCK_MONOTONIC, not CPU time) around "
+                   "native reset, initialization and search, without Python or "
+                   "output-copy overhead")
 TIMEOUT_POLICY = (
     "Every solve has a per-row thread-CPU budget (cpu_seconds). A puzzle with a "
     "TIMEOUT in any configuration or run is excluded from the fit for all of its "
@@ -347,8 +355,11 @@ def calibration_workload_plan(blocks, configurations, native_repeats, timed):
         "counter_rows_work_timing_tunable": micro,
         "native_timed_rows": native,
         "native_warmup_rows_at_most": native,
+        "native_primer_calls_at_most": len(configurations) * native_repeats,
         "total_solver_rows": observations + 2 * native,
-        "upper_bound": "rows of puzzles that time out are skipped in later runs",
+        "upper_bound": "rows of puzzles that time out are skipped in later runs; "
+                       "each native primer call adds one trivial solve per worker "
+                       "(2 per worker with several workers), not counted here",
     }
 
 
@@ -366,6 +377,7 @@ def calibration_run_plan(args, sizes, timed_count):
         "native_repeats": args.native_repeats,
         "native_order": "ABBA",
         "native_warmup": f"one_discarded_solve_of_the_same_row_if_nodes<={WARMUP_MAX_NODES}",
+        "native_primer": NATIVE_PRIMER,
         "section_timing": not args.no_section_timing,
         "section_timed_configurations": timed_count,
         "max_solutions": args.max_solutions,
@@ -384,17 +396,19 @@ VARIANT_OF_KIND = {"native": "native_tunable", "work": "work_tunable",
 
 
 class CalibrationRunners:
-    """The interface runners of one measurement: native timing, counters and,
-    optionally, micro-timed counters. Only the native runner is pinned."""
+    """The interface runners of one measurement: native timing, counters and
+    micro-timed counters. native, work and micro choose which are started;
+    only the native runner is pinned."""
 
     def __init__(self, workers=1, *, pin_cpus=False, library_dir=None,
-                 native=True, micro=True):
+                 native=True, work=True, micro=True):
         from python_scripts.interface_runner import InterfaceRunner
         self.workers = workers
         self.runners = {}
+        wanted = {"native": native, "work": work, "micro": micro}
         try:
             for kind in RUN_KINDS:
-                if (kind == "native" and not native) or (kind == "micro" and not micro):
+                if not wanted[kind]:
                     continue
                 self.runners[kind] = InterfaceRunner(
                     VARIANT_OF_KIND[kind], workers=workers, library_dir=library_dir,
@@ -442,9 +456,37 @@ class CalibrationRunners:
         return identity
 
 
+def cpu_model():
+    """The CPU model name (/proc/cpuinfo on Linux, else platform.processor())."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as source:
+            for line in source:
+                key, _, value = line.partition(":")
+                if key.strip() in ("model name", "Hardware", "cpu model"):
+                    return value.strip()
+    except OSError:
+        pass
+    return platform.processor() or platform.machine()
+
+
 def machine_identity():
-    return {"machine": platform.node(), "platform": platform.platform(),
-            "architecture": platform.machine(), "python": platform.python_version()}
+    """What a resumed journal must share with the original run.
+
+    Only what decides native timing: the CPU model, the logical CPU count,
+    the architecture and the operating system. The hostname and the kernel
+    version are left out on purpose: container and cloud hosts get a new
+    name on restart, and a kernel update does not change the measured
+    native code, so neither should make an interrupted calibration
+    unresumable. host_details() records them in the report instead.
+    """
+    return {"cpu_model": cpu_model(), "logical_cpus": os.cpu_count(),
+            "architecture": platform.machine(), "system": platform.system()}
+
+
+def host_details():
+    """Host information recorded in the report but not bound by resume."""
+    return {"hostname": platform.node(), "platform": platform.platform(),
+            "python": platform.python_version()}
 
 
 # --- raw journal --------------------------------------------------------------
@@ -636,6 +678,48 @@ def _check_status(event):
     return event["status"] in FINISHED
 
 
+def primer_puzzle(size):
+    """(clues, givens) of a trivial puzzle: no clues and every cell given
+    (a cyclic Latin square). Solving it is one node."""
+    clues = np.zeros((1, 4 * size), dtype=np.uint8)
+    givens = np.array([[(row + col) % size + 1 for row in range(size)
+                        for col in range(size)]], dtype=np.uint8)
+    return clues, givens
+
+
+def prime_native(runner, size, common, attempts=3):
+    """Run a discarded trivial solve of this size on every worker of runner.
+
+    Setting parameters that differ from a worker's current ones invalidates
+    the solver's depth-schedule tables, and the next solve of a size rebuilds
+    them inside its setup_ns: about 0.25 ms at size 7 and 0.75 ms at size 9,
+    with no trace in the work counters. Under the ABBA order every native
+    call changes the parameters, so without this the first timed row of each
+    worker would carry that cost (light rows hid it in their warm-up solve,
+    heavy rows did not). The primer runs with the call's parameters
+    (common), so the timed rows that follow do not change them again; it
+    does not rely on the runner warming up its workers. Costs one setup per
+    worker.
+    """
+    from python_scripts.interface_runner import PIPELINE_DEPTH
+    workers = max(1, runner.workers)
+    # With chunk_size=1 and PIPELINE_DEPTH rows per worker, the first
+    # dispatch gives each worker its share; result.worker checks it.
+    count = 1 if runner.workers <= 1 else workers * PIPELINE_DEPTH
+    clues, givens = primer_puzzle(size)
+    clues, givens = np.repeat(clues, count, axis=0), np.repeat(givens, count, axis=0)
+    for _ in range(attempts):
+        result = runner.run(clues, givens=givens, timing=True, chunk_size=1, **common)
+        if result.cancelled:
+            raise RuntimeError("Calibration run cancelled")
+        statuses = sorted({_status_name(code) for code in result.status})
+        if not set(statuses) <= set(FINISHED):
+            raise RuntimeError(f"The native primer solve returned {', '.join(statuses)}")
+        if set(range(workers)) <= set(int(w) for w in result.worker):
+            return result
+    raise RuntimeError("The native primer solve did not reach every runner worker")
+
+
 def _run_rows(runners, kind, block, positions, config, repeat, arrays, options, journal,
               warmup=()):
     """Events for block puzzles at positions (reused from the journal or run).
@@ -655,13 +739,18 @@ def _run_rows(runners, kind, block, positions, config, repeat, arrays, options, 
                   "parameters": config["parameters"] or None,
                   "cpu_seconds": options["cpu_limits"][block["size"]]}
         if kind == "native":
-            # A light timed row follows a discarded solve of the same row
-            # with the same parameters on the same worker: the first solve of
-            # a puzzle after another one runs measurably slower (cold caches
-            # and branch predictors), by up to ~30% for size-7 rows. Heavy
-            # rows skip it; there the effect is negligible. Warm pairs come
-            # first and chunks have an even size, so pairs stay together.
+            # Two discarded solves keep cold-start costs out of the timed
+            # rows. 1. prime_native: applying this configuration's parameters
+            # makes the next solve of each worker rebuild the depth-schedule
+            # tables inside setup_ns (0.25-0.8 ms), so every worker first
+            # solves a trivial puzzle with these parameters. 2. A light timed
+            # row also follows a discarded solve of the same row on the same
+            # worker: the first solve of a puzzle after another one runs
+            # slower (cold caches and branch predictors). Heavy rows skip
+            # that warm-up; there the cache effect is negligible. Warm pairs
+            # come first and chunks have an even size, so pairs stay together.
             from python_scripts.interface_runner import default_chunk_size
+            prime_native(runner, block["size"], common)
             warm = [n for n, i in enumerate(missing) if positions[i] in warmup]
             cold = [n for n, i in enumerate(missing) if positions[i] not in warmup]
             order = np.concatenate([np.repeat(rows[warm], 2), rows[cold]]).astype(np.int64)
@@ -827,24 +916,32 @@ def measure(blocks, configurations, arrays, runners, options, journal,
 def measure_counters(blocks, configurations, arrays, runners, options):
     """Work counters only (work_tunable), e.g. to regenerate training counters.
 
-    Returns (rows, timeouts): a row per finished puzzle and configuration,
-    and the number of rows that timed out and were skipped.
+    As in measure_block, a puzzle with a TIMEOUT in any configuration is
+    excluded for all of its configurations. Returns (rows, exclusions): a
+    row per included puzzle and configuration, and one counter_timeout
+    record per excluded puzzle.
     """
     grouped = configurations_by_block(configurations)
-    rows, timeouts = [], 0
+    rows, exclusions = [], []
     journal = Journal()
     for block in blocks:
-        for config in grouped[block["name"]]:
-            events = _run_rows(runners, "work", block, range(len(block["puzzles"])),
-                               config, 0, arrays, options, journal)
-            for puzzle, event in zip(block["puzzles"], events):
-                if event["status"] not in FINISHED:
-                    timeouts += 1
-                    continue
-                rows.append({"identity": puzzle["identity"],
-                             "square_key": puzzle["square_key"], "size": puzzle["size"],
-                             "configuration": config["name"], "counters": event["counters"]})
-    return rows, timeouts
+        configs = grouped[block["name"]]
+        puzzles = block["puzzles"]
+        counted = [(config, _run_rows(runners, "work", block, range(len(puzzles)),
+                                      config, 0, arrays, options, journal))
+                   for config in configs]
+        for i, puzzle in enumerate(puzzles):
+            failed = [config["name"] for config, events in counted
+                      if events[i]["status"] not in FINISHED]
+            if failed:
+                exclusions.append({"identity": puzzle["identity"], "size": puzzle["size"],
+                                   "reason": "counter_timeout", "configurations": failed})
+                continue
+            rows.extend({"identity": puzzle["identity"],
+                         "square_key": puzzle["square_key"], "size": puzzle["size"],
+                         "configuration": config["name"], "counters": events[i]["counters"]}
+                        for config, events in counted)
+    return rows, exclusions
 
 
 # --- fitting (unchanged by the interface move) --------------------------------
@@ -1211,9 +1308,10 @@ def build_parser():
                      help="Interface libraries (default: python_interface/build)")
     for size, limit in DEFAULT_CPU_LIMITS.items():
         run.add_argument(f"--cpu-seconds-size{size}", f"--cpu-timeout-size{size}",
-                         dest=f"cpu_seconds_size{size}", type=float, default=limit,
+                         dest=f"cpu_seconds_size{size}", type=float, default=None,
                          help=f"Per-row thread-CPU budget of every size-{size} solve "
-                              f"(default {limit:g}s); a TIMEOUT excludes the puzzle")
+                              f"(default {limit:g}s; with --micro-only, the model's "
+                              "recorded budget); a TIMEOUT excludes the puzzle")
     run.add_argument("--no-section-timing", action="store_true",
                      help="Take every counter from work_tunable; skip the micro-timed "
                           "runs and the section plausibility check")
@@ -1269,10 +1367,10 @@ def check_arguments(parser, args):
         parser.error("--resume and --fresh cannot be combined")
     if args.resume and args.seed is None:
         parser.error("--resume requires the original --seed")
-    args.cpu_limits = {size: getattr(args, f"cpu_seconds_size{size}")
-                       for size in DEFAULT_CPU_LIMITS}
-    if any(not math.isfinite(v) or v <= 0 for v in args.cpu_limits.values()):
-        parser.error("CPU budgets must be finite and positive")
+    try:
+        args.cpu_limits = cpu_limits(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.micro_puzzles_per_size < 1:
         parser.error("micro-puzzles-per-size must be >= 1")
     if (not 1000 <= args.micro_repeats <= args.micro_max_repeats <= 4000000
@@ -1298,6 +1396,23 @@ def check_arguments(parser, args):
     if not 0 < args.validation_fraction < 1:
         parser.error("validation-fraction must be between zero and one")
     args.sizes = tuple(sorted(set(args.sizes)))
+
+
+def cpu_limits(args, model=None):
+    """Per-size thread-CPU budgets: explicit --cpu-seconds-sizeN options, else
+    the model's recorded calibration_cpu_seconds_by_size, else
+    DEFAULT_CPU_LIMITS (models exported before the budgets were recorded)."""
+    recorded = (model or {}).get("calibration_cpu_seconds_by_size") or {}
+    limits = {}
+    for size, default in DEFAULT_CPU_LIMITS.items():
+        value = getattr(args, f"cpu_seconds_size{size}", None)
+        if value is None:
+            value = recorded.get(str(size), default)
+        value = float(value)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"The size-{size} CPU budget must be finite and positive")
+        limits[size] = value
+    return limits
 
 
 def _print(message):
@@ -1376,6 +1491,7 @@ def main(argv=None):
         "compiler": native_info.get("compiler"),
         "build_info": build_identity,
         "machine": manifest["machine"],
+        "host": host_details(),
         "schema": SCHEMA,
         "measurement": "python_interface via interface_runner",
         "runtime_measure": RUNTIME_MEASURE,
@@ -1635,5 +1751,5 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, RuntimeError, OSError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
         sys.exit(f"Calibration failed: {exc}")

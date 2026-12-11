@@ -317,6 +317,7 @@ class CalibrationModelTests(unittest.TestCase):
         self.assertEqual(plan["counter_rows_work_tunable"], 12)
         self.assertEqual(plan["counter_rows_work_timing_tunable"], 12)
         self.assertEqual(plan["native_timed_rows"], 48)
+        self.assertEqual(plan["native_primer_calls_at_most"], 24)
         self.assertEqual(plan["puzzles_by_size"], {"7": 4, "8": 4, "9": 4})
 
     def test_journal_rejects_events_outside_the_workload(self):
@@ -384,6 +385,177 @@ class CalibrationModelTests(unittest.TestCase):
         if hasattr(spsa_tune, "project_constraints"):
             self.assertEqual(calibration.project_constraints(theta),
                              spsa_tune.project_constraints(theta))
+
+
+
+def loadable_model(**extra):
+    """A minimal compact model that tuning_work_runtime.load_model accepts."""
+    from work_model_export import FORMAT, FORMAT_VERSION
+    return {"format": FORMAT, "format_version": FORMAT_VERSION, "fit": "pooled",
+            "counter_schema": calibration.SCHEMA, "usable_for_tuning": True,
+            "intercept_seconds": 0.0,
+            "seconds_per_count": dict.fromkeys(calibration.COUNTER_NAMES, 0.0),
+            "held_out_score_basis": "allocated_model",
+            "allocated_validation_status": "evaluated", **extra}
+
+
+class BudgetDefaultTests(unittest.TestCase):
+    def namespace(self, values=None):
+        values = values or {}
+        return SimpleNamespace(**{f"cpu_seconds_size{size}": values.get(size)
+                                  for size in calibration.DEFAULT_CPU_LIMITS})
+
+    def test_model_budgets_are_the_default_and_options_override_them(self):
+        model = {"calibration_cpu_seconds_by_size": {"7": 0.5, "9": 3.0}}
+        self.assertEqual(calibration.cpu_limits(self.namespace(), model),
+                         {7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
+        self.assertEqual(calibration.cpu_limits(self.namespace({9: 1.25}), model)[9], 1.25)
+        # Models exported before the budgets were recorded.
+        self.assertEqual(calibration.cpu_limits(self.namespace(), {}),
+                         calibration.DEFAULT_CPU_LIMITS)
+        self.assertEqual(calibration.cpu_limits(self.namespace()),
+                         calibration.DEFAULT_CPU_LIMITS)
+        with self.assertRaisesRegex(ValueError, "size-8 CPU budget"):
+            calibration.cpu_limits(self.namespace({8: 0.0}))
+
+    def test_calibration_parser_keeps_the_documented_defaults(self):
+        parser = calibration.build_parser()
+        args = parser.parse_args([])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.cpu_limits, calibration.DEFAULT_CPU_LIMITS)
+        args = parser.parse_args(["--cpu-timeout-size8", "0.75"])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.cpu_limits[8], 0.75)
+
+    def test_benchmark_uses_the_reference_model_budgets(self):
+        import benchmark_work_calibration as bench
+
+        class Captured(Exception):
+            pass
+
+        def collect(blocks, configurations, arrays, runners, options):
+            raise Captured(options["cpu_limits"])
+
+        with tempfile.TemporaryDirectory() as folder:
+            recorded = Path(folder) / "recorded.model.json"
+            recorded.write_text(json.dumps(loadable_model(
+                calibration_sizes=[7],
+                calibration_cpu_seconds_by_size={"7": 0.25, "8": 0.5, "9": 0.75})))
+            old = Path(folder) / "old.model.json"
+            old.write_text(json.dumps(loadable_model(calibration_sizes=[7])))
+            puzzles = [{"size": 7, "database": "le7", "square": 0, "mask": 0}]
+            limits = {}
+            for name, model, extra in (("recorded", recorded, []), ("old", old, []),
+                                       ("override", recorded, ["--cpu-seconds-size7", "2.5"])):
+                argv = ["--model", str(model), "--seed", "1", "--source", "val",
+                        "--data-dir", folder, *extra]
+                with patch.object(bench.cal, "open_databases", return_value={}), \
+                        patch.object(bench.cal, "close_databases"), \
+                        patch.object(bench, "benchmark_puzzles", return_value=(puzzles, {})), \
+                        patch.object(bench, "training_overlap",
+                                     return_value=({"status": "disjoint"}, set())), \
+                        patch.object(bench.cal, "CalibrationRunners"), \
+                        patch.object(bench, "collect", side_effect=collect), \
+                        patch("sys.stdout"):
+                    with self.assertRaises(Captured) as caught:
+                        bench.main(argv)
+                limits[name] = caught.exception.args[0]
+        self.assertEqual(limits["recorded"], {7: 0.25, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["old"], calibration.DEFAULT_CPU_LIMITS)
+        self.assertEqual(limits["override"], {7: 2.5, 8: 0.5, 9: 0.75})
+
+
+class CounterRefreshExclusionTests(unittest.TestCase):
+    """measure_counters drops a puzzle in every configuration once it timed out."""
+
+    class Result:
+        def __init__(self, statuses):
+            count = len(statuses)
+            self.status = statuses
+            self.solutions_found = [1] * count
+            self.nodes = self.main_nodes = self.worker = [0] * count
+            self.work = [SimpleNamespace(tolist=lambda: [1] * len(calibration.COUNTER_NAMES))
+                         for _ in range(count)]
+            self.cancelled = False
+
+    def test_a_timeout_in_one_configuration_drops_every_configuration(self):
+        import numpy as np
+        from python_interface import Status
+        puzzles, blocks = fake_blocks(per_block=3, sizes=(7,), count=3)
+        configs = calibration.variants(blocks, True, seed=2)
+        plus = configs[0]["parameters"]
+        arrays = {7: (np.arange(3 * 28, dtype=np.uint8).reshape(3, 28),
+                      np.zeros((3, 49), np.uint8))}
+        victim = bytes(arrays[7][0][1])
+
+        class Runner:
+            def run(inner, clues, *, givens=None, parameters=None, **options):
+                return self.Result([
+                    int(Status.TIMEOUT if parameters == plus and bytes(row) == victim
+                        else Status.COMPLETE) for row in clues])
+
+        options = {"max_solutions": 2, "cpu_limits": calibration.DEFAULT_CPU_LIMITS}
+        rows, exclusions = calibration.measure_counters(
+            blocks, configs, arrays, {"work": Runner()}, options)
+        self.assertEqual([e["identity"] for e in exclusions], [puzzles[1]["identity"]])
+        self.assertEqual(exclusions[0]["configurations"], [configs[0]["name"]])
+        self.assertEqual(exclusions[0]["reason"], "counter_timeout")
+        self.assertEqual(sorted((r["identity"], r["configuration"]) for r in rows),
+                         sorted((p["identity"], c["name"]) for p in (puzzles[0], puzzles[2])
+                                for c in configs))
+
+
+class MachineIdentityTests(unittest.TestCase):
+    def test_resume_identity_is_cpu_model_and_count_only(self):
+        with patch("platform.node", return_value="host-a"):
+            first = calibration.machine_identity()
+        with patch("platform.node", return_value="host-b"), \
+                patch("platform.release", return_value="9.9.9"), \
+                patch("platform.platform", return_value="Linux-9.9.9"):
+            second = calibration.machine_identity()
+        self.assertEqual(first, second)
+        self.assertEqual(set(first), {"cpu_model", "logical_cpus", "architecture", "system"})
+        self.assertTrue(first["cpu_model"])
+        self.assertEqual(calibration.host_details()["hostname"], __import__("platform").node())
+
+
+class GracefulFailureTests(unittest.TestCase):
+    """Corrupt or non-SQLite databases end with a message, not a traceback."""
+
+    def run_script(self, script, *argv):
+        import subprocess
+        return subprocess.run([sys.executable, str(Path(calibration.__file__).parent / script),
+                               *argv], capture_output=True, text=True, timeout=120)
+
+    def test_entry_points_report_database_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for group in ("le7", "s8", "s9"):
+                (folder / f"{group}.sqlite").write_bytes(b"not a database" * 400)
+            model = folder / "model.json"
+            model.write_text(json.dumps(loadable_model(calibration_sizes=[7])))
+            collinearity = folder / "collinearity.json"
+            collinearity.write_text("{}")
+            runs = {
+                "calibrate_work.py": ("Calibration failed", (
+                    "--data-dir", str(folder), "--sizes", "7", "--seed", "1",
+                    "--output", str(folder / "cal.json"))),
+                "benchmark_work_calibration.py": ("Benchmark failed", (
+                    "--data-dir", str(folder), "--model", str(model), "--source", "val",
+                    "--seed", "1",
+                    "--output", str(folder / "bench.json"))),
+                "work_micro_probe.py": ("Micro verification failed", (
+                    "--data-dir", str(folder), "--sizes", "7", "--model", str(model),
+                    "--collinearity", str(collinearity),
+                    "--output", str(folder / "micro.json"))),
+            }
+            for script, (message, argv) in runs.items():
+                with self.subTest(script=script):
+                    completed = self.run_script(script, *argv)
+                    self.assertEqual(completed.returncode, 1, completed.stderr)
+                    self.assertNotIn("Traceback", completed.stderr)
+                    self.assertIn(message, completed.stderr)
+                    self.assertIn("database", completed.stderr)
 
 
 if __name__ == "__main__":

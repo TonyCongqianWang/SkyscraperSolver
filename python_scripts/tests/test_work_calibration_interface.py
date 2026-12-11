@@ -99,6 +99,9 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(set(model["build_info"]),
                          {"native_tunable", "work_tunable", "work_timing_tunable"})
         self.assertEqual(model["calibration_sizes"], [7, 8])
+        # The budgets of the run, so that refresh and benchmark reuse them.
+        self.assertEqual(model["calibration_cpu_seconds_by_size"], {"7": 1.0, "8": 1.0})
+        self.assertEqual(model["calibration_native_repeats"], 2)
         self.assertEqual(model["excluded_timeouts"]["total_puzzles"],
                          self.payload["sample_counts"]["excluded_timeouts"]["total_puzzles"])
 
@@ -168,6 +171,8 @@ class EndToEndTests(unittest.TestCase):
                    return_value=EMPTY_CONTROLLED), redirect_stdout(io.StringIO()) as out:
             cal.main(argv)
         self.assertIn("Regenerated", out.getvalue())
+        # The model's recorded budgets (1 s here), not DEFAULT_CPU_LIMITS.
+        self.assertIn("Per-row CPU budgets: {7: 1.0, 8: 1.0, 9: 5.0}", out.getvalue())
         refreshed = json.loads(target.read_text())
         self.assertEqual(refreshed["allocation_training_basis"],
                          "regenerated_counter_observations")
@@ -197,6 +202,22 @@ class ResumeTests(unittest.TestCase):
                 third = calibrate(output, "--resume", *options)
             self.assertEqual([r["native_times_seconds"] for r in second["samples"]],
                              [r["native_times_seconds"] for r in third["samples"]])
+
+    def test_resume_ignores_hostname_and_kernel(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "cal.json"
+            options = ("--no-micro-verify", "--sizes", "7", "--puzzles-per-size", "2")
+            calibrate(output, *options)
+            with patch("platform.node", return_value="another-host"), \
+                    patch("platform.platform", return_value="Linux-0.0.1-other-kernel"), \
+                    patch("platform.release", return_value="0.0.1"):
+                calibrate(output, "--resume", *options)
+            manifest = json.loads(output.with_suffix(".raw.build.json").read_text())
+            self.assertEqual(set(manifest["machine"]),
+                             {"cpu_model", "logical_cpus", "architecture", "system"})
+            with patch("calibrate_work.cpu_model", return_value="Another CPU"):
+                with self.assertRaisesRegex(ValueError, "manifest mismatch.*machine"):
+                    calibrate(output, "--resume", *options)
 
     def test_resume_rejects_other_options_and_unbound_journals(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -303,10 +324,14 @@ class FakeRunner:
     def __init__(self, kind, victim, config, repeat):
         self.kind, self.victim, self.config, self.repeat = kind, victim, config, repeat
         self.calls = []
+        self.primers = 0
 
     def run(self, clues, *, givens=None, parameters=None, **options):
-        self.calls.append(parameters)
         count = len(clues)
+        if not clues.any():  # the native primer's trivial puzzle
+            self.primers += 1
+            return FakeResult(count, [2] * count)
+        self.calls.append(parameters)
         statuses = [2] * count
         if self.kind == "native":
             repeat = sum(1 for p in self.calls if p == parameters) - 1
@@ -332,9 +357,137 @@ class NativeTimeoutTests(unittest.TestCase):
                                              runners, options, cal.Journal())
         self.assertEqual([e["identity"] for e in exclusions], ["le7:1:0"])
         self.assertEqual(exclusions[0]["reason"], "native_timeout")
+        self.assertEqual(exclusions[0]["repeat"], 1)
+        # One primer per native call: 2 configurations x 2 repeats.
+        self.assertEqual(runners["native"].primers, 4)
+        self.assertEqual(runners["work"].primers, 0)
         self.assertEqual(sorted({r["identity"] for r in rows}), ["le7:0:0", "le7:2:0"])
         self.assertEqual(len(rows), 4)
         self.assertTrue(all(r["runtime_median_seconds"] == 1e-5 for r in rows))
+
+
+
+class NativePrimerTests(unittest.TestCase):
+    """The parameter-change rebuild of the depth-schedule tables (inside
+    setup_ns) must not land on the first timed row after a configuration
+    switch."""
+
+    def sample(self, size, count, seed=6):
+        databases = cal.open_databases(DATA, (size,))
+        try:
+            return cal.sample_puzzles(databases, (size,), count, seed=seed)
+        finally:
+            cal.close_databases(databases)
+
+    def test_first_timed_row_after_a_switch_is_not_an_outlier(self):
+        puzzles, arrays = self.sample(9, 8)
+        blocks = cal.make_blocks(puzzles, 4)
+        configs = cal.variants(blocks, True, 6)
+        options = {"max_solutions": 2, "native_repeats": 2,
+                   "cpu_limits": dict(cal.DEFAULT_CPU_LIMITS)}
+        calls = []
+        journal = cal.Journal()
+        journal.record = calls.append
+        # No same-row warm-ups, as for rows above WARMUP_MAX_NODES: only the
+        # primer can absorb the rebuild.
+        with patch.object(cal, "WARMUP_MAX_NODES", -1), \
+                cal.CalibrationRunners(0, micro=False) as runners:
+            rows, exclusions = cal.measure(blocks, configs, arrays, runners, options,
+                                           journal)
+        self.assertEqual(exclusions, [])
+        natives = [events for events in calls if events[0]["kind"] == "native"]
+        self.assertEqual(len(natives), 2 * 2 * 2)  # blocks x configurations x repeats
+        first = [events[0]["setup_ns"] for events in natives]
+        later = sorted(event["setup_ns"] for events in natives for event in events[1:])
+        typical = later[len(later) // 2]
+        # The rebuild costs about 0.75 ms at size 9; a setup is ~10 us.
+        limit = max(150_000, 10 * typical)
+        self.assertLess(max(first), limit, (first, typical))
+
+    def test_primer_reaches_every_worker_with_the_call_parameters(self):
+        configs = cal.variants(cal.make_blocks(self.sample(7, 1)[0], 1), True, 2)
+        common = {"max_solutions": 2, "parameters": configs[0]["parameters"],
+                  "cpu_seconds": 1.0}
+        from python_scripts.interface_runner import InterfaceRunner
+        with InterfaceRunner("native_tunable", workers=2) as runner:
+            result = cal.prime_native(runner, 7, common)
+            self.assertEqual(set(result.worker.tolist()), {0, 1})
+            self.assertEqual(set(result.nodes.tolist()), {1})
+            updates = [stats["parameter_updates"] for stats in runner.worker_stats()]
+            self.assertEqual(updates, [1, 1])
+            # The timed rows that follow do not change the parameters again.
+            puzzles, arrays = self.sample(7, 4)
+            runner.run(arrays[7][0], givens=arrays[7][1], timing=True, **common)
+            self.assertEqual([stats["parameter_updates"] for stats in runner.worker_stats()],
+                             [1, 1])
+
+
+class RunnerSelectionTests(unittest.TestCase):
+    def test_micro_rows_start_only_the_micro_runner(self):
+        import work_micro_probe
+        started = []
+        real = cal.CalibrationRunners
+
+        def spy(*args, **kwargs):
+            runners = real(*args, **kwargs)
+            started.append(sorted(runners.runners))
+            return runners
+
+        databases = cal.open_databases(DATA, (7,))
+        try:
+            with patch.object(work_micro_probe, "CalibrationRunners", side_effect=spy):
+                rows, timeouts = work_micro_probe.measure_micro_rows(
+                    databases, (7,), 2, 1, workers=0)
+        finally:
+            cal.close_databases(databases)
+        self.assertEqual(started, [["micro"]])
+        self.assertEqual(len(rows) + timeouts["7"], 2)
+
+
+def resolved_allocation(model, training_rows, benchmark, section_summary):
+    """Stand-in for allocate_merged_coefficients that resolves every merged
+    group by giving each member the group coefficient (an exact split)."""
+    coefficients = model["seconds_per_count"]
+    groups = model["collinearity"]["groups"]
+    weights = {member: coefficients[group["name"]]
+               for group in groups for member in group["members"]}
+    return {
+        "method": "test_resolved_allocation", "seconds_per_count": weights,
+        "groups": [{"group": group["name"], "members": group["members"],
+                    "status": "resolved",
+                    "merged_seconds_per_count": coefficients[group["name"]],
+                    "seconds_per_original_count": {
+                        member: coefficients[group["name"]] for member in group["members"]},
+                    "member_cost_ratios": dict.fromkeys(group["members"], 1.0),
+                    "normalization": "training_total_contribution",
+                    "max_abs_training_prediction_drift_seconds": 0.0,
+                    "timing_evidence": []}
+                   for group in groups if len(group["members"]) > 1],
+        "unresolved_groups": [], "warnings": [],
+        "all_merged_groups_resolved": True, "prediction_drift_complete": True,
+    }
+
+
+class ResolvedAllocationTests(unittest.TestCase):
+    def test_resolved_model_loads_for_tuning_and_in_the_runner(self):
+        from python_scripts.interface_runner import InterfaceRunner
+        from tuning_work_runtime import load_model
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "cal.json"
+            with patch("work_micro_constraints.allocate_merged_coefficients",
+                       side_effect=resolved_allocation):
+                calibrate(output, "--no-micro-verify", "--sizes", "7",
+                          "--puzzles-per-size", "6")
+            path = output.with_suffix(".model.json")
+            model = json.loads(path.read_text())
+            self.assertTrue(model["usable_for_tuning"])
+            self.assertEqual(model["status"], "complete")
+            self.assertEqual(model["unresolved_counters"], [])
+            loaded, digest = load_model(path)
+            self.assertEqual(set(loaded["seconds_per_count"]), set(cal.COUNTER_NAMES))
+            with InterfaceRunner("work_tunable", workers=0) as runner:
+                self.assertEqual(runner.set_work_model(path), digest)
+                self.assertEqual(runner.work_model_sha256, digest)
 
 
 if __name__ == "__main__":

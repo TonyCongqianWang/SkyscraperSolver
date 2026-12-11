@@ -13,7 +13,9 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 import tempfile
 
@@ -176,7 +178,8 @@ def measure_micro_rows(databases, sizes, puzzles_per_size, seed, *,
     cpu_limits = DEFAULT_CPU_LIMITS if cpu_limits is None else cpu_limits
     puzzles, arrays = sample_puzzles(databases, sizes, puzzles_per_size, seed, split_name)
     rows, timeouts = [], {}
-    with CalibrationRunners(workers, library_dir=library_dir, native=False) as runners:
+    with CalibrationRunners(workers, library_dir=library_dir, native=False,
+                            work=False) as runners:
         runner = runners["micro"]
         for size in sizes:
             clues, givens = arrays[size]
@@ -482,4 +485,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+        sys.exit(f"Micro verification failed: {exc}")

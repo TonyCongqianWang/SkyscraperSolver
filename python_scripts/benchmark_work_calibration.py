@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sqlite3
 import warnings
 
 import calibrate_work as cal
@@ -130,7 +131,7 @@ def benchmark_puzzles(args, reference, databases):
     return chosen, sample["arrays"]
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", type=Path, action="append",
@@ -153,9 +154,11 @@ def main():
     parser.add_argument("--pin-cpus", action="store_true")
     parser.add_argument("--library-dir", type=Path, default=None)
     for size, limit in cal.DEFAULT_CPU_LIMITS.items():
-        parser.add_argument(f"--cpu-seconds-size{size}", type=float, default=limit)
+        parser.add_argument(f"--cpu-seconds-size{size}", type=float, default=None,
+                            help=f"Per-row thread-CPU budget for size {size} (default: the "
+                                 f"first model's calibration budget, else {limit:g}s)")
     parser.add_argument("--output", type=Path, default=cal.ROOT / "scratch/work_validation.json")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.puzzles_per_size < 1 or args.native_repeats < 2 or args.puzzles_per_pair < 1:
         parser.error("Positive puzzle counts and at least two native repeats required")
     models = {str(p): load_model(p) for p in (args.model or [DEFAULT_MODEL])}
@@ -186,9 +189,13 @@ def main():
                           RuntimeWarning)
     blocks = cal.make_blocks(puzzles, args.puzzles_per_pair)
     configurations = cal.variants(blocks, True, args.seed)
+    try:
+        limits = cal.cpu_limits(args, reference)
+    except ValueError as exc:
+        parser.error(str(exc))
     options = {"max_solutions": args.max_solutions, "native_repeats": args.native_repeats,
-               "cpu_limits": {size: getattr(args, f"cpu_seconds_size{size}")
-                              for size in cal.DEFAULT_CPU_LIMITS}}
+               "cpu_limits": limits}
+    print(f"Per-row CPU budgets: {options['cpu_limits']}", flush=True)
     with cal.CalibrationRunners(args.workers, pin_cpus=args.pin_cpus,
                                 library_dir=args.library_dir, micro=False) as runners:
         build = runners.build_identity()
@@ -210,6 +217,7 @@ def main():
               "validation_fraction": args.validation_fraction,
               "max_solutions": args.max_solutions,
               "native_repeats": args.native_repeats,
+              "cpu_seconds_by_size": {str(size): options["cpu_limits"][size] for size in sizes},
               "basis": "fresh_native_timings_on_interface",
               "runtime_measure": cal.RUNTIME_MEASURE,
               "puzzle_databases": identities, "build_info": build,
@@ -230,5 +238,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, RuntimeError, OSError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
         raise SystemExit(f"Benchmark failed: {exc}")
