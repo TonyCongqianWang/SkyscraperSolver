@@ -1,5 +1,7 @@
-"""The shared C build component definition (src/c/components.mk)."""
+"""The shared C build component definition (src/c/components.mk) and the
+library/CLI boundary it encodes."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -14,8 +16,11 @@ C_ROOT = ROOT / "src" / "c"
 BASE = {
     "CORE": "core", "PARAMETERS": "parameters", "SEARCH_CONTROL": "search_control",
     "INSTRUMENTATION": "instrumentation", "CLI_FRONTEND": "cli", "CLI_ENTRY": "cli",
-    "PYTHON_ADAPTER": "interfaces/python", "WASM_ADAPTER": "interfaces/wasm",
+    "NATIVE_API": "interfaces/native", "PYTHON_ADAPTER": "interfaces/python",
+    "WASM_ADAPTER": "interfaces/wasm",
 }
+# Everything that is not the CLI: the library and the adapters built on it.
+REUSABLE = ("LIBRARY", "NATIVE_API", "PYTHON_ADAPTER", "WASM_ADAPTER")
 CONSUMERS = ("LIBRARY", "CLI", "PYTHON", "WASM")
 
 
@@ -37,8 +42,8 @@ def test_consumers_are_unions_of_base_components():
     expected = {
         "LIBRARY": library,
         "CLI": library + union("CLI_FRONTEND", "CLI_ENTRY"),
-        "PYTHON": library + union("PYTHON_ADAPTER"),
-        "WASM": library + union("CLI_FRONTEND", "WASM_ADAPTER"),
+        "PYTHON": library + union("NATIVE_API", "PYTHON_ADAPTER"),
+        "WASM": library + union("NATIVE_API", "WASM_ADAPTER"),
     }
     for consumer in CONSUMERS:
         sources = components.sources(consumer)
@@ -46,17 +51,66 @@ def test_consumers_are_unions_of_base_components():
         assert len(set(sources)) == len(sources), consumer
     entry = set(components.sources("CLI_ENTRY"))
     assert {path.name for path in entry} == {"main.c", "cli_env.c"}
-    assert not entry & set(components.sources("WASM"))
-    assert not set(components.sources("CLI_FRONTEND")) & set(components.sources("PYTHON"))
+    cli_only = entry | set(components.sources("CLI_FRONTEND"))
+    for consumer in ("LIBRARY", "PYTHON", "WASM"):
+        assert not cli_only & set(components.sources(consumer)), consumer
 
 
 def test_headers_live_in_the_include_directories():
-    include_dirs = set(components.include_dirs())
-    assert ROOT / "include" in include_dirs
+    library_dirs = components.include_dirs("LIBRARY")
+    assert ROOT / "include" in library_dirs
+    assert C_ROOT / "cli" not in library_dirs
+    assert components.include_dirs("CLI") == [*library_dirs, C_ROOT / "cli"]
     for header in C_ROOT.rglob("*.h"):
-        assert header.parent in include_dirs, header
+        assert header.parent in components.include_dirs("CLI"), header
     assert sorted(path.relative_to(ROOT).as_posix()
                   for path in (ROOT / "include").rglob("*.h")) == ["include/skyscraper/solver_api.h"]
+
+
+def _code(path):
+    """Source text without comments and string literals."""
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text, flags=re.S)
+    return re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
+
+
+def _reusable_files():
+    """Library and adapter sources, and the headers they can see."""
+    files = {path for name in REUSABLE for path in components.sources(name)}
+    for directory in components.include_dirs("LIBRARY"):
+        files.update(directory.rglob("*.h"))
+    return sorted(files)
+
+
+def test_library_and_adapters_include_no_cli_header():
+    # Quoted includes resolve next to the file or in the library include
+    # directories, except generated files: parameters.inc
+    # (skyscraper_native.build) and the WORK_TIMEOUT build's work model
+    # (generated/, from the Makefile).
+    generated = {"parameters.inc", "work_calibration_coefficients.h"}
+    library_dirs = components.include_dirs("LIBRARY")
+    include = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
+    for path in _reusable_files():
+        for name in include.findall(path.read_text(encoding="utf-8")):
+            if name in generated:
+                continue
+            found = [directory for directory in (path.parent, *library_dirs)
+                     if (directory / name).is_file()]
+            assert found and C_ROOT / "cli" not in found, (path, name)
+
+
+def test_library_and_adapters_have_no_process_io():
+    # argv, the environment, console output and process exits belong to the
+    # CLI; the library and adapters only fill caller buffers (snprintf into
+    # one is fine). Allocation is the CLI's (solution_storage_owned.c).
+    forbidden = re.compile(
+        r"\b(?:main|getenv|secure_getenv|printf|fprintf|vprintf|vfprintf|puts|"
+        r"fputs|putchar|fputc|putc|fwrite|fflush|perror|write|exit|_exit|abort|"
+        r"malloc|calloc|realloc|free)\s*\(|\b(?:argv|argc|environ|stdout|stderr)\b")
+    offenders = [(path.relative_to(ROOT).as_posix(), match[0])
+                 for path in _reusable_files()
+                 for match in forbidden.finditer(_code(path))]
+    assert offenders == []
 
 
 def test_norminette_covers_the_cli_dependency_closure():
@@ -76,7 +130,7 @@ def test_makefile_uses_the_component_lists():
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make required")
 def test_make_and_python_read_the_same_lists(tmp_path):
-    names = ["SKY_INCLUDE_DIRS", "SKY_NORM_DIRS",
+    names = ["SKY_LIBRARY_INCLUDE_DIRS", "SKY_CLI_INCLUDE_DIRS", "SKY_NORM_DIRS",
              *(f"SKY_{name}_SRCS" for name in (*BASE, *CONSUMERS))]
     probe = tmp_path / "probe.mk"
     probe.write_text("include src/c/components.mk\n"
