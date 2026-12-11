@@ -72,6 +72,8 @@ jobs:
             python_interface:
               - 'src/c/**'
               - 'include/**'
+              - 'src/python/skyscraper_api/**'
+              - 'src/python/skyscraper/**'
               - 'src/python/skyscraper_native/**'
               - 'src/python/skyscraper_tools/**'
               - 'tests/**'
@@ -83,6 +85,8 @@ jobs:
               - '.github/workflows/ci.yml'
             python_solver:
               - 'src/python/skyscraper_reference/**'
+              - 'src/python/skyscraper_api/**'
+              - 'tests/python/test_reference_backends.py'
               - 'tests/python/test_z3_backend.py'
               - 'tests/python/test_cpsat_backend.py'
               - 'tests/python/test_python_solver_verification.py'
@@ -195,6 +199,8 @@ jobs:
         run: python -m pip install -r src/python/skyscraper_reference/requirements.txt pytest
       - name: Run backend regression tests
         run: python -m pytest tests/python/test_${{ matrix.backend }}_backend.py tests/python/test_python_solver_verification.py -q
+      - name: Run the skyscraper_api backend tests
+        run: python -m pytest tests/python/test_reference_backends.py -q -k "${{ matrix.backend }} or missing_dependency"
       - name: Verify exhaustive counts for sizes 7, 8 and 9
         run: python -m skyscraper_reference.verify --backend ${{ matrix.backend }} --case-timeout 10 --total-timeout 180
 
@@ -291,10 +297,16 @@ jobs:
           python-version: '3.13'
       # Editable install of the repository packages (no third-party
       # dependencies); the interface tests need neither NumPy nor pytest.
+      # The install registers the frontend's backends (entry points).
       - run: python -m pip install -e .
       - run: python -m skyscraper_native.build
-      - run: python -m unittest test_interface test_budgets -v
+      - run: >-
+          python -m unittest test_interface test_budgets test_api
+          test_backend_registry test_native_backend test_package_boundaries -v
         working-directory: tests/python
+      # native is usable; z3 and cpsat are registered but their optional
+      # dependencies are not installed in this job.
+      - run: python -m skyscraper --list
 
   wasm-build:
     needs: changes

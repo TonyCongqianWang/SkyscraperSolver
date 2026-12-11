@@ -23,6 +23,13 @@ tools = ["numpy"]
 generation = ["numpy", "numba"]
 reference = ["z3-solver", "ortools"]
 
+# Backends for the skyscraper frontend. Another distribution can add one by
+# registering it in the same group; the frontend needs no change.
+[project.entry-points."skyscraper.backends"]
+native = "skyscraper_native.backend:NativeBackend"
+z3 = "skyscraper_reference.backends:Z3Backend"
+cpsat = "skyscraper_reference.backends:CpSatBackend"
+
 [tool.setuptools.packages.find]
 where = ["src/python"]
 include = ["skyscraper", "skyscraper.*", "skyscraper_api*", "skyscraper_native*",

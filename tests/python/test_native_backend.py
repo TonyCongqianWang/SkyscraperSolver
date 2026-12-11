@@ -1,0 +1,88 @@
+"""The native solver behind the skyscraper_api contract (skyscraper_native.backend)."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from skyscraper_api import (BackendUnavailableError, BatchBackend, Puzzle, SolveOptions,
+                            Status, check_solution)
+from skyscraper_native import Solver
+from skyscraper_native.backend import NativeBackend
+from native_helpers import LIBRARIES
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def benchmark(name):
+    sets = ROOT / "benchmark_sets"
+    rows = [r for r in (sets / f"benchmarkSet{name}.txt").read_text().splitlines() if r.strip()]
+    counts = [int(c) for c in (sets / f"_num_solutions_benchmarkSet{name}.txt").read_text().split()]
+    return [Puzzle.from_line(row) for row in rows], counts
+
+
+class NativeBackendTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.backend = NativeBackend(library_dir=LIBRARIES)
+
+    def test_is_a_batch_backend(self):
+        self.assertIsInstance(self.backend, BatchBackend)
+        self.assertEqual(self.backend.name, "native")
+        self.assertEqual(self.backend.max_size, 9)
+
+    def test_counts_and_limits_match_the_stored_counts(self):
+        puzzles, counts = [], []
+        for name in ("7_python20", "8_python20", "9_minimal20"):
+            more, expected = benchmark(name)
+            puzzles += more
+            counts += expected
+        exhaustive = self.backend.solve_many(puzzles, SolveOptions(0))
+        limited = self.backend.solve_many(puzzles, SolveOptions(2))
+        for puzzle, count, full, two in zip(puzzles, counts, exhaustive, limited):
+            self.assertEqual((full.status, full.solution_count, full.solutions),
+                             (Status.COMPLETE, count, ()))
+            self.assertEqual(two.status, Status.LIMIT if count >= 2 else Status.COMPLETE)
+            self.assertEqual(len(two.solutions), two.solution_count)
+            self.assertEqual(two.solution_count, min(count, 2))
+            self.assertTrue(all(check_solution(puzzle, grid) for grid in two.solutions))
+
+    def test_matches_the_solver(self):
+        puzzles, _ = benchmark("9_minimal20")
+        solver = Solver("native_fixed", library_dir=LIBRARIES)
+        clues = bytearray(b"".join(bytes(p.clues) for p in puzzles))
+        givens = bytearray(b"".join(bytes(p.givens) for p in puzzles))
+        batch = solver.solve_batch(clues, size=9, givens=givens, max_solutions=3, grids=True)
+        results = self.backend.solve_many(puzzles, SolveOptions(3))
+        for index, (row, result) in enumerate(zip(batch.rows, results)):
+            self.assertEqual(result.solution_count, row.solutions_found)
+            self.assertEqual(dict(result.details), {"nodes": row.nodes, "main_nodes": row.main_nodes})
+            packed = bytes(batch.solution_grids(index))
+            self.assertEqual(b"".join(bytes(g) for g in result.solutions), packed)
+
+    def test_mixed_sizes_keep_input_order(self):
+        puzzles = [Puzzle((0,) * 16), Puzzle((0,) * 4), Puzzle((0,) * 8), Puzzle((0,) * 16)]
+        results = self.backend.solve_many(puzzles, SolveOptions(0))
+        self.assertEqual([r.solution_count for r in results], [576, 1, 2, 576])
+        self.assertEqual(self.backend.solve_many([], SolveOptions()), [])
+
+    def test_options_and_statuses(self):
+        empty = Puzzle((0,) * 16)
+        result = self.backend.solve(empty, SolveOptions(1, return_solutions=False))
+        self.assertEqual((result.status, result.solution_count, result.solutions),
+                         (Status.LIMIT, 1, ()))
+        duplicate_givens = Puzzle((0,) * 16, (1, 1) + (0,) * 14)
+        self.assertEqual(self.backend.solve(duplicate_givens).status, Status.INVALID)
+        contradiction = Puzzle((4, 4) + (0,) * 14)
+        self.assertEqual(self.backend.solve(contradiction, SolveOptions(0)).solution_count, 0)
+        with self.assertRaisesRegex(ValueError, "sizes 1 to 9"):
+            self.backend.solve(Puzzle((0,) * 40))
+
+    def test_unbuilt_library_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as empty:
+            with self.assertRaisesRegex(BackendUnavailableError, "skyscraper_native.build"):
+                NativeBackend(library_dir=empty)
+        with self.assertRaises(ValueError):
+            NativeBackend("no_such_variant", library_dir=LIBRARIES)
+
+
+if __name__ == "__main__":
+    unittest.main()
