@@ -40,7 +40,6 @@ DEFAULT_MASKS = 100
 LE7_WEIGHTS = {5: 10_000, 6: 50_000, 7: 200_000}
 GROUP_CODE = {"le7": 7, "s8": 8, "s9": 9}
 STREAM_SQUARES, STREAM_LAYOUT = 0, 1
-GEOMETRIC_P = 0.5
 CHUNK_SQUARES = 2048
 # The stamp ignores the manifest, which generate itself rewrites between groups.
 STAMP_EXCLUDES = ("puzzle_bank/tuning_data_manifest.json",)
@@ -115,15 +114,22 @@ def _chain(task):
 
 
 def unique_squares(size, total, seed, *, burn_in, gap, chain_length, pool=None, log=_print):
-    """total uniform Latin squares, pairwise distinct modulo the 8 symmetries.
+    """total uniform Latin squares, pairwise distinct modulo the 8 symmetries,
+    whose full clue sets are also pairwise distinct modulo the 8 symmetries.
 
-    Chains are consumed in index order and the first occurrence of each orbit
-    is kept, so the result does not depend on the pool.
+    Chains are consumed in index order. A square is rejected if its orbit was
+    seen before (duplicates_rejected) or if another kept square has the same
+    canonical full clue set (clue_sets_rejected). The result does not depend
+    on the pool. distinct_clue_sets_without_rule counts the distinct canonical
+    clue sets among the first total distinct squares, the squares the
+    orbit rule alone would have kept.
     """
-    cells = symmetry_permutations(size)[:, 4 * size:] - 4 * size
-    seen = set()
+    perms = symmetry_permutations(size)
+    cells = perms[:, 4 * size:] - 4 * size
+    clue_perms = perms[:, :4 * size]
+    seen, clue_sets, plain_clue_sets = set(), set(), set()
     kept = []
-    chains = rejected = 0
+    chains = rejected = clue_rejected = distinct = 0
     stale = 0
     while len(kept) < total:
         missing = total - len(kept)
@@ -134,12 +140,21 @@ def unique_squares(size, total, seed, *, burn_in, gap, chain_length, pool=None, 
         for squares in results:
             chains += 1
             keys = canonical_words(squares, cells)
+            clue_keys = canonical_words(visibility_clues(squares), clue_perms)
             for row, key in enumerate(keys):
                 key = key.tobytes()
                 if key in seen:
                     rejected += 1
                     continue
                 seen.add(key)
+                clue_key = clue_keys[row].tobytes()
+                distinct += 1
+                if distinct <= total:
+                    plain_clue_sets.add(clue_key)
+                if clue_key in clue_sets:
+                    clue_rejected += 1
+                    continue
+                clue_sets.add(clue_key)
                 kept.append(squares[row])
                 if len(kept) == total:
                     break
@@ -149,7 +164,9 @@ def unique_squares(size, total, seed, *, burn_in, gap, chain_length, pool=None, 
         if stale >= 5:
             raise RuntimeError(f"size {size}: no new squares in five rounds")
         log(f"  size {size}: {len(kept):,}/{total:,} unique squares")
-    stats = {"chains": chains, "duplicates_rejected": rejected}
+    stats = {"chains": chains, "duplicates_rejected": rejected,
+             "clue_sets_rejected": clue_rejected,
+             "distinct_clue_sets_without_rule": len(plain_clue_sets)}
     return np.array(kept, dtype=np.uint8).reshape(total, size * size), stats
 
 
@@ -293,16 +310,21 @@ def _layout(group, squares, counts, seed):
 
 def mask_distribution():
     return {
-        "name": "geometric",
-        "pmf": "P(k) = 2^-(k+1), k = 0, 1, 2, ... (mean 1)",
-        "p": GEOMETRIC_P,
-        "k_removed": "visibility clues hidden, capped at 4n, positions uniform without replacement",
-        "k_shown": "grid cells shown as givens, capped at n*n, positions uniform without replacement",
+        "name": mask_rng.MASK_COUNT,
+        "pmf": "P(k) = p (1 - p)^k, k = 0, 1, 2, ..., p = 20 / (20 + pool), mean pool / 20 "
+               "(before the cap and before deduplication)",
+        "k_removed": "visibility clues hidden; pool = 4n, capped at 4n; positions uniform "
+                     "without replacement",
+        "k_shown": "grid cells shown as givens; pool = n*n, capped at n*n; positions "
+                   "uniform without replacement",
+        "sampling": "exact and integer-only: count failures, a trial succeeds when a "
+                    "uniform integer in [0, 20 + pool) is below 20; trials are base-"
+                    "(20 + pool) digits of one unbiased 64-bit draw (see mask_rng_spec)",
         "independent": True,
         "dedup": "an attempt whose puzzle (shown clues and givens) equals an earlier "
                  "accepted puzzle in the file modulo the 8 symmetries is skipped and the "
-                 "next attempt is drawn from the same distribution; this shifts the "
-                 "realised means above 1 (see mask_k_means)",
+                 "next attempt is drawn from the same distribution; this raises the "
+                 "realised means slightly (see mask_k_means)",
     }
 
 
@@ -324,7 +346,10 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
                "gap": {str(n): latin.GAP_CUBES * n ** 3 if gap is None else gap for n in sizes},
                "start": "cyclic square", "checkpoints": "improper checkpoints are skipped",
                "uniqueness": "first occurrence of each orbit under the 8 symmetries, "
-                             "across all splits"}
+                             "across all splits",
+               "clue_set_uniqueness": "a square is also rejected if its full clue set "
+                                      "equals, modulo the 8 symmetries, that of a square "
+                                      "kept earlier, across all splits"}
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
@@ -402,6 +427,7 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
             "mask_layout": "bit i < 4n: visibility clue i shown; bit 4n+p: cell p shown "
                            "as a given. Masks are not stored but regenerated",
             "mask_rng": mask_rng.MASK_RNG,
+            "mask_count": mask_rng.MASK_COUNT,
             "mask_rng_spec": mask_rng.SPEC,
             "mask_seed": seed,
             "mask_selection": mask_rng.SELECTION,

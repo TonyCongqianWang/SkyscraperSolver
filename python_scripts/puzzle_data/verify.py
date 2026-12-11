@@ -132,7 +132,7 @@ def _verify_size(db, size, summary, log):
         "ON s.id = k.square_id WHERE s.size = ? ORDER BY k.square_id, k.attempt", (size,)),
         dtype=np.int64).reshape(-1, 2)
     skip_hashes = np.zeros(len(skips), dtype=np.uint64)
-    square_keys, puzzle_hashes, puzzle_codes = [], [], []
+    square_keys, clue_keys, puzzle_hashes, puzzle_codes = [], [], [], []
     histogram = {}
     for start in range(0, ids.size, CHUNK):
         chunk = ids[start:start + CHUNK]
@@ -165,6 +165,7 @@ def _verify_size(db, size, summary, log):
         for (a, b), c in zip(pairs.tolist(), counts.tolist()):
             histogram[(a, b)] = histogram.get((a, b), 0) + c
         square_keys.append(canonical_words(squares, perms[:, clue_count:] - clue_count))
+        clue_keys.append(canonical_words(clues, perms[:, :clue_count]))
         vectors = puzzle_vectors(squares[owner], clues[owner], shown, size)
         puzzle_hashes.append(hash_words(canonical_words(vectors, perms), size))
         puzzle_codes.append(mask_rng.skip_codes(chunk[owner], attempt))
@@ -193,6 +194,11 @@ def _verify_size(db, size, summary, log):
     if duplicate.size:
         problems.append(f"size {size}: {duplicate.size} squares duplicate another "
                         f"modulo symmetry (ids {ids[duplicate[:5]].tolist()})")
+    keys = np.concatenate(clue_keys) if clue_keys else np.empty((0, 1), np.uint64)
+    duplicate = _duplicates(keys)
+    if duplicate.size:
+        problems.append(f"size {size}: {duplicate.size} squares have the full clue set of "
+                        f"another modulo symmetry (ids {ids[duplicate[:5]].tolist()})")
     hashes = np.concatenate(puzzle_hashes) if puzzle_hashes else np.empty(0, np.uint64)
     codes = np.concatenate(puzzle_codes) if puzzle_codes else np.empty(0, np.uint64)
     problems += _exact_puzzle_duplicates(db, size, ids, hashes, perms)

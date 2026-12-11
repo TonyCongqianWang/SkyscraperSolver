@@ -27,7 +27,7 @@ FAST = {"burn_in": 300, "gap": 40, "chain_length": 20}
 CREATED = "2026-01-01T00:00:00Z"
 
 
-def tiny(path, group="le7", seed=8, counts=SMALL, masks=30, **options):
+def tiny(path, group="le7", seed=5, counts=SMALL, masks=30, **options):
     settings = {**FAST, **options}
     return gen.generate(group, path, seed=seed, counts=counts, masks=masks,
                         created_at=CREATED, log=lambda message: None, **settings)
@@ -166,6 +166,22 @@ def test_unique_squares_reject_symmetric_duplicates():
         gen.unique_squares(3, len(orbits) + 1, 1, burn_in=50, gap=9, chain_length=10)
 
 
+def test_unique_squares_reject_repeated_clue_sets():
+    # Order 4: 576 Latin squares in 108 orbits, but only 74 clue sets modulo symmetry.
+    kept, stats = gen.unique_squares(4, 60, 2, burn_in=100, gap=16, chain_length=20,
+                                     log=lambda message: None)
+    perms = fmt.symmetry_permutations(4)
+    clue_keys = fmt.canonical_words(fmt.visibility_clues(kept), perms[:, :16])
+    square_keys = fmt.canonical_words(kept, perms[:, 16:] - 16)
+    assert len({key.tobytes() for key in clue_keys}) == 60
+    assert len({key.tobytes() for key in square_keys}) == 60
+    assert stats["clue_sets_rejected"] > 0
+    assert stats["distinct_clue_sets_without_rule"] < 60
+    with pytest.raises(RuntimeError):
+        gen.unique_squares(4, 75, 2, burn_in=100, gap=16, chain_length=20,
+                           log=lambda message: None)
+
+
 # Counts and masks ----------------------------------------------------------
 
 def test_split_counts_use_the_le7_ratio_and_largest_remainder():
@@ -180,10 +196,15 @@ def test_split_counts_use_the_le7_ratio_and_largest_remainder():
     assert gen.split_counts("s9", gen.DEFAULT_COUNTS)["val"] == {9: 10_000}
 
 
-GOLDEN = [  # mask_rng splitmix64-v1, seed 20261210, square 4321, size 9
-    (0, 3, [], [61, 33, 14]), (0, 0, [], []), (4, 0, [11, 25, 29, 31], []),
-    (0, 0, [], []), (0, 2, [], [64, 53]), (0, 1, [], [45]), (0, 0, [], []),
-    (4, 2, [1, 3, 20, 28], [25, 38]),
+GOLDEN = [  # mask_rng splitmix64-v2, seed 20261210, square 4321, size 9
+    (0, 10, [], [35, 80, 29, 75, 74, 1, 27, 63, 53, 14]),
+    (5, 0, [22, 34, 13, 12, 31], []),
+    (4, 1, [9, 31, 11, 3], [15]),
+    (0, 1, [], [2]),
+    (1, 1, [10], [26]),
+    (0, 3, [], [56, 4, 64]),
+    (2, 1, [28, 22], [39]),
+    (4, 0, [34, 9, 14, 35], []),
 ]
 
 
@@ -196,10 +217,11 @@ def test_mask_rng_golden_values():
         assert mask_rng.reference_mask(20261210, 4321, attempt, 9) == expected
     words = mask_rng.draw_words(20261210, [4321] * 3, [0, 1, 2], 9)
     assert [[int(w) for w in row] for row in words] == [
-        [0x4000FFFFFFFFF, 0x200000020], [0xFFFFFFFFF, 0], [0xF5DFFF7FF, 0]]
+        [0x8004002FFFFFFFFF, 0x10C00802000082], [0xB7FBFCFFF, 0], [0x8000F7FFFF5F7, 0]]
     bits = mask_rng.words_to_bits(words, 117)
     assert np.array_equal(mask_rng.bits_to_words(bits), words)
-    assert np.flatnonzero(bits[0]).tolist() == list(range(36)) + [36 + 14, 36 + 33, 36 + 61]
+    cells = (1, 14, 27, 29, 35, 53, 63, 74, 75, 80)
+    assert np.flatnonzero(bits[0]).tolist() == list(range(36)) + [36 + c for c in cells]
 
 
 @pytest.mark.parametrize("size", [1, 2, 5, 9])
@@ -219,23 +241,36 @@ def test_vectorised_masks_match_the_scalar_reference(size):
         assert len(set(hidden)) == removed and len(set(cells)) == shown
 
 
-def test_mask_distribution_is_geometric_with_mean_one():
-    size = 7
+@pytest.mark.parametrize("size", [5, 7, 9])
+def test_mask_counts_are_geometric_with_mean_pool_over_20(size):
     count = 200_000
     words = mask_rng.draw_words(4, np.arange(count) // 100, np.arange(count) % 100, size)
     masks = mask_rng.words_to_bits(words, 4 * size + size * size)
     removed = 4 * size - masks[:, :4 * size].sum(axis=1)
     shown = masks[:, 4 * size:].sum(axis=1)
-    for k in (removed, shown):
-        assert abs(k.mean() - 1) < 0.02
+    for k, pool in ((removed, 4 * size), (shown, size * size)):
+        mean = pool / 20
+        p = 20 / (20 + pool)
+        # The cap at pool removes a negligible tail (P(K > pool) < 1e-9 here).
+        assert abs(k.mean() - mean) < 4 * np.sqrt(mean * (1 + mean) / count)
         frequencies = np.bincount(k, minlength=4)[:4] / k.size
-        assert np.allclose(frequencies, [0.5, 0.25, 0.125, 0.0625], atol=0.005)
+        assert np.allclose(frequencies, [p * (1 - p) ** i for i in range(4)], atol=0.005)
     assert abs(np.corrcoef(removed, shown)[0, 1]) < 0.01
     # Positions are uniform: every clue is hidden and every cell shown about equally.
-    hidden = (~masks[removed == 1, :4 * size]).sum(axis=0)
-    assert hidden.min() > 0.85 * hidden.mean() and hidden.max() < 1.15 * hidden.mean()
-    given = masks[shown == 1, 4 * size:].sum(axis=0)
-    assert given.min() > 0.8 * given.mean() and given.max() < 1.2 * given.mean()
+    hidden = (~masks[:, :4 * size]).sum(axis=0)
+    assert hidden.min() > 0.9 * hidden.mean() and hidden.max() < 1.1 * hidden.mean()
+    given = masks[:, 4 * size:].sum(axis=0)
+    assert given.min() > 0.9 * given.mean() and given.max() < 1.1 * given.mean()
+
+
+def test_mask_counts_respect_the_cap():
+    # With pool 1 the geometric count is capped at 1: P(0) = 20/21, P(1) = 1/21.
+    words = mask_rng.draw_words(5, np.arange(100_000), np.zeros(100_000), 1)
+    masks = mask_rng.words_to_bits(words, 5)
+    removed = 4 - masks[:, :4].sum(axis=1)
+    shown = masks[:, 4]
+    assert removed.max() <= 4 and set(np.unique(shown)) <= {0, 1}
+    assert abs(shown.mean() - 1 / 21) < 0.003
 
 
 def test_mask_selector_keeps_puzzles_unique_and_skips_reproduce_it():
@@ -292,12 +327,20 @@ def test_database_meta_and_counts(database):
         assert db.group == "le7" and db.sizes == [5, 6, 7]
         assert db.masks_per_square == 30
         meta = db.meta
-        assert meta["format_version"] == 2 and meta["bits_per_value"] == 3
-        assert meta["seed"] == 8 and meta["created_at"] == CREATED
-        assert meta["mask_rng"] == "splitmix64-v1" and meta["mask_seed"] == 8
-        assert "ctz" in meta["mask_rng_spec"] and "mask_skips" in meta["mask_selection"]
-        assert meta["mask_distribution"]["p"] == 0.5
-        assert meta["mask_skips"] == report["mask_skips"] == db.skip_count == 2
+        assert meta["format_version"] == 3 and meta["bits_per_value"] == 3
+        assert meta["seed"] == 5 and meta["created_at"] == CREATED
+        assert meta["mask_rng"] == "splitmix64-v2" and meta["mask_seed"] == 5
+        assert meta["mask_count"] == "geometric pool/20"
+        assert "20 + pool" in meta["mask_rng_spec"] and "mask_skips" in meta["mask_selection"]
+        assert meta["mask_distribution"]["name"] == "geometric pool/20"
+        assert "clue set" in meta["latin_sampler"]["clue_set_uniqueness"]
+        for size in ("5", "6", "7"):
+            stats = meta["square_generation"][size]
+            assert stats == report["square_generation"][size]
+            assert stats["clue_sets_rejected"] >= 0
+            assert stats["distinct_clue_sets_without_rule"] <= sum(
+                meta["counts"][split][size] for split in meta["counts"])
+        assert meta["mask_skips"] == report["mask_skips"] == db.skip_count == 1
         assert meta["counts"] == {"train": {"5": 5, "6": 25, "7": 100},
                                   "val": {"5": 1, "6": 2, "7": 10},
                                   "benchmark": {"5": 1, "6": 5, "7": 20}}
@@ -305,14 +348,15 @@ def test_database_meta_and_counts(database):
         assert db.puzzle_count("train", 6) == 750 and db.puzzle_count("benchmark") == 780
         histogram = sum(c for _, _, c in meta["mask_k_histogram"]["by_size"]["7"])
         assert histogram == 130 * 30
-        for size in ("5", "6", "7"):
-            means = meta["mask_k_means"][size]
-            assert 1.1 < means["k_removed"] < 1.6 and 1.1 < means["k_shown"] < 1.6
+        for size in (5, 6, 7):
+            means = meta["mask_k_means"][str(size)]
+            assert 0.9 < means["k_removed"] / (4 * size / 20) < 1.4
+            assert 0.9 < means["k_shown"] / (size * size / 20) < 1.4
         with pytest.raises(ValueError):
             db.count("test")
     summary = info(path)
     assert summary["squares"]["train"] == {"5": 5, "6": 25, "7": 100}
-    assert summary["mask_skips"] == 2
+    assert summary["mask_skips"] == 1
     storage = summary["storage"]
     assert storage["square_blob_bytes"] == 7 * 10 + 32 * 14 + 130 * 19
     assert storage["clue_blob_bytes"] == 7 * 8 + 32 * 9 + 130 * 11
@@ -370,7 +414,7 @@ def test_masks_follow_the_documented_rule(database):
     with PuzzleDatabase(path) as db:
         skips = set(sqlite3.connect(path).execute(
             "SELECT square_id, attempt FROM mask_skips").fetchall())
-        assert len(skips) == 2
+        assert len(skips) == 1
         for size in db.sizes:
             refs = np.concatenate([db.refs(split, size) for split in fmt.SPLITS])
             batch = db.materialize(refs)
@@ -449,7 +493,7 @@ def test_old_format_is_rejected_clearly(tmp_path, database):
     connection.commit()
     connection.close()
     with pytest.raises(ValueError, match="format version 1; this reader supports only "
-                                         "version 2"):
+                                         "version 3"):
         PuzzleDatabase(old)
 
 
@@ -481,6 +525,24 @@ def test_verify_catches_corruption(tmp_path, database):
             (pack_values(transposed, 3).tobytes(),
              pack_values(fmt.visibility_clues(transposed[None])[0], 3).tobytes(),
              first[1][0]))
+    # Two squares in different orbits with the same full clues (an intercalate swap).
+    pair = ([[4, 3, 1, 5, 2], [2, 1, 5, 3, 4], [1, 4, 3, 2, 5], [5, 2, 4, 1, 3], [3, 5, 2, 4, 1]],
+            [[4, 2, 1, 5, 3], [2, 1, 5, 3, 4], [1, 4, 3, 2, 5], [5, 3, 4, 1, 2], [3, 5, 2, 4, 1]])
+    fives = [row[0] for row in sqlite3.connect(path).execute(
+        "SELECT id FROM squares WHERE size = 5 ORDER BY id LIMIT 2")]
+    target = tmp_path / "clue_set.sqlite"
+    shutil.copy(path, target)
+    connection = sqlite3.connect(target)
+    for square_id, grid in zip(fives, pair):
+        grid = np.array(grid, dtype=np.uint8).ravel()
+        connection.execute("UPDATE squares SET square = ?, clues = ? WHERE id = ?",
+                           (pack_values(grid, 3).tobytes(),
+                            pack_values(fmt.visibility_clues(grid[None])[0], 3).tobytes(),
+                            square_id))
+    connection.commit()
+    connection.close()
+    with pytest.raises(VerificationError, match="full clue set of another"):
+        verify(target)
     corrupt("count.sqlite", "meta says", "DELETE FROM squares WHERE id = ?", (first[0][0],))
     skipped = sqlite3.connect(path).execute("SELECT square_id FROM mask_skips").fetchone()[0]
     corrupt("missing_skip.sqlite", "puzzles duplicate",

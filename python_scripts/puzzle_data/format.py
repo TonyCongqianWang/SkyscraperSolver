@@ -8,7 +8,7 @@ n*n cells in row-major order. Hidden entries are 0.
 
 import numpy as np
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 GROUPS = {"le7": (5, 6, 7), "s8": (8,), "s9": (9,)}
 SPLITS = ("train", "val", "benchmark")
 MAX_SIZE = 9
