@@ -12,6 +12,7 @@ import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "python_scripts"))
 
 BLOCK_NUMPY = textwrap.dedent("""
     import sys
