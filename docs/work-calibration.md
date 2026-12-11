@@ -386,7 +386,10 @@ solution plus the uniqueness proof) of unfiltered train-split puzzles of
 sizes 7, 8 and 9 that finish within the budgets. Other modes, such as full
 enumeration, are out of distribution until separately calibrated with
 `--max-solutions`. The committed model below predates this and was fitted
-on size-7 enumeration and size-8/9 first-solution CLI runs.
+on size-7 enumeration and size-8/9 first-solution CLI runs; refitting it on
+the interface and the format 3 databases is deferred until the planned
+repository restructuring (see "Known limitations" in
+`python_scripts/SPSA_WORKFLOW.md`).
 
 ## Work-counter terminology and constraint-checking coverage
 

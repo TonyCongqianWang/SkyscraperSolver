@@ -356,6 +356,33 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - Comparison: a val subset of the database (seed 0) replaces the full
   validation text files; the standalone CLI takes a database, split and size.
 
+## Known limitations
+
+- **Work model.** The committed `calibration/work_calibration.model.json`
+  was fitted on CLI subprocess timings and the old `.txt` banks, before this
+  interface and data. Its intercept (about 0.5 ms) still contains process
+  start-up, so its SGM is about 40x the measured elapsed time at size 5 and
+  5x at size 9 (table above). The objective uses log ratios against
+  references measured with the same model, so tuning still ranks candidates,
+  but absolute work seconds overstate native time and a work budget is
+  stricter than the same elapsed budget. Recalibration on the interface
+  (`docs/work-calibration.md`) and
+  a new tuning round are deliberately deferred until the planned repository
+  restructuring and compiler configuration have settled.
+- **Measured constants.** The `-s 2` shifts and references (table above)
+  were measured once on a shared machine; elapsed times are
+  indicative. Re-measure them together with the recalibration.
+- **Clocks.** Nodes-time scores and comparisons use elapsed monotonic time;
+  only the `cpu_seconds` budget and the work watchdog use thread CPU time.
+  The thread-CPU paths of Windows and macOS are not exercised in CI.
+- **Objective.** On the unfiltered data most puzzles of size 7 and larger
+  have several solutions, so `-s 2` mostly measures disproving uniqueness
+  (intended), and rarely full uniqueness proofs.
+- **Data.** The rule of distinct full clue sets makes small squares
+  (sizes 5 and 6) non-uniform, favouring rare clue sets, and forbidding duplicate puzzles shifts
+  the realised mask means a little above pool / 20; both are documented with
+  numbers in `python_scripts/puzzle_data/README.md`.
+
 ## Fetching and analysing runs
 
 Fetch winners with the existing `fetch_kaggle_runs.py` commands. Adjacent JSON
