@@ -1,0 +1,86 @@
+{
+  "files": {
+    "tuning_data/le7.sqlite": {
+      "bytes": 8302592,
+      "command": "python -m python_scripts.puzzle_data generate --group le7 --output puzzle_bank/tuning_data/le7.sqlite --seed 20261210 --train 100000 --val 10000 --benchmark 20000 --masks 100 --workers 4 --created-at 2026-12-11T00:00:00Z",
+      "counts": {
+        "benchmark": {
+          "5": 769,
+          "6": 3846,
+          "7": 15385
+        },
+        "train": {
+          "5": 3846,
+          "6": 19231,
+          "7": 76923
+        },
+        "val": {
+          "5": 385,
+          "6": 1923,
+          "7": 7692
+        }
+      },
+      "created_at": "2026-12-11T00:00:00Z",
+      "format_version": 3,
+      "generator_commit": "65de284560bcb184f304820081ff702ea02bd923",
+      "generator_source_sha256": "b46b4e06d826fc9aac7137b4db80d879927506c0dfbd6bf1b3ad0525d505d66e",
+      "group": "le7",
+      "masks_per_square": 100,
+      "numpy_version": "2.4.6",
+      "seed": 20261210,
+      "sha256": "73d1e3a2e4e3c91caaf6572edd40469f2a28f76db43b2d8e9964d1c85c4212f9",
+      "sqlite_version": "3.53.1"
+    },
+    "tuning_data/s8.sqlite": {
+      "bytes": 10948608,
+      "command": "python -m python_scripts.puzzle_data generate --group s8 --output puzzle_bank/tuning_data/s8.sqlite --seed 20261210 --train 100000 --val 10000 --benchmark 20000 --masks 100 --workers 4 --created-at 2026-12-11T00:00:00Z",
+      "counts": {
+        "benchmark": {
+          "8": 20000
+        },
+        "train": {
+          "8": 100000
+        },
+        "val": {
+          "8": 10000
+        }
+      },
+      "created_at": "2026-12-11T00:00:00Z",
+      "format_version": 3,
+      "generator_commit": "65de284560bcb184f304820081ff702ea02bd923",
+      "generator_source_sha256": "b46b4e06d826fc9aac7137b4db80d879927506c0dfbd6bf1b3ad0525d505d66e",
+      "group": "s8",
+      "masks_per_square": 100,
+      "numpy_version": "2.4.6",
+      "seed": 20261210,
+      "sha256": "786022d4926e383006652c6d5d434eede285224688abe427672f3c6cc2db9ee5",
+      "sqlite_version": "3.53.1"
+    },
+    "tuning_data/s9.sqlite": {
+      "bytes": 12320768,
+      "command": "python -m python_scripts.puzzle_data generate --group s9 --output puzzle_bank/tuning_data/s9.sqlite --seed 20261210 --train 100000 --val 10000 --benchmark 20000 --masks 100 --workers 4 --created-at 2026-12-11T00:00:00Z",
+      "counts": {
+        "benchmark": {
+          "9": 20000
+        },
+        "train": {
+          "9": 100000
+        },
+        "val": {
+          "9": 10000
+        }
+      },
+      "created_at": "2026-12-11T00:00:00Z",
+      "format_version": 3,
+      "generator_commit": "65de284560bcb184f304820081ff702ea02bd923",
+      "generator_source_sha256": "b46b4e06d826fc9aac7137b4db80d879927506c0dfbd6bf1b3ad0525d505d66e",
+      "group": "s9",
+      "masks_per_square": 100,
+      "numpy_version": "2.4.6",
+      "seed": 20261210,
+      "sha256": "7356d37b0de7ebaf7df1ff4abf70f06059ca2127acd6c491d97f4f33f5c16e0f",
+      "sqlite_version": "3.53.1"
+    }
+  },
+  "format_version": 1
+}

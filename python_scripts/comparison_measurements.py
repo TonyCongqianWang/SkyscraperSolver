@@ -1,18 +1,16 @@
-"""Paired solver measurements with explicit failures and stable instance IDs."""
-import concurrent.futures
+"""Paired solver measurements with explicit failures and stable instance IDs.
+
+Tuning comparisons measure on the Python interface (measure_batch,
+predict_batch). The CLI stream readers (search_status, parse_output,
+read_instance, stop_process) remain for the legacy dataset-generation
+measurements in python_scripts/dataset_generation.
+"""
 import os
 import re
 import select
-import subprocess
 import time
 
-
-def unrestricted_environment(env=None):
-    """Do not let calibration-only search limits leak into full solves."""
-    result = dict(os.environ if env is None else env)
-    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT", "SOLVER_WORK_TIMEOUT"):
-        result.pop(name, None)
-    return result
+import numpy as np
 
 
 def search_status(lines, required=False):
@@ -28,7 +26,7 @@ def search_status(lines, required=False):
     return "error"
 
 
-def parse_output(lines, elapsed, model=None):
+def parse_output(lines, elapsed):
     text = ''.join(lines)
     status = search_status(text.splitlines())
     if status != 'ok':
@@ -37,31 +35,9 @@ def parse_output(lines, elapsed, model=None):
     nodes = re.search(r'^Nodes visited:\s*(\d+)', text, re.M)
     solutions = re.search(r'^(?:Unique )?Solutions found:\s*(\d+)',
                           text, re.M | re.I)
-    result = {'seconds': elapsed, 'nodes': int(nodes[1]) if nodes else None,
-              'solutions': int(solutions[1]) if solutions else None,
-              'status': 'ok' if nodes and solutions else 'error'}
-    if model is not None:
-        from tuning_work_runtime import parse_record
-        try:
-            # Both CLI modes must emit the same labeled result fields.
-            # WORK_COUNTERS is an independent, instrumented cross-check.
-            if result['status'] != 'ok':
-                raise ValueError(
-                    "Missing Solutions found or Nodes visited in solver output; "
-                    "rebuild the unified solver CLI")
-            predicted, counter_nodes, counter_solutions = parse_record(
-                text.splitlines(), model)
-            if counter_nodes != result['nodes']:
-                raise ValueError(
-                    "WORK_COUNTERS nodes disagree with Nodes visited")
-            if counter_solutions != result['solutions']:
-                raise ValueError(
-                    "WORK_COUNTERS solutions disagree with Solutions found")
-            result['predicted_seconds'] = predicted
-        except (ValueError, KeyError, TypeError) as exc:
-            result['status'] = 'error'
-            result['prediction_error'] = str(exc)
-    return result
+    return {'seconds': elapsed, 'nodes': int(nodes[1]) if nodes else None,
+            'solutions': int(solutions[1]) if solutions else None,
+            'status': 'ok' if nodes and solutions else 'error'}
 
 
 END_OF_INSTANCE = b'--- END_OF_INSTANCE ---'
@@ -128,65 +104,83 @@ def stop_process(proc):
     proc.communicate()
 
 
-def measure_batch(binary, options, clues, env, workers=4, use_stdin=True,
-                  warmup=1, timeout=10.0, model=None):
-    """Return one record per input, including timeouts and malformed output."""
-    if workers < 1 or warmup < 0 or timeout <= 0:
-        raise ValueError('workers/timeout must be positive; warmup nonnegative')
-    env = unrestricted_environment(env)
-    indexed = list(enumerate(clues))
-    groups = [indexed[i::workers] for i in range(min(workers, len(indexed)))]
+# -- interface measurements (tuning comparisons) ------------------------------
 
-    def measure_group(group):
-        proc = None
+def row_status(status):
+    """'ok' for COMPLETE/LIMIT, 'timeout' for TIMEOUT, 'error' otherwise."""
+    from python_interface import Status
+    if status in (Status.COMPLETE, Status.LIMIT):
+        return 'ok'
+    return 'timeout' if status == Status.TIMEOUT else 'error'
 
-        def measure(clue):
-            nonlocal proc
-            start = time.perf_counter()
-            try:
-                if use_stdin:
-                    if proc is None or proc.poll() is not None:
-                        stop_process(proc)
-                        proc = subprocess.Popen(
-                            [binary, *options.split(), '--stdin'],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, bufsize=0, env=env)
-                    start = time.perf_counter()
-                    proc.stdin.write(f'"{clue}"\n'.encode('utf-8'))
-                    proc.stdin.flush()
-                    lines, status = read_instance(proc, timeout)
-                else:
-                    result = subprocess.run(
-                        [binary, *options.split(), clue], env=env,
-                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                        text=True, timeout=timeout)
-                    lines = result.stdout.splitlines(keepends=True)
-                    status = 'ok' if result.returncode == 0 else 'error'
-                row = parse_output(lines, time.perf_counter() - start, model=model)
-                if status != 'ok':
-                    row['status'] = status
-                if row['status'] != 'ok':
-                    stop_process(proc)
-                    proc = None
-                return row
-            except subprocess.TimeoutExpired:
-                status = 'timeout'
-            except (OSError, ValueError):
-                status = 'error'
-            stop_process(proc)
-            proc = None
-            return {'seconds': time.perf_counter() - start, 'nodes': None,
-                    'solutions': None, 'status': status}
 
-        try:
-            for _ in range(warmup):
-                measure(group[0][1])
-            return [dict(measure(clue), index=index, clue=clue)
-                    for index, clue in group]
-        finally:
-            stop_process(proc)
+def interface_rows(result, refs):
+    """One comparison record per row of an interface RunResult with timing.
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        groups_results = list(pool.map(measure_group, groups))
-    return sorted((row for group in groups_results for row in group),
-                  key=lambda row: row['index'])
+    seconds is setup_ns + solve_ns: elapsed (monotonic) native time."""
+    from python_interface import Status
+    seconds = (result.setup_ns + result.solve_ns).astype(np.float64) / 1e9
+    rows = []
+    for index in range(len(result)):
+        status = int(result.status[index])
+        rows.append({
+            'index': index,
+            'square_id': int(refs[index][0]), 'mask_index': int(refs[index][1]),
+            'seconds': float(seconds[index]),
+            'nodes': int(result.nodes[index]),
+            'main_nodes': int(result.main_nodes[index]),
+            'solutions': int(result.solutions_found[index]),
+            'status': row_status(status), 'raw_status': Status(status).name,
+            'worker': int(result.worker[index]),
+        })
+    return rows
+
+
+def warmup_rows(batch, warmup, workers):
+    return min(len(batch), warmup * max(1, workers))
+
+
+def measure_batch(runner, batch, parameters=None, *, max_solutions=2, timeout=10.0,
+                  warmup=1):
+    """Time a PuzzleBatch on a native_tunable runner; one record per row.
+
+    The first warmup * workers rows run once, unmeasured, before the batch.
+    Rows run with timing=True and a cpu_seconds=timeout budget (thread CPU
+    time); their seconds are setup_ns + solve_ns, elapsed (monotonic) native
+    time, a different clock. Timeouts and failures stay in the records.
+    """
+    if timeout <= 0 or warmup < 0:
+        raise ValueError('timeout must be positive; warmup nonnegative')
+    options = dict(max_solutions=max_solutions, parameters=parameters, timing=True,
+                   cpu_seconds=timeout)
+    head = warmup_rows(batch, warmup, runner.workers)
+    if head:
+        runner.run(batch.clues[:head], givens=batch.givens[:head], **options)
+    result = runner.run(batch.clues, givens=batch.givens, **options)
+    if result.cancelled:
+        raise RuntimeError('Comparison run was cancelled')
+    return interface_rows(result, batch.refs)
+
+
+def predict_batch(runner, model, batch, parameters=None, *, max_solutions=2,
+                  timeout=10.0):
+    """Predicted work per row on a work runner (model already set).
+
+    model is (intercept, coefficients in runner.work_names order). Rows that
+    did not finish get no prediction.
+    """
+    from tuning_work_runtime import predict_rows
+    result = runner.run(batch.clues, givens=batch.givens, max_solutions=max_solutions,
+                        parameters=parameters, work=True, cpu_seconds=timeout)
+    predicted = predict_rows(*model, result.work)
+    rows = []
+    for index in range(len(result)):
+        status = row_status(int(result.status[index]))
+        row = {'index': index, 'square_id': int(batch.refs[index][0]),
+               'mask_index': int(batch.refs[index][1]), 'status': status,
+               'nodes': int(result.nodes[index]),
+               'solutions': int(result.solutions_found[index])}
+        if status == 'ok':
+            row['predicted_seconds'] = float(predicted[index])
+        rows.append(row)
+    return rows

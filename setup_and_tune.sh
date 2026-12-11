@@ -2,9 +2,13 @@
 # Exit on any error
 set -e
 
-tuner=python_scripts/spsa_tune.py
+# Run from anywhere: the scripts are found relative to this file, while
+# relative paths in the tuner arguments stay relative to the caller's directory.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+tuner="$root/python_scripts/spsa_tune.py"
 if [ "${1:-}" = "--sweep" ]; then
-    tuner=python_scripts/sweep_tune.py
+    tuner="$root/python_scripts/sweep_tune.py"
     shift
     if [ "$#" -eq 0 ]; then
         python3 "$tuner" --help
@@ -21,60 +25,28 @@ if [ "$#" -gt 0 ]; then
     done
     python3 - "$tuner" "$@" <<'PY'
 import importlib.util
+import os
 import sys
 
 sys.argv[0] = sys.argv.pop(1)
 spec = importlib.util.spec_from_file_location("tuner", sys.argv[0])
-sys.path.insert(0, "python_scripts")
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.parse_args()
 PY
 fi
 
-echo "=== Step 1: Compiling clean baseline solver ==="
-make fclean
-make
-
-echo "=== Step 2: Saving baseline solver ==="
-cp skyscraper_solver skyscraper_solver_main
-echo "Saved baseline to: ./skyscraper_solver_main"
-
-echo "=== Step 3: Injecting environment overrides ==="
-python3 python_scripts/examples/apply_env_overrides.py
-
-echo "=== Step 4: Rebuilding tunable solver ==="
-make re
-echo "Saved tunable solver to: ./skyscraper_solver"
-
-# The work executable must see the same environment-overridable
-# parameters as the native tunable solver. Build before unapplying patches.
-objective=work
-for argument in "$@"; do
-    if [ "$argument" = "--nodes-time" ]; then
-        objective=nodes-time
-    fi
-done
-# A nodes-time tuning run may still request work predictions in comparisons.
-report_work_prediction=false
-for argument in "$@"; do
-    if [ "$argument" = "--report-work-prediction" ]; then
-        report_work_prediction=true
-    fi
-done
-if [ "$objective" = "work" ] || [ "$report_work_prediction" = true ]; then
-    echo "=== Step 4b: Compiling instrumented tunable solver ==="
-    make INSTRUMENT=1 clean
-    make INSTRUMENT=1
-fi
-
-echo "=== Step 5: Unapplying environment overrides ==="
-python3 python_scripts/examples/apply_env_overrides.py --unapply
+# Tuning runs on the Python interface (python_interface/): no CLI binaries,
+# parameter-override builds or instrumented solvers are needed.
+echo "=== Building the Python interface libraries ==="
+python3 "$root/python_interface/build.py"
 
 echo "=========================================================="
 echo "Setup Complete!"
 echo "=========================================================="
-echo "You can now run the SPSA tuning script, for example:"
+echo "Tuning reads the committed puzzle_bank/tuning_data/{le7,s8,s9}.sqlite"
+echo "(see python_scripts/SPSA_WORKFLOW.md). For example:"
 echo "  python3 python_scripts/spsa_tune.py --size 7 --iterations 100 --log scratch/s7_tune.log"
 echo "  python3 python_scripts/spsa_tune.py --size 8 --iterations 100 --log scratch/s8_tune.log"
 echo "  python3 python_scripts/spsa_tune.py --size 9 --iterations 100 --log scratch/s9_tune.log"

@@ -76,9 +76,28 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
 
 ## Interpret current tuning and comparison output
 
+- `spsa_tune.py`, `sweep_tune.py` and `compare_performance.py` run puzzles on
+  the Python interface (`InterfaceRunner`) with puzzles from
+  `puzzle_bank/tuning_data/{le7,s8,s9}.sqlite`; there are no solver
+  subprocesses or parameter environment variables. The objective solves with
+  `max_solutions=2` (sidecar `max_solutions`; CLI-era runs mixed -s 1 and -s 0
+  and are a different cohort). The default `work` objective scores predicted
+  work on `work_tunable`; `--nodes-time` scores elapsed (monotonic) native
+  time (`setup_ns + solve_ns`, workers pinned to reduce noise; not CPU time)
+  and nodes, under a thread-CPU budget. Older sidecars call that measure
+  `cpu_seconds_setup_plus_solve`; it was elapsed time all along. Read the
+  sidecar's `evaluation` (variant, budgets, penalty, `build_info`, work model
+  hash), `datasets` (database identity) and `timeouts_total` before comparing
+  runs.
+- Training timeouts are charged budget × `timeout_penalty` (default 4) at
+  per-group budgets of milliseconds to a second; INVALID/ERROR rows stop a run
+  instead of being charged. See SPSA_WORKFLOW.md "Budgets, timeouts and
+  failures" for the clocks and the work watchdog. A high `timeouts_total` means the budgets were
+  binding, so check it before trusting a winner.
 - `spsa_tune.py` defaults to four perturbation directions, partitioning the batch
   budget between them. `--directions 1` retains the single-direction mode. Record
-  `--seed`; missing seeds are generated and saved in the winner sidecar.
+  `--seed`; missing seeds are generated and saved in the winner sidecar. With the
+  work objective the seed reproduces the whole run.
 - Final values normally use SWA. The final table shows projected start, final
   physical value and absolute change. Sensitivity is average absolute combined
   raw gradient before clipping/momentum; it is unavailable for one direction,
@@ -87,8 +106,14 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   and before EMA division. `GradEMA(T/N)` is its running scale;
   `GradNormalized(T/N)` is the norm entering momentum. Time and node gradients
   have separate EMAs. A large clipped norm alone does not imply a large step.
+- Post-tuning comparisons run tuned against default parameters on one
+  `native_tunable` runner, on the first 10% of the training puzzles and a
+  seeded `val` subset (`--comparison-count` 2000, `--comparison-seed` 0).
+  Standalone: `compare_performance.py --database PATH --split val [--size N]
+  [--winners FILE]`.
 - Comparisons default to two balanced AB/BA rounds, fixed worker settings and
-  one unmeasured warmup per worker/arm. Current comparison timeout is **10 s**;
+  one unmeasured warmup per worker/arm. Current comparison timeout is **10 s**
+  of thread CPU per puzzle (the timings themselves are elapsed native time);
   **PAR-4** assigns each timeout **40 s** in timing summaries. These are configurable
   with standalone `--timeout`/`--timeout-penalty` or tuning
   `--comparison-timeout`/`--comparison-timeout-penalty`.
@@ -103,9 +128,8 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   receive a near-best win. Counts are per-round medians/ranges, not additional
   independent puzzles. Preserve JSONL measurements and JSON per-instance outcomes.
 - Legacy timeout-excluding/invalid reports and different timeout penalties must
-  be labeled separately. The stdin protocol lacks solution counts; null counts
-  are not correctness verification. Use subprocess mode or consistency tests
-  when solution-count checks are needed.
+  be labeled separately. Interface records carry solution counts; CLI-era stdin
+  records have null counts, which are not correctness verification.
 
 ## Apply selected changes when authorized
 
@@ -122,14 +146,16 @@ micromamba run -n solver bash setup_and_tune.sh
 ```
 
 The apply script updates mapped C parameters and `python_scripts/param_metadata.py`
-by default. Inspect the diff for only selected entries and effective formatting
+by default. It skips parameters in `FROZEN_PARAMS` (issue #110) with a warning,
+so older winner files cannot move them. Inspect the diff for only selected entries and effective formatting
 precision. Require **zero Norminette errors** and report notices separately.
-`setup_and_tune.sh` without arguments verifies baseline/override setup without
-launching tuning. If mamba's cache lock is inaccessible, a workspace-local
+`setup_and_tune.sh` without arguments builds the Python interface libraries
+without launching tuning. If mamba's cache lock is inaccessible, a workspace-local
 `XDG_CACHE_HOME="$PWD/scratch/mamba_cache"` can be used. Report verification and
 any limitations before starting broader experiments.
 
-Dataset construction is a separate workflow: see
+The tuning databases are built with `python -m python_scripts.puzzle_data
+generate` (see [puzzle_data/README.md](../../../python_scripts/puzzle_data/README.md));
+their identity is in each sidecar. The older text banks come from
 [dataset_generation/README.md](../../../python_scripts/dataset_generation/README.md)
-and the current `generate_spsa_datasets.sh` options rather than assuming an old
-mix, size selection or generation timeout.
+and are no longer read by the tuners.

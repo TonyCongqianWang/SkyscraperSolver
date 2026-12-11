@@ -1,6 +1,5 @@
 """Refresh post-fit allocation without fitting regression or rerunning native timing."""
 import json
-from pathlib import Path
 
 import calibrate_work as cal
 from work_micro_constraints import allocate_merged_coefficients
@@ -24,26 +23,39 @@ def refresh(args):
     reject_averaged_source(source)
     compact = source.get("format") == "skyscraper-work-model"
     if compact:
-        from benchmark_work_calibration import original_split, collect, resolve_seed
+        from benchmark_work_calibration import reconstruct_calibration, resolve_seed
         seed = resolve_seed(source, args.seed)
-        count = source.get("calibration_puzzles_per_size", args.puzzles_per_size)
-        fraction = source.get("calibration_validation_fraction", args.validation_fraction)
-        train, _ = original_split(seed, count, fraction, tuple(source["dataset_sha256"]))
+        sizes = tuple(int(size) for size in source.get("calibration_sizes", cal.DEFAULT_SIZES))
+        databases = cal.open_databases(args.data_dir, sizes)
+        try:
+            sample = reconstruct_calibration(source, databases, seed)
+        finally:
+            cal.close_databases(databases)
         print(f"Refresh seed: {seed}", flush=True)
-        for puzzle in train:
-            if source["dataset_sha256"].get(puzzle["dataset"]) != puzzle["dataset_sha256"]:
-                raise ValueError("Dataset checksum differs from compact model")
         coefficients = source["merged_group_coefficients"]
         pooled = {"intercept_seconds": source["intercept_seconds"],
                   "seconds_per_count": coefficients,
                   "collinearity": {"groups": [
                       {"name": name, "members": name.split("+"),
                        "aggregation": "sum_raw_counts"} for name in coefficients]}}
-        # Original raw observations are unavailable: regenerate counter totals,
-        # not native timings. CPU-limited prefixes may differ on this machine.
-        rows = collect(train, cal.variants(train, True, seed), args.cc,
-                       args.timeout, cal.DEFAULT_CPU_LIMITS,
-                       source["max_solutions_by_size"], counters_only=True)
+        # Original raw observations are unavailable: regenerate the training
+        # counters (deterministic), not native timings or the regression.
+        heldout = sample["heldout_keys"]
+        blocks = [dict(block, puzzles=[p for p in block["puzzles"]
+                                       if p["square_key"] not in heldout])
+                  for block in sample["blocks"]]
+        # The calibration's own budgets unless overridden (older models
+        # without them: DEFAULT_CPU_LIMITS), so the same puzzles time out.
+        options = {"max_solutions": int(source.get("max_solutions", cal.DEFAULT_MAX_SOLUTIONS)),
+                   "cpu_limits": cal.cpu_limits(args, source)}
+        print(f"Per-row CPU budgets: {options['cpu_limits']}", flush=True)
+        with cal.CalibrationRunners(getattr(args, "workers", 1), native=False, micro=False,
+                                    library_dir=getattr(args, "library_dir", None)) as runners:
+            rows, exclusions = cal.measure_counters(
+                [block for block in blocks if block["puzzles"]], sample["configurations"],
+                sample["arrays"], runners, options)
+        print(f"Regenerated {len(rows)} training counter rows; {len(exclusions)} puzzles "
+              "timed out and were excluded in every configuration", flush=True)
         section = {}
     else:
         if source["provenance"]["counter_schema"] != list(cal.COUNTER_NAMES):

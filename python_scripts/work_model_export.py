@@ -151,6 +151,28 @@ def make_compact_model(report, source_file=None, created_at=None):
         result["calibration_puzzles_per_size"] = next(iter(counts))
     if provenance.get("validation_fraction") is not None:
         result["calibration_validation_fraction"] = provenance["validation_fraction"]
+    # Interface calibrations: the data, build, objective and budgets behind
+    # the fit, enough to reconstruct the training sample and rerun it with
+    # the same budgets (benchmark overlap and defaults, refresh).
+    for source_key, target_key in (
+            ("puzzle_databases", "puzzle_databases"),
+            ("data_split", "calibration_data_split"),
+            ("sizes", "calibration_sizes"),
+            ("puzzles_per_pair", "calibration_puzzles_per_pair"),
+            ("perturbations_enabled", "calibration_perturbations_enabled"),
+            ("perturbation_c", "calibration_perturbation_c"),
+            ("perturbation_radius_multiplier", "calibration_perturbation_radius"),
+            ("max_solutions", "max_solutions"),
+            ("cpu_seconds_by_size", "calibration_cpu_seconds_by_size"),
+            ("native_repeats", "calibration_native_repeats"),
+            ("build_info", "build_info"),
+            ("runtime_measure", "runtime_measure"),
+            ("timeout_policy", "timeout_policy")):
+        if provenance.get(source_key) is not None:
+            result[target_key] = provenance[source_key]
+    excluded = report["sample_counts"].get("excluded_timeouts")
+    if excluded is not None:
+        result["excluded_timeouts"] = excluded
     # Guard against serialization of NaN/Infinity in a deployment artifact.
     json.dumps(result, allow_nan=False)
     return result

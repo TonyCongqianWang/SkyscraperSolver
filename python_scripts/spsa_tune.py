@@ -1,153 +1,60 @@
 #!/usr/bin/env python3
-import subprocess
-import time
-import concurrent.futures
-import os
-import sys
-import random
-import math
+"""SPSA tuning of the solver parameters on the Python interface.
+
+Every iteration draws fresh training batches from the puzzle database of the
+size group (``<data-dir>/<le7|s8|s9>.sqlite``, train split) and scores each
+perturbed parameter set with one persistent InterfaceRunner. The default
+objective is predicted work under max_solutions=2; see SPSA_WORKFLOW.md.
+
+    python python_interface/build.py
+    python python_scripts/spsa_tune.py --size 9 --iterations 200 --log scratch/s9.log
+"""
 import argparse
-import tempfile
-import threading
+from dataclasses import dataclass
+import math
+import os
 from pathlib import Path
+import random
+import sys
+
+import numpy as np
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 
-# Add SCRIPT_DIR to sys.path to allow importing compare_performance
 if SCRIPT_DIR not in sys.path:
     sys.path.append(SCRIPT_DIR)
 
-from symmetry import get_random_symmetry, canonize_clue_str as canonize
-from param_metadata import PARAM_METADATA, PARAM_CONSTRAINTS, get_active_param_names
-from spsa_metrics import get_sgm_shifts, shifted_geo_mean, mean_log_shifted
-from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, MODE_WEIGHTS,
-                              mode_losses, spsa_components)
-from tuning_work_runtime import load_model, parse_record, DEFAULT_MODEL
-from generate_work_calibration_header import build_tuning_solver
-from calibrate_work import build as build_solver
-from comparison_measurements import (unrestricted_environment, search_status,
-                                     read_instance)
-from spsa_run_metadata import build_run_metadata, save_run_metadata
+from param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, get_active_param_names,  # noqa: E402
+                            to_unit, from_unit, require_tunable)
+from spsa_metrics import get_sgm_shifts  # noqa: E402
+from tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,  # noqa: E402
+                              DEFAULT_BATCH_SIZES, GROUPS, GROUP_SIZES, MAX_SOLUTIONS_CHOICES,
+                              OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, get_references,
+                              group_losses, spsa_components)
+from tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,  # noqa: E402
+                                 DEFAULT_WORK_WATCHDOG, TuningEvaluator, _available_cpus,
+                                 database_identity, database_path, effective_work_budget,
+                                 generator, open_database, refs_identity, sample_panel)
+from spsa_run_metadata import build_run_metadata, save_run_metadata  # noqa: E402
 
-# Training timeout scoring matches the default post-tuning PAR-4 policy.
-TRAINING_TIMEOUT = 10.0
-TRAINING_TIMEOUT_PENALTY = 4.0
-TRAINING_TIMEOUT_SECONDS = TRAINING_TIMEOUT * TRAINING_TIMEOUT_PENALTY
-WORK_WATCHDOG_SECONDS = 60.0
-WORK_TIMEOUT_SECONDS = 10.0
+COMPARISON_TRAIN_FRACTION = 0.10
+DEFAULT_COMPARISON_COUNT = 2000
+DEFAULT_COMPARISON_SEED = 0
 
 # Globals
 LOG_FILE_HANDLE = None
 RUN_METADATA = None
 
 
-def resolve_binary_path(path):
-    if not path:
-        return path
-    if os.name == 'nt' or sys.platform.startswith('win'):
-        if not path.lower().endswith('.exe'):
-            if os.path.exists(path + '.exe'):
-                return path + '.exe'
-    return path
+def project_constraints(theta, movable=None):
+    """Enforce PARAM_CONSTRAINTS on theta (tuning coordinates).
 
-
-BIN_CURR = None  # None selects the native override build
-BIN_NATIVE = None
-NATIVE_BUILD_DIRECTORY = None
-NATIVE_BUILD_LOCK = threading.Lock()
-ACTIVE_OBJECTIVE = TIME_NODES  # direct Python callers default to time + nodes
-WORK_MODEL = None
-WORK_MODEL_SHA256 = None
-WORK_BUILD_DIRECTORY = None
-
-
-def native_binary():
-    """Native solver that reads parameter overrides from the environment.
-
-    A plain `make` build compiles the parameters in and ignores them.
-    Built once per process; configure_objective builds it up front.
+    A violated pair is moved halfway each. movable (a set of indices), if
+    given, restricts the projection to those coordinates: with one side
+    movable that side takes the whole correction, with neither the pair is
+    left alone, so inactive and frozen coordinates never move.
     """
-    global BIN_NATIVE, NATIVE_BUILD_DIRECTORY
-    with NATIVE_BUILD_LOCK:  # sweep workers reach the first call concurrently
-        if BIN_NATIVE is None:
-            directory = tempfile.TemporaryDirectory(prefix="sky_native_tuning_")
-            try:
-                binary, _ = build_solver(Path(directory.name),
-                                         {"name": "skyscraper_solver_tuning"}, False,
-                                         os.environ.get("CC", "gcc"), [])
-            except subprocess.CalledProcessError as error:
-                directory.cleanup()
-                stderr = (error.stderr or b"").decode(errors="replace").strip()
-                raise RuntimeError(f"Native override solver build failed:\n{stderr}") from error
-            except Exception:
-                directory.cleanup()
-                raise
-            NATIVE_BUILD_DIRECTORY, BIN_NATIVE = directory, str(binary)
-    return BIN_NATIVE
-
-
-def current_binary():
-    return BIN_CURR or native_binary()
-
-
-def validate_work_timeouts(budget, watchdog):
-    if (not math.isfinite(budget) or budget <= 0
-            or not math.isfinite(budget * TRAINING_TIMEOUT_PENALTY)
-            or not math.isfinite(watchdog) or watchdog <= budget):
-        raise ValueError("Work timeout must be positive and finite; watchdog must exceed it")
-
-
-def reset_objective():
-    """Restore the time + nodes defaults and drop any work-tuning build."""
-    global BIN_CURR, ACTIVE_OBJECTIVE, WORK_MODEL, WORK_MODEL_SHA256
-    global WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS, WORK_BUILD_DIRECTORY
-    if WORK_BUILD_DIRECTORY is not None:
-        WORK_BUILD_DIRECTORY.cleanup()
-        WORK_BUILD_DIRECTORY = None
-    BIN_CURR = WORK_MODEL = WORK_MODEL_SHA256 = None
-    ACTIVE_OBJECTIVE = TIME_NODES
-    WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS = 60.0, 10.0
-
-
-def configure_objective(args):
-    """Select the tuner binary and validate its calibration before tuning.
-
-    Every solver this run can use is built here, so a build failure stops the
-    run at startup and later solves use the sources as they are now.
-    """
-    global BIN_CURR, ACTIVE_OBJECTIVE, WORK_MODEL, WORK_MODEL_SHA256
-    global WORK_WATCHDOG_SECONDS, WORK_TIMEOUT_SECONDS, WORK_BUILD_DIRECTORY
-    objective = getattr(args, "objective", TIME_NODES)
-    if objective not in (WORK, TIME_NODES):
-        raise ValueError("Unknown tuning objective")
-    reset_objective()
-    WORK_WATCHDOG_SECONDS = getattr(args, "work_watchdog", 60.0)
-    WORK_TIMEOUT_SECONDS = getattr(args, "work_timeout", 10.0)
-    ACTIVE_OBJECTIVE = objective
-    if ACTIVE_OBJECTIVE == WORK:
-        validate_work_timeouts(WORK_TIMEOUT_SECONDS, WORK_WATCHDOG_SECONDS)
-        WORK_MODEL, WORK_MODEL_SHA256 = load_model(
-            getattr(args, "work_model", DEFAULT_MODEL))
-        WORK_BUILD_DIRECTORY = tempfile.TemporaryDirectory(prefix="sky_work_tuning_")
-        try:
-            BIN_CURR = str(build_tuning_solver(WORK_MODEL, WORK_MODEL_SHA256,
-                                              WORK_BUILD_DIRECTORY.name))
-        except Exception:
-            WORK_BUILD_DIRECTORY.cleanup()
-            WORK_BUILD_DIRECTORY = None
-            raise
-    # Time + nodes training and every post-tuning comparison run natively.
-    if ACTIVE_OBJECTIVE == TIME_NODES or not getattr(args, "no_compare", False):
-        native_binary()
-
-
-BIN_BASELINE = resolve_binary_path(os.path.join(ROOT_DIR, "skyscraper_solver_main"))
-
-SPSA_DATASET_DIR = Path(ROOT_DIR) / 'puzzle_bank' / 'spsa_datasets'
-
-
-def project_constraints(theta):
     name_to_idx = {name: idx for idx, (name, *_) in enumerate(PARAM_METADATA)}
     theta_projected = list(theta)
 
@@ -160,21 +67,21 @@ def project_constraints(theta):
             i = name_to_idx[min_name]
             j = name_to_idx[max_name]
 
-            _, pmin_i, pmax_i, _, _, _ = PARAM_METADATA[i]
-            _, pmin_j, pmax_j, _, _, _ = PARAM_METADATA[j]
-
-            range_i = pmax_i - pmin_i
-            range_j = pmax_j - pmin_j
-            x = pmin_i + theta_projected[i] * range_i
-            y = pmin_j + theta_projected[j] * range_j
+            row_i, row_j = PARAM_METADATA[i], PARAM_METADATA[j]
+            x = from_unit(row_i, theta_projected[i], rounded=False)
+            y = from_unit(row_j, theta_projected[j], rounded=False)
 
             if x > y + eps:
                 diff = x - y - eps
-                x_new = x - diff / 2.0
-                y_new = y + diff / 2.0
-
-                theta_projected[i] = max(0.0, min(1.0, (x_new - pmin_i) / range_i)) if range_i > 0 else 0.0
-                theta_projected[j] = max(0.0, min(1.0, (y_new - pmin_j) / range_j)) if range_j > 0 else 0.0
+                move_i = movable is None or i in movable
+                move_j = movable is None or j in movable
+                if not (move_i or move_j):
+                    continue
+                share = 0.5 if move_i and move_j else 1.0
+                if move_i:
+                    theta_projected[i] = to_unit(row_i, x - diff * share)
+                if move_j:
+                    theta_projected[j] = to_unit(row_j, y + diff * share)
                 changed = True
         if not changed:
             break
@@ -188,389 +95,90 @@ def log_print(*args, **kwargs):
         LOG_FILE_HANDLE.flush()
 
 
-
-def get_deterministic_split(clues, train_ratio):
-    """
-    Groups clues by symmetry, sorts them deterministically by canonized key,
-    and splits into train and validation sets.
-    """
-    groups = {}
-    for clue in clues:
-        key = canonize(clue)
-        if key not in groups:
-            groups[key] = []
-        groups[key].append(clue)
-
-    sorted_keys = sorted(groups.keys())
-    split_idx = int(len(sorted_keys) * train_ratio)
-
-    train_keys = sorted_keys[:split_idx]
-    val_keys = sorted_keys[split_idx:]
-
-    train_clues = []
-    for k in train_keys:
-        train_clues.extend(groups[k])
-
-    val_clues = []
-    for k in val_keys:
-        val_clues.extend(groups[k])
-
-    return train_clues, val_clues
-
-
-def read_clues(file_path):
-    if not os.path.exists(file_path):
-        print(f"Error: file not found at {file_path}", file=sys.stderr)
-        return []
-    with open(file_path, "r") as f:
-        return [line.strip().strip('"') for line in f if line.strip()]
-
-
-def training_environment(env):
-    result = unrestricted_environment(env)
-    if WORK_MODEL is not None:
-        result["SOLVER_WORK_TIMEOUT"] = str(WORK_TIMEOUT_SECONDS)
-    return result
-
-
-def score_work_result(lines):
-    status = search_status(lines, required=True)
-    if status == "error":
-        raise ValueError("Missing or malformed solver search status")
-    predicted, nodes, _ = parse_record(lines, WORK_MODEL, allow_incomplete=True)
-    if status == "timeout":
-        return WORK_TIMEOUT_SECONDS * TRAINING_TIMEOUT_PENALTY, 100000
-    return predicted, nodes
-
-
-def run_solver_instance(env, opt, clue, timeout=None):
-    if timeout is None:
-        timeout = WORK_WATCHDOG_SECONDS if WORK_MODEL is not None else TRAINING_TIMEOUT
-    env = training_environment(env)
-    binary = current_binary()  # a build failure must not score as a timeout
-    t_start = time.perf_counter()
-    try:
-        proc = subprocess.Popen(
-            [binary] + opt.split() + [clue],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=env
-        )
-        try:
-            stdout, stderr = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            try:
-                stdout, stderr = proc.communicate(timeout=0.5)
-            except Exception:
-                stdout = ""
-            if WORK_MODEL is not None:
-                raise RuntimeError(f"Work tuning watchdog expired after {timeout:g}s; "
-                                   "no wall-clock penalty was scored. "
-                                   "Increase --work-watchdog or reduce worker load.")
-            return float(timeout) * TRAINING_TIMEOUT_PENALTY, 100000
-
-        elapsed = time.perf_counter() - t_start
-        if proc.returncode != 0:
-            if WORK_MODEL is not None:
-                raise RuntimeError(f"Instrumented solver failed: {stderr[:200]}")
-            return float(timeout) * TRAINING_TIMEOUT_PENALTY, 100000
-
-        lines = stdout.splitlines()
-        if WORK_MODEL is not None:
-            return score_work_result(lines)
-        status = search_status(lines)
-        if status == 'timeout':
-            # Solver-reported incomplete searches use a fixed policy, not the watchdog.
-            return TRAINING_TIMEOUT_SECONDS, 100000
-        if status == 'error':
-            raise ValueError('Malformed solver search status')
-
-        nodes = 100000
-        for line in stdout.splitlines():
-            if line.startswith("Nodes visited:"):
-                nodes = int(line.split(":")[1].strip())
-                break
-        return elapsed, nodes
-    except Exception:
-        if WORK_MODEL is not None:
-            raise
-        return float(timeout) * TRAINING_TIMEOUT_PENALTY, 100000
-
-
-def read_with_timeout(proc, timeout=TRAINING_TIMEOUT):
-    """One instance's output lines, or None on timeout or stream failure."""
-    try:
-        lines, status = read_instance(proc, timeout)
-    except Exception:
-        return None
-    return lines if status == 'ok' else None
-
-
-def evaluate_subset_standalone(env, tasks, max_workers):
-    times = []
-    nodes = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = [executor.submit(run_solver_instance, env, opt, clue) for opt, clue in tasks]
-        for fut in futures:
-            t, n = fut.result()
-            times.append(t)
-            nodes.append(n)
-    return times, nodes
-
-
-def _run_opt_group_stdin(env, opt, clues_with_indices):
-    env = training_environment(env)
-    proc = subprocess.Popen(
-        [current_binary()] + opt.split() + ["--stdin"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        bufsize=0,
-        env=env
-    )
-
-    group_results = []
-    try:
-        for idx, clue in clues_with_indices:
-            t0 = time.perf_counter()
-            proc.stdin.write((f'"{clue}"\n').encode('utf-8'))
-            proc.stdin.flush()
-
-            timeout = WORK_WATCHDOG_SECONDS if WORK_MODEL is not None else TRAINING_TIMEOUT
-            lines = read_with_timeout(proc, timeout=timeout)
-            elapsed = time.perf_counter() - t0
-
-            if lines is None:
-                if WORK_MODEL is not None:
-                    raise RuntimeError(f'Work tuning watchdog/stream failure after a limit of {timeout:g}s; '
-                                       'no wall-clock penalty was scored. '
-                                       'Increase --work-watchdog or reduce worker load.')
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-                proc.wait()
-                proc = subprocess.Popen(
-                    [current_binary()] + opt.split() + ["--stdin"],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    bufsize=0,
-                    env=env
-                )
-                group_results.append((idx, TRAINING_TIMEOUT_SECONDS, 100000))
-                continue
-
-            if WORK_MODEL is not None:
-                elapsed, node_count = score_work_result(lines)
-            else:
-                if search_status(lines) != 'ok':
-                    group_results.append((idx, TRAINING_TIMEOUT_SECONDS, 100000))
-                    continue
-                node_count = 100000
-                for line in lines:
-                    if line.startswith("Nodes visited:"):
-                        node_count = int(line.split(":")[1].strip())
-                        break
-            group_results.append((idx, elapsed, node_count))
-    finally:
-        try:
-            proc.stdin.close()
-        except Exception:
-            pass
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        proc.wait()
-    return group_results
-
-
-def evaluate_subset_stdin(env, tasks, max_workers):
-    tasks_with_indices = [(i, opt, clue) for i, (opt, clue) in enumerate(tasks)]
-
-    by_opt_indexed = {}
-    for i, opt, clue in tasks_with_indices:
-        if opt not in by_opt_indexed:
-            by_opt_indexed[opt] = []
-        by_opt_indexed[opt].append((i, clue))
-
-    times = [0.0] * len(tasks)
-    nodes = [0] * len(tasks)
-
-    futures = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-        for opt, clues in by_opt_indexed.items():
-            subgroups = [[] for _ in range(max_workers)]
-            for idx, item in enumerate(clues):
-                subgroups[idx % max_workers].append(item)
-            subgroups = [sg for sg in subgroups if sg]
-
-            for sg in subgroups:
-                futures.append(executor.submit(_run_opt_group_stdin, env, opt, sg))
-
-        for fut in futures:
-            for idx, elapsed, node_count in fut.result():
-                times[idx] = elapsed
-                nodes[idx] = node_count
-
-    return times, nodes
-
-
-def evaluate_subset(env, tasks, max_workers, use_stdin=False):
-    if not use_stdin:
-        return evaluate_subset_standalone(env, tasks, max_workers)
-    return evaluate_subset_stdin(env, tasks, max_workers)
-
-
-def get_env_for_theta(theta):
-    env = unrestricted_environment()
-    for val, (name, pmin, pmax, default, ptype, scale) in zip(theta, PARAM_METADATA):
-        phys_val = pmin + val * (pmax - pmin)
-        if ptype is int:
-            phys_val = int(round(phys_val))
-        env[name] = str(phys_val)
-    return env
-
-
+# theta holds tuning coordinates in [0, 1] (param_metadata.to_unit): SPSA
+# steps, perturbations and clipping act on them, so log-scaled parameters
+# move multiplicatively. Physical values always come from from_unit.
 def get_physical_params(theta):
     phys = {}
-    for val, (name, pmin, pmax, default, ptype, scale) in zip(theta, PARAM_METADATA):
-        phys_val = pmin + val * (pmax - pmin)
-        if ptype is int:
-            phys_val = int(round(phys_val))
-        phys[name] = phys_val
+    for val, row in zip(theta, PARAM_METADATA):
+        phys[row[0]] = from_unit(row, val)
     return phys
 
 
 def get_default_theta():
-    theta = []
-    for name, pmin, pmax, default, ptype, scale in PARAM_METADATA:
-        val = (default - pmin) / (pmax - pmin) if pmax > pmin else 0.0
-        theta.append(val)
-    return theta
+    return [to_unit(row, row[3]) for row in PARAM_METADATA]
 
 
-# --- Dataset Loaders ---
-
-def load_datasets_size_7():
-    s7_train = read_clues(SPSA_DATASET_DIR / "le7_train.txt")
-    s7_val = read_clues(SPSA_DATASET_DIR / "le7_val.txt")
-    log_print(f"Loaded le7 dataset: {len(s7_train)} train clues, {len(s7_val)} validation clues.")
-    return {"s7_train": s7_train, "s7_val": s7_val}
-
-
-def load_datasets_size_8():
-    s8_train = read_clues(SPSA_DATASET_DIR / "size8_train.txt")
-    s8_val = read_clues(SPSA_DATASET_DIR / "size8_val.txt")
-    log_print(f"Loaded Size 8 datasets: {len(s8_train)} train clues, {len(s8_val)} validation clues.")
-    return {"s8_train": s8_train, "s8_val": s8_val}
+def candidate_parameters(theta, active_names):
+    """Physical values of the active parameters of theta. Inactive and frozen
+    parameters are never sent, so they keep the library's compiled defaults
+    (run_spsa keeps their coordinates at the start)."""
+    return {row[0]: from_unit(row, value)
+            for row, value in zip(PARAM_METADATA, theta) if row[0] in active_names}
 
 
-def load_datasets_size_9():
-    s9_train = read_clues(SPSA_DATASET_DIR / "size9_train.txt")
-    s9_val = read_clues(SPSA_DATASET_DIR / "size9_val.txt")
-    log_print(f"Loaded Size 9 datasets: {len(s9_train)} train clues, {len(s9_val)} validation clues.")
-    return {"s9_train": s9_train, "s9_val": s9_val}
+def swa_average(swa_sum, count, start, active_indices):
+    """Tail average of the active coordinates; the others stay bit-identical
+    to start (averaging copies of a constant can drift by a few ulps)."""
+    average = list(start)
+    for i in active_indices:
+        average[i] = swa_sum[i] / count
+    return average
 
 
-def load_datasets(size):
-    if size == 7:
-        return load_datasets_size_7()
-    elif size == 8:
-        return load_datasets_size_8()
-    elif size == 9:
-        return load_datasets_size_9()
-    return {}
+# --- Training data ---
+
+def sample_training_panel(database, count, rng):
+    """{size: PuzzleBatch} of count train puzzles, sizes in puzzle-count ratio."""
+    return sample_panel(database, "train", count, generator(rng))
 
 
-# --- Loss Evaluators (shared numerical policy in tuning_objective.py) ---
+class PanelHead:
+    """The first `limit` puzzles drawn for training, per size, without repeats."""
 
-def _mode_tasks(bank, count, enumeration):
-    selected = random.sample(bank, min(len(bank), count))
-    option = "-s 0" if enumeration else "-s 1"
-    return [(option, get_random_symmetry(clue)) for clue in selected]
+    def __init__(self, limit):
+        self.limit = max(0, int(limit))
+        self.refs = {}
+        self.count = 0
 
-
-def _evaluate_mode(env, tasks, size, enumeration, max_workers, use_stdin):
-    times, nodes = evaluate_subset(env, tasks, max_workers, use_stdin)
-    return mode_losses(size, enumeration, times, nodes)
-
-
-def make_loss_evaluator_s7(datasets, batch_size, max_workers, use_stdin,
-                           enumeration_only, objective=TIME_NODES):
-    bank = datasets["s7_train"]
-    enum_tasks = _mode_tasks(bank, batch_size, True)
-    single_tasks = None if enumeration_only else _mode_tasks(bank, batch_size, False)
-
-    def get_loss(config_theta):
-        env = get_env_for_theta(config_theta)
-        if single_tasks is not None:
-            ts, ns, sgm_ts, sgm_ns = _evaluate_mode(
-                env, single_tasks, 7, False, max_workers, use_stdin)
-        te, ne, sgm_te, sgm_ne = _evaluate_mode(
-            env, enum_tasks, 7, True, max_workers, use_stdin)
-        if single_tasks is None:
-            return (*spsa_components(te, ne, objective),
-                    (sgm_te, sgm_ne, sgm_te, sgm_ne))
-        weights = MODE_WEIGHTS[7]
-        time_loss = weights[0] * ts + weights[1] * te
-        nodes_loss = weights[0] * ns + weights[1] * ne
-        return (*spsa_components(time_loss, nodes_loss, objective),
-                (sgm_ts, sgm_ns, sgm_te, sgm_ne))
-
-    return get_loss
+    def add(self, panel):
+        for size, batch in sorted(panel.items()):
+            if self.count >= self.limit:
+                return
+            take = batch.refs[:self.limit - self.count]
+            merged = np.concatenate([self.refs.get(size, np.empty((0, 2), np.int64)), take])
+            _, first = np.unique(merged, axis=0, return_index=True)
+            self.refs[size] = merged[np.sort(first)]
+            self.count = sum(len(refs) for refs in self.refs.values())
 
 
-def make_loss_evaluator_s8(datasets, batch_size, max_workers, use_stdin,
-                           enumeration_only, objective=TIME_NODES):
-    bank = datasets["s8_train"]
-    count = batch_size if enumeration_only else max(1, batch_size // 2)
-    enum_tasks = _mode_tasks(bank, count, True)
-    single_tasks = None if enumeration_only else _mode_tasks(bank, count, False)
+# --- Loss evaluation (shared numerical policy in tuning_objective.py) ---
+
+def build_loss_evaluator(evaluator, panel, group, objective=DEFAULT_OBJECTIVE,
+                         max_solutions=DEFAULT_MAX_SOLUTIONS, active_names=None):
+    """theta -> (time loss, nodes loss, info) on one fixed panel.
+
+    Each size of the panel runs in its own runner call; the group loss weighs
+    the sizes by tuning_objective.SIZE_WEIGHTS. info holds the row, timeout
+    and LIMIT counts and the per-size losses.
+    """
+    measure = OBJECTIVE_TIME_MEASURE[objective]
 
     def get_loss(config_theta):
-        env = get_env_for_theta(config_theta)
-        if single_tasks is not None:
-            ts, ns, sgm_ts, sgm_ns = _evaluate_mode(
-                env, single_tasks, 8, False, max_workers, use_stdin)
-        te, ne, sgm_te, sgm_ne = _evaluate_mode(
-            env, enum_tasks, 8, True, max_workers, use_stdin)
-        if single_tasks is None:
-            return (*spsa_components(te, ne, objective),
-                    (sgm_te, sgm_ne, sgm_te, sgm_ne))
-        weights = MODE_WEIGHTS[8]
-        time_loss = weights[0] * ts + weights[1] * te
-        nodes_loss = weights[0] * ns + weights[1] * ne
-        return (*spsa_components(time_loss, nodes_loss, objective),
-                (sgm_ts, sgm_ns, sgm_te, sgm_ne))
+        parameters = candidate_parameters(config_theta, active_names or set())
+        results = {size: evaluator.evaluate(batch, parameters)
+                   for size, batch in sorted(panel.items())}
+        time_loss, nodes_loss, per_size = group_losses(
+            group, max_solutions, {size: (r.seconds, r.nodes) for size, r in results.items()},
+            measure)
+        for size, result in results.items():
+            per_size[size].update(result.counts())
+        info = {key: sum(r.counts()[key] for r in results.values())
+                for key in ('rows', 'timeouts', 'limits')}
+        info['per_size'] = per_size
+        return (*spsa_components(time_loss, nodes_loss, objective), info)
 
     return get_loss
-
-
-def make_loss_evaluator_s9(datasets, batch_size, max_workers, use_stdin,
-                           enumeration_only, objective=TIME_NODES):
-    bank = datasets["s9_train"]
-    tasks = _mode_tasks(bank, batch_size, enumeration_only)
-
-    def get_loss(config_theta):
-        env = get_env_for_theta(config_theta)
-        time_loss, nodes_loss, sgm_time, sgm_nodes = _evaluate_mode(
-            env, tasks, 9, enumeration_only, max_workers, use_stdin)
-        return (*spsa_components(time_loss, nodes_loss, objective),
-                (sgm_time, sgm_nodes, sgm_time, sgm_nodes))
-
-    return get_loss
-
-
-def build_loss_evaluator(size, datasets, batch_size, max_workers, use_stdin,
-                         enumeration_only, objective=TIME_NODES):
-    factories = {7: make_loss_evaluator_s7, 8: make_loss_evaluator_s8,
-                 9: make_loss_evaluator_s9}
-    if size not in factories:
-        raise ValueError(f"Unsupported size: {size}")
-    return factories[size](datasets, batch_size, max_workers, use_stdin,
-                           enumeration_only, objective)
 
 
 # --- Output Helpers ---
@@ -610,13 +218,17 @@ def report_parameter_values(initial_values, final_values, active_names):
         log_print(f"{name:<{width}} | {start:>14.10g} | {end:>14.10g} | {abs(end - start):>14.10g}")
 
 
-def log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm):
+def log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm,
+                         counts=None):
     normalized_time = grad_time_norm / max(1e-5, ema_time_norm)
     normalized_nodes = grad_nodes_norm / max(1e-5, ema_nodes_norm)
+    suffix = ""
+    if counts is not None:
+        suffix = f" | Timeouts: {counts['timeouts']}/{counts['rows']}"
     log_print(f"Iter {k:3d} | "
               f"GradNormClipped(T/N): {grad_time_norm:.4f}/{grad_nodes_norm:.4f} | "
               f"GradEMA(T/N): {ema_time_norm:.4f}/{ema_nodes_norm:.4f} | "
-              f"GradNormalized(T/N): {normalized_time:.4f}/{normalized_nodes:.4f}")
+              f"GradNormalized(T/N): {normalized_time:.4f}/{normalized_nodes:.4f}{suffix}")
 
 
 def make_perturbation_directions(active_indices, dimensions, count):
@@ -673,110 +285,116 @@ def report_sensitivity_analysis(grad_time_sum, grad_nodes_sum, iterations, direc
                   f"{sensitivities[2]:>12} | {change_text:>14}")
 
 
+def objective_metadata(group, objective, max_solutions):
+    """Shifts, references and size weights of the training loss."""
+    measure = OBJECTIVE_TIME_MEASURE[objective]
+    sizes = GROUP_SIZES[group]
+    return {
+        'sgm_shifts': {size: dict(zip(('time', 'nodes'),
+                                      get_sgm_shifts(size, max_solutions, measure)))
+                       for size in sizes},
+        'references': {size: dict(zip(('time', 'nodes'),
+                                      get_references(size, max_solutions, measure)))
+                       for size in sizes},
+        'size_weights': {size: SIZE_WEIGHTS[group][size] for size in sizes},
+        'time_measure': measure,
+    }
+
+
 # --- Comparison Runner ---
 
-def run_post_tuning_comparison(args, datasets, theta_final):
-    train_tasks = []
-    validation_tasks = []
+def comparison_paths(args, suffix):
+    base = os.path.splitext(args.log or os.path.join(
+        ROOT_DIR, 'scratch', f'spsa_s{args.size}_{args.seed}.log'))[0]
+    return (f"{base}_{suffix}{os.path.splitext(args.log)[1]}" if args.log else None,
+            f"{base}_{suffix}_instances.jsonl")
 
-    train_clues = datasets[f"s{args.size}_train"]
-    train_subset = train_clues[:len(train_clues) // 10]
 
-    if args.size == 7:
-        if not args.enumeration_only:
-            train_tasks.append((f"le7 Training Set (Single Solution) ({len(train_subset)} instances)", "-s 1", train_subset))
-            validation_tasks.append(("le7 Validation Set (Single Solution)", "-s 1", datasets["s7_val"]))
-        train_tasks.append((f"le7 Training Set (Full Enumeration) ({len(train_subset)} instances)", "-s 0", train_subset))
-        validation_tasks.append(("le7 Validation Set (Full Enumeration)", "-s 0", datasets["s7_val"]))
+def run_post_tuning_comparison(args, database, identity, train_refs, parameters):
+    """Tuned vs default parameters on one native_tunable library.
 
-    elif args.size == 8:
-        if not args.enumeration_only:
-            train_tasks.append((f"Size 8 Training Set (Single Solution) ({len(train_subset)} instances)", "-s 1", train_subset))
-            validation_tasks.append(("Size 8 Validation Set (Single Solution)", "-s 1", datasets["s8_val"]))
-        train_tasks.append((f"Size 8 Training Set (Full Enumeration) ({len(train_subset)} instances)", "-s 0", train_subset))
-        validation_tasks.append(("Size 8 Validation Set (Full Enumeration)", "-s 0", datasets["s8_val"]))
-
-    elif args.size == 9:
-        mode_flag = "-s 0" if args.enumeration_only else "-s 1"
-        mode_lbl = " (Full Enumeration)" if args.enumeration_only else " (Single Solution)"
-        train_tasks.append((f"Size 9 Training Set{mode_lbl} ({len(train_subset)} instances)", mode_flag, train_subset))
-        validation_tasks.append((f"Size 9 Validation Set{mode_lbl}", mode_flag, datasets["s9_val"]))
-
-    train_log_path = None
-    val_log_path = None
-    if args.log:
-        base, ext = os.path.splitext(args.log)
-        train_log_path = f"{base}_train{ext}"
-        val_log_path = f"{base}_val{ext}"
-
+    Compares the first 10% of the training panel (train_refs, {size: refs})
+    and a val subset of args.comparison_count puzzles drawn with
+    args.comparison_seed. Returns the summary paths; raises if a comparison
+    is invalid.
+    """
+    from contextlib import ExitStack
+    from python_scripts.interface_runner import InterfaceRunner
     import compare_performance
-    train_reports = compare_performance.run_comparison(
-        validation_tasks=train_tasks,
-        baseline_bin=native_binary(),
-        tunable_bin=native_binary(),
-        tuned_env=get_env_for_theta(theta_final),
-        title="TRAINING SET PERFORMANCE COMPARISON (first 10%)",
-        log_path=train_log_path,
-        use_stdin=args.stdin, max_workers=min(os.cpu_count() or 1, args.max_workers),
-        repeats=args.comparison_repeats, warmup=args.comparison_warmup, size=args.size,
-        timeout=args.comparison_timeout, timeout_penalty=args.comparison_timeout_penalty,
-        win_tolerance=args.comparison_win_tolerance,
-        report_work_prediction=getattr(args, 'report_work_prediction', False),
-        work_model_path=getattr(args, 'work_model', DEFAULT_MODEL),
-        records_path=os.path.splitext(args.log or os.path.join(
-            ROOT_DIR, 'scratch', f'spsa_s{args.size}_{args.seed}.log'))[0] + '_train_instances.jsonl'
-    )
-    val_reports = compare_performance.run_comparison(
-        validation_tasks=validation_tasks,
-        baseline_bin=native_binary(),
-        tunable_bin=native_binary(),
-        tuned_env=get_env_for_theta(theta_final),
-        title="VALIDATION SET PERFORMANCE COMPARISON",
-        log_path=val_log_path,
-        use_stdin=args.stdin, max_workers=min(os.cpu_count() or 1, args.max_workers),
-        repeats=args.comparison_repeats, warmup=args.comparison_warmup, size=args.size,
-        timeout=args.comparison_timeout, timeout_penalty=args.comparison_timeout_penalty,
-        win_tolerance=args.comparison_win_tolerance,
-        report_work_prediction=getattr(args, 'report_work_prediction', False),
-        work_model_path=getattr(args, 'work_model', DEFAULT_MODEL),
-        records_path=os.path.splitext(args.log or os.path.join(
-            ROOT_DIR, 'scratch', f'spsa_s{args.size}_{args.seed}.log'))[0] + '_val_instances.jsonl'
-    )
 
-    if any(not report['valid'] for report in train_reports + val_reports):
+    group = database.group
+    train_tasks = [
+        (f'{group} training panel, first 10%, size {size}',
+         database.materialize(refs),
+         dict(database=identity, split='train', selection='first 10% of the training panel',
+              refs=refs_identity({size: refs})))
+        for size, refs in sorted(train_refs.items()) if len(refs)]
+    val_tasks = compare_performance.database_tasks(
+        database, 'val', args.comparison_count, args.comparison_seed,
+        label=f'{group} val', identity=identity)
+    workers = min(_available_cpus(), args.max_workers)
+    options = dict(repeats=args.comparison_repeats, warmup=args.comparison_warmup,
+                   timeout=args.comparison_timeout, max_solutions=args.max_solutions,
+                   timeout_penalty=args.comparison_timeout_penalty,
+                   win_tolerance=args.comparison_win_tolerance)
+    paths = {}
+    reports = []
+    with ExitStack() as stack:
+        runner = stack.enter_context(InterfaceRunner('native_tunable', workers=workers,
+                                                     pin_cpus=True))
+        work = (compare_performance.open_work_prediction(stack, workers, args.work_model)
+                if getattr(args, 'report_work_prediction', False) else None)
+        for name, title, tasks in (
+                ('train', 'TRAINING PANEL PERFORMANCE COMPARISON (first 10%)', train_tasks),
+                ('val', 'VALIDATION SET PERFORMANCE COMPARISON', val_tasks)):
+            log_path, records_path = comparison_paths(args, name)
+            reports += compare_performance.run_comparison(
+                runner, tasks, parameters, title=title, log_path=log_path,
+                records_path=records_path, work=work, **options)
+            paths[name] = os.path.splitext(records_path)[0] + '_summary.json'
+    if any(not report['valid'] for report in reports):
         raise RuntimeError('Post-tuning comparison invalid; inspect per-instance records')
+    return paths
 
 
 # --- Core SPSA Loop ---
 
-def run_spsa(args, datasets, max_workers):
+@dataclass
+class SpsaResult:
+    theta: list            # final (SWA) tuning coordinates
+    train_refs: dict       # {size: refs}: first 10% of the training panel
+    winners: str           # winners file path
+    active_names: set
+
+
+def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
+    """Optimise theta with SPSA; returns an SpsaResult."""
     alpha = args.alpha
     gamma = args.gamma
     c = args.perturb
     a = args.lr
     A = 40
     iterations = args.iterations
+    objective = getattr(args, 'objective', DEFAULT_OBJECTIVE)
+    max_solutions = getattr(args, 'max_solutions', DEFAULT_MAX_SOLUTIONS)
 
-    if args.batch_size is not None:
-        batch_size = args.batch_size
-    elif args.size == 9:
-        batch_size = 256
-    elif args.size == 8:
-        batch_size = 32
-    else:
-        batch_size = 128
+    batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]
 
     directions = getattr(args, 'directions', 1)
     if directions < 1 or directions > batch_size:
         raise ValueError("directions must be between 1 and the batch size")
     log_print(f"SPSA Batch Size configured: {batch_size}; directions: {directions}")
 
-    theta = project_constraints(get_default_theta())
-    initial_values = get_physical_params(theta)
     requested_names = get_active_param_names(args.tune_mode, args.size)
+    require_tunable(requested_names)
     active_indices = [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
                       if pmax > pmin and name in requested_names]
     active_names = {PARAM_METADATA[i][0] for i in active_indices}
+    active_index_set = set(active_indices)
+    # Only active coordinates move, also in the constraint projections.
+    theta = project_constraints(get_default_theta(), active_index_set)
+    theta_start = list(theta)
+    initial_values = get_physical_params(theta)
     swa_theta = [0.0] * len(theta)
     swa_count = 0
 
@@ -784,20 +402,30 @@ def run_spsa(args, datasets, max_workers):
     grad_nodes_sum = [0.0] * len(theta)
 
     swa_start = max(1, iterations - 9)
+    head = PanelHead(min(math.ceil(COMPARISON_TRAIN_FRACTION * iterations * batch_size),
+                         getattr(args, 'comparison_count', DEFAULT_COMPARISON_COUNT)))
 
     winners_filename = resolve_winners_filename(args.size)
     log_print(f"SPSA winners file resolved to: {winners_filename}")
     global RUN_METADATA
+    datasets = {'train': dict(data_identity or {}, split='train',
+                              sampling='fresh uniform batch per direction and iteration')}
     RUN_METADATA = build_run_metadata(
         args, datasets, PARAM_METADATA, active_names,
         max_workers, initial_values)
-    RUN_METADATA['objective_mode'] = ACTIVE_OBJECTIVE
-    RUN_METADATA['work_model_sha256'] = WORK_MODEL_SHA256
-    RUN_METADATA['work_model_source'] = (str(getattr(args, 'work_model', DEFAULT_MODEL))
-                                          if WORK_MODEL is not None else None)
-    RUN_METADATA['sgm_shifts'] = {
-        mode: dict(zip(('time', 'nodes'), get_sgm_shifts(args.size, enumeration)))
-        for mode, enumeration in [('single', False), ('enumeration', True)]}
+    RUN_METADATA['objective_mode'] = objective
+    RUN_METADATA['max_solutions'] = max_solutions
+    RUN_METADATA['batch_size'] = batch_size
+    if evaluator is not None and hasattr(evaluator, 'describe'):
+        description = evaluator.describe()
+        RUN_METADATA['evaluation'] = description
+        RUN_METADATA['work_model_sha256'] = description['work_model_sha256']
+        RUN_METADATA['work_model_source'] = description['work_model_source']
+        RUN_METADATA['build_info'] = description['build_info']
+    if args.size in GROUPS:
+        RUN_METADATA.update(objective_metadata(args.size, objective, max_solutions))
+    RUN_METADATA['evaluations'] = evaluations = []
+    RUN_METADATA['timeouts_total'] = 0
     save_run_metadata(winners_filename, RUN_METADATA, 'Started')
 
     # Modern Optimizer State: Running scale and momentum buffers
@@ -819,20 +447,18 @@ def run_spsa(args, datasets, max_workers):
         # Partition the existing batch budget across paired perturbation evaluations.
         sizes = [batch_size // directions + (j < batch_size % directions)
                  for j in range(directions)]
-        evaluators = [
-            build_loss_evaluator(
-                size=args.size, datasets=datasets, batch_size=part,
-                max_workers=max_workers, use_stdin=args.stdin,
-                enumeration_only=args.enumeration_only,
-                objective=ACTIVE_OBJECTIVE)
-            for part in sizes
-        ]
-        active_index_set = set(active_indices)
+        loss_functions = []
+        for part in sizes:
+            panel = sample_training_panel(database, part, random)
+            head.add(panel)
+            loss_functions.append(build_loss_evaluator(
+                evaluator, panel, args.size, objective, max_solutions, active_names))
         perturbations = make_perturbation_directions(active_indices, len(theta), directions)
 
         grad_time = [0.0] * len(theta)
         grad_nodes = [0.0] * len(theta)
-        for delta, evaluator, part in zip(perturbations, evaluators, sizes):
+        counts = {'rows': 0, 'timeouts': 0, 'limits': 0}
+        for delta, evaluator_fn, part in zip(perturbations, loss_functions, sizes):
             losses = []
             for sign in (1.0, -1.0):
                 perturbed = []
@@ -841,14 +467,20 @@ def run_spsa(args, datasets, max_workers):
                         scale = PARAM_METADATA[i][5]
                         value = max(0.0, min(1.0, value + sign * ck * scale * delta[i]))
                     perturbed.append(value)
-                losses.append(evaluator(project_constraints(perturbed)))
-            loss_time_plus, loss_nodes_plus, _ = losses[0]
-            loss_time_minus, loss_nodes_minus, _ = losses[1]
+                losses.append(evaluator_fn(project_constraints(perturbed, active_index_set)))
+            loss_time_plus, loss_nodes_plus, info_plus = losses[0]
+            loss_time_minus, loss_nodes_minus, info_minus = losses[1]
+            for info in (info_plus, info_minus):
+                if isinstance(info, dict):
+                    for key in counts:
+                        counts[key] += int(info.get(key, 0))
             # Preserve the existing perturb_scale gradient convention.
             weight = part / batch_size
             for i in active_indices:
                 grad_time[i] += weight * (loss_time_plus - loss_time_minus) / (2.0 * ck * delta[i])
                 grad_nodes[i] += weight * (loss_nodes_plus - loss_nodes_minus) / (2.0 * ck * delta[i])
+        evaluations.append(dict(counts, iteration=k))
+        RUN_METADATA['timeouts_total'] += counts['timeouts']
 
         if directions > 1:
             for i in active_indices:
@@ -907,18 +539,19 @@ def run_spsa(args, datasets, max_workers):
             else:
                 val = theta[i]
             theta_next.append(val)
-        theta = project_constraints(theta_next)
+        theta = project_constraints(theta_next, active_index_set)
 
         if k >= swa_start:
             swa_count += 1
-            for i in range(len(theta)):
+            for i in active_indices:
                 swa_theta[i] += theta[i]
 
-        log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm)
+        log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm,
+                             counts)
 
         if k % 100 == 0:
             if swa_count > 0:
-                current_theta = [x / swa_count for x in swa_theta]
+                current_theta = swa_average(swa_theta, swa_count, theta_start, active_indices)
                 label = f"SWA at Iter {k}"
             else:
                 current_theta = list(theta)
@@ -927,9 +560,12 @@ def run_spsa(args, datasets, max_workers):
             log_print(f"Iter {k:3d} | Intermediate SPSA winners written to {winners_filename}")
 
     log_print("\nSPSA tuning completed!")
+    total_rows = sum(e['rows'] for e in evaluations)
+    log_print(f"Training timeouts: {RUN_METADATA['timeouts_total']} of {total_rows} scored rows "
+              f"(each charged budget x penalty)")
 
     if swa_count > 0:
-        theta_final = [x / swa_count for x in swa_theta]
+        theta_final = swa_average(swa_theta, swa_count, theta_start, active_indices)
         log_print(f"Computed Stochastic Weight Average (SWA) over the last {swa_count} iterations.")
     else:
         theta_final = list(theta)
@@ -938,29 +574,58 @@ def run_spsa(args, datasets, max_workers):
     report_parameter_values(initial_values, final_values, active_names)
     report_sensitivity_analysis(grad_time_sum, grad_nodes_sum, iterations, directions,
                                 active_names, initial_values, final_values)
+    RUN_METADATA['comparison_train_refs'] = refs_identity(head.refs) if head.refs else None
     save_winners(winners_filename, theta_final, "Final SWA" if swa_count > 0 else "Final",
                  args.size, active_names)
     log_print(f"\nOptimal generalizing definitions written to {winners_filename}")
-
-    return theta_final
+    return SpsaResult(theta=theta_final, train_refs=head.refs,
+                      winners=winners_filename, active_names=active_names)
 
 
 # --- Main CLI Entrypoint ---
 
-def parse_args():
-    parser = argparse.ArgumentParser(description="Run SPSA tuning for a solver size group.")
+def positive_float(text):
+    value = float(text)
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError('must be positive and finite')
+    return value
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Run SPSA tuning for a solver size group "
+                                                 "on the Python interface.")
     parser.add_argument("--size", type=int, choices=[7, 8, 9], required=True, help="Solver size group to optimize (7 uses sizes 5–7)")
     parser.add_argument("--nodes-time", action="store_const", const=TIME_NODES,
-                        dest="objective", help="Tune with measured wall time + search nodes")
+                        dest="objective", help="Tune with elapsed native time (setup + solve, pinned workers) "
+                                               "+ search nodes (native_tunable) instead of predicted work")
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
+    parser.add_argument("--max-solutions", type=int, choices=MAX_SOLUTIONS_CHOICES,
+                        default=DEFAULT_MAX_SOLUTIONS,
+                        help="Solutions to search for per puzzle: 2 finds one and proves uniqueness "
+                             "(default), 1 stops at the first, 0 enumerates all")
+    parser.add_argument("--enumeration-only", action="store_const", const=0, dest="max_solutions",
+                        help="Deprecated alias of --max-solutions 0")
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
+                        help="Directory with le7/s8/s9.sqlite (default: puzzle_bank/tuning_data)")
+    parser.add_argument("--database", type=Path, default=None,
+                        help="Puzzle database to use instead of <data-dir>/<group>.sqlite")
     parser.add_argument("--report-work-prediction", action="store_true",
-                        help="Show calibrated work in post-tuning native comparisons")
+                        help="Also report predicted work in the post-tuning comparisons")
     parser.add_argument("--work-model", type=Path, default=DEFAULT_MODEL,
                         help="Compact pooled v1 work calibration file")
-    parser.add_argument("--work-timeout", type=float, default=10.0,
-                        help="Deterministic predicted runtime limit; PAR-4 on timeout (default: 10s)")
-    parser.add_argument("--work-watchdog", type=float, default=60.0,
-                        help="Emergency wall-clock limit per work solve; aborts tuning without scoring (default: 60s)")
+    parser.add_argument("--work-timeout", type=positive_float, default=None,
+                        help="Predicted-work budget per puzzle in seconds; a timeout is charged "
+                             "budget x --timeout-penalty (default: per size group, see SPSA_WORKFLOW.md)")
+    parser.add_argument("--work-watchdog", type=positive_float, default=DEFAULT_WORK_WATCHDOG,
+                        help="Thread-CPU watchdog per puzzle for the work objective; a trip "
+                             f"aborts tuning without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)")
+    parser.add_argument("--cpu-timeout", type=positive_float, default=None,
+                        help="Thread-CPU budget per puzzle for --nodes-time; a timeout is charged "
+                             "budget x --timeout-penalty (default: per size group)")
+    parser.add_argument("--main-node-limit", type=int, default=None,
+                        help="Optional main-node budget per puzzle; a trip is a timeout (default: off)")
+    parser.add_argument("--timeout-penalty", type=float, default=DEFAULT_TIMEOUT_PENALTY,
+                        help=f"Timeout charge multiplier (default: {DEFAULT_TIMEOUT_PENALTY:g}, PAR-4)")
     parser.add_argument("--iterations", type=int, default=1000, help="Number of SPSA tuning iterations")
     parser.add_argument("--log", default=None, help="Optional file path to log terminal outputs")
     parser.add_argument("--no-compare", action="store_true", help="Deactivate calling the compare solvers routine at the end of SPSA automatically")
@@ -968,45 +633,66 @@ def parse_args():
     parser.add_argument("--alpha", type=float, default=0.0, help="SPSA learning rate decay exponent (alpha)")
     parser.add_argument("--perturb", type=float, default=0.03, help="SPSA initial perturbation step size (c)")
     parser.add_argument("--gamma", type=float, default=0.0, help="SPSA perturbation decay exponent (gamma)")
-    parser.add_argument("--batch-size", type=int, default=None, help="SPSA batch size (number of sampled instances per iteration)")
+    parser.add_argument("--batch-size", type=int, default=None,
+                        help="Puzzles per iteration (default: " +
+                             ", ".join(f"{size}: {n}" for size, n in DEFAULT_BATCH_SIZES.items()) + ")")
     parser.add_argument("--directions", type=int, default=4, help="Perturbation pairs per iteration (1 uses a single direction)")
     parser.add_argument("--grad-clip", type=float, default=2.5, help="Relative gradient norm clipping threshold (multiple of running gradient norm)")
     parser.add_argument("--mom-clip", type=float, default=1.5, help="Momentum buffer norm ceiling factor")
     parser.add_argument("--beta", type=float, default=0.90, help="Momentum decay coefficient (beta)")
-    parser.add_argument("--no-stdin", dest="stdin", action="store_false", help="Deactivate using stdin batching to solve puzzles in persistent subprocesses")
-    parser.set_defaults(stdin=True)
-    parser.add_argument("--max-workers", type=int, default=4, help="Maximum workers to use.")
+    parser.add_argument("--max-workers", type=int, default=4, help="Interface runner worker processes")
     parser.add_argument("--tune-mode", choices=["all", "strategy", "math", "effective-depth"], default="all", help="Tune all parameters, shared strategy parameters (including effective depth), size-specific math constants, or only effective-depth coefficients")
-    parser.add_argument("--enumeration-only", action="store_true", help="Focus solely on full enumeration benchmarks (-s 0) during tuning")
     parser.add_argument('--seed', type=int, default=None, help='RNG seed; generated and recorded if omitted')
+    parser.add_argument('--comparison-count', type=int, default=DEFAULT_COMPARISON_COUNT,
+                        help='Val puzzles in the post-tuning comparison, and the cap on the '
+                             f'first-10%% training panel (default: {DEFAULT_COMPARISON_COUNT})')
+    parser.add_argument('--comparison-seed', type=int, default=DEFAULT_COMPARISON_SEED,
+                        help=f'Seed of the val comparison subset (default: {DEFAULT_COMPARISON_SEED})')
     parser.add_argument('--comparison-repeats', type=int, default=2, help='Even number of AB/BA comparison rounds')
-    parser.add_argument('--comparison-warmup', type=int, default=1, help='Unmeasured instances per comparison worker')
-    parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-instance post-tuning comparison limit in seconds (default: 10)')
+    parser.add_argument('--comparison-warmup', type=int, default=1, help='Unmeasured puzzles per comparison worker')
+    parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-puzzle thread-CPU limit in the comparison (default: 10)')
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0, help='Comparison timeout runtime multiplier (default: 4)')
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10, help='Comparison timing tie/near-best tolerance (default: 0.10)')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     from comparison_statistics import validate_policy
     try:
         validate_policy(args.comparison_timeout, args.comparison_timeout_penalty, args.comparison_win_tolerance)
     except ValueError as error:
         parser.error(str(error))
-    try:
-        validate_work_timeouts(args.work_timeout, args.work_watchdog)
-    except ValueError as error:
-        parser.error(str(error))
+    if not math.isfinite(args.timeout_penalty) or args.timeout_penalty < 1:
+        parser.error('timeout penalty must be finite and at least 1')
+    budget = effective_work_budget(args.work_timeout, [args.size])
+    if args.objective == WORK and args.work_watchdog <= budget:
+        parser.error(f'--work-watchdog ({args.work_watchdog:g}s) must exceed the work budget '
+                     f'({budget:g}s per puzzle)')
+    if args.main_node_limit is not None and args.main_node_limit < 0:
+        parser.error('main node limit must be non-negative')
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
-    if args.comparison_repeats < 2 or args.comparison_repeats % 2 or args.comparison_warmup < 0:
-        parser.error('comparison repeats must be positive and even; warmup nonnegative')
+    batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]
+    if args.directions > batch_size:
+        parser.error(f'--directions ({args.directions}) must not exceed the batch size ({batch_size})')
+    if args.comparison_repeats < 2 or args.comparison_repeats % 2 or args.comparison_warmup < 0 \
+            or args.comparison_count < 1:
+        parser.error('comparison repeats must be positive and even; warmup nonnegative; count positive')
     return args
 
 
-def _main_impl():
-    args = parse_args()
+def open_evaluator(args, workers, library_dir=None, groups=None):
+    return TuningEvaluator(
+        args.objective, workers=workers, max_solutions=args.max_solutions,
+        work_model=args.work_model, work_timeout=args.work_timeout,
+        work_watchdog=args.work_watchdog, cpu_timeout=args.cpu_timeout,
+        main_node_limit=args.main_node_limit, timeout_penalty=args.timeout_penalty,
+        library_dir=library_dir, groups=groups or [args.size])
+
+
+def _main_impl(argv=None):
+    args = parse_args(argv)
     if args.seed is None:
         args.seed = random.SystemRandom().getrandbits(64)
     random.seed(args.seed)
-    max_workers = min(os.cpu_count() or 1, args.max_workers)
+    max_workers = min(_available_cpus(), args.max_workers)
 
     global LOG_FILE_HANDLE
     if args.log:
@@ -1015,29 +701,52 @@ def _main_impl():
             os.makedirs(log_dir, exist_ok=True)
         LOG_FILE_HANDLE = open(args.log, "w")
 
-    log_print(f"SPSA random seed: {args.seed}")
-    configure_objective(args)
-    log_print(f"Starting SPSA optimization for size {args.size} (iterations: {args.iterations})")
-    log_print(f"Training objective: {ACTIVE_OBJECTIVE} (binary={current_binary()})")
+    database_file = args.database or database_path(args.data_dir, args.size)
+    with open_database(database_file) as database:
+        if database.group != GROUPS[args.size]:
+            raise ValueError(f"{database_file} holds group {database.group}, not {GROUPS[args.size]}")
+        identity = database_identity(database)
+        log_print(f"SPSA random seed: {args.seed}")
+        log_print(f"Starting SPSA optimization for size {args.size} (iterations: {args.iterations})")
+        log_print(f"Training data: {identity['path']} (group {identity['group']}, "
+                  f"seed {identity['seed']}, sha256 {identity['sha256'][:12]})")
+        with open_evaluator(args, max_workers, groups=[args.size]) as evaluator:
+            description = evaluator.describe()
+            log_print(f"Training objective: {args.objective} on {description['variant']} "
+                      f"(max_solutions={args.max_solutions}, budget "
+                      f"{evaluator.budget(args.size):g}s per puzzle, timeouts charged "
+                      f"x{args.timeout_penalty:g})")
+            result = run_spsa(args, evaluator, database, max_workers, identity)
 
-    datasets = load_datasets(args.size)
-    theta_final = run_spsa(args, datasets, max_workers)
+        if LOG_FILE_HANDLE:
+            LOG_FILE_HANDLE.close()
+            LOG_FILE_HANDLE = None
 
-    if LOG_FILE_HANDLE:
-        LOG_FILE_HANDLE.close()
-        LOG_FILE_HANDLE = None
+        if not args.no_compare:
+            parameters = candidate_parameters(result.theta, result.active_names)
+            try:
+                paths = run_post_tuning_comparison(args, database, identity, result.train_refs,
+                                                   parameters)
+            except Exception:
+                RUN_METADATA['comparison_status'] = 'failed'
+                save_run_metadata(result.winners, RUN_METADATA, 'Final')
+                raise
+            RUN_METADATA.update(comparison_status='complete', comparison_summaries=paths)
+            save_run_metadata(result.winners, RUN_METADATA, 'Final')
 
-    if not args.no_compare:
-        run_post_tuning_comparison(args, datasets, theta_final)
 
-
-
-def main():
+def main(argv=None):
+    global LOG_FILE_HANDLE
     try:
-        return _main_impl()
+        return _main_impl(argv)
+    except (FileNotFoundError, ValueError) as error:
+        print(f'{Path(__file__).name}: error: {error}', file=sys.stderr)
+        return 2
     finally:
-        reset_objective()
+        if LOG_FILE_HANDLE:
+            LOG_FILE_HANDLE.close()
+            LOG_FILE_HANDLE = None
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

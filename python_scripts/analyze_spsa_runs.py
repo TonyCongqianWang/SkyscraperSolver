@@ -78,7 +78,10 @@ def cohort_key(size, mode, metadata, provenance):
     # Seeds differ by design. Changes to defaults, data or optimizer settings must
     # not silently become another sample in the same statistical population.
     config_keys = ('iterations', 'lr', 'alpha', 'perturb', 'gamma', 'batch_size',
-                   'grad_clip', 'mom_clip', 'beta', 'stdin', 'enumeration_only', 'directions')
+                   'grad_clip', 'mom_clip', 'beta', 'stdin', 'enumeration_only', 'directions',
+                   'objective', 'max_solutions', 'work_timeout', 'work_watchdog', 'cpu_timeout',
+                   'main_node_limit', 'timeout_penalty')
+    # Keys missing from older sidecars read as None, so those still group together.
     config = metadata.get('config', {})
     identity = {
         'defaults': metadata.get('defaults', DEFAULTS),
@@ -145,7 +148,8 @@ def analyze_files(files, size_filter=None, alpha=0.05):
                 and not any(key.endswith(f'_S{other}') for other in (7, 8, 9) if other != size)]
         active = runs[0][2].get('active_parameters')
         if active is None and mode in ('math', 'strategy', 'all', 'effective-depth'):
-            active = get_active_param_names(mode, size)
+            # Historical runs without metadata predate FROZEN_PARAMS.
+            active = get_active_param_names(mode, size, include_frozen=True)
         if active is not None:
             keys = [key for key in keys if key in active]
         baseline = runs[0][2].get('initial_parameters') or runs[0][2].get('defaults', DEFAULTS)

@@ -56,7 +56,7 @@ class InterfaceTests(unittest.TestCase):
         cls.cli = cls.directory / ("cli.exe" if os.name == "nt" else "cli")
         # Use the repository's existing runtime-override overlay only for the
         # independent CLI reference. The shared libraries never use it.
-        from python_scripts.calibrate_work import runtime_override_source
+        from python_scripts.cli_overrides import runtime_override_source
         overrides = cls.directory / "overrides.c"
         overrides.write_text(runtime_override_source(), encoding="utf-8")
         sources = sorted((ROOT / "src").glob("*.c"))

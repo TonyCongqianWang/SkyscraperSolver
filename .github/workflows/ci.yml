@@ -59,11 +59,17 @@ jobs:
             python:
               - 'python_scripts/**'
               - 'puzzle_bank/curated/**'
+              - 'puzzle_bank/tuning_data/**'
+              - 'puzzle_bank/tuning_data_manifest.json'
+              - 'calibration/**'
               - '.github/workflows/ci.yml'
             python_interface:
               - 'src/**'
               - 'python_interface/**'
               - 'python_scripts/**'
+              - 'calibration/**'
+              - 'benchmark_sets/benchmarkSet7_easy500.txt'
+              - 'benchmark_sets/benchmarkSet8_easy50.txt'
               - 'benchmark_sets/benchmarkSet9_minimal20.txt'
               - '.github/workflows/ci.yml'
             python_solver:
@@ -84,6 +90,12 @@ jobs:
               - 'setup_and_tune.sh'
               - 'generate_spsa_datasets.sh'
               - 'python_scripts/dataset_generation/**'
+              - 'python_interface/**'
+              - 'python_scripts/*.py'
+              - 'python_scripts/puzzle_data/**'
+              - 'puzzle_bank/tuning_data/**'
+              - 'puzzle_bank/tuning_data_manifest.json'
+              - 'calibration/**'
               - '.github/workflows/ci.yml'
 
   norminette-formatting:
@@ -168,19 +180,22 @@ jobs:
 
   # Test modules are grouped in python_scripts/tests/conftest.py. The native
   # and tuning groups build the real solver, so they also run on solver-only
-  # changes; the data group (LFS puzzle banks, NumPy/Numba) only on Python
-  # changes.
+  # changes; so does the data group, whose test_puzzle_data_solver compiles the
+  # solver sources. The tuning group (interface runner tests, which need the built
+  # interface libraries) and the data group (test_puzzle_data_solver, which
+  # builds its own) use the Python interface, so both run on interface
+  # changes too.
   pytest:
     name: pytest (${{ matrix.group }})
     needs: changes
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.python == 'true' || needs.changes.outputs.native == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.python == 'true' || needs.changes.outputs.native == 'true' || needs.changes.outputs.python_interface == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         group: [native, tuning, data]
     env:
-      RUN_GROUP: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.python == 'true' || (matrix.group != 'data' && needs.changes.outputs.native == 'true') }}
+      RUN_GROUP: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.python == 'true' || needs.changes.outputs.native == 'true' || (matrix.group != 'native' && needs.changes.outputs.python_interface == 'true') }}
     steps:
       - name: Skip group without relevant changes
         if: env.RUN_GROUP != 'true'
@@ -200,6 +215,12 @@ jobs:
           if [[ "${{ matrix.group }}" == "data" ]]; then
             python -m pip install -r python_scripts/dataset_generation/requirements.txt
           fi
+          if [[ "${{ matrix.group }}" == "tuning" ]]; then
+            python -m pip install numpy
+          fi
+      - name: Build the interface libraries
+        if: env.RUN_GROUP == 'true' && matrix.group == 'tuning'
+        run: python python_interface/build.py
       - name: Stage the published v1 fixtures
         if: env.RUN_GROUP == 'true' && matrix.group == 'data'
         id: banks
@@ -225,8 +246,17 @@ jobs:
       - name: Install solver dependencies
         run: |
           if [ -f python_solver/requirements.txt ]; then pip install -r python_solver/requirements.txt; fi
+      - name: Install tuning dependencies
+        run: pip install numpy
       - name: Verify setup and tuning
         run: bash setup_and_tune.sh
+      - name: Smoke-run SPSA on the committed databases
+        # Two iterations on a 16-puzzle le7 panel: the interface, the runner,
+        # the database reader and the work objective end to end (seconds).
+        run: |
+          bash setup_and_tune.sh --size 7 --iterations 2 --batch-size 16 \
+              --directions 1 --max-workers 2 --no-compare --seed 1 \
+              --log scratch/ci_spsa_smoke.log
 
   python-interface:
     needs: changes

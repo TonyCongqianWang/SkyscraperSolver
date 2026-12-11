@@ -36,37 +36,42 @@ class ReportingTests(unittest.TestCase):
                     for name in active:
                         self.assertEqual(values[name], str(physical[name]))
 
-    def test_optimizer_excludes_frozen_parameters_and_reports_final_swa_change(self):
+    def test_optimizer_skips_fixed_range_parameters_and_reports_final_swa_change(self):
+        # FIXED_RANGE has min == max, so it is not tunable even when requested.
+        # (FROZEN_PARAMS never reach run_spsa: see test_swa_tail_keeps_...)
         parameters = [('ACTIVE_FLOAT', 0, 10, 5, float, 1),
                       ('ACTIVE_INT', 0, 10, 5, int, 1),
-                      ('FROZEN', 3, 3, 3, float, 1),
+                      ('FIXED_RANGE', 3, 3, 3, float, 1),
                       ('INACTIVE', 0, 10, 5, float, 1)]
         args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
                                   batch_size=2, iterations=3, alpha=0, gamma=0,
                                   perturb=.03, lr=.01, beta=.9, grad_clip=2.5,
-                                  mom_clip=1.5, stdin=True, enumeration_only=False)
+                                  mom_clip=1.5, max_solutions=2)
         metadata = dict(tune_mode='math')
         output = io.StringIO()
         path = self.folder / 'winner.txt'
         evaluations = []
         def loss(theta):
             evaluations.append(theta)
-            return theta[0], theta[0], (.1, 100, .2, 200)
+            return theta[0], theta[0], {'rows': 2, 'timeouts': 0, 'limits': 0}
         with patch.object(tuning, 'PARAM_METADATA', parameters), \
-             patch.object(tuning, 'project_constraints', side_effect=list), \
-             patch.object(tuning, 'get_active_param_names', return_value={'ACTIVE_FLOAT', 'ACTIVE_INT', 'FROZEN'}), \
+             patch.object(tuning, 'project_constraints',
+                          side_effect=lambda theta, movable=None: list(theta)), \
+             patch.object(tuning, 'get_active_param_names',
+                          return_value={'ACTIVE_FLOAT', 'ACTIVE_INT', 'FIXED_RANGE'}), \
              patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
              patch.object(tuning, 'build_run_metadata', return_value=metadata) as build, \
              patch.object(tuning, 'RUN_METADATA', None), \
-             patch.object(tuning, 'build_loss_evaluator', return_value=loss), redirect_stdout(output):
-            final = tuning.run_spsa(args, {'s8_train': ['clue'], 's8_val': ['other']}, 1)
+             patch.object(tuning, 'build_loss_evaluator', return_value=loss), \
+             patch.object(tuning, 'sample_training_panel', return_value={}), redirect_stdout(output):
+            final = tuning.run_spsa(args, None, None, 1).theta
             physical = tuning.get_physical_params(final)
         self.assertEqual(len(evaluations), 2 * args.iterations)
         self.assertEqual(build.call_args.args[3], {'ACTIVE_FLOAT', 'ACTIVE_INT'})
         definitions = {line.split()[1] for line in path.read_text().splitlines() if line.startswith('#define')}
         self.assertEqual(definitions, {'ACTIVE_FLOAT', 'ACTIVE_INT'})
         text = output.getvalue()
-        self.assertNotIn('FROZEN', text)
+        self.assertNotIn('FIXED_RANGE', text)
         self.assertNotIn('INACTIVE', text)
         self.assertIn('Start', text)
         self.assertIn('End', text)
@@ -78,6 +83,65 @@ class ReportingTests(unittest.TestCase):
         self.assertAlmostEqual(float(rows[0][3]), abs(physical['ACTIVE_FLOAT'] - 5), places=8)
         self.assertAlmostEqual(float(rows[1][-1]), abs(physical['ACTIVE_FLOAT'] - 5), places=8)
         self.assertIn('N/A', rows[1][1])  # One direction still cannot estimate sensitivity.
+
+    def test_swa_tail_keeps_inactive_and_frozen_parameters_out_of_the_candidate(self):
+        """After a run with an SWA tail, only active parameters are sent, and
+        every other coordinate is bit-identical to the start."""
+        from param_metadata import FROZEN_PARAMS, PARAM_METADATA
+        # strategy pairs active PRUNE_MIN_ENTROPY_*_P25 with frozen *_MAX_ENTROPY_P25.
+        args = argparse.Namespace(size=8, tune_mode='strategy', seed=7, log=None,
+                                  batch_size=8, iterations=12, alpha=0.0, gamma=0.0,
+                                  perturb=0.03, lr=0.05, beta=0.9, grad_clip=2.5,
+                                  mom_clip=1.5, max_solutions=2, directions=2)
+        start = tuning.get_default_theta()
+        names = [row[0] for row in PARAM_METADATA]
+        sent = []
+
+        def build(evaluator, panel, group, objective, max_solutions, active_names):
+            def loss(theta):
+                parameters = tuning.candidate_parameters(theta, active_names)
+                sent.append(parameters)
+                # A loss that moves every active coordinate, constraint pairs included.
+                value = sum((x - 0.3) ** 2 for x in theta)
+                return value, value, {'rows': 1, 'timeouts': 0, 'limits': 0}
+            return loss
+
+        path = self.folder / 'swa.txt'
+        with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
+             patch.object(tuning, 'RUN_METADATA', None), \
+             patch.object(tuning, 'build_loss_evaluator', side_effect=build), \
+             patch.object(tuning, 'sample_training_panel', return_value={}), \
+             patch.object(tuning.random, 'random', tuning.random.Random(7).random), \
+             redirect_stdout(io.StringIO()) as output:
+            result = tuning.run_spsa(args, None, None, 1)
+        self.assertIn('Stochastic Weight Average (SWA) over the last 10', output.getvalue())
+        active = result.active_names
+        self.assertFalse(active & FROZEN_PARAMS)
+        moved = [n for n, x, s in zip(names, result.theta, start) if x != s]
+        self.assertTrue(moved)
+        self.assertTrue(set(moved) <= active)
+        for name, value, initial in zip(names, result.theta, start):
+            if name not in active:
+                self.assertEqual(value.hex(), float(initial).hex(), name)
+        candidate = tuning.candidate_parameters(result.theta, active)
+        self.assertEqual(set(candidate), active)
+        self.assertFalse(set(candidate) & FROZEN_PARAMS)
+        self.assertTrue(all(set(parameters) == active for parameters in sent))
+
+    def test_projection_moves_only_movable_coordinates(self):
+        from param_metadata import PARAM_METADATA, to_unit
+        index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+        low, high = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50', 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        i, j = index[low], index[high]
+        theta = tuning.get_default_theta()
+        theta[i] = to_unit(low, 0.9)
+        theta[j] = to_unit(high, 0.5)
+        both = tuning.project_constraints(theta)
+        self.assertNotEqual(both[j], theta[j])
+        only_low = tuning.project_constraints(theta, {i})
+        self.assertEqual(only_low[j], theta[j])
+        self.assertAlmostEqual(tuning.get_physical_params(only_low)[low], 0.55)
+        self.assertEqual(tuning.project_constraints(theta, set()), theta)
 
     def test_absolute_change_is_unsigned_and_uses_physical_units(self):
         active = {'WEIGHT_TOTAL_SCALE_S8', 'SEL_POWER_CELL_S8'}

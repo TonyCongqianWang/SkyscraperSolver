@@ -1,136 +1,29 @@
-"""Smoke tests for the work-calibration fit; no external dependencies."""
-import importlib.util
+"""Tests of the work-calibration fit, configurations, schedules and journal.
+
+Nothing here runs the solver; test_work_calibration_interface covers the
+measurement on the real interface.
+"""
 import json
 from pathlib import Path
-import unittest
-import tempfile
 import sys
-import os
-import subprocess
+import tempfile
 from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
 
-SCRIPT = Path(__file__).resolve().parents[1] / "calibrate_work.py"
-spec = importlib.util.spec_from_file_location("calibrate_work", SCRIPT)
-calibration = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(calibration)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import calibrate_work as calibration
+
+
+def fake_blocks(per_block=1, sizes=(7, 8, 9), count=2):
+    puzzles = [{"database": f"g{size}", "size": size, "square": i, "mask": i % 3,
+                "index": i, "identity": f"g{size}:{i}:{i % 3}",
+                "square_key": f"g{size}:{i}"}
+               for size in sizes for i in range(count)]
+    return puzzles, calibration.make_blocks(puzzles, per_block)
 
 
 class CalibrationModelTests(unittest.TestCase):
-    def test_compiled_modes_preserve_determinism(self):
-        puzzles = calibration.read_puzzles(
-            ["puzzle_bank/spsa_datasets/size8_train.txt"], 1)
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            variant = {"name": "baseline", "parameters": {}}
-            instrumented, _ = calibration.build(
-                directory, variant, True, "gcc", [])
-            native, _ = calibration.build(
-                directory, variant, False, "gcc", [])
-            first = calibration.execute(instrumented, puzzles[0], 1, 30)
-            second = calibration.execute(instrumented, puzzles[0], 1, 30)
-            ordinary = calibration.execute(native, puzzles[0], 1, 30)
-            self.assertEqual(first[1:], second[1:])
-            self.assertEqual(first[1:3], ordinary[1:3])
-            self.assertIsNotNone(first[3])
-            self.assertIsNone(ordinary[3])
-            self.assertEqual(calibration.SCHEMA, "v1")
-            self.assertEqual(len(calibration.COUNTER_NAMES), 48)
-            counts = first[3]
-            self.assertGreater(counts["constraint_check_call"], 0)
-            self.assertGreaterEqual(
-                counts["constraint_check_cell"],
-                counts["constraint_check_call"])
-            # An attempt removes at most one candidate; an assignment removes
-            # at most size - 1 from its cell and from each of its two lines.
-            self.assertGreater(counts["domain_invalidation_attempt"], 0)
-            self.assertLessEqual(
-                counts["domain_invalidation"],
-                counts["domain_invalidation_attempt"]
-                + 3 * (puzzles[0]["size"] - 1) * counts["assignment"])
-            self.assertEqual(
-                counts["index_copy_pair"],
-                counts["index_copy_call"] * puzzles[0]["size"])
-            # Line-support setup writes one position set per height.
-            self.assertEqual(
-                counts["dp_init_write"],
-                counts["dp_init_call"] * puzzles[0]["size"])
-
-    def test_shared_cpu_clock_and_micro_clock(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            probe = directory / "clock_probe.c"
-            probe.write_text(
-                '#include "search_timeout.h"\n'
-                'unsigned long long work_micro_now(void);\n'
-                'int main(void) {\n'
-                '    unsigned long long first, last, micro;\n'
-                '    if (!search_timeout_cpu_nanoseconds(&first)) return 1;\n'
-                '    micro = work_micro_now();\n'
-                '    if (!search_timeout_cpu_nanoseconds(&last)) return 2;\n'
-                '    if (micro < first || micro > last) return 3;\n'
-                '    if (search_timeout_cpu_seconds() < 0.0) return 4;\n'
-                '    return 0;\n'
-                '}\n', encoding="utf-8")
-            src = calibration.ROOT / "src"
-            binary = directory / ("clock_probe.exe" if os.name == "nt" else "clock_probe")
-            subprocess.run(
-                ["gcc", "-Wall", "-Wextra", "-Werror", "-O2",
-                 "-DWORK_INSTRUMENTED", "-DWORK_MICRO_TIMING", "-I", str(src),
-                 str(probe), str(src / "search_timeout_clock.c"),
-                 str(src / "work_instrumentation_micro_clock.c"), "-o", str(binary)],
-                check=True, capture_output=True, text=True)
-            subprocess.run([str(binary)], check=True, timeout=10)
-
-    def test_checkpoint_compiled_parity(self):
-        puzzles = calibration.read_puzzles(
-            ["puzzle_bank/spsa_datasets/size8_train.txt"], 1)
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            variant = {"name": "checkpoint", "parameters": {}}
-            plain, _ = calibration.build(directory, variant, True, "gcc", [])
-            timed, _ = calibration.build(directory, variant, True, "gcc",
-                                         ["-DWORK_MICRO_TIMING"])
-            native, _ = calibration.build(directory, variant, False, "gcc", [])
-            env = calibration.checkpoint_environment(None, checkpoint=1)
-            a = calibration.execute(plain, puzzles[0], 1, 30, env=env,
-                                    return_status=True)
-            b = calibration.execute(timed, puzzles[0], 1, 30, env=env,
-                                    include_micro=True, return_status=True)
-            n = calibration.execute(native, puzzles[0], 1, 30, env=env,
-                                    return_status=True)
-            self.assertEqual(a[1:4], b[1:4])
-            self.assertEqual(a[-1], b[-1])
-            self.assertEqual(a[-1], n[-1])
-            self.assertEqual(a[1:3], n[1:3])
-            leader = calibration.execute(
-                timed, puzzles[0], 1, 30, include_micro=True,
-                env=calibration.checkpoint_environment(None, cpu_limit=1e-9),
-                return_status=True)
-            if not leader[-1]["complete"]:
-                replay = calibration.execute(
-                    plain, puzzles[0], 1, 30,
-                    env=calibration.checkpoint_environment(
-                        None, checkpoint=leader[-1]["main_nodes"]),
-                    return_status=True)
-                self.assertEqual(leader[1:4], replay[1:4])
-                self.assertEqual(leader[-1], replay[-1])
-
-    def test_checkpoint_replay_uses_leader_limit(self):
-        counts = dict.fromkeys(calibration.COUNTER_NAMES, 1)
-        status = {"complete": False, "main_nodes": 5}
-        calls = []
-        def run(kind, repeat, binary, include_micro=False,
-                cpu_limit=None, checkpoint=None):
-            calls.append((kind, cpu_limit, checkpoint))
-            result = (0.01, 0, 12, None if kind == "native" else counts)
-            return result + (([],) if include_micro else ()) + (status,)
-        _, _, _, _, result = calibration.measure_checkpoint_observation(
-            run, "plain", "native", "timed", 1, 2, 5)
-        self.assertEqual(result, status)
-        self.assertEqual(calls, [("micro", 5, None), ("instrumented", None, 5),
-                                 ("native", None, 5), ("native", None, 5)])
-
     def test_partial_rows_excluded_from_ranking(self):
         model = {"intercept_seconds": 0.0, "seconds_per_count": {"setup_cell": 1}}
         rows = [dict(size=9, dataset="x", line=1, configuration=str(i),
@@ -139,115 +32,6 @@ class CalibrationModelTests(unittest.TestCase):
         result = calibration.diagnostics(rows, model)
         self.assertEqual(result["partial_samples"], 1)
         self.assertEqual(result["ranking_pairs"], 0)
-
-    def test_unresolved_assignment_saves_all_reports_and_still_validates(self):
-        from work_micro_probe import run_verification
-        with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
-            output = folder / "work_calibration.json"
-            puzzles = [{
-                "size": 8, "identity": f"p{i}", "dataset": "dummy.txt",
-                "dataset_sha256": "abcdef", "line": i + 1,
-                "clue": "fake", "grid": [],
-            } for i in range(2)]
-            counts = dict.fromkeys(calibration.COUNTER_NAMES, 1)
-            fit = {
-                "intercept_seconds": 0.01,
-                "seconds_per_count": {
-                    "assignment+constraint_check_call": 0.0001},
-                "ridge_alpha": 0.0, "contrast_weight": 0.0,
-                "collinearity": {
-                    "groups": [{
-                        "name": "assignment+constraint_check_call",
-                        "members": ["assignment", "constraint_check_call"],
-                        "aggregation": "sum_raw_counts",
-                    }],
-                    "correlation_threshold": 0.995,
-                    "dependency_tolerance": 1e-3,
-                    "method": "test", "merge_events": [],
-                    "correlated_pairs": [], "constant_counters": [],
-                    "constant_merged_groups": [], "rank_before": {},
-                    "rank_after": {}, "cost_assumption": "provisional",
-                },
-            }
-            fits = {"all": {
-                "status": "fitted", "coefficients": fit,
-                "validation": {"samples": 1, "mae_seconds": 0.01}}}
-            controlled = {"rounds": 3, "sections": {}, "raw_measurements": [
-                {"kind": "individual", "counter": "constraint_check_call",
-                 "round": i, "units": 1000, "cpu_seconds": 0.001}
-                for i in range(3)]}
-
-            def fake_execute(binary, puzzle, mode, timeout,
-                             include_micro=False, env=None, return_status=False):
-                result = (0.01, 1, 3,
-                          counts if str(binary) == "instrumented" else None)
-                return result + ({"complete": True, "main_nodes": 2},) if return_status else result
-
-            def fake_verify(model_path, collinearity_path, micro_path, **kwargs):
-                self.assertEqual(kwargs["unresolved_groups"],
-                                 ["assignment+constraint_check_call"])
-                self.assertTrue(kwargs["diagnostic_model"]["diagnostic_projection"])
-                self.assertEqual(kwargs["diagnostic_model"][
-                    "seconds_per_count"]["assignment"], 0.0001)
-                report = {
-                    "status": "completed_with_unresolved_allocation",
-                    "split_verification": {"unresolved_splits": 1},
-                }
-                Path(micro_path).write_text(json.dumps(report))
-                return report
-
-            argv = ["calibrate_work.py", "--dataset", "dummy.txt",
-                    "--puzzles-per-size", "2", "--native-repeats", "2",
-                    "--no-perturb",
-                    "--no-section-timing", "--micro-repeats", "1000",
-                    "--micro-rounds", "3", "--seed", "1234",
-                    "--output", str(output)]
-            with patch.object(sys, "argv", argv), \
-                 patch.object(calibration, "read_puzzles", return_value=puzzles), \
-                 patch.object(calibration, "variants", return_value=[
-                     {"name": "baseline", "parameters": {}}]), \
-                 patch.object(calibration, "applicable", return_value=True), \
-                 patch.object(calibration, "build",
-                              side_effect=lambda *args: (
-                                  Path("instrumented" if args[2] else "native"), [])), \
-                 patch.object(calibration, "execute", side_effect=fake_execute), \
-                 patch.object(calibration, "split",
-                              side_effect=lambda rows, *args: (rows[:1], rows[1:])), \
-                 patch.object(calibration, "fit_four_models",
-                              return_value=(fits, {})), \
-                 patch.object(calibration, "predict", return_value=0.01), \
-                 patch.object(calibration, "diagnostics",
-                              return_value={"samples": 1}), \
-                 patch("work_micro_probe.controlled_microbench",
-                       return_value=controlled), \
-                 patch("work_micro_probe.run_verification",
-                       side_effect=fake_verify) as verify:
-                calibration.main()
-
-            verify.assert_called_once()
-            for path in (output, output.with_suffix(".raw.jsonl"),
-                         output.with_suffix(".model.json"),
-                         output.with_suffix(".collinearity.json"),
-                         output.with_suffix(".micro.json")):
-                self.assertTrue(path.exists(), str(path))
-            detail = json.loads(output.read_text())
-            self.assertEqual(detail["status"], "partial")
-            self.assertEqual(detail["micro_verification_status"],
-                             "completed_with_unresolved_allocation")
-            self.assertEqual(len(detail["samples"]), 2)
-            self.assertEqual(detail["provenance"]["instrumented_repeats"], 0.5)
-            self.assertEqual(detail["provenance"]["effective_instrumented_repeats"], 1)
-            self.assertTrue(all(row["counter_source"] == "instrumented"
-                                for row in detail["samples"]))
-            self.assertIsNone(detail["samples"][0]["predictions_seconds"][
-                "pooled_allocated"])
-            self.assertIn("assignment", detail["warnings"][0])
-            model = json.loads(output.with_suffix(".model.json").read_text())
-            self.assertFalse(model["usable_for_tuning"])
-            self.assertIsNone(model["seconds_per_count"]["assignment"])
-            self.assertEqual(len(output.with_suffix(".raw.jsonl").
-                                 read_text().splitlines()), 6)
 
     def test_work_counter_names_describe_current_operations(self):
         from tuning_work_runtime import DEFAULT_MODEL
@@ -276,70 +60,6 @@ class CalibrationModelTests(unittest.TestCase):
         if "averaged_calibration_seeds" in json.loads(DEFAULT_MODEL.read_text()):
             with self.assertRaisesRegex(ValueError, "averaged work model"):
                 refresh(SimpleNamespace(micro_only=DEFAULT_MODEL))
-
-    def test_resume_reuses_partial_puzzle_and_rejects_incompatible_runs(self):
-        puzzles = calibration.read_puzzles(
-            ["puzzle_bank/spsa_datasets/size8_train.txt"], 1, seed=42)
-        puzzle = puzzles[0]
-        variant = {"name": "baseline", "parameters": {}}
-        counts = {name: 0 for name in calibration.COUNTER_NAMES}
-        event = {
-            "configuration": variant["name"],
-            "parameters": variant["parameters"],
-            "dataset": puzzle["dataset"],
-            "dataset_sha256": puzzle["dataset_sha256"],
-            "line": puzzle["line"], "identity": puzzle["identity"],
-            "size": puzzle["size"], "max_solutions": 1,
-            "run_type": "instrumented", "instrumented": True,
-            "run_index": 0, "elapsed_seconds": 0.002,
-            "solutions": 1, "nodes": 4, "counters": counts,
-        }
-        with tempfile.TemporaryDirectory() as temp:
-            journal = Path(temp) / "measurements.raw.jsonl"
-            journal.write_text(json.dumps(event) + "\n", encoding="utf-8")
-            found = calibration.load_completed_runs(
-                journal, puzzles, [variant], None, 9, 3, True)
-            key = calibration._raw_run_key("baseline", puzzle,
-                                           "instrumented", 0)
-            self.assertEqual(found[key], event)
-            self.assertEqual(calibration._outcome_from_raw(event),
-                             (0.002, 1, 4, counts))
-            # A partial puzzle is valid. Exact duplicate invocations,
-            # changed datasets and counter schemas are not.
-            journal.write_text(json.dumps(event) + "\n" +
-                               json.dumps(event) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "duplicate"):
-                calibration.load_completed_runs(
-                    journal, puzzles, [variant], None, 9, 3, True)
-            changed = dict(event, dataset_sha256="incorrect")
-            journal.write_text(json.dumps(changed) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "mismatched"):
-                calibration.load_completed_runs(
-                    journal, puzzles, [variant], None, 9, 3, True)
-            changed = dict(event, counters={"setup_cell": 1})
-            journal.write_text(json.dumps(changed) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "schema"):
-                calibration.load_completed_runs(
-                    journal, puzzles, [variant], None, 9, 3, True)
-
-    def test_journal_build_identity_bound_and_legacy_migration(self):
-        identity = {"version": 1, "git_commit": "current",
-                    "source_sha256": "abc", "compiler": "gcc"}
-        with tempfile.TemporaryDirectory() as temp:
-            journal = Path(temp) / "measurements.raw.jsonl"
-            journal.write_text("legacy record\n", encoding="utf-8")
-            with self.assertWarnsRegex(RuntimeWarning, "assuming existing measurements"):
-                calibration.bind_journal_build(journal, identity, resume=True)
-            self.assertEqual(journal.read_text(), "legacy record\n")
-            calibration.bind_journal_build(journal, identity, resume=True)
-            for changed in (dict(identity, git_commit="different"),
-                            dict(identity, source_sha256="changed"),
-                            dict(identity, compiler="clang")):
-                with self.assertRaisesRegex(ValueError, "build mismatch"):
-                    calibration.bind_journal_build(journal, changed, resume=True)
-            calibration.bind_journal_build(journal, identity, resume=False)
-            self.assertEqual(json.loads(journal.with_suffix(".build.json").read_text()),
-                             identity)
 
     def test_nonnegative_fit(self):
         samples = []
@@ -446,242 +166,10 @@ class CalibrationModelTests(unittest.TestCase):
         self.assertFalse(train_ids & val_ids)
         self.assertEqual(len(val_ids), 3)
 
-    def test_default_dataset_targets(self):
-        self.assertEqual(
-            calibration.DEFAULT_DATASETS,
-            ("puzzle_bank/spsa_datasets/le7_train.txt",
-             "puzzle_bank/spsa_datasets/size8_train.txt",
-             "puzzle_bank/spsa_datasets/size9_train.txt"))
-        for path in calibration.DEFAULT_DATASETS:
-            self.assertTrue((calibration.ROOT / path).is_file(), path)
-        self.assertEqual(calibration.puzzle_mode({"size": 7}, None), 0)
-        self.assertEqual(calibration.puzzle_mode({"size": 8}, None), 1)
-        self.assertEqual(calibration.puzzle_mode({"size": 9}, None), 1)
-
-    def test_dataset_sampling_on_real_puzzle_slices(self):
-        """Sample from slices of the default datasets.
-
-        Hashing and canonicalising the full training files took over 30s;
-        the sampling properties do not depend on file length.
-        """
-        per_size, limit = 96, 32
-        (calibration.ROOT / "scratch").mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(
-                dir=calibration.ROOT / "scratch") as directory:
-            paths = []
-            for path in calibration.DEFAULT_DATASETS:
-                kept = []
-                with open(calibration.ROOT / path, encoding="utf-8") as stream:
-                    for line in stream:
-                        clue = line.strip().strip('"').split('"')[0]
-                        if len(clue.split()) >= 28:
-                            kept.append(line)
-                        if len(kept) == per_size:
-                            break
-                target = Path(directory) / Path(path).name
-                target.write_text("".join(kept), encoding="utf-8")
-                paths.append(str(target))
-            puzzles = calibration.read_puzzles(paths, limit)
-            self.assertEqual({n: sum(p["size"] == n for p in puzzles)
-                              for n in (7, 8, 9)}, {7: limit, 8: limit, 9: limit})
-            self.assertEqual(len({p["identity"] for p in puzzles}), 3 * limit)
-            self.assertTrue(all(p["dataset"].startswith("scratch/")
-                                for p in puzzles))
-            self.assertEqual(puzzles, calibration.read_puzzles(paths, limit))
-            self.assertNotEqual(
-                [p["identity"] for p in puzzles],
-                [p["identity"] for p in calibration.read_puzzles(
-                    paths, limit, seed=73)])
-
-    def test_default_workload_doubles_distinct_evaluations(self):
-        sizes = {7: 6000, 8: 6000, 9: 6000}
-        plan = calibration.calibration_workload_plan(
-            sizes, perturb=True, native_repeats=2,
-            instrumented_repeats=0.5, section_timing=True)
-        self.assertEqual(plan["distinct_puzzles"], 18000)
-        self.assertEqual(plan["configurations_per_puzzle"], 2)
-        self.assertEqual(plan["puzzle_configuration_evaluations"], 36000)
-        self.assertEqual(plan["native_solver_executions"], 72000)
-        self.assertEqual(plan["instrumented_solver_executions"], 18000)
-        self.assertEqual(plan["section_timing_solver_executions"], 18000)
-        self.assertEqual(plan["total_solver_executions"], 108000)
-        for rate, expected in ((0, 18000), (0.25, 18000), (1, 36000),
-                               (1.5, 54000), (2, 72000)):
-            plan = calibration.calibration_workload_plan(
-                sizes, True, 2, rate, True)
-            self.assertEqual(plan["instrumented_solver_executions"], expected)
-            self.assertEqual(plan["section_timing_solver_executions"], 18000)
-        for rate in (0, 0.5, 1):
-            plan = calibration.calibration_workload_plan(
-                {8: 2}, False, 2, rate, False)
-            self.assertEqual(plan["total_solver_executions"], 6)
-        for rate in (-1, float("nan"), float("inf")):
-            with self.assertRaises(ValueError):
-                calibration.calibration_workload_plan(sizes, True, 2, rate, True)
-
-    def test_paired_section_schedule_is_seeded_and_order_independent(self):
-        puzzles = [{"size": size, "identity": f"{size}-{i}",
-                    "dataset": f"size{size}", "line": i}
-                   for size in (7, 8, 9) for i in range(5)]
-        configs = [{"name": p["identity"] + sign, "puzzle_identity": p["identity"]}
-                   for p in puzzles for sign in ("_plus", "_minus")]
-        sections = calibration.section_timing_schedule
-        schedule = calibration.instrumented_repeat_schedule
-        timed = sections(puzzles, configs, True, 42)
-        self.assertEqual(len(timed), 15)
-        self.assertEqual(timed, sections(
-            list(reversed(puzzles)), list(reversed(configs)), True, 42))
-        self.assertNotEqual(timed, sections(puzzles, configs, True, 43))
-        for p in puzzles:
-            self.assertEqual(sum(key[1:] == (p["dataset"], p["line"])
-                                 for key in timed), 1)
-        for rate, per_size in ((0, 5), (0.25, 5), (0.5, 5), (1, 10),
-                               (1.5, 15), (2, 20)):
-            chosen = schedule(puzzles, configs, rate, True, 42)
-            self.assertEqual(chosen, schedule(
-                list(reversed(puzzles)), list(reversed(configs)), rate, True, 42))
-            for size in (7, 8, 9):
-                self.assertEqual(sum(n for key, n in chosen.items()
-                                     if key[1] == f"size{size}"), per_size)
-            self.assertTrue(all(n or key in timed for key, n in chosen.items()))
-            if rate <= 0.5:
-                self.assertTrue(all(n == int(key not in timed)
-                                    for key, n in chosen.items()))
-        self.assertEqual(set(schedule(puzzles, configs, 0, False, 42).values()), {1})
-        self.assertFalse(sections(puzzles, configs, False, 42))
-        singles = configs[::2]
-        self.assertEqual(len(sections(puzzles, singles, True, 42)), 9)
-        self.assertEqual(sum(schedule(puzzles, singles, 0.5, True, 42).values()), 9)
-
-    def test_section_timed_counters_authoritative_and_parity_optional(self):
-        counts = dict.fromkeys(calibration.COUNTER_NAMES, 1)
-        calls = []
-
-        def run(kind, repeat, binary, include_micro=False):
-            calls.append((kind, repeat))
-            if kind == "micro":
-                self.assertTrue(include_micro)
-                return (9.0, 1, 3, counts, ["section"])
-            if kind == "instrumented":
-                return (7.0, 1, 3, dict(counts))
-            return (0.01, 1, 3, None)
-
-        for repeats in (0, 1, 2):
-            calls.clear()
-            first, times, plain, sections = calibration.measure_observation(
-                run, "plain", "native", "timed", repeats, 2)
-            self.assertIs(first[3], counts)
-            self.assertEqual(first[0], 9.0)
-            self.assertEqual(times, [0.01, 0.01])
-            self.assertEqual(len(plain), repeats)
-            self.assertEqual(sections, ["section"])
-            self.assertEqual(calls, [("micro", 0)] +
-                             [("instrumented", i) for i in range(repeats)] +
-                             [("native", 0), ("native", 1)])
-        first, times, plain, sections = calibration.measure_observation(
-            run, "plain", "native", None, 1, 2)
-        self.assertEqual(first[3], counts)
-        self.assertEqual(len(plain), 1)
-        self.assertEqual(sections, [])
-
-        def mismatch(kind, repeat, binary, include_micro=False):
-            if kind == "instrumented":
-                return (7.0, 1, 3, dict(counts, assignment=2))
-            return run(kind, repeat, binary, include_micro)
-
-        with self.assertRaisesRegex(RuntimeError, "parity mismatch"):
-            calibration.measure_observation(
-                mismatch, "plain", "native", "timed", 1, 2)
-
-        def missing(kind, repeat, binary, include_micro=False):
-            return (9.0, 1, 3, None, [])
-
-        with self.assertRaisesRegex(RuntimeError, "missing work counters"):
-            calibration.measure_observation(
-                missing, None, "native", "timed", 0, 2)
-
-    def test_fractional_journal_rejects_unscheduled_runs_and_changed_plan(self):
-        puzzles = [{"size": 8, "identity": f"p{i}", "dataset": "dummy.txt",
-                    "dataset_sha256": "abc", "line": i} for i in range(4)]
-        variants = [{"name": p["identity"], "puzzle_identity": p["identity"],
-                     "parameters": {}} for p in puzzles]
-        schedule = calibration.instrumented_repeat_schedule(
-            puzzles, variants, 0.5, True, 42)
-        run_plan = calibration.calibration_run_plan(42, 2, 0.5, True)
-        counts = dict.fromkeys(calibration.COUNTER_NAMES, 0)
-
-        def event(p, kind):
-            value = {"configuration": p["identity"], "parameters": {},
-                     "dataset": p["dataset"], "dataset_sha256": "abc",
-                     "line": p["line"], "identity": p["identity"], "size": 8,
-                     "max_solutions": 1, "run_type": kind, "run_index": 0,
-                     "elapsed_seconds": 0.01, "solutions": 1, "nodes": 3,
-                     "counters": counts, "run_plan": run_plan}
-            if kind == "micro":
-                value["micro_sections"] = []
-            return value
-
-        chosen = next(p for p in puzzles if schedule[
-            (p["identity"], p["dataset"], p["line"])])
-        skipped = next(p for p in puzzles if not schedule[
-            (p["identity"], p["dataset"], p["line"])])
-        with tempfile.TemporaryDirectory() as temp:
-            journal = Path(temp) / "measurements.raw.jsonl"
-
-            def write(*events):
-                journal.write_text("".join(json.dumps(e) + "\n" for e in events))
-
-            def load(rate=0.5, seed=42):
-                return calibration.load_completed_runs(
-                    journal, puzzles, variants, None, 2, rate, True, seed)
-
-            write(event(chosen, "instrumented"), event(skipped, "micro"))
-            self.assertEqual(len(load()), 2)
-            with self.assertRaisesRegex(ValueError, "run plan"):
-                load(rate=1)
-            with self.assertRaisesRegex(ValueError, "run plan"):
-                load(seed=43)
-            write(event(skipped, "instrumented"))
-            with self.assertRaisesRegex(ValueError, "mismatched"):
-                load()
-            write(event(chosen, "micro"))
-            with self.assertRaisesRegex(ValueError, "mismatched"):
-                load()
-            old_plan = dict(run_plan, parity_sampling="seeded_size_stratified_hash_v1")
-            write(dict(event(chosen, "instrumented"), run_plan=old_plan))
-            with self.assertRaisesRegex(ValueError, "run plan"):
-                load()
-
-    def test_one_ellipsoid_pair_per_puzzle_perturbs_all_spsa_parameters(self):
-        from param_metadata import PARAM_METADATA, get_active_param_names
-        puzzles = [{"size": size, "identity": f"puzzle-{size}-{i}"}
-                   for size in (7, 8, 9) for i in range(2)]
-        configs = calibration.variants(puzzles, True, seed=1234)
-        self.assertEqual(len(configs), len(puzzles) * 2)
-        self.assertEqual(configs, calibration.variants(puzzles, True, seed=1234))
-        self.assertNotEqual(configs, calibration.variants(puzzles, True, seed=4321))
-        for i, puzzle in enumerate(puzzles):
-            left, right = configs[2*i:2*i+2]
-            self.assertEqual(left["puzzle_identity"], puzzle["identity"])
-            self.assertEqual(right["puzzle_identity"], puzzle["identity"])
-            active = get_active_param_names("all", puzzle["size"])
-            self.assertEqual(set(left["parameters"]), active)
-            self.assertEqual(set(right["parameters"]), active)
-            self.assertNotEqual(left["parameters"], right["parameters"])
-            for variant in (left, right):
-                self.assertTrue(calibration.applicable(variant, puzzle))
-                for name, low, high, *_ in PARAM_METADATA:
-                    if name in active:
-                        self.assertGreaterEqual(variant["parameters"][name], low)
-                        self.assertLessEqual(variant["parameters"][name], high)
-            self.assertFalse(calibration.applicable(
-                left, puzzles[(i + 1) % len(puzzles)]))
-        self.assertEqual(len(calibration.variants(puzzles, False, seed=1234)),
-                         len(puzzles))
-
     def test_runtime_overlay_covers_every_spsa_parameter(self):
+        from cli_overrides import runtime_override_source
         from param_metadata import PARAM_METADATA, PARAMETER_MAPPING
-        code = calibration.runtime_override_source()
+        code = runtime_override_source()
         self.assertEqual(code.count(" = getenv("), len(PARAM_METADATA))
         for name, *_ in PARAM_METADATA:
             self.assertIn(f'getenv("{name}")', code)
@@ -753,6 +241,322 @@ class CalibrationModelTests(unittest.TestCase):
         metrics = calibration.diagnostics(rows, coefficients)
         self.assertEqual(metrics["ranking_pairs"], 1)
         self.assertEqual(metrics["ranking_accuracy"], 1.0)
+
+    def test_blocks_group_same_size_puzzles_in_sample_order(self):
+        puzzles, blocks = fake_blocks(per_block=3, sizes=(7, 9), count=7)
+        self.assertEqual([b["name"] for b in blocks],
+                         ["s7_b00000", "s7_b00001", "s7_b00002",
+                          "s9_b00000", "s9_b00001", "s9_b00002"])
+        self.assertEqual([len(b["puzzles"]) for b in blocks], [3, 3, 1, 3, 3, 1])
+        self.assertEqual([p for b in blocks for p in b["puzzles"]], puzzles)
+        with self.assertRaises(ValueError):
+            calibration.make_blocks(puzzles, 0)
+
+    def test_one_ellipsoid_pair_per_block_perturbs_all_active_parameters(self):
+        from param_metadata import FROZEN_PARAMS, PARAM_METADATA, get_active_param_names
+        _, blocks = fake_blocks()
+        configs = calibration.variants(blocks, True, seed=1234)
+        self.assertEqual(len(configs), len(blocks) * 2)
+        self.assertEqual(configs, calibration.variants(blocks, True, seed=1234))
+        self.assertNotEqual(configs, calibration.variants(blocks, True, seed=4321))
+        rows = {row[0]: row for row in PARAM_METADATA}
+        for i, block in enumerate(blocks):
+            plus, minus = configs[2 * i:2 * i + 2]
+            self.assertEqual((plus["block"], minus["block"]), (block["name"],) * 2)
+            self.assertEqual((plus["name"], minus["name"]),
+                             (block["name"] + "_plus", block["name"] + "_minus"))
+            active = get_active_param_names("all", block["size"])
+            self.assertFalse(active & FROZEN_PARAMS)
+            for variant in (plus, minus):
+                self.assertEqual(set(variant["parameters"]), active)
+                for name, value in variant["parameters"].items():
+                    _, low, high, _, kind, _ = rows[name]
+                    self.assertTrue(low <= value <= high, name)
+                    self.assertIs(type(value), kind, name)
+            self.assertNotEqual(plus["parameters"], minus["parameters"])
+        baseline = calibration.variants(blocks, False, seed=1234)
+        self.assertEqual([c["parameters"] for c in baseline], [{}] * len(blocks))
+
+    def test_antithetic_pair_is_symmetric_in_tuning_coordinates(self):
+        from param_metadata import to_unit
+        _, blocks = fake_blocks(sizes=(9,), count=1)
+        plus, minus = calibration.variants(blocks, True, seed=7)
+        default = dict(zip((row[0] for row in calibration.PARAM_METADATA),
+                           calibration.default_theta()))
+        symmetric = 0
+        for name in plus["parameters"]:
+            up = to_unit(name, plus["parameters"][name]) - default[name]
+            down = default[name] - to_unit(name, minus["parameters"][name])
+            if 0.02 < default[name] < 0.98 and abs(up) < 0.01:
+                symmetric += abs(up - down) < 1e-6
+        self.assertGreater(symmetric, 10)
+
+    def test_section_timing_takes_one_member_of_each_pair(self):
+        _, blocks = fake_blocks(count=5)
+        configs = calibration.variants(blocks, True, seed=3)
+        timed = calibration.section_timing_schedule(blocks, configs, True, 3)
+        self.assertEqual(len(timed), len(blocks))
+        for block in blocks:
+            self.assertEqual(len({block["name"] + "_plus", block["name"] + "_minus"} & timed), 1)
+        self.assertEqual(timed, calibration.section_timing_schedule(
+            list(reversed(blocks)), list(reversed(configs)), True, 3))
+        self.assertNotEqual(timed, calibration.section_timing_schedule(blocks, configs, True, 4))
+        self.assertEqual(calibration.section_timing_schedule(blocks, configs, False, 3), set())
+        singles = calibration.variants(blocks, False, seed=3)
+        timed = calibration.section_timing_schedule(blocks, singles, True, 3)
+        for size in (7, 8, 9):
+            self.assertEqual(sum(name.startswith(f"s{size}_") for name in timed), 3)
+
+    def test_workload_plan_counts_rows(self):
+        _, blocks = fake_blocks(per_block=2, count=4)
+        configs = calibration.variants(blocks, True, seed=3)
+        timed = calibration.section_timing_schedule(blocks, configs, True, 3)
+        plan = calibration.calibration_workload_plan(blocks, configs, 2, timed)
+        self.assertEqual(plan["distinct_puzzles"], 12)
+        self.assertEqual(plan["configuration_pairs"], 6)
+        self.assertEqual(plan["puzzle_configuration_evaluations"], 24)
+        self.assertEqual(plan["counter_rows_work_tunable"], 12)
+        self.assertEqual(plan["counter_rows_work_timing_tunable"], 12)
+        self.assertEqual(plan["native_timed_rows"], 48)
+        self.assertEqual(plan["native_primer_calls_at_most"], 24)
+        self.assertEqual(plan["puzzles_by_size"], {"7": 4, "8": 4, "9": 4})
+
+    def test_journal_rejects_events_outside_the_workload(self):
+        _, blocks = fake_blocks()
+        configs = calibration.variants(blocks, True, seed=3)
+        timed = calibration.section_timing_schedule(blocks, configs, True, 3)
+        block, config = blocks[0], configs[0]
+        puzzle = block["puzzles"][0]
+        kind = "micro" if config["name"] in timed else "work"
+
+        def event(**changes):
+            base = {"journal_version": 2, "database": puzzle["database"],
+                    "square": puzzle["square"], "mask": puzzle["mask"], "size": 7,
+                    "identity": puzzle["identity"], "configuration": config["name"],
+                    "parameters": config["parameters"], "kind": kind, "repeat": 0,
+                    "max_solutions": 2, "status": "LIMIT", "solutions": 1,
+                    "nodes": 5, "main_nodes": 2, "worker": 0,
+                    "counters": dict.fromkeys(calibration.COUNTER_NAMES, 1)}
+            if kind == "micro":
+                base["micro_sections"] = []
+            base.update(changes)
+            return base
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "raw.jsonl"
+
+            def load(*events):
+                path.write_text("".join(json.dumps(e) + "\n" for e in events))
+                return calibration.load_journal(path, blocks, configs, timed, 2, 2)
+
+            good = event()
+            self.assertEqual(list(load(good)), [calibration.journal_key(good)])
+            native = event(kind="native", repeat=1, setup_ns=10, solve_ns=20)
+            del native["counters"]
+            native.pop("micro_sections", None)
+            self.assertEqual(len(load(good, native)), 2)
+            other = "micro" if kind == "work" else "work"
+            for bad, message in (
+                    (event(parameters={}), "changed parameters"),
+                    (event(max_solutions=1), "max_solutions"),
+                    (event(square=99), "block"),
+                    (event(kind=other, micro_sections=[]), "unscheduled"),
+                    (dict(native, repeat=2), "unscheduled native"),
+                    (event(counters={"setup_cell": 1}), "counter schema"),
+                    (event(journal_version=1), "journal version")):
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                    load(bad)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                load(good, good)
+
+    def test_split_uses_squares_when_rows_have_them(self):
+        rows = [{"size": 8, "identity": f"s:{square}:{mask}", "square_key": f"s:{square}",
+                 "configuration": c}
+                for square in range(12) for mask in range(3) for c in ("plus", "minus")]
+        train, validation = calibration.split(rows, 0.25, 7)
+        self.assertEqual(len({r["square_key"] for r in validation}), 3)
+        self.assertFalse({r["square_key"] for r in train}
+                         & {r["square_key"] for r in validation})
+        self.assertEqual(len(validation), 3 * 3 * 2)
+
+    def test_constraint_projection_matches_spsa(self):
+        import spsa_tune
+        theta = [0.9 if "SPLIT0" in row[0] or "PRUNE_MIN_ENTROPY" in row[0] else 0.1
+                 for row in calibration.PARAM_METADATA]
+        if hasattr(spsa_tune, "project_constraints"):
+            self.assertEqual(calibration.project_constraints(theta),
+                             spsa_tune.project_constraints(theta))
+
+
+
+def loadable_model(**extra):
+    """A minimal compact model that tuning_work_runtime.load_model accepts."""
+    from work_model_export import FORMAT, FORMAT_VERSION
+    return {"format": FORMAT, "format_version": FORMAT_VERSION, "fit": "pooled",
+            "counter_schema": calibration.SCHEMA, "usable_for_tuning": True,
+            "intercept_seconds": 0.0,
+            "seconds_per_count": dict.fromkeys(calibration.COUNTER_NAMES, 0.0),
+            "held_out_score_basis": "allocated_model",
+            "allocated_validation_status": "evaluated", **extra}
+
+
+class BudgetDefaultTests(unittest.TestCase):
+    def namespace(self, values=None):
+        values = values or {}
+        return SimpleNamespace(**{f"cpu_seconds_size{size}": values.get(size)
+                                  for size in calibration.DEFAULT_CPU_LIMITS})
+
+    def test_model_budgets_are_the_default_and_options_override_them(self):
+        model = {"calibration_cpu_seconds_by_size": {"7": 0.5, "9": 3.0}}
+        self.assertEqual(calibration.cpu_limits(self.namespace(), model),
+                         {7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
+        self.assertEqual(calibration.cpu_limits(self.namespace({9: 1.25}), model)[9], 1.25)
+        # Models exported before the budgets were recorded.
+        self.assertEqual(calibration.cpu_limits(self.namespace(), {}),
+                         calibration.DEFAULT_CPU_LIMITS)
+        self.assertEqual(calibration.cpu_limits(self.namespace()),
+                         calibration.DEFAULT_CPU_LIMITS)
+        with self.assertRaisesRegex(ValueError, "size-8 CPU budget"):
+            calibration.cpu_limits(self.namespace({8: 0.0}))
+
+    def test_calibration_parser_keeps_the_documented_defaults(self):
+        parser = calibration.build_parser()
+        args = parser.parse_args([])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.cpu_limits, calibration.DEFAULT_CPU_LIMITS)
+        args = parser.parse_args(["--cpu-timeout-size8", "0.75"])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.cpu_limits[8], 0.75)
+
+    def test_benchmark_uses_the_reference_model_budgets(self):
+        import benchmark_work_calibration as bench
+
+        class Captured(Exception):
+            pass
+
+        def collect(blocks, configurations, arrays, runners, options):
+            raise Captured(options["cpu_limits"])
+
+        with tempfile.TemporaryDirectory() as folder:
+            recorded = Path(folder) / "recorded.model.json"
+            recorded.write_text(json.dumps(loadable_model(
+                calibration_sizes=[7],
+                calibration_cpu_seconds_by_size={"7": 0.25, "8": 0.5, "9": 0.75})))
+            old = Path(folder) / "old.model.json"
+            old.write_text(json.dumps(loadable_model(calibration_sizes=[7])))
+            puzzles = [{"size": 7, "database": "le7", "square": 0, "mask": 0}]
+            limits = {}
+            for name, model, extra in (("recorded", recorded, []), ("old", old, []),
+                                       ("override", recorded, ["--cpu-seconds-size7", "2.5"])):
+                argv = ["--model", str(model), "--seed", "1", "--source", "val",
+                        "--data-dir", folder, *extra]
+                with patch.object(bench.cal, "open_databases", return_value={}), \
+                        patch.object(bench.cal, "close_databases"), \
+                        patch.object(bench, "benchmark_puzzles", return_value=(puzzles, {})), \
+                        patch.object(bench, "training_overlap",
+                                     return_value=({"status": "disjoint"}, set())), \
+                        patch.object(bench.cal, "CalibrationRunners"), \
+                        patch.object(bench, "collect", side_effect=collect), \
+                        patch("sys.stdout"):
+                    with self.assertRaises(Captured) as caught:
+                        bench.main(argv)
+                limits[name] = caught.exception.args[0]
+        self.assertEqual(limits["recorded"], {7: 0.25, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["old"], calibration.DEFAULT_CPU_LIMITS)
+        self.assertEqual(limits["override"], {7: 2.5, 8: 0.5, 9: 0.75})
+
+
+class CounterRefreshExclusionTests(unittest.TestCase):
+    """measure_counters drops a puzzle in every configuration once it timed out."""
+
+    class Result:
+        def __init__(self, statuses):
+            count = len(statuses)
+            self.status = statuses
+            self.solutions_found = [1] * count
+            self.nodes = self.main_nodes = self.worker = [0] * count
+            self.work = [SimpleNamespace(tolist=lambda: [1] * len(calibration.COUNTER_NAMES))
+                         for _ in range(count)]
+            self.cancelled = False
+
+    def test_a_timeout_in_one_configuration_drops_every_configuration(self):
+        import numpy as np
+        from python_interface import Status
+        puzzles, blocks = fake_blocks(per_block=3, sizes=(7,), count=3)
+        configs = calibration.variants(blocks, True, seed=2)
+        plus = configs[0]["parameters"]
+        arrays = {7: (np.arange(3 * 28, dtype=np.uint8).reshape(3, 28),
+                      np.zeros((3, 49), np.uint8))}
+        victim = bytes(arrays[7][0][1])
+
+        class Runner:
+            def run(inner, clues, *, givens=None, parameters=None, **options):
+                return self.Result([
+                    int(Status.TIMEOUT if parameters == plus and bytes(row) == victim
+                        else Status.COMPLETE) for row in clues])
+
+        options = {"max_solutions": 2, "cpu_limits": calibration.DEFAULT_CPU_LIMITS}
+        rows, exclusions = calibration.measure_counters(
+            blocks, configs, arrays, {"work": Runner()}, options)
+        self.assertEqual([e["identity"] for e in exclusions], [puzzles[1]["identity"]])
+        self.assertEqual(exclusions[0]["configurations"], [configs[0]["name"]])
+        self.assertEqual(exclusions[0]["reason"], "counter_timeout")
+        self.assertEqual(sorted((r["identity"], r["configuration"]) for r in rows),
+                         sorted((p["identity"], c["name"]) for p in (puzzles[0], puzzles[2])
+                                for c in configs))
+
+
+class MachineIdentityTests(unittest.TestCase):
+    def test_resume_identity_is_cpu_model_and_count_only(self):
+        with patch("platform.node", return_value="host-a"):
+            first = calibration.machine_identity()
+        with patch("platform.node", return_value="host-b"), \
+                patch("platform.release", return_value="9.9.9"), \
+                patch("platform.platform", return_value="Linux-9.9.9"):
+            second = calibration.machine_identity()
+        self.assertEqual(first, second)
+        self.assertEqual(set(first), {"cpu_model", "logical_cpus", "architecture", "system"})
+        self.assertTrue(first["cpu_model"])
+        self.assertEqual(calibration.host_details()["hostname"], __import__("platform").node())
+
+
+class GracefulFailureTests(unittest.TestCase):
+    """Corrupt or non-SQLite databases end with a message, not a traceback."""
+
+    def run_script(self, script, *argv):
+        import subprocess
+        return subprocess.run([sys.executable, str(Path(calibration.__file__).parent / script),
+                               *argv], capture_output=True, text=True, timeout=120)
+
+    def test_entry_points_report_database_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for group in ("le7", "s8", "s9"):
+                (folder / f"{group}.sqlite").write_bytes(b"not a database" * 400)
+            model = folder / "model.json"
+            model.write_text(json.dumps(loadable_model(calibration_sizes=[7])))
+            collinearity = folder / "collinearity.json"
+            collinearity.write_text("{}")
+            runs = {
+                "calibrate_work.py": ("Calibration failed", (
+                    "--data-dir", str(folder), "--sizes", "7", "--seed", "1",
+                    "--output", str(folder / "cal.json"))),
+                "benchmark_work_calibration.py": ("Benchmark failed", (
+                    "--data-dir", str(folder), "--model", str(model), "--source", "val",
+                    "--seed", "1",
+                    "--output", str(folder / "bench.json"))),
+                "work_micro_probe.py": ("Micro verification failed", (
+                    "--data-dir", str(folder), "--sizes", "7", "--model", str(model),
+                    "--collinearity", str(collinearity),
+                    "--output", str(folder / "micro.json"))),
+            }
+            for script, (message, argv) in runs.items():
+                with self.subTest(script=script):
+                    completed = self.run_script(script, *argv)
+                    self.assertEqual(completed.returncode, 1, completed.stderr)
+                    self.assertNotIn("Traceback", completed.stderr)
+                    self.assertIn(message, completed.stderr)
+                    self.assertIn("database", completed.stderr)
 
 
 if __name__ == "__main__":

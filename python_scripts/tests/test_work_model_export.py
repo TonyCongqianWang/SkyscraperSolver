@@ -128,6 +128,15 @@ class CompactExportTests(unittest.TestCase):
         self.assertEqual(model["allocated_validation_status"], "not_evaluated")
         self.assertEqual(model["hyperparameters"]["contrast_weight"], 4.0)
 
+    def test_budgets_and_repeats_are_recorded_for_refresh_and_benchmark(self):
+        report = sample_report()
+        self.assertNotIn("calibration_cpu_seconds_by_size", make_compact_model(report))
+        report["provenance"].update({"cpu_seconds_by_size": {"7": 0.5, "9": 2.0},
+                                     "native_repeats": 3})
+        model = make_compact_model(report)
+        self.assertEqual(model["calibration_cpu_seconds_by_size"], {"7": 0.5, "9": 2.0})
+        self.assertEqual(model["calibration_native_repeats"], 3)
+
     def test_evaluated_allocation_uses_its_own_score(self):
         report = sample_report()
         report["pooled_unmerging"]["held_out_validation"] = {

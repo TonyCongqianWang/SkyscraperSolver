@@ -4,8 +4,9 @@ Every test module belongs to exactly one CI group, selected with --group:
 
 - native: C harnesses that link the real solver sources (solver behaviour).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
-- data:   dataset generation, puzzle bank curation, website assets and the
-          independent Python solver backends.
+- data:   dataset generation, puzzle bank curation, the binary puzzle
+          databases (puzzle_data), website assets and the independent Python
+          solver backends.
 
 Modules outside the selected group are not imported at all, so a group's
 job only needs that group's dependencies (e.g. NumPy only for `data`); a
@@ -36,12 +37,14 @@ GROUPS = {
         "test_valid_depth", "test_line_support",
     ),
     "tuning": (
-        "test_aggregate_runs", "test_comparison_datasets",
-        "test_comparison_reader", "test_comparison_timeouts",
-        "test_spsa_reporting",
+        "test_aggregate_runs",
+        "test_interface_runner",
+        "test_comparison_reader", "test_numpy_free_modules", "test_comparison_timeouts",
+        "test_param_scales", "test_spsa_reporting",
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
-        "test_tuning_work", "test_verification_signature",
+        "test_tuning_interface", "test_tuning_work", "test_verification_signature",
         "test_work_benchmark_seed", "test_work_calibration",
+        "test_work_calibration_interface",
         "test_work_micro_verification",
         "test_work_model_export", "test_work_section_plausibility",
     ),
@@ -49,7 +52,8 @@ GROUPS = {
         "test_cpsat_backend", "test_curate_puzzle_bank",
         "test_curation_policy", "test_dataset_generation",
         "test_dataset_sessions", "test_fill_curated",
-        "test_fill_curated_retry", "test_python_solver_verification",
+        "test_fill_curated_retry", "test_puzzle_data",
+        "test_puzzle_data_solver", "test_python_solver_verification",
         "test_size9_verification", "test_unique_puzzle_bank",
         "test_web_assets", "test_z3_backend",
     ),
