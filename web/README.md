@@ -17,7 +17,8 @@ spelling. Drafts and bare tags are excluded. With no published versions at all,
 publishing fails with a clear error rather than deploying unreleased code.
 Published versions must include the WASM adapter and `web/smoke_test.cjs`;
 `scripts/build_wasm.sh` (from `main`) builds both the current layout
-(`make wasm`, adapter in `src/c/interfaces/wasm/`) and the flat `src/` layout
+(`make wasm`: the adapter in `src/c/interfaces/wasm/` solves through the
+native C ABI, `include/skyscraper/solver_api.h`) and the flat `src/` layout
 of earlier releases (adapter in `web/wasm_api.c`);
 `v0.9.1` can supply the initial build even while marked as a prerelease.
 

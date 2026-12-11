@@ -185,7 +185,9 @@ native `uint64`. Returned views alias reusable output storage and can be
 overwritten by the next call. Keep inputs and outputs stable while C runs and
 use disjoint buffers.
 
-`solver_api.h` describes the C ABI. A caller supplies workspace, scratch, input,
+`include/skyscraper/solver_api.h` describes the C ABI, implemented in
+`src/c/interfaces/native/solver_api.c` (shared with the WASM adapter) and
+`src/c/interfaces/python/parameters.c` (runtime parameters). A caller supplies workspace, scratch, input,
 and output memory and may reuse it across calls. Native code borrows it for the
 duration of each call and performs no heap allocation. Use the reported sizes
 and alignments, and pass the batch descriptor and processed count in separate

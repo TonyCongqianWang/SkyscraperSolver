@@ -56,7 +56,7 @@ To prevent cluttering the repository and to avoid accidentally staging or commit
   - Max 5 functions per `.c` file.
   - Max 25 lines per function body.
   - No consecutive blank lines.
-* **Zero External Math Dependencies**: Solver C code (`src/c/`) must not import `<math.h>` or use external C math functions.
+* **Zero External Math Dependencies**: Solver C code (the CLI closure above; adapters under `src/c/interfaces/` are exempt) must not import `<math.h>` or use external C math functions.
 * **Mandatory Verification Routine**: After making C code changes, always verify with:
   1. `make norm`
   2. `make re`
