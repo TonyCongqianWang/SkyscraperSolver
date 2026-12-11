@@ -29,6 +29,7 @@ self-test of the built libraries. See docs/interface-runner.md.
 import argparse
 from collections.abc import Mapping
 import ctypes
+import hashlib
 import json
 from math import ceil, isfinite
 from multiprocessing import connection as mp_connection
@@ -38,6 +39,7 @@ from operator import index
 import os
 from pathlib import Path
 import pickle
+import queue
 import shlex
 import signal
 import sys
@@ -58,7 +60,7 @@ from python_interface.solver import (  # noqa: E402
     Cancellation, Solver, Status, _budget_values)
 
 __all__ = ["InterfaceRunner", "RunResult", "WorkerError", "LibraryMissingError",
-           "BUILD_COMMAND", "DEFAULT_LIBRARY_DIR", "default_chunk_size"]
+           "BUILD_COMMAND", "DEFAULT_LIBRARY_DIR", "available_cpus", "default_chunk_size"]
 
 DEFAULT_LIBRARY_DIR = _INTERFACE_DIR / "build"
 BUILD_COMMAND = "python python_interface/build.py"
@@ -78,6 +80,14 @@ PIPELINE_DEPTH = 2
 STARTUP_TIMEOUT = 120.0
 SHUTDOWN_GRACE = 2.0
 POLL_SECONDS = 0.2
+
+
+class _Rejected(Exception):
+    """A worker's solve_batch refused a chunk's inputs (re-raised as .error)."""
+
+    def __init__(self, error):
+        super().__init__(error)
+        self.error = error
 
 
 class WorkerError(RuntimeError):
@@ -216,9 +226,13 @@ class _WorkerState:
         self.token = None
         self.run_id = None
         self.parameters = None  # last applied full set; None = library state at load
+        # Puzzle size whose depth-schedule tables the library holds, or None
+        # after loading and after any parameter or work-model change. The
+        # first solve of another size rebuilds them inside setup_ns.
+        self.warm_size = None
         self.fault = None
         self.closed = False
-        self.stats = {"chunks": 0, "rows": 0, "parameter_updates": 0}
+        self.stats = {"chunks": 0, "rows": 0, "parameter_updates": 0, "warmups": 0}
         threading.Thread(target=self._watch, name="runner-cancel-watch", daemon=True).start()
 
     def _watch(self):
@@ -238,10 +252,14 @@ class _WorkerState:
                 "defaults": solver.get_default_parameters(),
                 "work_names": solver.work_names,
                 "micro_ticks_per_second": solver.micro_ticks_per_second,
-                "max_size": solver._library.max_size}
+                "max_size": solver._library.max_size,
+                "max_solutions_limit": _max_solutions_limit(solver._library.dll)}
 
     def handle(self, message):
         kind = message[0]
+        if self.fault == "reject" and kind in ("parameters", "model"):
+            self.fault = None
+            return ("rejected", ValueError(f"Injected rejection in runner worker {self.index}"))
         if kind == "run":
             return self.run(*message[1:])
         if kind == "parameters":
@@ -264,6 +282,7 @@ class _WorkerState:
         except (KeyError, TypeError, ValueError) as error:
             return ("rejected", error)
         self.parameters = dict(values)
+        self.warm_size = None
         self.stats["parameter_updates"] += 1
         return ("ok", True)
 
@@ -271,10 +290,22 @@ class _WorkerState:
         try:
             if model is None:
                 self.solver.clear_work_model()
-                return ("ok", None)
-            return ("ok", self.solver.set_work_model(model))
+                digest = None
+            else:
+                digest = self.solver.set_work_model(model)
         except (OSError, TypeError, ValueError) as error:
             return ("rejected", error)
+        self.warm_size = None
+        return ("ok", digest)
+
+    def warm_up(self, clues, givens, options):
+        """Solve the first row untimed with a one-node budget and discard it,
+        so the next timed row does not pay for rebuilding the depth tables."""
+        self.solver.solve_batch(
+            clues[:1], givens=None if givens is None else givens[:1],
+            size=options["size"], max_solutions=options["max_solutions"],
+            work=options["work"], micro=options["micro"], main_node_limit=1)
+        self.stats["warmups"] += 1
 
     def run(self, chunk, run_id, clues, givens, options, budgets):
         fault, self.fault = self.fault, None
@@ -291,11 +322,20 @@ class _WorkerState:
         try:
             if self.stop.cancelled(run_id):
                 token.request_stop()
+            elif (options["timing"] or options["micro"]) and len(clues) \
+                    and self.warm_size != options["size"]:
+                self.warm_up(clues, givens, options)
             result = self.solver.solve_batch(
                 clues, givens=givens, cancellation=token, **options, **budgets)
+        except (ValueError, TypeError, OverflowError, MemoryError) as error:
+            # solve_batch validates everything before it solves, so the
+            # solver is unchanged: reject the chunk and keep the worker.
+            return ("rejected", chunk, error)
         finally:
             with self.lock:
                 self.token = self.run_id = None
+        if result.processed:
+            self.warm_size = options["size"]
         count = len(clues)
         rows = np.frombuffer(result.rows, dtype=ROW_DTYPE, count=count).copy()
         work = micro = grids = None
@@ -311,10 +351,46 @@ class _WorkerState:
         return ("done", chunk, rows, work, micro, grids)
 
 
+def _max_solutions_limit(dll):
+    """Largest max_solutions whose solution scratch size fits in size_t."""
+    low, high = 1, _UINT64_MAX  # sky_scratch_size is non-zero up to an overflow
+    if dll.sky_scratch_size(high):
+        return high
+    while high - low > 1:
+        middle = (low + high) // 2
+        if dll.sky_scratch_size(middle):
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def _dumps(message):
+    """Pickle a message for a worker; unpicklable content is a TypeError."""
+    try:
+        return pickle.dumps(message, protocol=pickle.HIGHEST_PROTOCOL)
+    except (pickle.PicklingError, TypeError, AttributeError, RecursionError) as error:
+        raise TypeError(f"Cannot send this value to the runner workers: {error}") from None
+
+
 def _put(conn, message):
     # Pickle to bytes first: Connection.send pickles into a BytesIO whose
     # exported buffer outlives a failed send in the traceback.
     conn.send_bytes(pickle.dumps(message, protocol=pickle.HIGHEST_PROTOCOL))
+
+
+def _put_reply(conn, reply):
+    """Send a worker reply; a rejection whose error cannot be pickled is sent
+    as a ValueError carrying its text."""
+    try:
+        data = pickle.dumps(reply, protocol=pickle.HIGHEST_PROTOCOL)
+    except Exception:
+        if reply[0] != "rejected":
+            raise
+        error = reply[-1]
+        data = pickle.dumps(reply[:-1] + (ValueError(f"{type(error).__name__}: {error}"),),
+                            protocol=pickle.HIGHEST_PROTOCOL)
+    conn.send_bytes(data)
 
 
 def _get(conn):
@@ -335,7 +411,7 @@ def _worker_main(conn, index, variant, library_dir, cpu, stop):
             message = _get(conn)
             if message[0] == "close":
                 break
-            _put(conn, state.handle(message))
+            _put_reply(conn, state.handle(message))
     except BaseException:  # report everything, including SystemExit
         try:
             _put(conn, ("error", traceback.format_exc()))
@@ -348,15 +424,59 @@ def _worker_main(conn, index, variant, library_dir, cpu, stop):
 
 # --- parent side -----------------------------------------------------------
 
-def _shutdown(processes, connections, stop, grace=SHUTDOWN_GRACE):
+class _Sender:
+    """Writes pickled messages to one worker from a background thread.
+
+    A send blocks once the pipe buffer is full, until the worker reads. The
+    worker only reads between chunks, after its reply is sent, so a parent
+    that blocked on sending the next chunk while the worker blocked on
+    sending a large reply would deadlock. With every send on this thread the
+    parent's main thread only ever waits on replies, which it always drains.
+    """
+
+    _CLOSE = pickle.dumps(("close",), protocol=pickle.HIGHEST_PROTOCOL)
+
+    def __init__(self, conn, name):
+        self.conn = conn
+        self.queue = queue.SimpleQueue()
+        self.error = None
+        self.thread = threading.Thread(target=self._loop, name=name, daemon=True)
+        self.thread.start()
+
+    def _loop(self):
+        while True:
+            data = self.queue.get()
+            if data is None:
+                return
+            try:
+                self.conn.send_bytes(data)
+            except BaseException as error:  # the worker is gone; reported by the parent
+                self.error = error
+                return
+
+    @property
+    def broken(self):
+        return self.error is not None or not self.thread.is_alive()
+
+    def put(self, data):
+        """Queue bytes for the worker; False when the sender has stopped."""
+        if self.broken:
+            return False
+        self.queue.put(data)
+        return True
+
+    def close(self):
+        """Queue the worker's close message and stop the thread. Never raises."""
+        self.queue.put(self._CLOSE)
+        self.queue.put(None)
+
+
+def _shutdown(processes, connections, senders, stop, grace=SHUTDOWN_GRACE):
     """Stop the workers: cancel their searches, ask them to exit, drain
     replies, then terminate whatever is left after the grace period."""
     stop.request(STOP_ALL)
-    for conn in connections:
-        try:
-            _put(conn, ("close",))
-        except (OSError, ValueError):
-            pass
+    for sender in senders:
+        sender.close()
     deadline = time.monotonic() + grace
     open_connections = list(connections)
     while open_connections and any(p.is_alive() for p in processes):
@@ -377,6 +497,10 @@ def _shutdown(processes, connections, stop, grace=SHUTDOWN_GRACE):
         if process.is_alive():
             process.kill()
             process.join()
+    # With the workers gone a pending send fails at once; let the sender
+    # threads finish before their connections are closed under them.
+    for sender in senders:
+        sender.thread.join(1.0)
     for conn in connections:
         conn.close()
 
@@ -466,6 +590,24 @@ def _check_parameters(parameters, defaults, tunable):
     return merged
 
 
+def _json_data(model):
+    """A work-model mapping as plain JSON data (dicts, lists, numbers, ...).
+
+    Nested mappings become dicts, so read-only views such as MappingProxyType
+    work. The interface hashes a mapping as compact sorted-key JSON, which
+    this round trip leaves unchanged.
+    """
+    def plain(value):
+        if isinstance(value, Mapping):
+            return dict(value)
+        raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+    try:
+        return json.loads(json.dumps(model, default=plain, allow_nan=False, sort_keys=True))
+    except (TypeError, ValueError, RecursionError) as error:
+        raise ValueError(f"Work model must be JSON serializable: {error}") from None
+
+
 class _LocalBackend:
     """workers=0: one in-process solver driven by the same message handler."""
 
@@ -501,13 +643,21 @@ class InterfaceRunner:
     def __init__(self, variant="native_fixed", *, workers=None, library_dir=None,
                  work_model=None, pin_cpus=False):
         if workers is None:
-            workers = len(_available_cpus())
+            workers = available_cpus()
         workers = index(workers)
         if workers < 0:
             raise ValueError("workers must be non-negative")
         self.variant = variant
         self.workers = workers
         self.library_dir = _library_path(variant, library_dir)
+        self.pinned_cpus = [None] * workers
+        if pin_cpus and workers and hasattr(os, "sched_setaffinity"):
+            cpus = _allowed_cpus()
+            if workers > len(cpus):
+                raise ValueError(
+                    f"pin_cpus needs one CPU per worker: {workers} workers but this "
+                    f"process may only use {len(cpus)} CPUs ({cpus}); see available_cpus()")
+            self.pinned_cpus = cpus[:workers]
         self._closed = False
         self._run_lock = threading.Lock()
         self._state_lock = threading.RLock()  # cancel() may run in a signal handler
@@ -515,7 +665,7 @@ class InterfaceRunner:
         self._run_id = 0
         self._processes = []
         self._connections = []
-        self.pinned_cpus = [None] * workers
+        self._senders = []
         if workers == 0:
             self._stop = _StopSignal(None, 1)
             self._local = _LocalBackend(variant, self.library_dir, self._stop)
@@ -523,15 +673,13 @@ class InterfaceRunner:
             self._finalizer = None
         else:
             self._local = None
-            if pin_cpus and hasattr(os, "sched_setaffinity"):
-                cpus = sorted(_available_cpus())
-                self.pinned_cpus = [cpus[i % len(cpus)] for i in range(workers)]
             context = multiprocessing.get_context("spawn")
             self._stop = _StopSignal(context, workers)
             # The finalizer holds the (growing) lists, so a failed start and a
             # runner that is never closed both stop their workers.
             self._finalizer = weakref.finalize(
-                self, _shutdown, self._processes, self._connections, self._stop)
+                self, _shutdown, self._processes, self._connections, self._senders,
+                self._stop)
             try:
                 for i in range(workers):
                     parent, child = context.Pipe()
@@ -540,11 +688,11 @@ class InterfaceRunner:
                         args=(child, i, variant, str(self.library_dir), self.pinned_cpus[i],
                               self._stop), daemon=True)
                     self._connections.append(parent)
+                    self._senders.append(_Sender(parent, f"runner-send-{i}"))
                     process.start()
                     child.close()
                     self._processes.append(process)
-                ready = self._gather([("ready",)] * workers, timeout=STARTUP_TIMEOUT,
-                                     send=False)
+                ready = self._gather([None] * workers, timeout=STARTUP_TIMEOUT)
             except BaseException:
                 self._abort()
                 raise
@@ -558,6 +706,7 @@ class InterfaceRunner:
         self.work_names = tuple(first["work_names"])
         self.micro_ticks_per_second = first["micro_ticks_per_second"]
         self._max_size = first["max_size"]
+        self._max_solutions_limit = first["max_solutions_limit"]
         self._parameters = dict(self._build_info["parameters"])
         self._work_model_sha256 = None
         if work_model is not None:
@@ -636,22 +785,50 @@ class InterfaceRunner:
 
         ``model`` is a path (relative paths resolve against the current
         directory) or a mapping, as for Solver.set_work_model. Returns the
-        SHA-256, which for a path is that of the file bytes.
+        SHA-256: of the file bytes for a path (the CLI's --work-model-sha256),
+        of the compact sorted-key JSON for a mapping.
+
+        The parent reads the file, or normalises the mapping to plain JSON
+        data, once and sends the same content to every worker, so the workers
+        cannot disagree. Unreadable files and values that are not JSON data
+        raise here; a model the interface rejects raises its error. In both
+        cases the pool stays usable and keeps its previous model. If some
+        workers accept the model and others reject it, the pool is closed and
+        WorkerError is raised.
         """
         self._check_open()
         if not self._build_info["work"]:
             raise ValueError("Work models need a work variant")
-        if model is not None and not isinstance(model, Mapping):
-            if not isinstance(model, (str, os.PathLike)):
-                raise TypeError("Work model must be a path or a mapping")
-            model = str(Path(model).resolve())
+        if model is None:
+            self.clear_work_model()
+            return None
+        file_digest = None
+        if isinstance(model, Mapping):
+            model = _json_data(model)
+        elif isinstance(model, (str, os.PathLike)):
+            path = Path(model).resolve()
+            if self._local is not None:
+                model = str(path)  # one process: the solver reads it once
+            else:
+                payload = path.read_bytes()
+                file_digest = hashlib.sha256(payload).hexdigest()
+                try:
+                    model = json.loads(payload)
+                except ValueError as error:
+                    raise ValueError(f"Work model {path} is not valid JSON: {error}") from None
+                if not isinstance(model, dict):
+                    raise ValueError("Work model must be a JSON object")
+        else:
+            raise TypeError("Work model must be a path or a mapping")
         with self._run_lock:
+            self._check_open()
             digests = self._broadcast(("model", model))
         if len(set(digests)) != 1:
             self._abort()
-            raise WorkerError("Workers computed different work model digests")
-        self._work_model_sha256 = digests[0]
-        return digests[0]
+            raise WorkerError("Workers computed different work model digests; "
+                              "the pool is closed")
+        self._work_model_sha256 = file_digest or digests[0]
+        return self.work_model_sha256
 
     def clear_work_model(self):
         """Remove the work model from every worker (work variants only)."""
@@ -659,11 +836,13 @@ class InterfaceRunner:
         if not self._build_info["work"]:
             raise ValueError("Work models need a work variant")
         with self._run_lock:
+            self._check_open()
             self._broadcast(("model", None))
         self._work_model_sha256 = None
 
     def worker_stats(self):
-        """Per-worker counters: chunks, rows and parameter_updates."""
+        """Per-worker counters: chunks, rows, parameter_updates and warmups
+        (untimed warm-up solves, see ``run``)."""
         self._check_open()
         with self._run_lock:
             return self._broadcast(("stats",))
@@ -682,31 +861,36 @@ class InterfaceRunner:
     def _broadcast(self, message):
         """Send one message to every worker; return the payloads in worker order.
 
-        A worker answer ("rejected", error) re-raises that error here without
-        closing the pool (the interface validates atomically, so nothing
-        changed). Every other failure closes the pool.
+        A message that cannot be pickled raises TypeError before anything is
+        sent. When every worker answers ("rejected", error), that error is
+        raised and the pool stays usable (the interface validates atomically,
+        so nothing changed). Mixed answers mean the workers now disagree:
+        the pool is closed and WorkerError raised. Every other failure also
+        closes the pool.
         """
         if self._local is not None:
             replies = self._local.broadcast(message)
         else:
+            data = _dumps(message)
             try:
-                replies = self._gather([message] * self.workers, timeout=None)
+                replies = self._gather([data] * self.workers, timeout=None)
             except BaseException:
                 self._abort()
                 raise
-        for reply in replies:
-            if reply[0] == "rejected":
-                raise reply[1]
+        rejected = [reply[1] for reply in replies if reply[0] == "rejected"]
+        if rejected:
+            if len(rejected) < len(replies):
+                self._abort()
+                raise WorkerError(
+                    f"Runner workers disagreed on {message[0]!r}: {len(rejected)} of "
+                    f"{len(replies)} rejected it ({rejected[0]!r}); the pool is closed")
+            raise rejected[0]
         return [reply[1] for reply in replies]
 
-    def _send(self, worker, message):
-        try:
-            _put(self._connections[worker], message)
-        except OSError:
-            failure = self._death(worker)
-        else:
-            return
-        raise failure
+    def _send(self, worker, data):
+        """Queue pickled bytes for a worker; raise WorkerError if it is gone."""
+        if not self._senders[worker].put(data):
+            raise self._death(worker)
 
     def _receive(self, conn, worker):
         try:
@@ -737,11 +921,12 @@ class InterfaceRunner:
         return WorkerError(f"Runner worker {worker} ({self.variant}) died "
                            f"(exit code {process.exitcode})")
 
-    def _gather(self, messages, timeout, send=True):
-        """Send messages[i] to worker i and collect one reply from each."""
-        if send:
-            for worker, message in enumerate(messages):
-                self._send(worker, message)
+    def _gather(self, messages, timeout):
+        """Send messages[i] (pickled bytes, or None to send nothing) to
+        worker i and collect one reply from each."""
+        for worker, data in enumerate(messages):
+            if data is not None:
+                self._send(worker, data)
         pending = dict(enumerate(self._connections))
         replies = [None] * self.workers
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -819,6 +1004,10 @@ class InterfaceRunner:
                     self._run_local(chunks, inputs, options, budgets, result)
                 else:
                     self._run_pool(chunks, inputs, options, budgets, result)
+            except _Rejected as rejected:
+                # The interface refused the inputs before solving: the
+                # workers are unchanged and the pool stays usable.
+                raise rejected.error from None
             except BaseException:
                 if self._local is None:
                     self._abort()
@@ -854,8 +1043,9 @@ class InterfaceRunner:
         if isinstance(max_solutions, bool):
             raise TypeError("max_solutions must be an integer")
         max_solutions = index(max_solutions)
-        if not 0 <= max_solutions <= _UINT64_MAX:
-            raise ValueError(f"max_solutions must be between 0 and {_UINT64_MAX}")
+        if not 0 <= max_solutions <= self._max_solutions_limit:
+            raise ValueError(f"max_solutions must be between 0 and {self._max_solutions_limit} "
+                             "(the solution scratch size must fit in size_t)")
         if work and not info["work"]:
             raise ValueError("Work counters are unavailable in this variant")
         if micro and not info["micro"]:
@@ -925,6 +1115,8 @@ class InterfaceRunner:
                         break
                     reply = self._local.state.handle(
                         self._chunk_message(number, chunk, inputs, options, budgets))
+                    if reply[0] == "rejected":
+                        raise _Rejected(reply[2])
                     self._store(result, chunk, reply, 0)
             except BaseException as error:  # re-raised in the calling thread
                 outcome["error"] = error
@@ -942,19 +1134,24 @@ class InterfaceRunner:
             raise outcome["error"]
 
     def _run_pool(self, chunks, inputs, options, budgets, result):
-        queue = list(range(len(chunks)))[::-1]  # pop() from the end
+        # All sends go through the per-worker sender threads, so this thread
+        # never blocks on a send while a worker blocks on sending its reply.
+        waiting = list(range(len(chunks)))[::-1]  # pop() from the end
         in_flight = {i: [] for i in range(self.workers)}
+        rejected = None
 
-        def feed(worker):
-            while queue and len(in_flight[worker]) < PIPELINE_DEPTH \
+        def feed(worker, depth=PIPELINE_DEPTH):
+            while waiting and len(in_flight[worker]) < depth \
                     and not self._stop.cancelled(self._run_id):
-                number = queue.pop()
-                self._send(worker, self._chunk_message(
-                    number, chunks[number], inputs, options, budgets))
+                number = waiting.pop()
+                self._send(worker, _dumps(self._chunk_message(
+                    number, chunks[number], inputs, options, budgets)))
                 in_flight[worker].append(number)
 
-        for worker in range(self.workers):
-            feed(worker)
+        # Round robin, so that every worker gets a chunk before any gets two.
+        for depth in range(1, PIPELINE_DEPTH + 1):
+            for worker in range(self.workers):
+                feed(worker, depth)
         while any(in_flight.values()):
             busy = [w for w, numbers in in_flight.items() if numbers]
             objects = [self._connections[w] for w in busy] + \
@@ -965,28 +1162,49 @@ class InterfaceRunner:
                 if conn in ready or conn.poll():
                     reply = self._receive(conn, worker)
                     number = in_flight[worker].pop(0)
-                    if reply[0] != "done" or reply[1] != number:
+                    if reply[0] not in ("done", "rejected") or reply[1] != number:
                         raise WorkerError(f"Runner worker {worker} answered out of order")
+                    if reply[0] == "rejected":
+                        # Every chunk shares the options, so stop feeding and
+                        # let the chunks in flight finish, then raise.
+                        if rejected is None:
+                            rejected = reply[2]
+                            self._stop.request(self._run_id)
+                        continue
                     self._store(result, chunks[number], reply, worker)
                     feed(worker)
-                elif self._processes[worker].sentinel in ready:
+                elif self._processes[worker].sentinel in ready or self._senders[worker].broken:
                     raise self._death(worker)
+        if rejected is not None:
+            raise _Rejected(rejected)
 
     # -- test hooks ----------------------------------------------------------
 
     def _inject_fault(self, kind, worker=0):
-        """Testing aid: make a worker "raise", "exit" or "hang" on its next chunk."""
+        """Testing aid: make a worker "raise", "exit" or "hang" on its next
+        chunk, or "reject" its next parameter or work-model message."""
         if self._local is not None:
             self._local.state.fault = kind
             return
-        self._send(worker, ("fault", kind))
+        self._send(worker, _dumps(("fault", kind)))
         self._receive(self._connections[worker], worker)
 
 
-def _available_cpus():
+def _allowed_cpus():
+    """Sorted ids of the CPUs this process may run on."""
     if hasattr(os, "sched_getaffinity"):
-        return os.sched_getaffinity(0)
-    return set(range(os.cpu_count() or 1))
+        return sorted(os.sched_getaffinity(0))
+    return list(range(os.cpu_count() or 1))
+
+
+def available_cpus():
+    """Number of CPUs this process may run on: its affinity mask
+    (``os.sched_getaffinity``) where available, else ``os.cpu_count()``.
+
+    This is the default worker count and the most workers ``pin_cpus=True``
+    accepts; use it to cap worker counts.
+    """
+    return len(_allowed_cpus())
 
 
 # --- self-test -------------------------------------------------------------
