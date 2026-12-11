@@ -6,9 +6,10 @@ seconds, setup + solve) and ``nodes``. Training and the post-tuning
 comparison use the same table, so both report the same shifted geometric
 means.
 
-max_solutions=2 (find a solution and prove uniqueness) is the primary
-objective. Its shifts are the medians of the default parameters on a train
-sample of the puzzle databases, rounded to two significant digits; see
+max_solutions=2 (find a solution and prove uniqueness, or find a second
+solution) is the primary objective. Its shifts are the medians of the default
+parameters on a train sample of the format 3 puzzle databases, rounded to two
+significant digits; see
 SPSA_WORKFLOW.md ("Objective") for the measurement. The max_solutions=0 and 1
 entries keep the earlier full-enumeration (-s 0) and single-solution (-s 1)
 values of the CLI-era objective for the size group (le7 for sizes 5-7), which
@@ -20,12 +21,12 @@ TIME_MEASURES = ("work", "cpu")
 
 # (size, max_solutions): {"work": seconds, "cpu": seconds, "nodes": count}
 SGM_SHIFTS = {
-    # -s 2, measured (defaults, train sample, medians)
-    (5, 2): {"work": 0.0015, "cpu": 0.000042, "nodes": 63.0},
-    (6, 2): {"work": 0.0023, "cpu": 0.00011, "nodes": 220.0},
-    (7, 2): {"work": 0.0035, "cpu": 0.00027, "nodes": 380.0},
-    (8, 2): {"work": 0.0057, "cpu": 0.00081, "nodes": 760.0},
-    (9, 2): {"work": 0.0090, "cpu": 0.0018, "nodes": 1200.0},
+    # -s 2, measured (defaults, format 3 train sample, medians)
+    (5, 2): {"work": 0.0015, "cpu": 0.000035, "nodes": 59.0},
+    (6, 2): {"work": 0.0023, "cpu": 0.00014, "nodes": 200.0},
+    (7, 2): {"work": 0.0031, "cpu": 0.00026, "nodes": 220.0},
+    (8, 2): {"work": 0.0054, "cpu": 0.00075, "nodes": 660.0},
+    (9, 2): {"work": 0.0084, "cpu": 0.0016, "nodes": 1100.0},
 }
 _LEGACY = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.002, 100.0), (0.005, 1000.0)),

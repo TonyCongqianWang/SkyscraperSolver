@@ -24,7 +24,7 @@ DEFAULT_MAX_SOLUTIONS = 2
 MAX_SOLUTIONS_CHOICES = (0, 1, 2)
 
 # SPSA puzzles per iteration. max_solutions=2 solves take a median of about
-# 0.3 ms (size 7), 0.8 ms (size 8) and 1.8 ms (size 9) of CPU with the
+# 0.26 ms (size 7), 0.75 ms (size 8) and 1.6 ms (size 9) of CPU with the
 # defaults, so s8 no longer needs the small batch (32) that -s 0 forced.
 DEFAULT_BATCH_SIZES = {7: 128, 8: 128, 9: 256}
 
@@ -38,14 +38,14 @@ GROUP_SIZES = {7: (5, 6, 7), 8: (8,), 9: (9,)}
 SIZE_WEIGHTS = {7: {5: 1 / 26, 6: 5 / 26, 7: 20 / 26}, 8: {8: 1.0}, 9: {9: 1.0}}
 
 # (size, max_solutions): {"work": s, "cpu": s, "nodes": n}. For -s 2 these are
-# the shifted geometric means of the defaults on the measured train sample
+# the shifted geometric means of the defaults on the measured format 3 train sample
 # (with the spsa_metrics shifts), so the loss of the defaults is about zero.
 REFERENCES = {
-    (5, 2): {"work": 0.0015, "cpu": 0.000045, "nodes": 65.0},
-    (6, 2): {"work": 0.0023, "cpu": 0.00013, "nodes": 250.0},
-    (7, 2): {"work": 0.0033, "cpu": 0.00026, "nodes": 270.0},
-    (8, 2): {"work": 0.0056, "cpu": 0.00084, "nodes": 680.0},
-    (9, 2): {"work": 0.0090, "cpu": 0.0018, "nodes": 1300.0},
+    (5, 2): {"work": 0.0015, "cpu": 0.000038, "nodes": 58.0},
+    (6, 2): {"work": 0.0023, "cpu": 0.00015, "nodes": 220.0},
+    (7, 2): {"work": 0.0031, "cpu": 0.00027, "nodes": 190.0},
+    (8, 2): {"work": 0.0050, "cpu": 0.00073, "nodes": 440.0},
+    (9, 2): {"work": 0.0081, "cpu": 0.0016, "nodes": 880.0},
 }
 _LEGACY_REFERENCES = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.005, 350.0), (0.01, 2000.0)),

@@ -69,9 +69,14 @@ the database already holds many masks of each Latin square.
 ## Objective
 
 The primary objective is `max_solutions=2`: find a solution and prove it
-unique (the CLI's `-s 2`). Almost every database puzzle has a random clue mask
-and therefore two or more solutions; they end with status LIMIT after the
-second solution, which is a normal, scored result. `--max-solutions 0` (full
+unique, or find a second one (the CLI's `-s 2`). The database masks are not
+filtered for uniqueness: in the measured train sample 60%, 16%, 3.7%, 0.9% and
+0.3% of the size 5–9 puzzles have a unique solution. The others end with
+status LIMIT after the second solution, which is a normal, scored result.
+On this unfiltered data the `-s 2` objective therefore mostly measures
+*disproving* uniqueness, i.e. finding a second solution, since most puzzles of
+size ≥ 7 have several solutions; disproving uniqueness is an intended task in
+its own right. `--max-solutions 0` (full
 enumeration) and `--max-solutions 1` stay available; `--enumeration-only` is
 an alias for `--max-solutions 0`. The CLI-era mixing of single-solution and
 enumeration panels (and their mode weights) is gone.
@@ -101,19 +106,23 @@ pinned to one CPU each for these timings.
 
 Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
 and `tuning_objective.py`. For `max_solutions=2` they come from one
-measurement of the defaults on train-split samples of the three databases
-(le7 about 26,000 puzzles in the 1:5:20 ratio, 20,000 size 8, 15,000 size 9;
-two workers, no budget): the shift is the median and the reference the
-shifted geometric mean at that shift, rounded to two figures, so each loss
-starts near zero.
+measurement of the defaults on train-split samples of the format 3
+databases (le7 about 26,000 puzzles in the 1:5:20 ratio, 20,000 size 8,
+15,000 size 9; sampling seed 1, two workers, `nice`, a 20 s CPU watchdog and
+no budget; about one minute in all). Each puzzle ran once on `work_tunable`
+for predicted work and once on `native_tunable` for CPU time
+(`setup_ns + solve_ns`) and nodes. The shift is the median and the reference
+the shifted geometric mean (SGM) at that shift, both rounded to two
+significant figures, so each loss starts near zero. CPU times come from a
+shared machine and are only indicative.
 
-| Size | Work median / SGM (s) | CPU median / SGM (s) | Nodes median / SGM | Work max (s) |
-|---|---:|---:|---:|---:|
-| 5 | 0.00155 / 0.00153 | 0.000042 / 0.0000455 | 63 / 65 | 0.0017 |
-| 6 | 0.00232 / 0.00234 | 0.000115 / 0.000132 | 222 / 250 | 0.0043 |
-| 7 | 0.00352 / 0.00329 | 0.000271 / 0.000257 | 381 / 271 | 0.0050 |
-| 8 | 0.00570 / 0.00560 | 0.000812 / 0.000836 | 759 / 676 | 0.0088 |
-| 9 | 0.00897 / 0.00903 | 0.00177 / 0.00184 | 1,171 / 1,261 | 0.45 |
+| Size | Work median / SGM / max (s) | CPU median / SGM / max (s) | Nodes median / SGM / max |
+|---|---:|---:|---:|
+| 5 | 0.00154 / 0.00152 / 0.0017 | 0.000035 / 0.000038 / 0.00095 | 59 / 58 / 430 |
+| 6 | 0.00228 / 0.00229 / 0.0036 | 0.000136 / 0.000149 / 0.0012 | 201 / 217 / 2,895 |
+| 7 | 0.00311 / 0.00308 / 0.0052 | 0.000260 / 0.000269 / 0.0067 | 215 / 189 / 5,299 |
+| 8 | 0.00537 / 0.00499 / 0.0102 | 0.000745 / 0.000734 / 0.019 | 655 / 441 / 15,620 |
+| 9 | 0.00840 / 0.00805 / 0.32 | 0.00162 / 0.00163 / 0.25 | 1,078 / 879 / 15,980 |
 
 Predicted work includes the model's 0.5 ms intercept, so it is several times
 the measured CPU time on these short solves; only ratios matter for the loss.
@@ -131,9 +140,9 @@ Every puzzle runs under a budget:
 | s8 | 0.1 | 0.1 |
 | s9 | 1.0 | 1.0 |
 
-The defaults are 8 to 11 times the slowest measured le7 and s8 default solve
-(work or CPU) and 2.2 (work) or 3.8 (CPU) times the slowest s9 one, so no
-default solve timed out; they bound
+The defaults are 5 to 10 times the slowest measured le7 and s8 default solve
+(work or CPU) and 3.1 (work) or 4.0 (CPU) times the slowest s9 one, so no
+default solve of the measurement timed out; they bound
 the cost of a bad candidate without biting on normal ones. A TIMEOUT row is
 charged `budget × --timeout-penalty` (default 4, PAR-4) seconds and its nodes
 at the trip × the penalty, and is counted: the log reports timeouts per

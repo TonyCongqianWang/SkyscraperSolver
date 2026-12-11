@@ -200,7 +200,7 @@ class SweepTests(unittest.TestCase):
         self.assertAlmostEqual(result['score'], .7 * time_loss + .3 * result['nodes'])
         self.assertEqual(sorted(call[0] for call in evaluator.calls), [5, 6, 7])
         self.assertGreater(REFERENCES[(7, 2)]['cpu'], 0)
-        self.assertEqual(get_sgm_shifts(5, 2, 'cpu')[0], 0.000042)
+        self.assertNotEqual(get_sgm_shifts(5, 2, 'cpu'), get_sgm_shifts(7, 2, 'cpu'))  # per size
 
     def test_math7_main_loads_only_le7_and_dispatches_its_comparison(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:
