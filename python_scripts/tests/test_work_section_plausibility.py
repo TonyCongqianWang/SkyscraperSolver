@@ -1,14 +1,14 @@
-"""Tests for section CPU timing parsers and calibration plausibility diagnostics."""
-import math
+"""Tests for interface section timing and calibration plausibility diagnostics."""
 from pathlib import Path
 import sys
-import tempfile
 import unittest
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import calibrate_work as calibration
 from work_section_plausibility import (
-    TIMED_SECTIONS, ATOMIC_SECTIONS, expanded_coefficients, parse_micro_lines,
+    TIMED_SECTIONS, ATOMIC_SECTIONS, micro_sections_from_array,
     summarize_plausibility,
 )
 
@@ -27,25 +27,31 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
                 for name in names]},
         }
 
-    def test_parse_v1_sampled_cpu_timing_and_volume(self):
-        i = calibration.COUNTER_NAMES.index("cache_pair_copy_call")
-        source = [
-            f"WORK_MICRO v1 counter={i} calls=128 samples=2 "
-            "ticks=5000 clock_ticks_per_second=1000000000 sampled_volume=18"
-        ]
-        rows = parse_micro_lines(source, calibration.COUNTER_NAMES)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["samples"], 2)
-        self.assertEqual(rows[0]["sampled_volume"], 18)
-        self.assertAlmostEqual(rows[0]["sampled_cpu_seconds"], 5e-6)
-        for bad in (source[0].replace("v1", "v99"),
-                    source[0].replace("samples=2", "samples=200"),
-                    source[0].replace("sampled_volume=18", ""),
-                    source[0] + " extra=9"):
-            with self.assertRaises(ValueError):
-                parse_micro_lines([bad], calibration.COUNTER_NAMES)
+    def test_micro_array_maps_to_timed_sections(self):
+        names = calibration.COUNTER_NAMES
+        micro = np.zeros((len(names), 4), np.uint64)
+        i = names.index("cache_pair_copy_call")
+        micro[i] = (128, 2, 5000, 18)
+        rows = micro_sections_from_array(micro, names, 1_000_000_000)
+        self.assertEqual({r["section"] for r in rows},
+                         set(TIMED_SECTIONS) | set(ATOMIC_SECTIONS))
+        record = next(r for r in rows if r["section"] == "cache_pair_copy_call")
+        self.assertEqual((record["calls"], record["samples"], record["sampled_volume"]),
+                         (128, 2, 18))
+        self.assertEqual(record["volume_counter"], "cache_pair_copy")
+        self.assertAlmostEqual(record["sampled_cpu_seconds"], 5e-6)
+        bad = micro.copy()
+        bad[i] = (1, 2, 5000, 18)
         with self.assertRaises(ValueError):
-            parse_micro_lines(source + source, calibration.COUNTER_NAMES)
+            micro_sections_from_array(bad, names, 1_000_000_000)
+        bad = micro.copy()
+        bad[names.index("assignment")] = (1, 1, 1, 0)
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            micro_sections_from_array(bad, names, 1_000_000_000)
+        with self.assertRaises(ValueError):
+            micro_sections_from_array(micro[:-1], names, 1_000_000_000)
+        with self.assertRaises(ValueError):
+            micro_sections_from_array(micro, names, None)
 
     def test_plausibility_only_compares_matching_sampled_work(self):
         model = self._model()
@@ -97,23 +103,25 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         self.assertIsNone(result["plausibility_score"])
         self.assertIsNone(result["sections"]["cache_pair_copy_call"]["pearson_r"])
 
-    def test_optional_timing_binary_matches_counters(self):
-        puzzles = calibration.read_puzzles(
-            ["puzzle_bank/spsa_datasets/size8_train.txt"], 1)
-        with tempfile.TemporaryDirectory() as directory:
-            variant = {"name": "baseline", "parameters": {}}
-            folder = Path(directory)
-            instr, _ = calibration.build(folder, variant, True, "gcc", [])
-            timed, _ = calibration.build(
-                folder, variant, True, "gcc", ["-DWORK_MICRO_TIMING"])
-            plain = calibration.execute(instr, puzzles[0], 1, 30)
-            micro = calibration.execute(timed, puzzles[0], 1, 30,
-                                        include_micro=True)
-            self.assertEqual(plain[1:4], micro[1:4])
-            for record in micro[4]:
-                self.assertIn(record["section"],
-                              set(TIMED_SECTIONS) | set(ATOMIC_SECTIONS))
+    def test_micro_timed_variant_matches_work_counters(self):
+        from calibration_fixtures import missing_libraries
+        if missing_libraries():
+            self.skipTest("interface libraries not built (python python_interface/build.py)")
+        from python_scripts.interface_runner import InterfaceRunner, read_benchmark_rows
+        clues, givens = read_benchmark_rows(
+            calibration.ROOT / "benchmark_sets" / "benchmarkSet8_easy50.txt", 4)
+        with InterfaceRunner("work_tunable", workers=0) as plain, \
+                InterfaceRunner("work_timing_tunable", workers=0) as timed:
+            counted = plain.run(clues, givens=givens, max_solutions=2, work=True)
+            micro = timed.run(clues, givens=givens, max_solutions=2, work=True, micro=True)
+        self.assertTrue(counted.equal_results(micro))
+        for row in range(len(clues)):
+            sections = micro_sections_from_array(
+                micro.micro[row], calibration.COUNTER_NAMES, micro.micro_ticks_per_second)
+            for record in sections:
                 self.assertLessEqual(record["samples"], record["calls"])
+                self.assertEqual(record["calls"], int(counted.work[
+                    row, calibration.COUNTER_NAMES.index(record["section"])]))
 
 
 if __name__ == "__main__":

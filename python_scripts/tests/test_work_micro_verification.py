@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from work_micro_probe import run_verification, verify_splits
+from calibrate_work import COUNTER_NAMES
 
 
 class IndependentMicroVerificationTests(unittest.TestCase):
@@ -241,6 +242,12 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertIsNone(split["modeled_volume_per_call_cost_ratio"])
         self.assertEqual(split["verdict"], "unresolved")
 
+    def _patched_measurement(self, rows=(), timeouts=None):
+        return (patch("work_micro_probe.open_databases", return_value={}),
+                patch("work_micro_probe.close_databases"),
+                patch("work_micro_probe.measure_micro_rows",
+                      return_value=(list(rows), timeouts or {"8": 0})))
+
     def test_validation_runs_with_unresolved_allocation(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -251,19 +258,17 @@ class IndependentMicroVerificationTests(unittest.TestCase):
                 "status": "incomplete", "usable_for_tuning": False}))
             col_path.write_text(json.dumps({
                 "counter_schema": "v1", "merged_groups": []}))
-            puzzle = {"size": 8, "identity": "puzzle-id",
-                      "dataset": "size8_val.txt", "line": 1}
             diagnostic_model = {"fit": "pooled", "counter_schema": "v1",
-                                "seconds_per_count": {"assignment": 0.5}}
-            with patch("work_micro_probe.read_puzzles",
-                       return_value=[puzzle]), \
+                                "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.5)}
+            opened, closed, measured = self._patched_measurement()
+            with opened, closed, measured as measure, \
                  patch("work_micro_probe.verify_model",
                        return_value={
                            "overall": {"sections": {}},
                            "split_verification": {"checked_splits": 0},
                        }) as verify:
                 report = run_verification(
-                    model_path, col_path, output,
+                    model_path, col_path, output, sizes=(8,),
                     puzzles_per_size=1, controlled_result={
                         "rounds": 0, "raw_measurements": [], "sections": {}},
                     diagnostic_model=diagnostic_model,
@@ -272,11 +277,13 @@ class IndependentMicroVerificationTests(unittest.TestCase):
                              "completed_with_unresolved_allocation")
             self.assertEqual(report["validation_basis"],
                              "pooled_merged_regression_projection")
+            self.assertEqual(report["data_split"], "val")
             self.assertEqual(json.loads(output.read_text())["status"],
                              "completed_with_unresolved_allocation")
             self.assertEqual(verify.call_count, 1)
             self.assertEqual(verify.call_args.kwargs["unresolved_groups"],
                              ("assignment+constraint_check_call",))
+            self.assertEqual(measure.call_args.args[1:3], ((8,), 1))
 
     def test_automatic_verification_writes_independent_report(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -284,14 +291,13 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             model_path = folder / "model.json"
             col_path = folder / "col.json"
             target = folder / "micro.json"
-            model_path.write_text(json.dumps({"counter_schema": "v1"}))
+            model_path.write_text(json.dumps({
+                "counter_schema": "v1", "fit": "pooled",
+                "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.0)}))
             col_path.write_text(json.dumps({"counter_schema": "v1"}))
-            dataset = folder / "dataset.txt"
-            # Use the existing SPSA dataset instead of an artificial puzzle.
-            with patch("work_micro_probe.read_puzzles", return_value=[
-                    {"size": 8, "identity": "puzzle-id",
-                     "dataset": "size8_val.txt", "line": 1,
-                     "clue": "dummy", "grid": None}]), \
+            opened, closed, measured = self._patched_measurement(
+                rows=[{"size": 8, "identity": "s8:1:0"}])
+            with opened, closed, measured, \
                  patch("work_micro_probe.verify_model", return_value={
                      "overall": {"plausibility_score": 0.9},
                      "split_verification": {"checked_splits": 1},
@@ -300,7 +306,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
                      "sections": {},
                  }):
                 result = run_verification(
-                    model_path, col_path, target, puzzles_per_size=1)
+                    model_path, col_path, target, sizes=(8,), puzzles_per_size=1)
             check.assert_called_once()
             self.assertEqual(result["puzzle_counts_by_size"]["8"], 1)
             self.assertEqual(json.loads(target.read_text())[

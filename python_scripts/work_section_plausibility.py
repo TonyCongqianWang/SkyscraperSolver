@@ -21,45 +21,32 @@ ATOMIC_SECTIONS = frozenset({
 })
 
 
-def parse_micro_lines(lines, counter_names):
-    """Read optional WORK_MICRO v1 records; reject partial/mismatched records."""
+def micro_sections_from_array(micro, counter_names, ticks_per_second):
+    """Section records of one row of interface micro-timing output.
+
+    micro is the row's (len(counter_names), 4) block of RunResult.micro:
+    calls, samples, ticks and sampled volume per counter (WORK_MICRO v1),
+    with ticks of process CPU time at ticks_per_second. Only TIMED_SECTIONS
+    and ATOMIC_SECTIONS are kept; any other section with data is an error.
+    """
+    micro = [[int(value) for value in entry] for entry in
+             (micro.tolist() if hasattr(micro, "tolist") else micro)]
+    if len(micro) != len(counter_names) or any(len(entry) != 4 for entry in micro):
+        raise ValueError("Micro timing does not match the counter schema")
+    if not ticks_per_second or ticks_per_second <= 0:
+        raise ValueError("Invalid micro timing clock rate")
     result = []
-    seen = set()
-    for line in lines:
-        line = line.strip()
-        if not line.startswith("WORK_MICRO "):
+    for name, (calls, samples, ticks, volume) in zip(counter_names, micro):
+        if name not in TIMED_SECTIONS and name not in ATOMIC_SECTIONS:
+            if calls or samples or ticks or volume:
+                raise ValueError(f"Unexpected micro timing section {name}")
             continue
-        parts = line.split()
-        if len(parts) != 8 or parts[:2] != ["WORK_MICRO", "v1"]:
-            raise ValueError("Unexpected or incomplete WORK_MICRO schema")
-        fields = {}
-        for token in parts[2:]:
-            if token.count("=") != 1:
-                raise ValueError("Malformed micro timing field")
-            key, value = token.split("=", 1)
-            if key in fields or not value.isdecimal():
-                raise ValueError("Invalid micro timing counter")
-            fields[key] = int(value)
-        required = {"counter", "calls", "samples", "ticks",
-                    "clock_ticks_per_second", "sampled_volume"}
-        if set(fields) != required:
-            raise ValueError("Incorrect micro timing fields")
-        idx = fields["counter"]
-        if idx >= len(counter_names):
-            raise ValueError("Unknown micro timing counter index")
-        name = counter_names[idx]
-        if name not in TIMED_SECTIONS and name not in ATOMIC_SECTIONS or name in seen:
-            raise ValueError("Unexpected or repeated micro timing section")
-        if (fields["clock_ticks_per_second"] <= 0
-                or fields["samples"] > fields["calls"]):
+        if min(calls, samples, ticks, volume) < 0 or samples > calls:
             raise ValueError("Invalid micro timing sample counts")
-        seen.add(name)
         result.append({
             "section": name, "volume_counter": TIMED_SECTIONS.get(name),
-            "calls": fields["calls"], "samples": fields["samples"],
-            "sampled_volume": fields["sampled_volume"],
-            "sampled_cpu_seconds":
-                fields["ticks"] / fields["clock_ticks_per_second"],
+            "calls": calls, "samples": samples, "sampled_volume": volume,
+            "sampled_cpu_seconds": ticks / ticks_per_second,
         })
     return result
 
