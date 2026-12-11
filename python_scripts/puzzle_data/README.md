@@ -78,8 +78,11 @@ raises an error that names the version.
   - `clues`: the 4n clues of the full square in solver/CLI order: top, bottom,
     left, right, with top/bottom from column 0 and left/right from row 0.
 - **`mask_skips(square_id, attempt)`,** `WITHOUT ROWID`: the attempts the
-  selection rule must skip (see below). This list is short, usually a few
-  hundred entries or fewer per file.
+  selection rule must skip (see below). In the published files, s8 and s9
+  have none. le7 has 57,959, almost all of them for size 5: its 5,000
+  squares have only 4,284 distinct full clue sets modulo symmetry, so the
+  full-clue and one-change puzzles of squares that share a clue set
+  collide, and each repeat of such an attempt is listed.
 - **Packing:** every value takes `bits_per_value = max(1, size.bit_length())`
   bits, 3 for `le7` and 4 for `s8`/`s9`. Values form one bit stream, least
   significant bit first, where bit k is bit k % 8 of byte k // 8. Unused high
@@ -134,8 +137,9 @@ That is usually a collision with another square's puzzle, and rarely one
 with the same square under a symmetry that does not fix the square.
 
 **Realised distribution.** Both counts are drawn as geometric with mean 1,
-but the stored puzzles have means of about 1.35–1.38 for k_removed and
-1.38–1.43 for k_shown. Duplicate puzzles are forbidden, so the frequent
+but the stored puzzles have higher means: k_removed / k_shown are
+1.44 / 1.46 for size 5, 1.39 / 1.41 for size 6, 1.37 / 1.39 for size 7,
+1.36 / 1.38 for size 8 and 1.35 / 1.37 for size 9. Duplicate puzzles are forbidden, so the frequent
 small masks get redrawn: the full clue set (k = 0, 0, probability 1/4) can
 appear only once per square, and masks with one clue hidden or one cell
 shown often repeat. About 1.4 attempts are needed per accepted mask. The
@@ -169,7 +173,7 @@ realised histogram and means are in `meta` and in the generation report.
 
 ## Generating and publishing
 
-The files are a few MB each and are not committed. Write them
+The files are 9–12 MB each and are not committed. Write them
 to the gitignored `puzzle_bank/tuning_data/` and publish them as release
 assets. The command records each file's group, counts, seed, generator
 commit, SHA-256 and size in `puzzle_bank/tuning_data_manifest.json`, which is
@@ -192,6 +196,9 @@ unless you pass `--no-verify`, and writes `<output>.report.json` with
 timings, selection statistics and the realised histogram. To reproduce a
 published file byte for byte, check out its `generator_commit` and pass its
 seed and `--created-at` value from the manifest.
+
+The manifest's top-level `format_version` is the manifest's own schema
+version (1); each entry records its database's `format_version`.
 
 `generator_commit` is `git rev-parse HEAD`. If tracked files differ from it,
 `-dirty-<diff hash>` is appended. The diff ignores

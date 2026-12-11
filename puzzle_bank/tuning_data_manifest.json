@@ -1,4 +1,74 @@
 {
-  "files": {},
+  "files": {
+    "tuning_data/le7.sqlite": {
+      "bytes": 8949760,
+      "counts": {
+        "benchmark": {
+          "5": 769,
+          "6": 3846,
+          "7": 15385
+        },
+        "train": {
+          "5": 3846,
+          "6": 19231,
+          "7": 76923
+        },
+        "val": {
+          "5": 385,
+          "6": 1923,
+          "7": 7692
+        }
+      },
+      "created_at": "2026-12-11T00:00:00Z",
+      "format_version": 2,
+      "generator_commit": "52000b19b51a5417a636e04c7d91dfc2475a970f",
+      "group": "le7",
+      "masks_per_square": 100,
+      "seed": 20261210,
+      "sha256": "645522077b134bf6cc954503c41b9f992faf84740bb73d3fc5da1db7dbc2bb7e"
+    },
+    "tuning_data/s8.sqlite": {
+      "bytes": 10940416,
+      "counts": {
+        "benchmark": {
+          "8": 20000
+        },
+        "train": {
+          "8": 100000
+        },
+        "val": {
+          "8": 10000
+        }
+      },
+      "created_at": "2026-12-11T00:00:00Z",
+      "format_version": 2,
+      "generator_commit": "52000b19b51a5417a636e04c7d91dfc2475a970f",
+      "group": "s8",
+      "masks_per_square": 100,
+      "seed": 20261210,
+      "sha256": "adb37fea97c237160d083642caa2d477e37e3c04836b0abfc5fc9b50ab895d37"
+    },
+    "tuning_data/s9.sqlite": {
+      "bytes": 12308480,
+      "counts": {
+        "benchmark": {
+          "9": 20000
+        },
+        "train": {
+          "9": 100000
+        },
+        "val": {
+          "9": 10000
+        }
+      },
+      "created_at": "2026-12-11T00:00:00Z",
+      "format_version": 2,
+      "generator_commit": "52000b19b51a5417a636e04c7d91dfc2475a970f",
+      "group": "s9",
+      "masks_per_square": 100,
+      "seed": 20261210,
+      "sha256": "e2401834bae392ed6bf4b2f970e0317774a8041f49f0fee0237c3027b74725d4"
+    }
+  },
   "format_version": 1
 }
