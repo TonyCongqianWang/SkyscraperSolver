@@ -1,11 +1,12 @@
 """Generate a puzzle database for one size group.
 
-Determinism: every random stream is a NumPy PCG64 Generator seeded with
+Determinism: the Latin square streams are NumPy PCG64 Generators seeded with
 SeedSequence(seed, spawn_key=(stream, ...)). Square chains are independent
-tasks consumed in chain order, and masks are drawn and deduplicated in
-square id order in one process, so the worker count does not change the
-output. With the same seed, code, SQLite version and created_at, the file is
-byte-identical.
+tasks consumed in chain order. Masks are not stored: they are a pure function
+of (seed, square_id, attempt) (masks.py), chosen in square id order in one
+process, and only the attempts the reader must skip are stored. The worker
+count does not change the output. With the same seed, code, SQLite version
+and created_at, the file is byte-identical.
 """
 
 from concurrent.futures import ProcessPoolExecutor
@@ -23,10 +24,10 @@ import time
 
 import numpy as np
 
-from . import latin
+from . import latin, masks as mask_rng
 from .format import (
-    FORMAT_VERSION, GROUPS, SPLITS, canonical_words, group_bits, hash_words, mask_bytes,
-    pack_values, puzzle_vectors, symmetry_permutations, visibility_clues,
+    FORMAT_VERSION, GROUPS, SPLITS, canonical_words, group_bits, hash_words, pack_values,
+    puzzle_vectors, symmetry_permutations, visibility_clues,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,10 +39,11 @@ DEFAULT_MASKS = 100
 # Size ratio of python_scripts/dataset_generation/le7.py (TRAIN_COUNTS).
 LE7_WEIGHTS = {5: 10_000, 6: 50_000, 7: 200_000}
 GROUP_CODE = {"le7": 7, "s8": 8, "s9": 9}
-STREAM_SQUARES, STREAM_LAYOUT, STREAM_MASKS = 0, 1, 2
+STREAM_SQUARES, STREAM_LAYOUT = 0, 1
 GEOMETRIC_P = 0.5
 CHUNK_SQUARES = 2048
-MAX_MASK_ROUNDS = 1000
+# The stamp ignores the manifest, which generate itself rewrites between groups.
+STAMP_EXCLUDES = ("puzzle_bank/tuning_data_manifest.json",)
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -50,9 +52,13 @@ CREATE TABLE squares (
     split TEXT NOT NULL CHECK (split IN ('train', 'val', 'benchmark')),
     size INTEGER NOT NULL,
     square BLOB NOT NULL,
-    clues BLOB NOT NULL,
-    masks BLOB NOT NULL
+    clues BLOB NOT NULL
 );
+CREATE TABLE mask_skips (
+    square_id INTEGER NOT NULL,
+    attempt INTEGER NOT NULL,
+    PRIMARY KEY (square_id, attempt)
+) WITHOUT ROWID;
 """
 INDEX = "CREATE INDEX squares_split_size ON squares (split, size);"
 
@@ -84,12 +90,17 @@ def split_counts(group, counts):
 
 
 def git_commit():
-    """Checkout commit, with -dirty-<diff hash> for tracked changes, or "unknown"."""
+    """Checkout commit, with -dirty-<diff hash> for tracked changes, or "unknown".
+
+    Changes to the tuning data manifest are ignored: generate rewrites it
+    after each group, and it does not affect the generated data.
+    """
+    excludes = [f":(exclude){path}" for path in STAMP_EXCLUDES]
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
                                 text=True, check=True, timeout=30).stdout.strip()
-        diff = subprocess.run(["git", "diff", "HEAD", "--binary"], cwd=ROOT,
-                              capture_output=True, check=True, timeout=30).stdout
+        diff = subprocess.run(["git", "diff", "HEAD", "--binary", "--", ".", *excludes],
+                              cwd=ROOT, capture_output=True, check=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
@@ -142,75 +153,103 @@ def unique_squares(size, total, seed, *, burn_in, gap, chain_length, pool=None, 
     return np.array(kept, dtype=np.uint8).reshape(total, size * size), stats
 
 
-def draw_masks(rng, count, size):
-    """(count, 4n + n*n) bool masks (True = shown) and the drawn k values."""
-    clues, cells = 4 * size, size * size
-    removed = np.minimum(rng.geometric(GEOMETRIC_P, count) - 1, clues)
-    shown = np.minimum(rng.geometric(GEOMETRIC_P, count) - 1, cells)
-    hidden = np.zeros((count, clues), dtype=bool)
-    order = np.argsort(rng.random((count, clues)), axis=1)
-    np.put_along_axis(hidden, order, np.arange(clues) < removed[:, None], axis=1)
-    given = np.zeros((count, cells), dtype=bool)
-    order = np.argsort(rng.random((count, cells)), axis=1)
-    np.put_along_axis(given, order, np.arange(cells) < shown[:, None], axis=1)
-    return np.concatenate([~hidden, given], axis=1)
-
-
-def _member(values, sorted_values):
-    if not sorted_values.size:
-        return np.zeros(values.shape, dtype=bool)
-    where = np.minimum(np.searchsorted(sorted_values, values), sorted_values.size - 1)
-    return sorted_values[where] == values
-
-
-def _later_duplicates(values):
+def _first_hashes(values):
+    """Bool per entry: no earlier entry has the same value."""
     order = np.argsort(values, kind="stable")
     ranked = values[order]
-    out = np.zeros(values.shape, dtype=bool)
-    out[order[1:]] = ranked[1:] == ranked[:-1]
+    out = np.ones(values.shape, dtype=bool)
+    out[order[1:]] = ranked[1:] != ranked[:-1]
     return out
 
 
-class MaskSampler:
-    """Draws masks for squares in order, keeping every puzzle unique.
+class MaskSelector:
+    """Chooses the masks of each square in id order, keeping puzzles unique.
 
-    A puzzle's key is a 64-bit hash of its canonical form under the 8
-    symmetries. A hash already taken, in the file or earlier in the same
-    draw, triggers a fresh mask, so equal puzzles are never kept. A hash
-    collision of different puzzles only costs an extra draw; `verify`
-    re-checks uniqueness on the exact canonical forms.
+    Each square tries attempts 0, 1, 2, ... of the counter-based mask RNG
+    (mask_rng.py). An attempt is accepted unless its puzzle, under the 8
+    symmetries, equals a puzzle accepted earlier in the file (earlier square
+    id, or earlier attempt of the same square). Rejections that the reader's
+    local rule does not reproduce by itself (equal masks under a
+    self-symmetry of the square) are recorded as mask_skips. Puzzles are
+    compared by a 64-bit hash of the canonical form; a collision of different
+    puzzles only adds a skip, and verify checks uniqueness exactly.
     """
 
-    def __init__(self, rng, masks_per_square):
-        self.rng = rng
-        self.masks = masks_per_square
+    def __init__(self, seed, quota):
+        self.seed = seed
+        self.quota = quota
         self.seen = np.empty(0, dtype=np.uint64)
-        self.resampled = {}
         self.perms = {}
+        self.stats = {}
 
-    def sample(self, size, squares, clues):
+    def select(self, size, ids, squares, clues):
+        """Returns (words (S, quota, W), skips as a list of (id, attempt))."""
         if size not in self.perms:
             self.perms[size] = symmetry_permutations(size)
-        rows = np.repeat(np.arange(squares.shape[0]), self.masks)
-        out = np.zeros((rows.size, 4 * size + size * size), dtype=bool)
-        pending = np.arange(rows.size)
-        accepted = np.empty(0, dtype=np.uint64)
-        for _ in range(MAX_MASK_ROUNDS):
-            masks = draw_masks(self.rng, pending.size, size)
-            vectors = puzzle_vectors(squares[rows[pending]], clues[rows[pending]], masks, size)
-            keys = hash_words(canonical_words(vectors, self.perms[size]), size)
-            bad = (_member(keys, self.seen) | _member(keys, accepted)
-                   | _later_duplicates(keys))
-            out[pending[~bad]] = masks[~bad]
-            accepted = np.sort(np.concatenate([accepted, keys[~bad]]))
-            self.resampled[size] = self.resampled.get(size, 0) + int(bad.sum())
-            pending = pending[bad]
-            if not pending.size:
+        perms, quota = self.perms[size], self.quota
+        stabilizer = mask_rng.stabilizers(squares, perms, size)
+        budget = mask_rng.initial_budget(np.full(ids.size, quota))
+        while True:
+            owner, attempt = mask_rng.candidates(budget)
+            words = mask_rng.draw_words(self.seed, ids[owner], attempt, size)
+            bits = mask_rng.words_to_bits(words, 4 * size + size * size)
+            vectors = puzzle_vectors(squares[owner], clues[owner], bits, size)
+            hashes = hash_words(canonical_words(vectors, perms), size)
+            alive = ~mask_rng.in_sorted(hashes, self.seen)
+            while True:
+                rows = np.flatnonzero(alive)
+                first = np.zeros(owner.size, dtype=bool)
+                first[rows] = _first_hashes(hashes[rows])
+                ok = alive & first
+                truncated = ok & (mask_rng._rank_within(owner, ok) >= quota)
+                if not truncated.any():
+                    break
+                alive &= ~truncated
+            count = np.bincount(owner[ok], minlength=ids.size)
+            if (count == quota).all():
                 break
-        else:
-            raise RuntimeError(f"size {size}: could not find unique masks")
-        self.seen = np.sort(np.concatenate([self.seen, accepted]), kind="stable")
-        return out.reshape(squares.shape[0], self.masks, -1)
+            budget[count < quota] += quota
+        accepted = ok
+        last = np.zeros(ids.size, dtype=np.int64)
+        np.maximum.at(last, owner[accepted], attempt[accepted])
+        rejected = ~accepted & (attempt < last[owner])
+        keys = mask_rng.local_keys(words, owner, stabilizer, perms, size)
+        local = np.zeros(owner.size, dtype=bool)
+        rejected_rows = np.flatnonzero(rejected)
+        local[rejected_rows] = self._matches_accepted(owner, keys, accepted, rejected_rows)
+        skipped = rejected & ~local
+        check, _ = mask_rng.select(owner, attempt, keys, skipped, quota, size)
+        if not np.array_equal(check, accepted):
+            raise RuntimeError("mask skips do not reproduce the selection")
+        stats = self.stats.setdefault(size, {"attempts": 0, "local_skips": 0, "mask_skips": 0})
+        stats["attempts"] += int((last + 1).sum())
+        stats["local_skips"] += int(local.sum())
+        stats["mask_skips"] += int(skipped.sum())
+        self.seen = np.sort(np.concatenate([self.seen, hashes[accepted]]), kind="stable")
+        skips = list(zip(ids[owner[skipped]].tolist(), attempt[skipped].tolist()))
+        return words[accepted].reshape(ids.size, quota, -1), skips
+
+    @staticmethod
+    def _matches_accepted(owner, keys, accepted, rows):
+        """Bool per row in rows: an accepted row of the same owner has the same key."""
+        combined = np.concatenate([owner.astype(np.uint64)[:, None], keys], axis=1)
+        acc = np.flatnonzero(accepted)
+        hashes = hash_words(combined, 0x10ca1)
+        order = acc[np.argsort(hashes[acc], kind="stable")]
+        ranked = hashes[order]
+        out = np.zeros(rows.size, dtype=bool)
+        if not order.size or not rows.size:
+            return out
+        low = np.searchsorted(ranked, hashes[rows], side="left")
+        high = np.searchsorted(ranked, hashes[rows], side="right")
+        hit = np.flatnonzero(high > low)
+        same = (combined[order[low[hit]]] == combined[rows[hit]]).all(axis=1)
+        out[hit[same]] = True
+        # Several accepted rows sharing a hash: check them all (very rare).
+        for i in hit[~same & (high[hit] - low[hit] > 1)]:
+            out[i] = any(np.array_equal(combined[order[j]], combined[rows[i]])
+                         for j in range(low[i], high[i]))
+        return out
 
 
 def _histogram(masks, size):
@@ -219,6 +258,14 @@ def _histogram(masks, size):
     pairs, counts = np.unique(np.stack([removed.ravel(), shown.ravel()], axis=1),
                               axis=0, return_counts=True)
     return {(int(a), int(b)): int(c) for (a, b), c in zip(pairs, counts)}
+
+
+def _means(histogram):
+    total = sum(histogram.values())
+    if not total:
+        return {"k_removed": None, "k_shown": None}
+    return {"k_removed": sum(a * c for (a, _), c in histogram.items()) / total,
+            "k_shown": sum(b * c for (_, b), c in histogram.items()) / total}
 
 
 def _merge(total, part):
@@ -252,8 +299,10 @@ def mask_distribution():
         "k_removed": "visibility clues hidden, capped at 4n, positions uniform without replacement",
         "k_shown": "grid cells shown as givens, capped at n*n, positions uniform without replacement",
         "independent": True,
-        "dedup": "a mask whose puzzle (shown clues and givens) equals another puzzle in the "
-                 "file modulo the 8 symmetries is redrawn from the same distribution",
+        "dedup": "an attempt whose puzzle (shown clues and givens) equals an earlier "
+                 "accepted puzzle in the file modulo the 8 symmetries is skipped and the "
+                 "next attempt is drawn from the same distribution; this shifts the "
+                 "realised means above 1 (see mask_k_means)",
     }
 
 
@@ -302,7 +351,7 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
     if temporary.exists():
         temporary.unlink()
     mask_started = time.perf_counter()
-    masks_sampler = MaskSampler(rng_for(seed, STREAM_MASKS, GROUP_CODE[group]), masks)
+    selector = MaskSelector(seed, masks)
     histograms = {size: {} for size in sizes}
     connection = sqlite3.connect(temporary, isolation_level=None)
     try:
@@ -313,30 +362,35 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
         for start in range(0, len(records), CHUNK_SQUARES):
             chunk = records[start:start + CHUNK_SQUARES]
             rows = [None] * len(chunk)
+            skips = []
             for size in sizes:
                 index = [i for i, record in enumerate(chunk) if record[1] == size]
                 if not index:
                     continue
                 grid = np.array([chunk[i][2] for i in index], dtype=np.uint8)
                 clues = visibility_clues(grid)
-                drawn = masks_sampler.sample(size, grid, clues)
-                _merge(histograms[size], _histogram(drawn, size))
-                packed_masks = pack_values(drawn.reshape(-1, drawn.shape[-1]), 1).reshape(
-                    len(index), -1)
+                words, size_skips = selector.select(
+                    size, start + np.array(index, dtype=np.int64), grid, clues)
+                skips += size_skips
+                shown = mask_rng.words_to_bits(words.reshape(-1, words.shape[-1]),
+                                               4 * size + size * size)
+                _merge(histograms[size], _histogram(shown, size))
                 packed_grid = pack_values(grid, bits)
                 packed_clues = pack_values(clues, bits)
                 for j, i in enumerate(index):
                     rows[i] = (start + i, chunk[i][0], size, packed_grid[j].tobytes(),
-                               packed_clues[j].tobytes(), packed_masks[j].tobytes())
-            connection.executemany("INSERT INTO squares VALUES (?, ?, ?, ?, ?, ?)", rows)
+                               packed_clues[j].tobytes())
+            connection.executemany("INSERT INTO squares VALUES (?, ?, ?, ?, ?)", rows)
+            connection.executemany("INSERT INTO mask_skips VALUES (?, ?)", sorted(skips))
             done = start + len(chunk)
             if done % (CHUNK_SQUARES * 8) == 0 or done == len(records):
                 log(f"  masks: {done:,}/{len(records):,} squares")
         connection.execute(INDEX)
         timings["masks_seconds"] = time.perf_counter() - mask_started
-        resampled = {str(n): masks_sampler.resampled.get(n, 0) for n in sizes}
+        selection = {str(n): selector.stats.get(n, {}) for n in sizes}
         histogram = {str(n): [[a, b, c] for (a, b), c in sorted(histograms[n].items())]
                      for n in sizes}
+        means = {str(n): _means(histograms[n]) for n in sizes}
         meta = {
             "format_version": FORMAT_VERSION,
             "group": group,
@@ -345,26 +399,31 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
             "bits_per_value_rule": "max(1, size.bit_length()) over the group's sizes",
             "bit_order": "little",
             "masks_per_square": masks,
-            "mask_bytes": {str(n): mask_bytes(n) for n in sizes},
-            "mask_layout": "bits 0..4n-1 = visibility clue shown, bits 4n..4n+n*n-1 = "
-                           "grid cell shown as a given; masks concatenated per square",
+            "mask_layout": "bit i < 4n: visibility clue i shown; bit 4n+p: cell p shown "
+                           "as a given. Masks are not stored but regenerated",
+            "mask_rng": mask_rng.MASK_RNG,
+            "mask_rng_spec": mask_rng.SPEC,
+            "mask_seed": seed,
+            "mask_selection": mask_rng.SELECTION,
             "clue_order": "top, bottom, left, right; top/bottom from column 0, "
                           "left/right from row 0 (the solver/CLI order)",
             "mask_distribution": mask_distribution(),
             "latin_sampler": sampler,
             "seed": seed,
-            "seed_derivation": "numpy PCG64(SeedSequence(seed, spawn_key=key)); key = "
-                               "(0, size, chain) for squares, (1, group_code) for the "
-                               "layout, (2, group_code) for masks",
+            "seed_derivation": "squares: numpy PCG64(SeedSequence(seed, spawn_key=key)), "
+                               "key = (0, size, chain) for chains and (1, group_code) "
+                               "for the layout; masks: mask_rng with mask_seed",
             "group_code": GROUP_CODE[group],
             "generator_commit": git_commit(),
             "created_at": created_at,
             "counts": {split: {str(n): per_size[split][n] for n in sizes} for split in SPLITS},
             "split_totals": {split: counts[split] for split in SPLITS},
             "square_generation": {str(n): square_stats[n] for n in sizes},
-            "mask_resamples": {"total": sum(resampled.values()), "by_size": resampled},
+            "mask_selection_stats": selection,
+            "mask_skips": sum(stat.get("mask_skips", 0) for stat in selection.values()),
             "mask_k_histogram": {"columns": ["k_removed", "k_shown", "count"],
                                  "by_size": histogram},
+            "mask_k_means": means,
         }
         connection.executemany("INSERT INTO meta VALUES (?, ?)",
                                [(key, json.dumps(meta[key], sort_keys=True))
@@ -382,8 +441,10 @@ def generate(group, output, *, seed=DEFAULT_SEED, counts=None, masks=DEFAULT_MAS
         "counts": meta["counts"],
         "masks_per_square": masks,
         "square_generation": meta["square_generation"],
-        "mask_resamples": meta["mask_resamples"],
+        "mask_selection_stats": meta["mask_selection_stats"],
+        "mask_skips": meta["mask_skips"],
         "mask_k_histogram": meta["mask_k_histogram"],
+        "mask_k_means": meta["mask_k_means"],
         "workers": workers,
         "numba": latin.HAVE_NUMBA,
         "timings": timings,

@@ -8,7 +8,7 @@ n*n cells in row-major order. Hidden entries are 0.
 
 import numpy as np
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 GROUPS = {"le7": (5, 6, 7), "s8": (8,), "s9": (9,)}
 SPLITS = ("train", "val", "benchmark")
 MAX_SIZE = 9
@@ -25,10 +25,6 @@ def group_bits(group):
 
 def packed_length(count, bits):
     return (count * bits + 7) // 8
-
-
-def mask_bytes(size):
-    return packed_length(4 * size + size * size, 1)
 
 
 def pack_values(values, bits):

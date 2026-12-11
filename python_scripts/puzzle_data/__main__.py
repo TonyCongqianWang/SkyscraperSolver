@@ -70,8 +70,8 @@ def _generate(args):
                            encoding="utf-8")
     timings = report["timings"]
     print(f"Wrote {args.output} ({report['bytes']:,} bytes) in "
-          f"{timings['total_seconds']:.1f} s; mask resamples "
-          f"{report['mask_resamples']['total']:,}; report {report_path}", flush=True)
+          f"{timings['total_seconds']:.1f} s; mask skips {report['mask_skips']:,}; "
+          f"report {report_path}", flush=True)
 
 
 def main(argv=None):

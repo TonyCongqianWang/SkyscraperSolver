@@ -8,7 +8,8 @@ import threading
 
 import numpy as np
 
-from .format import FORMAT_VERSION, SPLITS, mask_bytes, packed_length, unpack_values
+from . import masks as mask_rng
+from .format import FORMAT_VERSION, SPLITS, packed_length, symmetry_permutations, unpack_values
 
 
 @dataclass(frozen=True)
@@ -52,9 +53,17 @@ class PuzzleDatabase:
         self._ids = {}
         rows = self._connection.execute("SELECT key, value FROM meta").fetchall()
         self.meta = {key: json.loads(value) for key, value in rows}
-        if self.meta.get("format_version") != FORMAT_VERSION:
+        version = self.meta.get("format_version")
+        if version != FORMAT_VERSION:
             self.close()
-            raise ValueError(f"unsupported puzzle database format in {path}")
+            raise ValueError(f"{path} has puzzle database format version {version}; this "
+                             f"reader supports only version {FORMAT_VERSION}. Regenerate "
+                             "it with python -m python_scripts.puzzle_data generate")
+        if self.meta.get("mask_rng") != mask_rng.MASK_RNG:
+            self.close()
+            raise ValueError(f"unsupported mask generator {self.meta.get('mask_rng')!r}")
+        self.mask_seed = int(self.meta["mask_seed"])
+        self._perms = {}
         self.group = self.meta["group"]
         self.masks_per_square = int(self.meta["masks_per_square"])
         self.bits = int(self.meta["bits_per_value"])
@@ -63,6 +72,11 @@ class PuzzleDatabase:
         if any(size.bit_length() > self.bits for size in self.sizes):
             self.close()
             raise ValueError("bits_per_value is too small for the stored sizes")
+        skips = self._query("SELECT square_id, attempt FROM mask_skips")
+        self.skip_count = len(skips)
+        self._skips = np.sort(mask_rng.skip_codes(
+            [row[0] for row in skips], [row[1] for row in skips])) if skips else \
+            np.empty(0, dtype=np.uint64)
 
     def _query(self, sql, parameters=()):
         with self._lock:
@@ -128,16 +142,15 @@ class PuzzleDatabase:
         for start in range(0, total, batch_size):
             yield self.materialize(self.refs(split, size, start, start + batch_size))
 
-    def materialize(self, refs):
-        """Build the clue/given/solution arrays for refs, which share one size."""
-        refs = np.asarray(refs, dtype=np.int64)
-        if refs.ndim != 2 or refs.shape[1] != 2:
-            raise ValueError("refs must have shape (N, 2)")
-        if refs.size and (refs[:, 1].min() < 0 or refs[:, 1].max() >= self.masks_per_square):
-            raise ValueError("mask index out of range")
-        ids, rows = np.unique(refs[:, 0], return_inverse=True)
+    def perms(self, size):
+        if size not in self._perms:
+            self._perms[size] = symmetry_permutations(size)
+        return self._perms[size]
+
+    def _fetch(self, ids):
+        """(size, squares (U, n*n), full clues (U, 4n)) for sorted unique ids."""
         fetched = self._query(
-            "SELECT id, size, square, clues, masks FROM squares "
+            "SELECT id, size, square, clues FROM squares "
             "WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
             (json.dumps(ids.tolist()),))
         if len(fetched) != ids.size:
@@ -150,16 +163,46 @@ class PuzzleDatabase:
             raise ValueError("refs must not be empty")
         size = sizes.pop()
         clue_count, cell_count = 4 * size, size * size
-        width = mask_bytes(size)
         squares = unpack_values(
             np.frombuffer(b"".join(row[2] for row in fetched), dtype=np.uint8).reshape(
                 ids.size, packed_length(cell_count, self.bits)), self.bits, cell_count)
-        full_clues = unpack_values(
+        clues = unpack_values(
             np.frombuffer(b"".join(row[3] for row in fetched), dtype=np.uint8).reshape(
                 ids.size, packed_length(clue_count, self.bits)), self.bits, clue_count)
-        masks = np.frombuffer(b"".join(row[4] for row in fetched), dtype=np.uint8).reshape(
-            ids.size, self.masks_per_square, width)[rows, refs[:, 1]]
-        shown = unpack_values(masks, 1, clue_count + cell_count).astype(bool)
+        return size, squares, clues
+
+    def mask_words(self, ids, squares, size, needed):
+        """Regenerate the first needed[i] masks of squares ids[i].
+
+        Returns (owner, mask_index, attempt, words) ordered by owner and mask
+        index; words are (rows, ceil(L/64)) uint64 with mask bit i in bit
+        i % 64 of word i // 64.
+        """
+        return mask_rng.accepted_masks(self.mask_seed, ids, squares, size, needed,
+                                       self._skips, self.masks_per_square, self.perms(size))
+
+    def materialize(self, refs):
+        """Build the clue/given/solution arrays for refs, which share one size.
+
+        Only the masks of the referenced squares are regenerated, up to the
+        largest mask index requested for each.
+        """
+        refs = np.asarray(refs, dtype=np.int64)
+        if refs.ndim != 2 or refs.shape[1] != 2:
+            raise ValueError("refs must have shape (N, 2)")
+        if refs.size and (refs[:, 1].min() < 0 or refs[:, 1].max() >= self.masks_per_square):
+            raise ValueError("mask index out of range")
+        ids, rows = np.unique(refs[:, 0], return_inverse=True)
+        rows = rows.reshape(-1)
+        size, squares, full_clues = self._fetch(ids)
+        clue_count, cell_count = 4 * size, size * size
+        needed = np.zeros(ids.size, dtype=np.int64)
+        np.maximum.at(needed, rows, refs[:, 1] + 1)
+        owner, index, _, words = self.mask_words(ids, squares, size, needed)
+        position = np.full((ids.size, self.masks_per_square), -1, dtype=np.int64)
+        position[owner, index] = np.arange(owner.size)
+        shown = mask_rng.words_to_bits(words[position[rows, refs[:, 1]]],
+                                       clue_count + cell_count)
         solution = np.ascontiguousarray(squares[rows])
         clues = np.where(shown[:, :clue_count], full_clues[rows], 0).astype(np.uint8)
         givens = np.where(shown[:, clue_count:], solution, 0).astype(np.uint8)
