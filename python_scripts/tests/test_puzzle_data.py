@@ -811,3 +811,33 @@ def test_materialize_duplicate_and_mixed_split_refs(database):
         # The same ref repeated many times, with nothing else.
         same = db.materialize(np.repeat(refs[:1], 7, axis=0))
         assert len(same) == 7 and (same.clues == same.clues[0]).all()
+
+
+# --- the committed databases -------------------------------------------------
+
+COMMITTED_MANIFEST = ROOT / "puzzle_bank" / "tuning_data_manifest.json"
+
+
+@pytest.mark.parametrize("group", sorted(gen.GROUPS))
+def test_committed_database_matches_the_manifest(group):
+    """The committed file is the one the manifest records, made by these sources.
+
+    A change to any python_scripts/puzzle_data/*.py changes
+    generator_source_sha256: regenerate the databases with the recorded
+    commands (README, "Generating and checking the files") or revert it.
+    """
+    entry = json.loads(COMMITTED_MANIFEST.read_text())["files"][f"tuning_data/{group}.sqlite"]
+    path = ROOT / "puzzle_bank" / "tuning_data" / f"{group}.sqlite"
+    assert path.is_file(), f"{path} is not committed"
+    assert path.stat().st_size == entry["bytes"]
+    assert gen.file_sha256(path) == entry["sha256"], (
+        f"{path.name} differs from the manifest; regenerate it with the recorded command")
+    with PuzzleDatabase(path) as db:
+        assert db.meta["generator_source_sha256"] == entry["generator_source_sha256"]
+        assert db.meta["format_version"] == entry["format_version"] == fmt.FORMAT_VERSION
+        assert db.meta["seed"] == entry["seed"] and db.meta["created_at"] == entry["created_at"]
+        assert "generator_commit" not in db.meta
+    assert gen.generator_source_sha256() == entry["generator_source_sha256"], (
+        "python_scripts/puzzle_data/*.py changed since the databases were generated; "
+        "regenerate them with the recorded commands or revert the change")
+    assert f"--created-at {entry['created_at']}" in entry["command"]

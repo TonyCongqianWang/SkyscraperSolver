@@ -243,12 +243,13 @@ Nearly all redrawn attempts repeat a mask of the same square (rule 2).
 
 ## Generating and checking the files
 
-The files are about 10 MB each and are not committed or published. Generate
-them locally into the gitignored `puzzle_bank/tuning_data/` (about 25
-minutes for all three groups with 4 workers and Numba) and check them
-against the SHA-256 in `puzzle_bank/tuning_data_manifest.json`, which is
-committed. Publishing them as release assets is optional and has not been
-done yet.
+The three files (8–12 MB each, about 31 MB in total) are committed in
+`puzzle_bank/tuning_data/`, and `puzzle_bank/tuning_data_manifest.json`
+records how each was made and its SHA-256. You do not need to generate them.
+To reproduce or check them, regenerate in place (about 25 minutes for all
+three groups with 4 workers and Numba); `git status` then shows no change to
+the `.sqlite` files, and the manifest diff touches only the informational
+`generator_commit`:
 
 ```bash
 pip install -r python_scripts/dataset_generation/requirements.txt  # Numba, optional but much faster
@@ -257,7 +258,7 @@ for group in le7 s8 s9; do
       --output puzzle_bank/tuning_data/$group.sqlite --workers 4 \
       --created-at 2026-12-11T00:00:00Z
 done
-sha256sum puzzle_bank/tuning_data/*.sqlite   # compare with the manifest
+git status --short puzzle_bank/   # the .sqlite files must be unchanged
 python -m python_scripts.puzzle_data info puzzle_bank/tuning_data/s9.sqlite
 ```
 
@@ -284,9 +285,12 @@ from the repository root and compare the SHA-256. The SQLite library
 version can in principle change the bytes, so the manifest also records
 `sqlite_version`, and `numpy_version` for reference.
 
-`generator_source_sha256` is a SHA-256 over every
-`python_scripts/puzzle_data/*.py` file, sorted by repository-relative path.
-Each file contributes its path in UTF-8, a NUL byte, its length as an 8-byte
+`generator_source_sha256` is a SHA-256 over every `*.py` file of this
+package, sorted by name. Each file is named by the fixed logical path
+`python_scripts/puzzle_data/<file name>`, whatever directory the package
+is actually in, so moving the package keeps the hash (and the identity of
+the committed databases) as long as the file names and bytes stay the same.
+Each file contributes that path in UTF-8, a NUL byte, its length as an 8-byte
 little-endian integer and its bytes. The README and the tests are not part
 of it. The package imports nothing else from the repository, so these files
 are the whole generator. The hash is over the bytes as checked out, so a

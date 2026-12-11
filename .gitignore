@@ -21,5 +21,7 @@ scratch/
 
 /python_interface/build/
 
-# Binary tuning databases (release assets; see python_scripts/puzzle_data/README.md)
-/puzzle_bank/tuning_data/
+# The tuning databases themselves are committed; their generation reports and
+# interrupted temporary files are not (see python_scripts/puzzle_data/README.md).
+/puzzle_bank/tuning_data/*.report.json
+/puzzle_bank/tuning_data/*.tmp

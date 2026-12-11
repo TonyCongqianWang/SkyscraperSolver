@@ -8,8 +8,10 @@ import argparse
 from pathlib import Path
 import re
 
-from calibrate_work import COUNTER_NAMES, ROOT
-from tuning_work_runtime import DEFAULT_MODEL, load_model
+from work_counters import COUNTER_NAMES
+from work_model import DEFAULT_MODEL, load_model
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def write_header(model, digest, target):

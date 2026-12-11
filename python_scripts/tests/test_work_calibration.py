@@ -167,8 +167,9 @@ class CalibrationModelTests(unittest.TestCase):
         self.assertEqual(len(val_ids), 3)
 
     def test_runtime_overlay_covers_every_spsa_parameter(self):
+        from cli_overrides import runtime_override_source
         from param_metadata import PARAM_METADATA, PARAMETER_MAPPING
-        code = calibration.runtime_override_source()
+        code = runtime_override_source()
         self.assertEqual(code.count(" = getenv("), len(PARAM_METADATA))
         for name, *_ in PARAM_METADATA:
             self.assertIn(f'getenv("{name}")', code)

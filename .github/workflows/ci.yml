@@ -59,11 +59,17 @@ jobs:
             python:
               - 'python_scripts/**'
               - 'puzzle_bank/curated/**'
+              - 'puzzle_bank/tuning_data/**'
+              - 'puzzle_bank/tuning_data_manifest.json'
+              - 'calibration/**'
               - '.github/workflows/ci.yml'
             python_interface:
               - 'src/**'
               - 'python_interface/**'
               - 'python_scripts/**'
+              - 'calibration/**'
+              - 'benchmark_sets/benchmarkSet7_easy500.txt'
+              - 'benchmark_sets/benchmarkSet8_easy50.txt'
               - 'benchmark_sets/benchmarkSet9_minimal20.txt'
               - '.github/workflows/ci.yml'
             python_solver:
@@ -84,6 +90,12 @@ jobs:
               - 'setup_and_tune.sh'
               - 'generate_spsa_datasets.sh'
               - 'python_scripts/dataset_generation/**'
+              - 'python_interface/**'
+              - 'python_scripts/*.py'
+              - 'python_scripts/puzzle_data/**'
+              - 'puzzle_bank/tuning_data/**'
+              - 'puzzle_bank/tuning_data_manifest.json'
+              - 'calibration/**'
               - '.github/workflows/ci.yml'
 
   norminette-formatting:
@@ -234,8 +246,17 @@ jobs:
       - name: Install solver dependencies
         run: |
           if [ -f python_solver/requirements.txt ]; then pip install -r python_solver/requirements.txt; fi
+      - name: Install tuning dependencies
+        run: pip install numpy
       - name: Verify setup and tuning
         run: bash setup_and_tune.sh
+      - name: Smoke-run SPSA on the committed databases
+        # Two iterations on a 16-puzzle le7 panel: the interface, the runner,
+        # the database reader and the work objective end to end (seconds).
+        run: |
+          bash setup_and_tune.sh --size 7 --iterations 2 --batch-size 16 \
+              --directions 1 --max-workers 2 --no-compare --seed 1 \
+              --log scratch/ci_spsa_smoke.log
 
   python-interface:
     needs: changes

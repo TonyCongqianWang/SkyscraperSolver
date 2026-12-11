@@ -28,12 +28,9 @@ Scoring rules (see SPSA_WORKFLOW.md, "Budgets, timeouts and failures"):
 """
 from dataclasses import dataclass
 import hashlib
-import json
 import math
-import os
 from pathlib import Path
 import sys
-import warnings
 
 import numpy as np
 
@@ -41,13 +38,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from calibrate_work import COUNTER_NAMES, SCHEMA  # noqa: E402
-from work_model_export import FORMAT, FORMAT_VERSION  # noqa: E402
+from work_model import DEFAULT_MODEL, load_model  # noqa: E402,F401  (re-exported)
 from spsa_metrics import size_group  # noqa: E402
 from tuning_objective import (DEFAULT_MAX_SOLUTIONS, GROUPS, MAX_SOLUTIONS_CHOICES,  # noqa: E402
                               TIME_NODES, WORK)
 
-DEFAULT_MODEL = ROOT / "calibration" / "work_calibration.model.json"
 DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
@@ -86,38 +81,6 @@ class WatchdogError(RuntimeError):
 
 # -- work model ---------------------------------------------------------------
 
-def load_model(path=DEFAULT_MODEL):
-    source = Path(path)
-    if not source.is_file():
-        raise FileNotFoundError(
-            f"Current 48-counter work model missing at {source}. "
-            "Generate a candidate with python3 python_scripts/calibrate_work.py, then promote it explicitly.")
-    payload = source.read_bytes()
-    model = json.loads(payload)
-    if (model.get("format") != FORMAT
-            or model.get("format_version") != FORMAT_VERSION
-            or model.get("fit") != "pooled"
-            or model.get("counter_schema") != SCHEMA):
-        raise ValueError("Unsupported pooled work calibration format or counter schema")
-    if model.get("usable_for_tuning") is False:
-        raise ValueError("Unresolved work calibration: incomplete model cannot be used "
-                         "for tuning; inspect calibration warnings")
-    coeffs = model.get("seconds_per_count", {})
-    if set(coeffs) != set(COUNTER_NAMES):
-        raise ValueError("Work counter names do not match model schema")
-    for value in [model.get("intercept_seconds"), *coeffs.values()]:
-        if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-            raise ValueError("Invalid work model coefficient")
-    if model.get("provisional_allocation"):
-        warnings.warn("Provisional work calibration: allocated ranking accuracy is unverified", RuntimeWarning, stacklevel=2)
-    elif (model.get("allocated_validation_status") == "not_evaluated"
-          or ("held_out_score_basis" in model
-              and model["held_out_score_basis"] != "allocated_model"
-              and model.get("allocated_validation_status") != "evaluated")):
-        warnings.warn("Work calibration allocation has not been evaluated against native held-out timings; "
-                      "historical regression scores do not validate the current coefficients",
-                      RuntimeWarning, stacklevel=2)
-    return model, hashlib.sha256(payload).hexdigest()
 
 
 def model_coefficients(model, work_names):

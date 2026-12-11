@@ -39,30 +39,12 @@ from work_collinearity import analyze_and_merge, collapse_row  # noqa: E402
 from work_ranking import ranking_diagnostics  # noqa: E402
 from work_model_export import export_compact_model, export_collinearity  # noqa: E402
 from param_metadata import (  # noqa: E402
-    PARAM_CONSTRAINTS, PARAM_METADATA, PARAMETER_MAPPING, from_unit,
+    PARAM_CONSTRAINTS, PARAM_METADATA, from_unit,
     get_active_param_names, to_unit)
 from work_section_plausibility import (  # noqa: E402
     micro_sections_from_array, summarize_plausibility)
 
-SCHEMA = "v1"
-COUNTER_NAMES = (
-    "setup_cell", "setup_cache_slot", "cache_state_copy", "cache_pair_copy",
-    "cache_pair_copy_call", "cache_build_candidate", "compact_check", "compact_move",
-    "transition_compare", "transition_shift", "line_copy", "line_score",
-    "line_score_value", "line_compare", "line_shift", "base_score",
-    "lookahead_blend", "propagate_dp_update", "dp_init_call",
-    "dp_init_write", "index_copy_call", "index_copy_pair",
-    "dp_candidate_check", "assignment", "domain_invalidation",
-    "node_copy", "lookahead_scan", "solution_copy", "provisional_solution_rollback",
-    "rescore_scan", "resume_scan", "rel_entropy_value", "domain_scan",
-    "constraint_check_call", "constraint_check_cell",
-    "constraint_check_unset_cell", "dirty_constraint_entry",
-    "dirty_constraint_enqueue", "domain_invalidation_attempt",
-    "cell_bound_skip", "cache_build_cell_scan", "cache_next_scan",
-    "cache_resume_scan", "next_value_scan", "prune_line_scan",
-    "dp_prefix_candidate_scan", "dp_suffix_candidate_scan",
-    "dp_prune_value_scan",
-)
+from work_counters import COUNTER_NAMES, SCHEMA  # noqa: E402,F401  (re-exported)
 CALIBRATION_PERTURB = 0.03
 CALIBRATION_RADIUS = 4.0
 # Sizes and the database group that holds each (le7 also holds sizes 5
@@ -1234,35 +1216,6 @@ def fit_four_models(train, validation, correlation_threshold,
     return fits, comparisons
 
 
-
-
-# --- legacy CLI test helper ---------------------------------------------------
-# Calibration does not use this. python_interface/tests/test_interface.py
-# compiles an independent CLI reference with this environment-override
-# overlay (the CLI keeps its SOLVER_* environment reads).
-
-def runtime_override_source():
-    """Runtime override constructor for the entire SPSA parameter set (CLI only)."""
-    declarations, assignments, seen = [], [], set()
-    for name, _, _, _, kind, _ in PARAM_METADATA:
-        if name not in PARAMETER_MAPPING:
-            raise ValueError(f"Missing SPSA parameter mapping: {name}")
-        _, symbol, c_type = PARAMETER_MAPPING[name]
-        if symbol in seen:
-            raise ValueError(f"Duplicated mapped parameter: {name}")
-        seen.add(symbol)
-        if c_type != ("int" if kind is int else "double"):
-            raise ValueError(f"C type mismatch: {name}")
-        declarations.append(f"extern {c_type} {symbol};")
-        conversion = "atoi" if kind is int else "atof"
-        assignments.append(
-            f'    value = getenv("{name}");\n'
-            f'    if (value != NULL) {symbol} = {conversion}(value);')
-    return ("\n#include <stdlib.h>\n" + "\n".join(declarations) +
-            "\n__attribute__((constructor))\n"
-            "static void calibration_runtime_overrides(void)\n{\n"
-            "    const char *value;\n" + "\n".join(assignments) +
-            "\n}\n")
 
 
 # --- command line -----------------------------------------------------------------

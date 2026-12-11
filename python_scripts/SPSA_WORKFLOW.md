@@ -21,24 +21,12 @@ in each `InterfaceRunner.run(parameters=...)` call.
    can be started from any directory; relative paths in its arguments are
    resolved from the caller's directory.
 
-2. Generate the puzzle databases `puzzle_bank/tuning_data/{le7,s8,s9}.sqlite`
-   (about 25 minutes for all three with 4 workers; see
-   `python_scripts/puzzle_data/README.md`). They are not committed and not
-   published. Each `generate` verifies its file before installing it and
-   records it in `puzzle_bank/tuning_data_manifest.json`; the SHA-256 must
-   match the committed manifest:
-
-   ```bash
-   for group in le7 s8 s9; do
-     nice python -m python_scripts.puzzle_data generate --group $group \
-         --output puzzle_bank/tuning_data/$group.sqlite --workers 4 \
-         --created-at 2026-12-11T00:00:00Z
-   done
-   git diff puzzle_bank/tuning_data_manifest.json   # sha256 lines must not change
-   ```
-
-   Regenerating on another commit changes only the informational
-   `generator_commit` in that diff.
+2. The puzzle databases `puzzle_bank/tuning_data/{le7,s8,s9}.sqlite` are
+   committed (about 31 MB in total); nothing needs to be generated.
+   `puzzle_bank/tuning_data_manifest.json` records their SHA-256 and the
+   exact command that made each one. To reproduce them, see
+   `python_scripts/puzzle_data/README.md` ("Generating and checking the
+   files", about 25 minutes for all three with 4 workers).
 
    `--data-dir` points the tuners at another directory, and
    `spsa_tune.py --database PATH` at one file. A missing database fails at
