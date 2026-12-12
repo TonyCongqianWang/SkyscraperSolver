@@ -12,11 +12,9 @@
 
 #include "params_math.h"
 
-double	get_lookahead_score_weight_split0(int size)
+double	get_lookahead_score_weight_split0(const t_solver_params *p,
+		int size)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7)
 		return (p->lookahead_score_weight_split0_le7);
 	else if (size == 8)
@@ -24,11 +22,9 @@ double	get_lookahead_score_weight_split0(int size)
 	return (p->lookahead_score_weight_split0_s9);
 }
 
-double	get_lookahead_score_weight_split1(int size)
+double	get_lookahead_score_weight_split1(const t_solver_params *p,
+		int size)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7)
 		return (p->lookahead_score_weight_split1_le7);
 	else if (size == 8)
@@ -36,11 +32,8 @@ double	get_lookahead_score_weight_split1(int size)
 	return (p->lookahead_score_weight_split1_s9);
 }
 
-double	get_lookahead_entropy_weight(int size)
+double	get_lookahead_entropy_weight(const t_solver_params *p, int size)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7)
 		return (p->lookahead_entropy_weight_le7);
 	else if (size == 8)
@@ -48,11 +41,8 @@ double	get_lookahead_entropy_weight(int size)
 	return (p->lookahead_entropy_weight_s9);
 }
 
-double	get_depth_warp(int size, int idx)
+double	get_depth_warp(const t_solver_params *p, int size, int idx)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7 && idx == 0)
 		return (p->depth_warp_0_le7);
 	if (size <= 7 && idx == 1)

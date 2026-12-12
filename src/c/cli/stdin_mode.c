@@ -21,6 +21,7 @@
 #include "solution_storage_owned.h"
 #include "argument_parsing.h"
 #include "search_timeout_cli.h"
+#include "cli_instance_config.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -29,7 +30,8 @@ static void	process_stdin_instance(t_solver_state *puzzle, int argc,
 		char **argv)
 {
 	reset_instance_state(puzzle);
-	work_reset();
+	work_reset(&puzzle->work);
+	cli_configure_instance(puzzle);
 	if (init_puzzle_from_argv(puzzle, argc, argv) != 0)
 	{
 		printf("--- END_OF_INSTANCE ---\n");

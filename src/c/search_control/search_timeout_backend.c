@@ -24,8 +24,9 @@ double	search_timeout_cpu_now(void)
 
 #if !defined(WORK_TIMEOUT) && !defined(SEARCH_TIMEOUT_RUNTIME_MODEL)
 
-double	search_timeout_work_now(void)
+double	search_timeout_work_now(const t_search_timeout *timeout)
 {
+	(void)timeout;
 	return (-1.0);
 }
 

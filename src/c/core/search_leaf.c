@@ -34,7 +34,7 @@ t_sol_info	handle_leaf_node(t_solver_state *puzzle)
 	t_node_state	*cur_node;
 	t_sol_info		node_sols;
 
-	cur_node = puzzle->cur_node;
+	cur_node = puzzle->run.cur_node;
 	init_sol_info(&node_sols, cur_node->domain.is_invalid, 0);
 	if (!cur_node->domain.is_invalid
 		&& classify_search_leaf(cur_node) != LEAF_NONE)
@@ -44,7 +44,7 @@ t_sol_info	handle_leaf_node(t_solver_state *puzzle)
 	{
 		node_sols.solutions_registered = store_node_if_solution(puzzle);
 		node_sols.exhausted = (node_sols.solutions_registered > 0
-				&& !puzzle->provisional_solution);
+				&& !puzzle->run.provisional_solution);
 	}
 	return (node_sols);
 }

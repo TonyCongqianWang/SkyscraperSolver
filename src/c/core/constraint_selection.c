@@ -14,5 +14,6 @@
 
 void	set_active_constraint(t_solver_state *puzzle, int constr_idx)
 {
-	puzzle->constr_bounds.cur_c_pair = puzzle->constraint_pairs[constr_idx];
+	puzzle->run.constr_bounds.cur_c_pair
+		= puzzle->run.constraint_pairs[constr_idx];
 }

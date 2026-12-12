@@ -18,12 +18,13 @@
 # define ENTROPY_SCALE 1024
 # define ENTROPY_SCALE_SHIFT 10
 
-int		get_weight_cell(int size);
-int		get_weight_constr(int size);
-int		entropy_delta_cell(int old_count, int size);
-int		entropy_delta_constr(int old_count, int size);
+int		get_weight_cell(const t_solver_params *p, int size);
+int		get_weight_constr(const t_solver_params *p, int size);
+int		entropy_delta_cell(const t_solver_params *p, int old_count, int size);
+int		entropy_delta_constr(const t_solver_params *p, int old_count,
+			int size);
 void	init_entropy_deltas(t_solver_state *puzzle, int size);
-int		compute_max_entropy(int size);
+int		compute_max_entropy(const t_solver_params *p, int size);
 int		compute_constr_entropy(t_node_state *node, int idx, int size);
 double	get_relative_constr_entropy(t_node_state *node, int idx, int size);
 

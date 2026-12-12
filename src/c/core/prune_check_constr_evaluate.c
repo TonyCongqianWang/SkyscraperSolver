@@ -22,7 +22,7 @@ static int	lost_positions(const t_line_support *ls)
 	int	h;
 	int	lost;
 
-	work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+	work_add(ls->work, WORK_DP_PRUNE_VALUE_SCAN, ls->size);
 	lost = 0;
 	h = 0;
 	while (++h <= ls->size)
@@ -36,7 +36,7 @@ static int	lost_heights(const t_line_support *ls, int pos)
 	int	h;
 	int	lost;
 
-	work_add(WORK_DP_PRUNE_VALUE_SCAN, ls->size);
+	work_add(ls->work, WORK_DP_PRUNE_VALUE_SCAN, ls->size);
 	lost = 0;
 	h = 0;
 	while (++h <= ls->size)

@@ -22,7 +22,7 @@ int	get_best_from_cache(t_solver_state *puzzle, t_node_transition *next,
 	t_node_state	*node;
 	int				i;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	i = 0;
 	while (i < node->order_cache->items.count)
 	{

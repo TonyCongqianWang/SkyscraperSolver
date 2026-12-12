@@ -26,11 +26,11 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
 	t_node_state	*node;
 
-	ensure_depth_arrays(size, puzzle->squared_size);
-	node = puzzle->cur_node;
-	puzzle->max_entropy = compute_max_entropy(size);
+	ensure_depth_arrays(puzzle);
+	node = puzzle->run.cur_node;
+	puzzle->run.max_entropy = compute_max_entropy(solver_params(puzzle), size);
 	init_entropy_deltas(puzzle, size);
-	node->domain.remaining_entropy = puzzle->max_entropy;
+	node->domain.remaining_entropy = puzzle->run.max_entropy;
 }
 
 static void	init_constraints_all(t_solver_state *puzzle, int size)
@@ -48,26 +48,22 @@ static void	init_constraints_all(t_solver_state *puzzle, int size)
 /* Allocation-free initialization; storage must already be bound. */
 int	init_puzzle_bound(t_solver_state *puzzle, int size)
 {
-	if (!puzzle || size < 1 || size > MAX_SIZE || !puzzle->solutions)
+	if (!puzzle || size < 1 || size > MAX_SIZE || !puzzle->run.solutions)
 		return (0);
-	puzzle->search_failed = 0;
-	puzzle->size = size;
-	puzzle->squared_size = size * size;
+	puzzle->run.search_failed = 0;
+	puzzle->run.size = size;
+	puzzle->run.squared_size = size * size;
 	init_given_grid(puzzle);
-	puzzle->selection_lut = make_selection_lut(size, get_sel_power_cell(size),
-			get_sel_power_constr(size),
-			get_sel_weight_cell_constr_ratio(size));
+	init_puzzle_weights(puzzle, size);
 	init_cell_distance_order(puzzle, size);
-	puzzle->constr_max_entropy = size * get_log2_scaled(size)
-		* get_weight_constr(size) / ENTROPY_SCALE;
-	puzzle->nodes_visited = 0;
-	puzzle->main_nodes_visited = 0;
-	puzzle->prune_runs_count = 0;
+	puzzle->run.nodes_visited = 0;
+	puzzle->run.main_nodes_visited = 0;
+	puzzle->run.prune_runs_count = 0;
 	init_order_stacks(puzzle);
-	puzzle->node_stack_top = 0;
-	puzzle->cur_node = &puzzle->node_stack[0];
-	puzzle->cur_node->solver = puzzle;
-	init_root_node(puzzle->cur_node, size);
+	puzzle->run.node_stack_top = 0;
+	puzzle->run.cur_node = &puzzle->run.node_stack[0];
+	puzzle->run.cur_node->solver = puzzle;
+	init_root_node(puzzle->run.cur_node, size);
 	init_constraints_all(puzzle, size);
 	init_puzzle_entropy(puzzle, size);
 	return (1);
@@ -78,12 +74,12 @@ void	set_puzzle_clue(t_solver_state *puzzle, int index, int value)
 	int	pair;
 	int	size;
 
-	size = puzzle->size;
+	size = puzzle->run.size;
 	pair = index - (index / size / 2) * size;
 	if ((index / size) % 2 == 0)
-		puzzle->constraint_pairs[pair].fwd_val = value;
+		puzzle->run.constraint_pairs[pair].fwd_val = value;
 	else
-		puzzle->constraint_pairs[pair - size].bwd_val = value;
+		puzzle->run.constraint_pairs[pair - size].bwd_val = value;
 }
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size)
@@ -93,18 +89,18 @@ static void	init_constraint(t_solver_state *puzzle, int idx, int size)
 
 	sub_index = 0;
 	grid_index = 0;
-	puzzle->constraint_pairs[idx].fwd_val = 0;
-	puzzle->constraint_pairs[idx].bwd_val = 0;
+	puzzle->run.constraint_pairs[idx].fwd_val = 0;
+	puzzle->run.constraint_pairs[idx].bwd_val = 0;
 	while (sub_index < size)
 	{
 		if (idx < size)
 			grid_index = idx + sub_index * size;
 		else if (idx < 2 * size)
 			grid_index = (idx % size) * size + sub_index;
-		puzzle->cur_node->domain.constrs.positions[idx][sub_index]
+		puzzle->run.cur_node->domain.constrs.positions[idx][sub_index]
 			= (1 << size) - 1;
-		puzzle->constraint_pairs[idx].grid_indeces[sub_index] = grid_index;
-		puzzle->grid_constr_map[grid_index][idx / size] = idx;
+		puzzle->run.constraint_pairs[idx].grid_indeces[sub_index] = grid_index;
+		puzzle->run.grid_constr_map[grid_index][idx / size] = idx;
 		sub_index++;
 	}
 }

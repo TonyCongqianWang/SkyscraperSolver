@@ -35,7 +35,7 @@ static void	prepare_probe(t_solver_state *puzzle, int depth)
 	t_node_state	*node;
 	int				target;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	if (node->tree.lookahead_depth == 0)
 		node->tree.unbounded_depth = node->tree.depth;
 	if (depth < 0)
@@ -57,13 +57,13 @@ int	enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 			t_node_state *saved)
 {
 	rollback_provisional_solution(puzzle);
-	work_add(WORK_NODE_COPY, 1);
-	*saved = *puzzle->cur_node;
+	work_add(&puzzle->work, WORK_NODE_COPY, 1);
+	*saved = *puzzle->run.cur_node;
 	if (request->depth > 1)
 		save_probe_base_fixed(saved);
 	prepare_probe(puzzle, request->depth);
-	puzzle->cur_node->search_policy.check = request->check_mode;
-	if (has_reached_terminal_state(puzzle->cur_node))
+	puzzle->run.cur_node->search_policy.check = request->check_mode;
+	if (has_reached_terminal_state(puzzle->run.cur_node))
 		return (0);
 	apply_search_transition(puzzle, request->next, request->depth < 0);
 	return (1);

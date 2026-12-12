@@ -41,7 +41,8 @@ t_probe_result	search_probe(t_solver_state *puzzle, t_node_transition next,
 	if (!local_sols.exhausted || local_sols.solutions_registered > 0)
 	{
 		result.status = DIVE_PASS;
-		result.remaining_entropy = puzzle->cur_node->domain.remaining_entropy;
+		result.remaining_entropy
+			= puzzle->run.cur_node->domain.remaining_entropy;
 	}
 	leave_probe(puzzle, &saved);
 	return (result);

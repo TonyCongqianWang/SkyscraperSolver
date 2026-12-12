@@ -38,7 +38,7 @@ class EffectiveDepthTests(unittest.TestCase):
             binary = Path(directory) / 'checks'
             sources = [
                 'params_math_getters', 'params_math_getters_lookahead',
-                'params_effective_depth', 'params_defaults',
+                'params_effective_depth', 'params_defaults', 'params_config',
                 'params_depth_arrays', 'params_depth_cubic', 'params_depth_bounds',
                 'params_depth_schedules', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
                 'pruning_configs', 'lookahead_depth', 'prune_strat_routing',

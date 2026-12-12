@@ -29,31 +29,32 @@ t_probe_depth	get_probe_depth(int method, int nesting)
 ** propagation uses its own minimum entropy also as the global limit of the
 ** lines it propagates.
 */
-void	init_prune_cfg(t_prune_routine_cfg *cfg, int method, int nesting,
-		int b)
+void	init_prune_cfg(t_prune_routine_cfg *cfg, const t_node_state *node,
+		int method, int b)
 {
 	const t_depth_tables	*t;
 
-	t = depth_tables();
+	t = depth_tables(node->solver);
 	cfg->min_entropy = t->prune_min_entropy[method][b];
 	cfg->constr.min_entropy = t->constr_local_min_entropy[b];
 	cfg->constr.max_entropy = t->constr_local_max_entropy[b];
 	cfg->constr.global_min_entropy = cfg->min_entropy;
-	cfg->lookahead.depth = get_probe_depth(method, nesting);
+	cfg->lookahead.depth = get_probe_depth(method,
+			node->tree.lookahead_depth);
 	cfg->lookahead.passes = LOOKAHEAD_BOTH;
-	cfg->lookahead.check_mode = lookahead_check_mode(b);
+	cfg->lookahead.check_mode = lookahead_check_mode(node->solver, b);
 }
 
 /*
 ** Check modes of depth bucket b: probes and the main search propagate
 ** with separate thresholds.
 */
-t_check_mode	lookahead_check_mode(int b)
+t_check_mode	lookahead_check_mode(const t_solver_state *puzzle, int b)
 {
 	const t_depth_tables	*t;
 	t_check_mode			mode;
 
-	t = depth_tables();
+	t = depth_tables(puzzle);
 	mode.run_constr = 1;
 	mode.run_prop = 1;
 	mode.continue_min_entropy = t->lookahead_continue_min_entropy[b];
@@ -65,12 +66,12 @@ t_check_mode	lookahead_check_mode(int b)
 	return (mode);
 }
 
-t_check_mode	main_check_mode(int b)
+t_check_mode	main_check_mode(const t_solver_state *puzzle, int b)
 {
 	const t_depth_tables	*t;
 	t_check_mode			mode;
 
-	t = depth_tables();
+	t = depth_tables(puzzle);
 	mode.run_constr = 1;
 	mode.run_prop = 1;
 	mode.continue_min_entropy = t->main_continue_min_entropy[b];

@@ -19,15 +19,15 @@
 
 static int	enter_search_run(t_solver_state *puzzle, t_lookahead_pass pass)
 {
-	if (puzzle->cur_node->search_policy.mode == SEARCH_LOOKAHEAD)
+	if (puzzle->run.cur_node->search_policy.mode == SEARCH_LOOKAHEAD)
 	{
-		puzzle->cur_node->lookahead_ctx->probe_pass = pass;
+		puzzle->run.cur_node->lookahead_ctx->probe_pass = pass;
 		return (0);
 	}
-	puzzle->nodes_visited++;
-	if (puzzle->cur_node->tree.lookahead_depth == 0)
-		puzzle->main_nodes_visited++;
-	return (has_reached_terminal_state(puzzle->cur_node));
+	puzzle->run.nodes_visited++;
+	if (puzzle->run.cur_node->tree.lookahead_depth == 0)
+		puzzle->run.main_nodes_visited++;
+	return (has_reached_terminal_state(puzzle->run.cur_node));
 }
 
 /* Stop only in the outer DFS, after nested probes return. */
@@ -35,13 +35,13 @@ static int	stop_search_run(t_solver_state *puzzle, int start_d,
 		t_search_frame *frame, const t_lookahead_config *config)
 {
 	if (!config && start_d == 0
-		&& puzzle->cur_node->tree.lookahead_depth == 0
+		&& puzzle->run.cur_node->tree.lookahead_depth == 0
 		&& !solution_limit_reached(puzzle)
-		&& search_timeout_check(&puzzle->timeout, puzzle->main_nodes_visited,
-			&puzzle->stop))
+		&& search_timeout_check(&puzzle->timeout,
+			puzzle->run.main_nodes_visited, &puzzle->stop))
 	{
 		frame->node_sols.exhausted = 0;
-		frame->node_sols.solutions_registered = puzzle->solutions_found;
+		frame->node_sols.solutions_registered = puzzle->run.solutions_found;
 		return (1);
 	}
 	return (0);
@@ -57,10 +57,10 @@ t_sol_info	run_tree_search(t_solver_state *puzzle,
 	rollback_provisional_solution(puzzle);
 	if (enter_search_run(puzzle, pass))
 		return (handle_leaf_node(puzzle));
-	start_d = puzzle->node_stack_top;
+	start_d = puzzle->run.node_stack_top;
 	d = start_d;
 	init_sol_info(&frames[d].node_sols, 1, 0);
-	frames[d].registered_start = puzzle->solutions_found;
+	frames[d].registered_start = puzzle->run.solutions_found;
 	init_node_transition(&frames[d].next);
 	frames[d].probe_config = config;
 	frames[d].probe_pass = pass;

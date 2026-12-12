@@ -128,19 +128,27 @@ work exactly as the `WORK_TIMEOUT` CLI does. It returns the model's SHA-256,
 and `work_model_sha256` holds it until the model is cleared. For a path,
 that digest is of the file bytes and equals the CLI's `--work-model-sha256`.
 For a mapping, it is of the compact, key-sorted JSON encoding. Like the
-parameters, the model is shared by every `Solver` of a loaded library.
+parameters, the model belongs to the `Solver`: it is applied to the workspace
+of each batch, and other `Solver`s of the library keep their own.
 
 `build_info()` returns the variant, ABI version, git commit (with `-dirty` for
 a modified checkout), and compiler that were baked into the library, its
-capabilities, the current work model SHA-256 (or `None`), and the parameter
-values in force.
+capabilities, the current work model SHA-256 (or `None`), and this
+`Solver`'s parameter values.
 
-Each loaded library has its own parameter configuration and caches (see
-[docs/parameters.md](../../../docs/parameters.md)). Multiple
-`Solver` objects for that library share the same lock and parameters. Updates
-validate every key and value before applying the complete change.
+Each `Solver` owns its parameters, and each workspace its prepared tables
+(see [docs/parameters.md](../../../docs/parameters.md)). A `Solver`'s
+parameters are applied to the workspace of each batch it solves; other
+`Solver` objects of the same library keep theirs. Updates validate every key
+and value before applying the complete change.
 `get_default_parameters()` returns the defaults compiled into the library
 (`default` in `config/parameters.toml`).
+For threads, give each thread its own `Solver` (or its own workspace from
+`make_workspace`): batches on different workspaces run in parallel, since
+ctypes releases the GIL during a native call and the library keeps no shared
+mutable state. Batches that share a workspace, such as two threads calling
+`solve` on one `Solver` without a `workspace`, run one after the other.
+`Solver.request_stop()` stops only that `Solver`'s running batches.
 For multiprocessing, initialize a solver per worker. Use the spawn start method
 when the parent is running solver threads.
 `src/python/skyscraper_native/runner.py` provides such a pool, with chunked
@@ -195,8 +203,12 @@ duration of each call and performs no heap allocation. Use the reported sizes
 and alignments, and pass the batch descriptor and processed count in separate
 storage. The optional `budgets` buffer holds one `sky_budget` per row. Initialize the workspace once with `sky_workspace_init` before using
 it. Pass that workspace to `sky_request_stop` or `sky_clear_stop` to control its
-atomic flag. Puzzle resets preserve the flag. The C caller serializes solves
-and parameter changes per loaded library.
+atomic flag. Puzzle resets preserve the flag. Parameters, the work model
+and the work counters belong to the workspace
+(`sky_set_parameters(workspace, ...)`, `sky_set_work_model(workspace, ...)`);
+the library itself holds no mutable state. Different workspaces may solve
+at the same time on different threads; one workspace serves one call at a
+time, apart from the stop calls.
 
 The libraries read no environment variables, and the Python wrapper and
 build script do not consult `os.environ`. The tests check both. The compiler

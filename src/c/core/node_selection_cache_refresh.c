@@ -54,11 +54,11 @@ void	refresh_node_order(t_solver_state *puzzle,
 	i = -1;
 	while (++i < ORDER_REFRESH_COUNT)
 	{
-		if (refresh_due(puzzle->cur_node, config, i, allow_stale))
+		if (refresh_due(puzzle->run.cur_node, config, i, allow_stale))
 		{
 			if (!isolate_node_order(puzzle))
 				return ;
-			refresh_part(puzzle->cur_node, i, config->criterion);
+			refresh_part(puzzle->run.cur_node, i, config->criterion);
 		}
 	}
 }

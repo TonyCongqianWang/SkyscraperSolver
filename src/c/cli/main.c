@@ -20,6 +20,7 @@
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
 #include "search_timeout_cli.h"
+#include "cli_instance_config.h"
 
 #ifdef WORK_TIMEOUT
 # include "search_timeout_work.h"
@@ -49,7 +50,8 @@ static int	run_single_puzzle(int argc, char **argv)
 	static t_solver_state	puzzle;
 	int						parsing_retcode;
 
-	work_reset();
+	work_reset(&puzzle.work);
+	cli_configure_instance(&puzzle);
 	parsing_retcode = init_puzzle_from_argv(&puzzle, argc, argv);
 	if (parsing_retcode != 0)
 	{

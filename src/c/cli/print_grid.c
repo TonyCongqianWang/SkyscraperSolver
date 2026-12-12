@@ -20,11 +20,11 @@ void	print_solution_grid(t_solver_state *puzzle, int append_nl)
 	char	val;
 
 	counter = 0;
-	while (counter < puzzle->squared_size)
+	while (counter < puzzle->run.squared_size)
 	{
-		val = '0' + get_cell_value(puzzle->cur_node, counter);
+		val = '0' + get_cell_value(puzzle->run.cur_node, counter);
 		put_char(val);
-		if (counter % puzzle->size != puzzle->size - 1)
+		if (counter % puzzle->run.size != puzzle->run.size - 1)
 		{
 			put_char(' ');
 		}

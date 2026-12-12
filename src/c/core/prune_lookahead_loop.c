@@ -23,7 +23,7 @@ static int	prepare_lookahead_cache(t_solver_state *puzzle)
 
 	select_node_select_config(puzzle, &ns_cfg);
 	rebuild_cache_if_stale(puzzle, &ns_cfg, 1);
-	return (!puzzle->search_failed && isolate_node_order(puzzle));
+	return (!puzzle->run.search_failed && isolate_node_order(puzzle));
 }
 
 /*
@@ -40,7 +40,7 @@ static void	execute_lookahead(t_solver_state *puzzle,
 		return ;
 	if (passes & LOOKAHEAD_POS)
 		run_tree_search(puzzle, config, LOOKAHEAD_POS);
-	if ((passes & LOOKAHEAD_NEG) && !puzzle->search_failed
+	if ((passes & LOOKAHEAD_NEG) && !puzzle->run.search_failed
 		&& !solution_limit_reached(puzzle))
 		run_tree_search(puzzle, config, LOOKAHEAD_NEG);
 }
@@ -67,14 +67,14 @@ void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
 	t_lookahead_ctx		*ctx;
 	t_search_scope		saved;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	if (solution_limit_reached(puzzle) || lines == 0
 		|| node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH)
 		return ;
 	passes = get_enabled_passes(node, config);
 	if (passes == LOOKAHEAD_NONE)
 		return ;
-	ctx = &puzzle->lookahead_stack[node->tree.lookahead_depth];
+	ctx = &puzzle->run.lookahead_stack[node->tree.lookahead_depth];
 	ctx->records_scores = records_scores;
 	enter_lookahead(node, ctx, lines, &saved);
 	execute_lookahead(puzzle, config, passes, ctx);

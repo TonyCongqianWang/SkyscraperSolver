@@ -17,7 +17,7 @@
 # include <stdio.h>
 # ifdef WORK_MICRO_TIMING
 
-static void	print_work_micro(void)
+static void	print_work_micro(const t_work_state *work)
 {
 	int					i;
 	unsigned long long	values[4];
@@ -25,7 +25,7 @@ static void	print_work_micro(void)
 	i = -1;
 	while (++i < WORK_COUNT)
 	{
-		work_micro_get(i, values);
+		work_micro_get(work, i, values);
 		if (!values[1])
 			continue ;
 		printf("WORK_MICRO v1 counter=%d calls=%llu samples=%llu"
@@ -36,13 +36,14 @@ static void	print_work_micro(void)
 }
 # else
 
-static void	print_work_micro(void)
+static void	print_work_micro(const t_work_state *work)
 {
+	(void)work;
 }
 # endif
 
-void	print_work_counters(unsigned long long solutions,
-			unsigned long long nodes)
+void	print_work_counters(const t_work_state *work,
+			unsigned long long solutions, unsigned long long nodes)
 {
 	int	i;
 
@@ -50,17 +51,18 @@ void	print_work_counters(unsigned long long solutions,
 	i = 0;
 	while (i < WORK_COUNT)
 	{
-		printf(" %s=%llu", work_counter_name(i), work_get(i));
+		printf(" %s=%llu", work_counter_name(i), work_get(work, i));
 		i++;
 	}
 	printf("\n");
-	print_work_micro();
+	print_work_micro(work);
 }
 #else
 
-void	print_work_counters(unsigned long long solutions,
-			unsigned long long nodes)
+void	print_work_counters(const t_work_state *work,
+			unsigned long long solutions, unsigned long long nodes)
 {
+	(void)work;
 	(void)solutions;
 	(void)nodes;
 }

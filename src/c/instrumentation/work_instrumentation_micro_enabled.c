@@ -14,14 +14,6 @@
 
 #if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
 
-static unsigned long long	g_starts[WORK_COUNT];
-static unsigned long long	g_calls[WORK_COUNT];
-static unsigned long long	g_samples[WORK_COUNT];
-static unsigned long long	g_ticks[WORK_COUNT];
-static unsigned long long	g_vol_starts[WORK_COUNT];
-static unsigned long long	g_volumes[WORK_COUNT];
-static int					g_active[WORK_COUNT];
-
 static t_work_counter	work_micro_volume(t_work_counter counter)
 {
 	if (counter == WORK_CACHE_PAIR_COPY_CALL)
@@ -35,61 +27,68 @@ static t_work_counter	work_micro_volume(t_work_counter counter)
 	return (WORK_COUNT);
 }
 
-void	work_micro_begin(t_work_counter counter)
+void	work_micro_begin(t_work_state *work, t_work_counter counter)
 {
+	t_work_micro	*m;
 	t_work_counter	volume;
 
 	if (counter < 0 || counter >= WORK_COUNT)
 		return ;
-	g_calls[counter]++;
-	if (g_calls[counter] % 64 != 0 || g_active[counter])
+	m = &work->micro;
+	m->calls[counter]++;
+	if (m->calls[counter] % 64 != 0 || m->active[counter])
 		return ;
 	volume = work_micro_volume(counter);
 	if (volume != WORK_COUNT)
-		g_vol_starts[counter] = work_get(volume);
-	g_starts[counter] = work_micro_now();
-	g_active[counter] = 1;
+		m->vol_starts[counter] = work_get(work, volume);
+	m->starts[counter] = work_micro_now(work);
+	m->active[counter] = 1;
 }
 
-void	work_micro_end(t_work_counter counter)
+void	work_micro_end(t_work_state *work, t_work_counter counter)
 {
+	t_work_micro		*m;
 	unsigned long long	end;
 	t_work_counter		volume;
 
-	if (counter < 0 || counter >= WORK_COUNT || !g_active[counter])
+	m = &work->micro;
+	if (counter < 0 || counter >= WORK_COUNT || !m->active[counter])
 		return ;
-	end = work_micro_now();
+	end = work_micro_now(work);
 	volume = work_micro_volume(counter);
-	if (end >= g_starts[counter])
-		g_ticks[counter] += end - g_starts[counter];
+	if (end >= m->starts[counter])
+		m->ticks[counter] += end - m->starts[counter];
 	if (volume != WORK_COUNT)
-		g_volumes[counter] += work_get(volume) - g_vol_starts[counter];
-	g_samples[counter]++;
-	g_active[counter] = 0;
+		m->volumes[counter] += work_get(work, volume) - m->vol_starts[counter];
+	m->samples[counter]++;
+	m->active[counter] = 0;
 }
 
-void	work_micro_reset(void)
+void	work_micro_reset(t_work_state *work)
 {
-	int	i;
+	t_work_micro	*m;
+	int				i;
 
-	work_micro_reset_clock();
+	m = &work->micro;
+	work_micro_reset_clock(work);
 	i = -1;
 	while (++i < WORK_COUNT)
 	{
-		g_calls[i] = 0;
-		g_samples[i] = 0;
-		g_ticks[i] = 0;
-		g_volumes[i] = 0;
-		g_active[i] = 0;
+		m->calls[i] = 0;
+		m->samples[i] = 0;
+		m->ticks[i] = 0;
+		m->volumes[i] = 0;
+		m->active[i] = 0;
 	}
 }
 
-void	work_micro_get(t_work_counter counter, unsigned long long values[4])
+void	work_micro_get(const t_work_state *work, t_work_counter counter,
+			unsigned long long values[4])
 {
-	values[0] = g_calls[counter];
-	values[1] = g_samples[counter];
-	values[2] = g_ticks[counter];
-	values[3] = g_volumes[counter];
+	values[0] = work->micro.calls[counter];
+	values[1] = work->micro.samples[counter];
+	values[2] = work->micro.ticks[counter];
+	values[3] = work->micro.volumes[counter];
 }
 
 #endif

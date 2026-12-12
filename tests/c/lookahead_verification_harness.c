@@ -42,7 +42,7 @@ static t_probe_request reset(int depth)
     t_probe_request request;
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
-    puzzle.constraint_pairs[0].fwd_val = 4;
+    puzzle.run.constraint_pairs[0].fwd_val = 4;
     request.next = next_value(0, 1);
     request.depth = depth;
     request.check_mode = g_check_constr;
@@ -67,12 +67,12 @@ static void test_depth_boundary(void)
     enter_search_child(&puzzle, next_value(4, 2), 0);
     assert_checked(0);
     enter_search_child(&puzzle, next_value(8, 3), 0);
-    assert(puzzle.cur_node->tree.depth == 3);
+    assert(puzzle.run.cur_node->tree.depth == 3);
     assert_checked(1);
     leave_search_child(&puzzle);
     leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
-    assert(memcmp(&saved, puzzle.cur_node, sizeof(saved)) == 0);
+    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
     free_solution_storage(&puzzle);
 }
 
@@ -82,10 +82,10 @@ static void test_progress_boundary(void)
     t_node_state saved;
     assert(enter_probe(&puzzle, &request, &saved));
     assert_checked(0);
-    puzzle.cur_node->search_policy.limits.target_nunset = 14;
+    puzzle.run.cur_node->search_policy.limits.target_nunset = 14;
     enter_search_child(&puzzle, next_value(4, 2), 0);
-    assert(puzzle.cur_node->tree.depth < 5);
-    assert(puzzle.cur_node->domain.num_unset <= 14);
+    assert(puzzle.run.cur_node->tree.depth < 5);
+    assert(puzzle.run.cur_node->domain.num_unset <= 14);
     assert_checked(1);
     leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
@@ -100,11 +100,11 @@ static void test_nested_boundary(void)
     request.next = next_value(4, 2);
     request.depth = 1;
     assert(enter_probe(&puzzle, &request, &inner));
-    assert(puzzle.cur_node->tree.lookahead_depth == 2);
-    assert(puzzle.cur_node->tree.depth == puzzle.cur_node->search_policy.limits.max_depth);
+    assert(puzzle.run.cur_node->tree.lookahead_depth == 2);
+    assert(puzzle.run.cur_node->tree.depth == puzzle.run.cur_node->search_policy.limits.max_depth);
     assert_checked(0);
     leave_probe(&puzzle, &inner);
-    assert(memcmp(&inner, puzzle.cur_node, sizeof(inner)) == 0);
+    assert(memcmp(&inner, puzzle.run.cur_node, sizeof(inner)) == 0);
     /* Restoring the outer probe must also restore its leaf checking mode. */
     enter_search_child(&puzzle, next_value(4, 2), 0);
     enter_search_child(&puzzle, next_value(8, 3), 0);
@@ -130,7 +130,7 @@ static void test_depth_one_and_ordinary_checks(void)
     assert_checked(0);
     free_solution_storage(&puzzle);
     request = reset(3);
-    puzzle.cur_node->search_policy.check = request.check_mode;
+    puzzle.run.cur_node->search_policy.check = request.check_mode;
     set_cell_val(&puzzle, 0, 1);
     assert_checked(1);
     free_solution_storage(&puzzle);
@@ -150,8 +150,8 @@ static int same_check(t_check_mode a, t_check_mode b)
  * assigned before its own transition. */
 static int child_bucket(void)
 {
-    return (puzzle.cur_node->tree.depth + 1) * DEPTH_STRIDE
-        + puzzle.squared_size - puzzle.cur_node->domain.num_unset;
+    return (puzzle.run.cur_node->tree.depth + 1) * DEPTH_STRIDE
+        + puzzle.run.squared_size - puzzle.run.cur_node->domain.num_unset;
 }
 
 /* A main-search child takes the main check mode of its bucket on entry; a
@@ -164,19 +164,19 @@ static void test_child_check_modes(void)
     int d;
 
     d = child_bucket();
-    main_mode = main_check_mode(d);
+    main_mode = main_check_mode(&puzzle, d);
     enter_search_child(&puzzle, next_value(4, 2), 0);
-    assert(same_check(puzzle.cur_node->search_policy.check, main_mode));
+    assert(same_check(puzzle.run.cur_node->search_policy.check, main_mode));
     d = child_bucket();
-    request.check_mode = lookahead_check_mode(d);
-    assert(!same_check(request.check_mode, main_check_mode(d)));
+    request.check_mode = lookahead_check_mode(&puzzle, d);
+    assert(!same_check(request.check_mode, main_check_mode(&puzzle, d)));
     assert(enter_probe(&puzzle, &request, &saved));
-    assert(same_check(puzzle.cur_node->search_policy.check, request.check_mode));
+    assert(same_check(puzzle.run.cur_node->search_policy.check, request.check_mode));
     enter_search_child(&puzzle, next_value(8, 3), 0);
-    assert(same_check(puzzle.cur_node->search_policy.check, request.check_mode));
+    assert(same_check(puzzle.run.cur_node->search_policy.check, request.check_mode));
     leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
-    assert(same_check(puzzle.cur_node->search_policy.check, main_mode));
+    assert(same_check(puzzle.run.cur_node->search_policy.check, main_mode));
     leave_search_child(&puzzle);
     free_solution_storage(&puzzle);
 }

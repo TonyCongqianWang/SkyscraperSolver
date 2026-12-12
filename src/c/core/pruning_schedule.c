@@ -12,6 +12,7 @@
 
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"
+#include "params_config.h"
 
 /*
 ** Potentials of every line (see line_potential); lines with entropy left
@@ -41,16 +42,18 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 static int	is_line_due(const t_node_state *node, const t_line_sched *sched,
 				int method, int line)
 {
-	int		since;
-	double	progress;
-	double	wait;
+	const t_solver_params	*p;
+	int						since;
+	double					progress;
+	double					wait;
 
+	p = solver_params(node->solver);
 	since = -1;
 	while (++since < PRUNE_METHOD_COUNT)
 	{
 		progress = (double)node->sched_marks[since][line]
 			- sched->potential[line];
-		wait = sched->period * get_period_multiplier(method, since);
+		wait = sched->period * get_period_multiplier(p, method, since);
 		if (since == method && progress <= wait)
 			return (0);
 		if (since != method && progress < wait)

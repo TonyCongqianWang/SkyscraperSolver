@@ -19,10 +19,10 @@
 # define PARAM_COUNT 160
 
 /*
-** The raw algorithm parameters. solver_params() is the configuration
-** in force: the compiled defaults, or in SKY_MUTABLE_PARAMETERS builds
-** the last solver_params_set() copy. Solves only read it; derived
-** tables are prepared from it per board size (params_depth_arrays.h).
+** The raw algorithm parameters. Each solver instance holds its
+** configuration (params_config.h); solver_params_default() is the
+** compiled default, which builds without SKY_MUTABLE_PARAMETERS use
+** for every instance. Solves only read it.
 */
 typedef struct s_solver_params
 {
@@ -188,11 +188,6 @@ typedef struct s_solver_params
 	double	main_constr_local_max_entropy_p100;
 }	t_solver_params;
 
-const t_solver_params	*solver_params(void);
 const t_solver_params	*solver_params_default(void);
-# ifdef SKY_MUTABLE_PARAMETERS
-
-void					solver_params_set(const t_solver_params *values);
-# endif
 
 #endif

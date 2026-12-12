@@ -36,11 +36,8 @@ static void	get_s9_periods(const t_solver_params *p, double *scales)
 	scales[3] = p->sel_sort_period_s9;
 }
 
-double	get_sel_period_scale(int size)
+double	get_sel_period_scale(const t_solver_params *p, int size)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7)
 		return (p->sel_period_scale_le7);
 	if (size == 8)
@@ -48,15 +45,16 @@ double	get_sel_period_scale(int size)
 	return (p->sel_period_scale_s9);
 }
 
-double	get_cache_period_scale(int size, t_order_refresh operation)
+double	get_cache_period_scale(const t_solver_params *p, int size,
+		t_order_refresh operation)
 {
 	double	scales[ORDER_REFRESH_COUNT];
 
 	if (size <= 7)
-		get_le7_periods(solver_params(), scales);
+		get_le7_periods(p, scales);
 	else if (size == 8)
-		get_s8_periods(solver_params(), scales);
+		get_s8_periods(p, scales);
 	else
-		get_s9_periods(solver_params(), scales);
+		get_s9_periods(p, scales);
 	return (scales[operation]);
 }

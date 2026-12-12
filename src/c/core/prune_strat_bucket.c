@@ -25,14 +25,14 @@ static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 	double					raw;
 	int						rem;
 
-	t = depth_tables();
+	t = depth_tables(puzzle);
 	rem = node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
-	raw = (double)(puzzle->max_entropy - rem) / rem;
+	raw = (double)(puzzle->run.max_entropy - rem) / rem;
 	return (t->period_coef_scale[b] * dpow075_approx(raw)
 		+ t->period_coef_unset[b]
-		* (puzzle->squared_size - node->domain.num_unset));
+		* (puzzle->run.squared_size - node->domain.num_unset));
 }
 
 /*
@@ -64,7 +64,7 @@ static int	is_prunable(const t_node_state *node, int b)
 	while (++method < PRUNE_METHOD_COUNT)
 	{
 		if (node->domain.remaining_entropy
-			>= depth_tables()->prune_min_entropy[method][b]
+			>= depth_tables(node->solver)->prune_min_entropy[method][b]
 			&& can_run(method, node->tree.lookahead_depth))
 			return (1);
 	}
@@ -84,7 +84,7 @@ int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 	unsigned int		lines;
 	int					method;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	if (!is_prunable(node, b))
 		return (0);
 	compute_line_sched(node, &sched);
@@ -92,7 +92,7 @@ int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 	method = -1;
 	while (++method < PRUNE_METHOD_COUNT)
 	{
-		init_prune_cfg(&cfg, method, node->tree.lookahead_depth, b);
+		init_prune_cfg(&cfg, node, method, b);
 		lines = due_lines(node, &sched, method,
 				method_lines(puzzle, &cfg, method, sched.open));
 		if (lines == 0)

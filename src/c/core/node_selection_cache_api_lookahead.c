@@ -32,10 +32,10 @@ static int	scan_lookahead(t_solver_state *puzzle, t_node_transition *next)
 	int					cell_idx;
 	t_node_transition	entry;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	while (node->lookahead_ctx->curr_index < node->order_cache->items.count)
 	{
-		work_add(WORK_LOOKAHEAD_SCAN, 1);
+		work_add(&puzzle->work, WORK_LOOKAHEAD_SCAN, 1);
 		entry = node->order_cache->items.entries[
 			node->lookahead_ctx->curr_index];
 		cell_idx = entry.cell_idx;
@@ -51,14 +51,16 @@ static int	scan_lookahead(t_solver_state *puzzle, t_node_transition *next)
 	return (0);
 }
 
-static int	find_resume_index(t_node_order *cache, t_node_transition *next)
+static int	find_resume_index(t_node_state *node, t_node_transition *next)
 {
-	int	i;
+	const t_node_order	*cache;
+	int					i;
 
+	cache = node->order_cache;
 	i = 0;
 	while (i < cache->items.count)
 	{
-		work_add(WORK_RESUME_SCAN, 1);
+		work_add(&node->solver->work, WORK_RESUME_SCAN, 1);
 		if (cache->items.entries[i].cell_idx == next->cell_idx
 			&& cache->items.entries[i].cell_val == next->cell_val)
 			return (i);
@@ -78,14 +80,14 @@ static void	update_resume_index(t_node_state *node, t_node_transition *next)
 		node->lookahead_ctx->curr_index = i + 1;
 	else
 		node->lookahead_ctx->curr_index
-			= find_resume_index(node->order_cache, next) + 1;
+			= find_resume_index(node, next) + 1;
 }
 
 int	get_next_lookahead(t_solver_state *puzzle, t_node_transition *next)
 {
 	if (next->cell_idx >= 0)
-		update_resume_index(puzzle->cur_node, next);
+		update_resume_index(puzzle->run.cur_node, next);
 	else
-		puzzle->cur_node->lookahead_ctx->curr_index = 0;
+		puzzle->run.cur_node->lookahead_ctx->curr_index = 0;
 	return (scan_lookahead(puzzle, next));
 }

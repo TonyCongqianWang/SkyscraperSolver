@@ -16,7 +16,8 @@
 # include "strategy_config.h"
 # include "params_struct.h"
 
-double	get_sel_period_scale(int size);
-double	get_cache_period_scale(int size, t_order_refresh operation);
+double	get_sel_period_scale(const t_solver_params *p, int size);
+double	get_cache_period_scale(const t_solver_params *p, int size,
+			t_order_refresh operation);
 
 #endif

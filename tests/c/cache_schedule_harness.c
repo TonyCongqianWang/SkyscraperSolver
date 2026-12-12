@@ -17,10 +17,14 @@
 static t_solver_state puzzle;
 static t_node_select_config config;
 
+/* A fresh puzzle on the same instance configuration, which the tests
+ * write before calling this. */
 static void reset(void)
 {
+    t_solver_config kept = puzzle.config;
     int i;
     memset(&puzzle, 0, sizeof(puzzle));
+    puzzle.config = kept;
     memset(&config, 0, sizeof(config));
     init_puzzle(&puzzle, 4, 1);
     config.criterion = SELECT_MAX;
@@ -38,7 +42,7 @@ static void test_probe_scores_do_not_reorder_or_recollect(void)
     int count;
     int i;
     reset();
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     count = cache->items.count;
     for (i = 0; i < count; i++)
         cache->items.meta[i].cached_br_score = -(double)i;
@@ -46,7 +50,7 @@ static void test_probe_scores_do_not_reorder_or_recollect(void)
     memcpy(before, cache->items.entries, sizeof(before));
     compact_stamp = cache->state.refresh_entropy[ORDER_COMPACT];
     sort_stamp = cache->state.refresh_entropy[ORDER_SORT];
-    node_order_finish_lookahead(puzzle.cur_node, LOOKAHEAD_BOTH);
+    node_order_finish_lookahead(puzzle.run.cur_node, LOOKAHEAD_BOTH);
     assert(cache->state.scores_dirty);
     rebuild_cache_if_stale(&puzzle, &config, 1);
     assert(!cache->state.scores_dirty && cache->items.count == count);
@@ -65,11 +69,11 @@ static void test_probe_scores_do_not_reorder_or_recollect(void)
     assert(cache->items.entries[0].cell_val == before[1].cell_val);
     assert(cache->items.meta[0].cached_br_score == 100);
     assert(!cache->state.order_dirty && cache->state.order_criterion == SELECT_MAX);
-    recalculate_cache_scores(puzzle.cur_node, cache);
+    recalculate_cache_scores(puzzle.run.cur_node, cache);
     assert(!cache->state.order_dirty);  /* Identical recomputation stays clean. */
-    cache->state.refresh_entropy[ORDER_SORT] = puzzle.cur_node->domain.remaining_entropy + 1;
+    cache->state.refresh_entropy[ORDER_SORT] = puzzle.run.cur_node->domain.remaining_entropy + 1;
     rebuild_cache_if_stale(&puzzle, &config, 1);
-    assert(cache->state.refresh_entropy[ORDER_SORT] == puzzle.cur_node->domain.remaining_entropy);
+    assert(cache->state.refresh_entropy[ORDER_SORT] == puzzle.run.cur_node->domain.remaining_entropy);
     assert(!cache->state.order_dirty);  /* A skipped sort still advances its clock. */
     config.criterion = SELECT_MIN;
     rebuild_cache_if_stale(&puzzle, &config, 1);
@@ -89,7 +93,7 @@ static void test_independent_compact_and_score_clocks(void)
     int old_count;
     int i;
     reset();
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     old_count = cache->items.count;
     memcpy(stamps, cache->state.refresh_entropy, sizeof(stamps));
     set_cell_val(&puzzle, 0, 1);
@@ -106,8 +110,8 @@ static void test_independent_compact_and_score_clocks(void)
     assert(cache->items.count == old_count);
     assert(cache->items.meta[0].cached_br_score != -100);
     assert(!cache->state.scores_dirty);
-    assert(cache->state.refresh_entropy[ORDER_RESCORE] == puzzle.cur_node->domain.remaining_entropy);
-    assert(cache->state.refresh_entropy[ORDER_BLEND] == puzzle.cur_node->domain.remaining_entropy);
+    assert(cache->state.refresh_entropy[ORDER_RESCORE] == puzzle.run.cur_node->domain.remaining_entropy);
+    assert(cache->state.refresh_entropy[ORDER_BLEND] == puzzle.run.cur_node->domain.remaining_entropy);
     assert(cache->state.refresh_entropy[ORDER_SORT] == stamps[ORDER_SORT]);
     free_solution_storage(&puzzle);
 }
@@ -116,31 +120,31 @@ static void test_dirty_score_update_preserves_parent_cache(void)
 {
     t_node_order parent;
     reset();
-    parent = *puzzle.cur_node->order_cache;
-    puzzle.node_stack[1] = puzzle.node_stack[0];
-    puzzle.cur_node = &puzzle.node_stack[1];
-    puzzle.cur_node->tree.depth = 1;
-    puzzle.node_stack_top = 1;
+    parent = *puzzle.run.cur_node->order_cache;
+    puzzle.run.node_stack[1] = puzzle.run.node_stack[0];
+    puzzle.run.cur_node = &puzzle.run.node_stack[1];
+    puzzle.run.cur_node->tree.depth = 1;
+    puzzle.run.node_stack_top = 1;
     isolate_node_order(&puzzle);
     assert(puzzle.order_stack.top_idx == 2);
-    node_order_finish_lookahead(puzzle.cur_node, LOOKAHEAD_BOTH);
+    node_order_finish_lookahead(puzzle.run.cur_node, LOOKAHEAD_BOTH);
     rebuild_cache_if_stale(&puzzle, &config, 0);
-    assert(!puzzle.cur_node->order_cache->state.scores_dirty);
+    assert(!puzzle.run.cur_node->order_cache->state.scores_dirty);
     assert(memcmp(&puzzle.order_stack.orders[1], &parent, sizeof(parent)) == 0);
-    puzzle.cur_node = &puzzle.node_stack[0];
-    puzzle.node_stack_top = 0;
+    puzzle.run.cur_node = &puzzle.run.node_stack[0];
+    puzzle.run.node_stack_top = 0;
     sync_cache_stacks(&puzzle);
     assert(puzzle.order_stack.top_idx == 1);
-    assert(memcmp(puzzle.cur_node->order_cache, &parent, sizeof(parent)) == 0);
+    assert(memcmp(puzzle.run.cur_node->order_cache, &parent, sizeof(parent)) == 0);
     free_solution_storage(&puzzle);
 }
 
 static void test_period_scales_are_size_specific(void)
 {
     t_node_select_config other;
-    double *controls[] = {&params()->sel_period_scale_le7, &params()->sel_compact_period_le7,
-        &params()->sel_rescore_period_le7, &params()->sel_blend_period_le7, &params()->sel_sort_period_le7,
-        &params()->sel_period_scale_s8, &params()->sel_sort_period_s9};
+    double *controls[] = {&params(&puzzle)->sel_period_scale_le7, &params(&puzzle)->sel_compact_period_le7,
+        &params(&puzzle)->sel_rescore_period_le7, &params(&puzzle)->sel_blend_period_le7, &params(&puzzle)->sel_sort_period_le7,
+        &params(&puzzle)->sel_period_scale_s8, &params(&puzzle)->sel_sort_period_s9};
     double saved[7];
     int i;
 
@@ -150,23 +154,23 @@ static void test_period_scales_are_size_specific(void)
         saved[i] = *controls[i];
         *controls[i] = 1;
     }
-    params()->sel_period_scale_s8 = 2.5;
-    params()->sel_sort_period_s9 = 4.5;
+    params(&puzzle)->sel_period_scale_s8 = 2.5;
+    params(&puzzle)->sel_sort_period_s9 = 4.5;
     reset();
-    puzzle.cur_node->domain.remaining_entropy = puzzle.max_entropy / 2;
+    puzzle.run.cur_node->domain.remaining_entropy = puzzle.run.max_entropy / 2;
     select_node_select_config(&puzzle, &config);
-    params()->sel_period_scale_le7 = 2;
-    params()->sel_sort_period_le7 = 3;
+    params(&puzzle)->sel_period_scale_le7 = 2;
+    params(&puzzle)->sel_sort_period_le7 = 3;
     select_node_select_config(&puzzle, &other);
     assert(other.refresh_period[ORDER_COMPACT] >= 2 * config.refresh_period[ORDER_COMPACT]);
     assert(other.refresh_period[ORDER_SORT] >= 3 * other.refresh_period[ORDER_COMPACT]);
     assert(other.refresh_period[ORDER_SORT] < 3 * other.refresh_period[ORDER_COMPACT] + 3);
     assert(other.refresh_period[ORDER_BLEND] == other.refresh_period[ORDER_COMPACT]);
-    assert(get_sel_period_scale(8) == 2.5);
-    assert(get_cache_period_scale(9, ORDER_SORT) == 4.5);
-    puzzle.cur_node->domain.remaining_entropy = 1;
-    params()->sel_period_scale_le7 = 16;
-    params()->sel_sort_period_le7 = 16;
+    assert(get_sel_period_scale(params(&puzzle), 8) == 2.5);
+    assert(get_cache_period_scale(params(&puzzle), 9, ORDER_SORT) == 4.5);
+    puzzle.run.cur_node->domain.remaining_entropy = 1;
+    params(&puzzle)->sel_period_scale_le7 = 16;
+    params(&puzzle)->sel_sort_period_le7 = 16;
     select_node_select_config(&puzzle, &other);
     assert(other.refresh_period[ORDER_COMPACT] == INT_MAX);
     assert(other.refresh_period[ORDER_SORT] == INT_MAX);
@@ -177,30 +181,30 @@ static void test_period_scales_are_size_specific(void)
 
 static void test_solution_counts_with_independent_reuse(void)
 {
-    double *scales[] = {&params()->sel_compact_period_le7, &params()->sel_rescore_period_le7,
-        &params()->sel_blend_period_le7, &params()->sel_sort_period_le7};
+    double *scales[] = {&params(&puzzle)->sel_compact_period_le7, &params(&puzzle)->sel_rescore_period_le7,
+        &params(&puzzle)->sel_blend_period_le7, &params(&puzzle)->sel_sort_period_le7};
     int trial;
     int i;
     for (trial = 0; trial < 4; trial++)
     {
         memset(&puzzle, 0, sizeof(puzzle));
         init_puzzle(&puzzle, 4, 0);
-        params()->sel_period_scale_le7 = trial == 0 ? 0 : 16;
+        params(&puzzle)->sel_period_scale_le7 = trial == 0 ? 0 : 16;
         for (i = 0; i < ORDER_REFRESH_COUNT; i++)
             *scales[i] = trial < 2 ? 1 : 16;
         if (trial == 2)
-            params()->sel_rescore_period_le7 = 0;
+            params(&puzzle)->sel_rescore_period_le7 = 0;
         if (trial == 3)
         {
-            params()->sel_compact_period_le7 = 0;
+            params(&puzzle)->sel_compact_period_le7 = 0;
         }
         solve_puzzle(&puzzle, -1);
-        assert(puzzle.solutions_found == 576);
+        assert(puzzle.run.solutions_found == 576);
         free_solution_storage(&puzzle);
     }
     for (i = 0; i < ORDER_REFRESH_COUNT; i++)
         *scales[i] = 1;
-    params()->sel_period_scale_le7 = 1;
+    params(&puzzle)->sel_period_scale_le7 = 1;
 }
 
 static void test_probe_record_uses_scan_index_with_fallback(void)
@@ -212,41 +216,41 @@ static void test_probe_record_uses_scan_index_with_fallback(void)
     int k;
     int e;
     reset();
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     assert(cache->items.count > 2);
     memcpy(before, cache->items.meta, sizeof(before));
-    e = puzzle.cur_node->domain.remaining_entropy;
+    e = puzzle.run.cur_node->domain.remaining_entropy;
     k = cache->items.count - 1;
     next = cache->items.entries[k];
     memset(&ctx, 0, sizeof(ctx));
-    puzzle.cur_node->lookahead_ctx = &ctx;
+    puzzle.run.cur_node->lookahead_ctx = &ctx;
     ctx.curr_index = k;
     /* Only the scoring method (D1) records observations, as entropy drops. */
-    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 11);
+    node_order_record_probe(puzzle.run.cur_node, next, LOOKAHEAD_NEG, 11);
     assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
     ctx.records_scores = 1;
-    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 11);
+    node_order_record_probe(puzzle.run.cur_node, next, LOOKAHEAD_NEG, 11);
     assert(cache->items.meta[k].drop_neg == e - 11);
     /* A stale scan index falls back to the matching entry. */
     ctx.curr_index = 0;
-    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_POS, 22);
+    node_order_record_probe(puzzle.run.cur_node, next, LOOKAHEAD_POS, 22);
     assert(cache->items.meta[k].drop_pos == e - 22);
     ctx.curr_index = cache->items.count + 5;
-    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 33);
+    node_order_record_probe(puzzle.run.cur_node, next, LOOKAHEAD_NEG, 33);
     assert(cache->items.meta[k].drop_neg == e - 33);
     /* Outside a lookahead nothing is recorded. */
-    puzzle.cur_node->lookahead_ctx = NULL;
-    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_POS, 44);
+    puzzle.run.cur_node->lookahead_ctx = NULL;
+    node_order_record_probe(puzzle.run.cur_node, next, LOOKAHEAD_POS, 44);
     assert(cache->items.meta[k].drop_pos == e - 22);
     before[k] = cache->items.meta[k];
     assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
     /* An absent transition records nothing. */
     next.cell_val = 99;
-    puzzle.cur_node->lookahead_ctx = &ctx;
+    puzzle.run.cur_node->lookahead_ctx = &ctx;
     ctx.curr_index = k;
-    node_order_record_probe(puzzle.cur_node, next, LOOKAHEAD_NEG, 55);
+    node_order_record_probe(puzzle.run.cur_node, next, LOOKAHEAD_NEG, 55);
     assert(memcmp(before, cache->items.meta, sizeof(before)) == 0);
-    puzzle.cur_node->lookahead_ctx = NULL;
+    puzzle.run.cur_node->lookahead_ctx = NULL;
     free_solution_storage(&puzzle);
 }
 
@@ -262,31 +266,31 @@ static void test_sync_resets_every_slot_above_current(void)
     reset();
     for (d = 1; d <= 3; d++)
     {
-        puzzle.node_stack[d] = puzzle.node_stack[d - 1];
-        puzzle.cur_node = &puzzle.node_stack[d];
-        puzzle.cur_node->tree.depth = d;
-        puzzle.node_stack_top = d;
+        puzzle.run.node_stack[d] = puzzle.run.node_stack[d - 1];
+        puzzle.run.cur_node = &puzzle.run.node_stack[d];
+        puzzle.run.cur_node->tree.depth = d;
+        puzzle.run.node_stack_top = d;
         isolate_node_order(&puzzle);
     }
     assert(puzzle.order_stack.top_idx == 4);
     assert(puzzle.order_stack.built_top == 4);
     assert(puzzle.order_stack.orders[4].state.build_depth == 3);
-    puzzle.cur_node = &puzzle.node_stack[1];
-    puzzle.node_stack_top = 1;
+    puzzle.run.cur_node = &puzzle.run.node_stack[1];
+    puzzle.run.node_stack_top = 1;
     sync_cache_stacks(&puzzle);
     assert(puzzle.order_stack.top_idx == 2);
     assert(puzzle.order_stack.built_top == 2);
     assert(puzzle.order_stack.orders[2].state.build_depth == 1);
     assert_slots_unbuilt_above(2);
     /* Rebuilding a deeper slot raises the mark again. */
-    puzzle.node_stack[2] = puzzle.node_stack[1];
-    puzzle.cur_node = &puzzle.node_stack[2];
-    puzzle.cur_node->tree.depth = 2;
-    puzzle.node_stack_top = 2;
+    puzzle.run.node_stack[2] = puzzle.run.node_stack[1];
+    puzzle.run.cur_node = &puzzle.run.node_stack[2];
+    puzzle.run.cur_node->tree.depth = 2;
+    puzzle.run.node_stack_top = 2;
     isolate_node_order(&puzzle);
     assert(puzzle.order_stack.built_top == 3);
-    puzzle.cur_node = &puzzle.node_stack[0];
-    puzzle.node_stack_top = 0;
+    puzzle.run.cur_node = &puzzle.run.node_stack[0];
+    puzzle.run.node_stack_top = 0;
     sync_cache_stacks(&puzzle);
     assert(puzzle.order_stack.top_idx == 1);
     assert_slots_unbuilt_above(1);

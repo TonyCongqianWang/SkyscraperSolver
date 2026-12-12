@@ -12,13 +12,16 @@
 
 #ifndef SEARCH_TIMEOUT_BACKEND_H
 # define SEARCH_TIMEOUT_BACKEND_H
+# include "search_timeout.h"
+
 /*
 ** Budget clocks in seconds; negative on failure or when unavailable.
 ** CPU time is per process, or per thread with SEARCH_TIMEOUT_THREAD_CPU.
 ** Work time is the WORK_TIMEOUT build's compiled model or, with
-** SEARCH_TIMEOUT_RUNTIME_MODEL, the model set at run time.
+** SEARCH_TIMEOUT_RUNTIME_MODEL, the instance's model, applied to the
+** instance's counters (both given to search_timeout_init).
 */
 double	search_timeout_cpu_now(void);
-double	search_timeout_work_now(void);
+double	search_timeout_work_now(const t_search_timeout *timeout);
 
 #endif

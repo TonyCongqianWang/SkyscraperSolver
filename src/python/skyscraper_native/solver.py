@@ -27,7 +27,7 @@ class Status(IntEnum):
     TIMEOUT = 6
 
 
-ABI_VERSION = 3
+ABI_VERSION = 4
 WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v1")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
@@ -137,7 +137,12 @@ def _aligned_buffer(length, alignment):
 
 
 class Workspace:
-    """Reusable opaque workspace and scratch owned by Python."""
+    """Reusable opaque workspace and scratch owned by Python.
+
+    A workspace is one native solver instance. It serves one batch at a
+    time: concurrent batches on the same workspace wait for each other,
+    while batches on different workspaces run in parallel.
+    """
 
     def __init__(self, library, limit):
         dll = library.dll
@@ -150,6 +155,69 @@ class Workspace:
         storage = _pointer(self._workspace)
         if dll.sky_workspace_init(storage.data, storage.bytes):
             raise RuntimeError("Could not initialize the solver workspace")
+        self._address = storage.data
+        # The configuration this workspace holds; a new one starts at the
+        # compiled defaults.
+        self._applied = library.default_config
+        self._lock = threading.Lock()  # held for a whole batch
+        self._stop_lock = threading.Lock()
+        self._active = None  # identity of the running batch
+
+    def _request_stop(self, identity=None):
+        """Stop the running batch (only batch identity, if given)."""
+        with self._stop_lock:
+            if self._active is None or (identity is not None and identity is not self._active):
+                return False
+            self._library.dll.sky_request_stop(self._address)
+            return True
+
+    def _solve(self, batch, token, identity):
+        """Run one batch as `identity`; the caller holds self._lock.
+
+        A stop request naming another identity (an earlier batch on this
+        workspace) does not reach this one.
+        """
+        dll = self._library.dll
+        processed = C.c_size_t()
+        bound = False
+        with self._stop_lock:
+            dll.sky_clear_stop(self._address)
+            self._active = identity
+        try:
+            if token is not None:
+                token._bind(lambda: self._request_stop(identity))
+                bound = True
+            if dll.sky_solve_batch(C.byref(batch), C.byref(processed)):
+                raise ValueError("Invalid buffer size, alignment, or overlap")
+            return processed.value
+        finally:
+            if bound:
+                token._unbind()
+            with self._stop_lock:
+                self._active = None
+                dll.sky_clear_stop(self._address)
+
+    def _configure(self, config):
+        """Make this workspace hold a Solver's configuration.
+
+        config is (token, parameter vector or None, work model or None).
+        """
+        token, vector, model = config
+        if self._applied is token:
+            return
+        dll = self._library.dll
+        if self._library.flags & 1:
+            status = (dll.sky_reset_parameters(self._address) if vector is None
+                      else dll.sky_set_parameters(self._address, vector, len(vector)))
+            if status:
+                raise RuntimeError("The library rejected a validated parameter vector")
+        if self._library.flags & 2:
+            status = (dll.sky_clear_work_model(self._address) if model is None
+                      else dll.sky_set_work_model(self._address, model[0], len(model[0]),
+                                                  model[1]))
+            if status:
+                raise RuntimeError("The library rejected a validated work model")
+        self._applied = token
 
 
 def _input(value, name):
@@ -287,9 +355,6 @@ def _work_model(model, names):
 class _Library:
     def __init__(self, dll):
         self.dll = dll
-        self.solve_lock = threading.Lock()
-        self.stop_lock = threading.Lock()
-        self.active = None
         dll.sky_abi_version.argtypes = ()
         dll.sky_abi_version.restype = C.c_uint32
         if dll.sky_abi_version() != ABI_VERSION:
@@ -302,14 +367,16 @@ class _Library:
             ("micro_ticks_per_second", C.c_uint64, ()),
             ("parameter_name", C.c_char_p, (C.c_size_t,)),
             ("parameter_integer", C.c_int, (C.c_size_t,)),
-            ("parameter_value", C.c_double, (C.c_size_t,)),
+            ("parameter_value", C.c_double, (C.c_void_p, C.c_size_t)),
             ("parameter_default", C.c_double, (C.c_size_t,)),
-            ("set_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
-            ("reset_parameters", C.c_int, ()),
+            ("check_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
+            ("set_parameters", C.c_int, (C.c_void_p, C.POINTER(C.c_double), C.c_size_t)),
+            ("reset_parameters", C.c_int, (C.c_void_p,)),
             ("workspace_init", C.c_int, (C.c_void_p, C.c_size_t)),
             ("build_info", C.c_char_p, ()),
-            ("set_work_model", C.c_int, (C.POINTER(C.c_double), C.c_size_t, C.c_double)),
-            ("clear_work_model", C.c_int, ()),
+            ("set_work_model", C.c_int,
+             (C.c_void_p, C.POINTER(C.c_double), C.c_size_t, C.c_double)),
+            ("clear_work_model", C.c_int, (C.c_void_p,)),
             ("request_stop", None, (C.c_void_p,)), ("clear_stop", None, (C.c_void_p,)),
             ("solve_batch", C.c_int, (C.POINTER(_Batch), C.POINTER(C.c_size_t))),
         ]
@@ -326,7 +393,6 @@ class _Library:
                 or dll.sky_budget_size() != C.sizeof(Budget)):
             raise RuntimeError("Incompatible solver ABI")
         self.flags = dll.sky_capabilities()
-        self.work_model_sha256 = None
         self.max_size = dll.sky_max_size()
         self.work_names = tuple(dll.sky_work_name(i).decode("ascii")
                                 for i in range(dll.sky_work_count())) if self.flags & 2 else ()
@@ -334,38 +400,13 @@ class _Library:
             dll.sky_parameter_name(i).decode("ascii"): (i, int if dll.sky_parameter_integer(i) else float)
             for i in range(dll.sky_parameter_count())
         }
-
-    def request_stop(self, batch=None):
-        with self.stop_lock:
-            if self.active is None:
-                return False
-            identity, workspace = self.active
-            if batch is not None and batch is not identity:
-                return False
-            self.dll.sky_request_stop(workspace)
-            return True
-
-    def solve(self, batch, token):
-        processed = C.c_size_t()
-        identity = object()
-        bound = False
-        workspace = batch.workspace.data
-        with self.stop_lock:
-            self.dll.sky_clear_stop(workspace)
-            self.active = (identity, workspace)
-        try:
-            if token is not None:
-                token._bind(lambda: self.request_stop(identity))
-                bound = True
-            if self.dll.sky_solve_batch(C.byref(batch), C.byref(processed)):
-                raise ValueError("Invalid buffer size, alignment, or overlap")
-            return processed.value
-        finally:
-            if bound:
-                token._unbind()
-            with self.stop_lock:
-                self.active = None
-                self.dll.sky_clear_stop(workspace)
+        self.defaults = tuple(dll.sky_parameter_default(i)
+                              for i in range(dll.sky_parameter_count()))
+        self.default_bytes = bytes((C.c_double * len(self.defaults))(*self.defaults))
+        # Token of the configuration a new workspace holds (compiled default
+        # parameters, no work model); any other configuration gets a fresh
+        # token, so a workspace can tell whether it already holds a Solver's.
+        self.default_config = object()
 
 
 _libraries = {}
@@ -383,6 +424,16 @@ class Solver:
                 _libraries[dll._handle] = _Library(dll)
             self._library = _libraries[dll._handle]
         self._workspace = None
+        # (token, vector, model): this Solver's parameters and work model,
+        # applied to a workspace before each batch. vector is None for the
+        # compiled defaults; model is None or (coefficients, intercept, sha256).
+        self._config = (self._library.default_config, None, None)
+        # Serializes read-modify-publish of _config. Readers take the tuple
+        # in one step and need no lock.
+        self._config_lock = threading.Lock()
+        self._lock = threading.Lock()  # guards _workspace and _running
+        # workspace -> identity of this Solver's batch running on it
+        self._running = {}
 
     @property
     def work_names(self):
@@ -392,19 +443,41 @@ class Solver:
     def micro_ticks_per_second(self):
         return self._library.dll.sky_micro_ticks_per_second() or None
 
-    def _parameters(self, defaults):
-        lib = self._library
-        function = lib.dll.sky_parameter_default if defaults else lib.dll.sky_parameter_value
-        with lib.solve_lock:
-            return {name: kind(function(i)) for name, (i, kind) in lib.parameters.items()}
+    def _values(self):
+        vector = self._config[1]
+        return self._library.defaults if vector is None else tuple(vector)
+
+    def _parameters(self, values):
+        return {name: kind(values[i]) for name, (i, kind) in self._library.parameters.items()}
 
     def get_parameters(self):
-        return self._parameters(False)
+        """This Solver's parameters (other Solvers keep their own)."""
+        return self._parameters(self._values())
 
     def get_default_parameters(self):
-        return self._parameters(True)
+        return self._parameters(self._library.defaults)
+
+    def _set_config(self, vector, model):
+        """Publish a new configuration; the caller holds _config_lock."""
+        lib = self._library
+        if vector is not None and bytes(vector) == lib.default_bytes:
+            vector = None
+        token = lib.default_config if vector is None and model is None else object()
+        self._config = (token, vector, model)
+
+    def _set_values(self, values):
+        """Validate and publish; the caller holds _config_lock."""
+        vector = (C.c_double * len(values))(*values)
+        if self._library.dll.sky_check_parameters(vector, len(vector)):
+            raise ValueError("Parameter value outside its supported range")
+        self._set_config(vector, self._config[2])
 
     def set_parameters(self, values: Mapping):
+        """Change some of this Solver's parameters; all or none are applied.
+
+        A value replaces the current one only when it compares unequal, so
+        0.0 keeps a current -0.0.
+        """
         lib = self._library
         if not lib.flags & 1:
             raise ValueError("This solver variant has fixed parameters")
@@ -422,59 +495,58 @@ class Solver:
             if kind is int and value != int(value):
                 raise ValueError(f"{name} requires an integer")
             overrides[i] = numeric
-        with lib.solve_lock:
-            vector = (C.c_double * len(lib.parameters))(
-                *(lib.dll.sky_parameter_value(i) for i in range(len(lib.parameters))))
+        # Concurrent partial updates of this Solver merge instead of the
+        # last one dropping the other's overrides.
+        with self._config_lock:
+            current = list(self._values())
             for i, value in overrides.items():
-                vector[i] = value
-            if lib.dll.sky_set_parameters(vector, len(vector)):
-                raise ValueError("Parameter value outside its supported range")
+                if current[i] != value:
+                    current[i] = value
+            self._set_values(current)
 
     def reset_parameters(self):
+        """Return this Solver to the compiled defaults."""
         lib = self._library
-        with lib.solve_lock:
-            if lib.dll.sky_reset_parameters():
-                raise ValueError("This solver variant has fixed parameters")
+        if not lib.flags & 1:
+            raise ValueError("This solver variant has fixed parameters")
+        with self._config_lock:
+            self._set_values([value if value == default else default
+                              for value, default in zip(self._values(), lib.defaults)])
 
     @property
     def work_model_sha256(self):
-        """SHA-256 of the work model set on this library, or None."""
-        return self._library.work_model_sha256
+        """SHA-256 of this Solver's work model, or None."""
+        model = self._config[2]
+        return None if model is None else model[2]
 
     def set_work_model(self, model):
         """Set the work model used by work_seconds budgets (work variants only).
 
         Accepts a path to a calibration/work_calibration.model.json-format file
-        or an equivalent mapping. The model is shared by every Solver of this
-        library, like the parameters.
+        or an equivalent mapping. Like the parameters, the model belongs to
+        this Solver; other Solvers of the library keep theirs.
         """
         lib = self._library
         if not lib.flags & 2:
             raise ValueError("Work models need a work variant")
         coefficients, intercept, digest = _work_model(model, lib.work_names)
         vector = (C.c_double * len(coefficients))(*coefficients)
-        with lib.solve_lock:
-            if lib.dll.sky_set_work_model(vector, len(vector), intercept):
-                raise ValueError("The library rejected the work model")
-            lib.work_model_sha256 = digest
+        with self._config_lock:
+            self._set_config(self._config[1], (vector, intercept, digest))
         return digest
 
     def clear_work_model(self):
-        lib = self._library
-        if not lib.flags & 2:
+        if not self._library.flags & 2:
             raise ValueError("Work models need a work variant")
-        with lib.solve_lock:
-            lib.dll.sky_clear_work_model()
-            lib.work_model_sha256 = None
+        with self._config_lock:
+            self._set_config(self._config[1], None)
 
     def build_info(self):
-        """Return the library identity and the configuration currently in force."""
+        """Return the library identity and this Solver's configuration."""
         lib = self._library
-        with lib.solve_lock:
-            native = lib.dll.sky_build_info().decode("ascii")
-            sha = lib.work_model_sha256
-            parameters = {name: kind(lib.dll.sky_parameter_value(i))
-                          for name, (i, kind) in lib.parameters.items()}
+        native = lib.dll.sky_build_info().decode("ascii")
+        parameters = self.get_parameters()
+        sha = self.work_model_sha256
         info = dict(entry.split("=", 1) for entry in native.split(";"))
         info["abi"] = int(info["abi"])
         flags = lib.flags
@@ -487,8 +559,17 @@ class Solver:
         return Workspace(self._library, limit)
 
     def request_stop(self):
-        """Request stop for the current batch. Use a Cancellation for deferred requests."""
-        return self._library.request_stop()
+        """Request stop for this Solver's running batches; True if there were any.
+
+        Batches of other Solvers are unaffected. Use a Cancellation for
+        deferred requests or to stop one batch.
+        """
+        with self._lock:
+            running = list(self._running.items())
+        # The identity keeps a request from reaching a later batch (of any
+        # Solver) that started on the same workspace after the snapshot.
+        stopped = [workspace._request_stop(identity) for workspace, identity in running]
+        return any(stopped)
 
     def solve(self, clues, *, givens=None, grids=True, **options):
         """Solve a single puzzle and return a batch result with one row."""
@@ -510,6 +591,11 @@ class Solver:
         budgets: a scalar applied to every row, or one entry per row. Zero
         disables a budget. A row stops with Status.TIMEOUT when the first of
         its budgets expires at a main-node checkpoint.
+
+        The batch runs on workspace, or on this Solver's own workspace, with
+        this Solver's parameters and work model. Batches on different
+        workspaces (of different Solvers, or from make_workspace) run in
+        parallel; batches on one workspace run one at a time.
         """
         lib = self._library
         clues = _input(clues, "clues")
@@ -547,20 +633,30 @@ class Solver:
         alignment = C.alignment(C.c_uint64)
         work_bytes = _output(out.work, count * work_width * 8, alignment) if work else None
         micro_bytes = _output(out.micro, count * work_width * 32, alignment) if micro else None
-        with lib.solve_lock:
-            if workspace is None:
+        config = self._config
+        if work_seconds is not None and config[2] is None:
+            raise ValueError("work_seconds needs a work model; call set_work_model first")
+        if workspace is None:
+            with self._lock:
                 if self._workspace is None or self._workspace._scratch.nbytes < scratch_size:
                     self._workspace = Workspace(lib, limit)
                 workspace = self._workspace
-            if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
-                raise ValueError("Workspace has the wrong library or insufficient scratch")
-            if work_seconds is not None and lib.work_model_sha256 is None:
-                raise ValueError("work_seconds needs a work model; call set_work_model first")
+        if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
+            raise ValueError("Workspace has the wrong library or insufficient scratch")
+        with workspace._lock:
+            workspace._configure(config)
             batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (
                 workspace._workspace, workspace._scratch, clues, givens,
                 results, grid_bytes, work_bytes, micro_bytes, budgets,
             )))
-            processed = lib.solve(batch, cancellation)
+            identity = object()
+            with self._lock:
+                self._running[workspace] = identity
+            try:
+                processed = workspace._solve(batch, cancellation, identity)
+            finally:
+                with self._lock:
+                    del self._running[workspace]
         rows = (Row * count).from_buffer(results) if count else (Row * 0)()
         return BatchResult(rows, processed, size, slots, grid_bytes,
                            None if work_bytes is None else work_bytes.cast("Q"),

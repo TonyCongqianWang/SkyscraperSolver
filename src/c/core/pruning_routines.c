@@ -21,7 +21,7 @@
 void	run_pruning_routine(t_solver_state *puzzle,
 			const t_prune_routine_cfg *cfg, int method, unsigned int lines)
 {
-	puzzle->prune_runs_count++;
+	puzzle->run.prune_runs_count++;
 	if (method == PRUNE_CONSTR)
 		prune_check_constr(puzzle, lines, &cfg->constr);
 	else

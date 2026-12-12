@@ -12,9 +12,10 @@
 
 #ifndef PARAMS_PERIOD_MATRIX_H
 # define PARAMS_PERIOD_MATRIX_H
-# include "puzzle_structs.h"
+# include "params_struct.h"
+# include "prune_method.h"
 
-double	get_period_multiplier(int method, int since);
-double	get_sched_local_weight(void);
+double	get_period_multiplier(const t_solver_params *p, int method, int since);
+double	get_sched_local_weight(const t_solver_params *p);
 
 #endif

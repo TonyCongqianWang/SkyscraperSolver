@@ -14,6 +14,7 @@
 #include "transition_scoring.h"
 #include "grid_availability.h"
 #include "params_math.h"
+#include "params_config.h"
 #include "node_selection_score.h"
 
 void	score_transition_full(t_node_state *state, t_node_transition *next)
@@ -22,11 +23,12 @@ void	score_transition_full(t_node_state *state, t_node_transition *next)
 	double			w_line;
 	t_selection_lut	*lut;
 
-	work_add(WORK_BASE_SCORE, 1);
+	work_add(&state->solver->work, WORK_BASE_SCORE, 1);
 	transition_add_num_valids(state, next);
-	w_cell = get_sel_weight_cell_constr_ratio(state->size);
+	w_cell = get_sel_weight_cell_constr_ratio(solver_params(state->solver),
+			state->size);
 	w_line = 1.0 - w_cell;
-	lut = &state->solver->selection_lut;
+	lut = &state->solver->run.selection_lut;
 	next->score = w_cell * lut->cell_values[next->num_valids_cell]
 		+ w_line * 0.5 * (lut->constr_values[next->num_valids_col]
 			+ lut->constr_values[next->num_valids_row]);

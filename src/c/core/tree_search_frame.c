@@ -29,7 +29,7 @@ void	backtrack_to_parent(t_solver_state *puzzle, int *d,
 
 	result = frames[*d].node_sols;
 	leave_search_child(puzzle);
-	*d = puzzle->node_stack_top;
+	*d = puzzle->run.node_stack_top;
 	transition.next = frames[*d].next;
 	transition.is_neg = 0;
 	consume_child_result(puzzle, &transition, &result, &frames[*d].node_sols);
@@ -40,16 +40,16 @@ void	descend_to_child(t_solver_state *puzzle, int *d,
 {
 	rollback_provisional_solution(puzzle);
 	sync_frame_registrations(puzzle, &frames[*d]);
-	frames[*d + 1].registered_start = puzzle->solutions_found;
+	frames[*d + 1].registered_start = puzzle->run.solutions_found;
 	enter_search_child(puzzle, frames[*d].next,
 		frames[*d].node_sols.solutions_registered);
-	*d = puzzle->node_stack_top;
+	*d = puzzle->run.node_stack_top;
 }
 
 t_search_result	check_backtrack(t_solver_state *puzzle, int *d, int start_d,
 		t_search_frame *frames)
 {
-	finalize_valid_depth(&frames[*d].node_sols, puzzle->cur_node);
+	finalize_valid_depth(&frames[*d].node_sols, puzzle->run.cur_node);
 	if (*d == start_d)
 		return (SEARCH_TERMINATE);
 	backtrack_to_parent(puzzle, d, frames);
@@ -64,14 +64,15 @@ t_search_result	process_search_frame(t_solver_state *puzzle, int *d,
 	early_res = check_search_frame(puzzle, d, start_d, frames);
 	if (early_res != SEARCH_PROCEED_TO_BRANCH)
 		return (early_res);
-	if (puzzle->cur_node->search_policy.mode == SEARCH_DFS)
+	if (puzzle->run.cur_node->search_policy.mode == SEARCH_DFS)
 		init_node_transition(&frames[*d].next);
 	if (!try_select_transition(puzzle, &frames[*d].next))
 	{
-		if (puzzle->search_failed)
+		if (puzzle->run.search_failed)
 			frames[*d].node_sols.exhausted = 0;
 		else
-			finish_candidate_search(&frames[*d].node_sols, puzzle->cur_node);
+			finish_candidate_search(&frames[*d].node_sols,
+				puzzle->run.cur_node);
 		return (check_backtrack(puzzle, d, start_d, frames));
 	}
 	execute_search_transition(puzzle, d, frames);

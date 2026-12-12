@@ -16,6 +16,9 @@
 # include "types.h"
 # include "search_stop.h"
 # include "search_timeout.h"
+# include "work_instrumentation.h"
+# include "prune_method.h"
+# include "solver_config.h"
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
@@ -29,22 +32,6 @@
 # define MAX_PENDING_SINGLES 256
 
 typedef struct s_solver_state		t_solver_state;
-
-/*
-** Pruning methods: visibility propagation over scheduled lines, the
-** double-sided lookahead that records branching scores (D1) and a deeper
-** pruning-only lookahead (D3). Precedence follows the enum order. The
-** two counts follow the methods: all of them, and the lookahead methods
-** from D1 on.
-*/
-typedef enum e_prune_method
-{
-	PRUNE_CONSTR,
-	PRUNE_D1,
-	PRUNE_D3,
-	PRUNE_METHOD_COUNT,
-	LOOKAHEAD_METHOD_COUNT = PRUNE_METHOD_COUNT - PRUNE_D1
-}	t_prune_method;
 
 typedef struct s_node_transition
 {
@@ -231,7 +218,8 @@ typedef struct s_selection_lut
 /*
 ** Workspace of the exact line support (line_support.h). It lives in the
 ** solver state, so each solver instance owns one. pos_of[h] and supp[h]
-** are position sets of height h (bit p = position p of the line).
+** are position sets of height h (bit p = position p of the line). work is
+** the instance's work counters, set before each use.
 */
 typedef struct s_line_support
 {
@@ -249,9 +237,14 @@ typedef struct s_line_support
 	int				stride;
 	t_u64			valid;
 	t_u64			target;
+	t_work_state	*work;
 }	t_line_support;
 
-typedef struct s_solver_state
+/*
+** Per-puzzle state of one solve. reset_instance_state clears it before each
+** puzzle; init_puzzle and the argument parser then fill it.
+*/
+typedef struct s_puzzle_run
 {
 	int						size;
 	int						squared_size;
@@ -274,7 +267,6 @@ typedef struct s_solver_state
 	t_node_state			*solutions;
 	int						solutions_owned;
 	t_constraint_bounds		constr_bounds;
-	t_node_orders_stack		order_stack;
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
@@ -283,10 +275,30 @@ typedef struct s_solver_state
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
+}		t_puzzle_run;
+
+/*
+** One solver instance (the native workspace), grouped by lifetime:
+**   run           per puzzle; cleared by reset_instance_state.
+**   order_stack   reusable order caches (about 4.5 MB); a reset keeps the
+**                 storage and clears only the stack metadata.
+**   line_support  workspace of the exact line support; cleared per puzzle.
+**   config        parameters and prepared tables (solver_config.h); kept.
+**   timeout       search budget and run state; cleared (no budget).
+**   work          work counters and micro-timing (instrumented builds);
+**                 cleared by the caller with work_reset before each solve.
+**   work_model    runtime work model for work budgets; kept.
+**   stop          pending stop request; kept, so a stop survives setup.
+*/
+typedef struct s_solver_state
+{
+	t_puzzle_run			run;
+	t_node_orders_stack		order_stack;
 	t_line_support			line_support;
-	/* Budget and run state of the solve; all zero means no budget. */
+	t_solver_config			config;
 	t_search_timeout		timeout;
-	/* Must stay last: reset_instance_state clears all bytes before it. */
+	t_work_state			work;
+	t_work_model			work_model;
 	t_search_stop			stop;
 }		t_solver_state;
 

@@ -29,7 +29,7 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 		state->domain.is_invalid = 1;
 		return ;
 	}
-	work_add(WORK_ASSIGNMENT, 1);
+	work_add(&state->solver->work, WORK_ASSIGNMENT, 1);
 	mark_cell_fixed(state, cell_idx);
 	state->domain.num_unset--;
 	if (state->domain.num_unset == 0)
@@ -49,7 +49,7 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 */
 void	remove_value(t_node_state *state, int cell_idx, int val)
 {
-	work_add(WORK_DOMAIN_INVALIDATION_ATTEMPT, 1);
+	work_add(&state->solver->work, WORK_DOMAIN_INVALIDATION_ATTEMPT, 1);
 	if (state->domain.is_invalid
 		|| !is_valid_value(state, cell_idx, val))
 		return ;

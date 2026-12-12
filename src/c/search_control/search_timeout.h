@@ -14,6 +14,7 @@
 # define SEARCH_TIMEOUT_H
 # include "types.h"
 # include "search_stop.h"
+# include "search_timeout_work.h"
 
 /*
 ** Per-solve search budgets. Zero disables a budget. Several may be active
@@ -39,18 +40,21 @@ typedef struct s_search_budget
 */
 typedef struct s_search_timeout
 {
-	t_search_budget	budget;
-	double			cpu_deadline;
-	t_node_count	last;
-	int				active;
-	int				tripped;
-	int				cancelled;
-	int				error;
+	t_search_budget		budget;
+	double				cpu_deadline;
+	t_node_count		last;
+	int					active;
+	int					tripped;
+	int					cancelled;
+	int					error;
+	const t_work_state	*work;
+	const t_work_model	*work_model;
 }	t_search_timeout;
 
 void	search_timeout_set_budget(t_search_timeout *timeout,
 			const t_search_budget *budget);
-void	search_timeout_init(t_search_timeout *timeout);
+void	search_timeout_init(t_search_timeout *timeout, const t_work_state *work,
+			const t_work_model *work_model);
 int		search_timeout_check(t_search_timeout *timeout,
 			t_node_count main_nodes, const t_search_stop *stop);
 int		search_timeout_stopped(const t_search_timeout *timeout);

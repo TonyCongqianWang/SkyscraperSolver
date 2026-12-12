@@ -19,6 +19,18 @@ int prune_strat_depth_bucket(t_solver_state *p, int b)
 	return (b);
 }
 
+/* One solver instance whose configuration the checks write and whose
+ * depth tables they prepare for size 8. */
+static t_solver_state g_state;
+
+static void prepare(void)
+{
+	g_state.run.size = 8;
+	g_state.run.squared_size = 64;
+	solver_config_ensure(&g_state.config);
+	init_depth_arrays(&g_state);
+}
+
 static void near(double a, double b)
 {
 	assert(a - b < 1e-8 && b - a < 1e-8);
@@ -27,22 +39,22 @@ static void near(double a, double b)
 static void check_model(void)
 {
 	double *const warps[][3] = {
-		{&params()->depth_warp_0_le7, &params()->depth_warp_1_le7, &params()->depth_warp_2_le7},
-		{&params()->depth_warp_0_s8, &params()->depth_warp_1_s8, &params()->depth_warp_2_s8},
-		{&params()->depth_warp_0_s9, &params()->depth_warp_1_s9, &params()->depth_warp_2_s9},
-		{&params()->num_set_warp_0_le7, &params()->num_set_warp_1_le7, &params()->num_set_warp_2_le7},
-		{&params()->num_set_warp_0_s8, &params()->num_set_warp_1_s8, &params()->num_set_warp_2_s8},
-		{&params()->num_set_warp_0_s9, &params()->num_set_warp_1_s9, &params()->num_set_warp_2_s9}
+		{&params(&g_state)->depth_warp_0_le7, &params(&g_state)->depth_warp_1_le7, &params(&g_state)->depth_warp_2_le7},
+		{&params(&g_state)->depth_warp_0_s8, &params(&g_state)->depth_warp_1_s8, &params(&g_state)->depth_warp_2_s8},
+		{&params(&g_state)->depth_warp_0_s9, &params(&g_state)->depth_warp_1_s9, &params(&g_state)->depth_warp_2_s9},
+		{&params(&g_state)->num_set_warp_0_le7, &params(&g_state)->num_set_warp_1_le7, &params(&g_state)->num_set_warp_2_le7},
+		{&params(&g_state)->num_set_warp_0_s8, &params(&g_state)->num_set_warp_1_s8, &params(&g_state)->num_set_warp_2_s8},
+		{&params(&g_state)->num_set_warp_0_s9, &params(&g_state)->num_set_warp_1_s9, &params(&g_state)->num_set_warp_2_s9}
 	};
 	int size, depth, set;
 	double d, s, alpha;
 
-	params()->effective_depth_c0 = .5;
-	params()->effective_depth_cd = .1;
-	params()->effective_depth_cs = -.1;
-	params()->effective_depth_cdd = 0;
-	params()->effective_depth_cds = 0;
-	params()->effective_depth_css = 0;
+	params(&g_state)->effective_depth_c0 = .5;
+	params(&g_state)->effective_depth_cd = .1;
+	params(&g_state)->effective_depth_cs = -.1;
+	params(&g_state)->effective_depth_cdd = 0;
+	params(&g_state)->effective_depth_cds = 0;
+	params(&g_state)->effective_depth_css = 0;
 	for (int group = 0; group < 6; group++)
 		for (int knot = 0; knot < 3; knot++)
 			*warps[group][knot] = .25 * (knot + 1);
@@ -54,32 +66,31 @@ static void check_model(void)
 				d = (double)depth / (size * size);
 				s = (double)set / (size * size);
 				alpha = .5 + .1 * d - .1 * s;
-				near(effective_depth(size, depth, size * size - set, 0),
+				near(effective_depth(params(&g_state), size, depth, set),
 					(1 - alpha) * d + alpha * s);
 			}
 		for (set = 0; set < 3; set++)
 		{
-			near(get_depth_warp(size, set), .25 * (set + 1));
-			near(get_num_set_warp(size, set), .25 * (set + 1));
+			near(get_depth_warp(params(&g_state), size, set), .25 * (set + 1));
+			near(get_num_set_warp(params(&g_state), size, set), .25 * (set + 1));
 		}
 	}
-	params()->effective_depth_cdd = .7;
-	params()->effective_depth_cds = -.3;
-	params()->effective_depth_css = .2;
+	params(&g_state)->effective_depth_cdd = .7;
+	params(&g_state)->effective_depth_cds = -.3;
+	params(&g_state)->effective_depth_css = .2;
 	d = .25;
 	s = .75;
 	alpha = .5 + .1*d - .1*s + .7*d*d - .3*d*s + .2*s*s;
-	near(effective_depth(8, 16, 16, 0), (1 - alpha)*d + alpha*s);
-	near(effective_depth(8, 16, 12, 4), (1 - alpha)*d + alpha*s);
-	params()->effective_depth_cdd = 0;
-	params()->effective_depth_cds = 0;
-	params()->effective_depth_css = 0;
-	params()->num_set_warp_0_s8 = .8;
-	params()->num_set_warp_1_s8 = .2; /* Deliberately nonmonotone. */
+	near(effective_depth(params(&g_state), 8, 16, 48), (1 - alpha)*d + alpha*s);
+	params(&g_state)->effective_depth_cdd = 0;
+	params(&g_state)->effective_depth_cds = 0;
+	params(&g_state)->effective_depth_css = 0;
+	params(&g_state)->num_set_warp_0_s8 = .8;
+	params(&g_state)->num_set_warp_1_s8 = .2; /* Deliberately nonmonotone. */
 	alpha = .5 + .1*.25 - .1*.8;
-	near(effective_depth(8, 16, 48, 0), (1-alpha)*.25 + alpha*.8);
-	params()->num_set_warp_0_s8 = .25;
-	params()->num_set_warp_1_s8 = .5;
+	near(effective_depth(params(&g_state), 8, 16, 16), (1-alpha)*.25 + alpha*.8);
+	params(&g_state)->num_set_warp_0_s8 = .25;
+	params(&g_state)->num_set_warp_1_s8 = .5;
 }
 
 static double interpolate(double t, const double *values)
@@ -98,9 +109,9 @@ static void check_spline_knots(void)
 	const double values[] = {3, 9, -2, 4, 7};
 	double w[SCHEDULE_KNOT_COUNT], left, right, eps = 1e-7;
 
-	init_depth_arrays(8, 64);
-	assert(tables()->prune_min_entropy[PRUNE_D1][0] == params()->prune_min_entropy_d1_p00);
-	assert(tables()->prune_min_entropy[PRUNE_D1][DEPTH_STRIDE + 1] == params()->prune_min_entropy_d1_p1_64);
+	prepare();
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][0] == params(&g_state)->prune_min_entropy_d1_p00);
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][DEPTH_STRIDE + 1] == params(&g_state)->prune_min_entropy_d1_p1_64);
 	for (int i = 0; i < SCHEDULE_KNOT_COUNT; i++)
 	{
 		compute_catmull_weights(knots[i], w);
@@ -126,64 +137,63 @@ static void check_boundaries(void)
 		/* These knot values define an exactly linear schedule. */
 		near(w[1]/64 + w[2]*.25 + w[3]*.5 + w[4], t);
 	}
-	params()->effective_depth_cd = 0;
-	params()->effective_depth_cs = 0;
-	params()->effective_depth_c0 = 2;
-	near(effective_depth(8, 16, 16, 0), 1.25);
-	params()->effective_depth_c0 = -2;
-	near(effective_depth(8, 16, 16, 0), -.75);
-	params()->prune_min_entropy_d1_p00 = 0;
-	params()->prune_min_entropy_d1_p1_64 = 15625;
-	params()->prune_min_entropy_d1_p25 = 250000;
-	params()->prune_min_entropy_d1_p50 = 500000;
-	params()->prune_min_entropy_d1_p100 = 1000000;
-	init_depth_arrays(8, 64);
-	assert(tables()->prune_min_entropy[PRUNE_D1][16 * DEPTH_STRIDE + 48] == 0);
-	params()->effective_depth_c0 = 2;
-	init_depth_arrays(8, 64);
-	assert(tables()->prune_min_entropy[PRUNE_D1][16 * DEPTH_STRIDE + 48] == 1250000);
+	params(&g_state)->effective_depth_cd = 0;
+	params(&g_state)->effective_depth_cs = 0;
+	params(&g_state)->effective_depth_c0 = 2;
+	near(effective_depth(params(&g_state), 8, 16, 48), 1.25);
+	params(&g_state)->effective_depth_c0 = -2;
+	near(effective_depth(params(&g_state), 8, 16, 48), -.75);
+	params(&g_state)->prune_min_entropy_d1_p00 = 0;
+	params(&g_state)->prune_min_entropy_d1_p1_64 = 15625;
+	params(&g_state)->prune_min_entropy_d1_p25 = 250000;
+	params(&g_state)->prune_min_entropy_d1_p50 = 500000;
+	params(&g_state)->prune_min_entropy_d1_p100 = 1000000;
+	prepare();
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][16 * DEPTH_STRIDE + 48] == 0);
+	params(&g_state)->effective_depth_c0 = 2;
+	prepare();
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][16 * DEPTH_STRIDE + 48] == 1250000);
 	assert(schedule_int(-10) == 0);
 	assert(schedule_int(1e20) == INT_MAX);
-	params()->effective_depth_c0 = .5;
-	params()->effective_depth_cd = .1;
-	params()->effective_depth_cs = -.1;
+	params(&g_state)->effective_depth_c0 = .5;
+	params(&g_state)->effective_depth_cd = .1;
+	params(&g_state)->effective_depth_cs = -.1;
 }
 
 static void check_node_schedules(void)
 {
-	t_solver_state p;
+	t_solver_state *p = &g_state;
 	t_node_state node;
 	int a, b;
 	double t;
 
-	memset(&p, 0, sizeof(p));
+	memset(&p->run, 0, sizeof(p->run));
 	memset(&node, 0, sizeof(node));
-	p.size = 8;
-	p.squared_size = 64;
-	p.cur_node = &node;
+	node.solver = p;
+	p->run.cur_node = &node;
 	node.tree.depth = 16;
 	node.domain.num_unset = 48;
-	init_depth_arrays(8, 64);
-	a = prune_current_step(&p);
+	prepare();
+	a = prune_current_step(p);
 	node.domain.num_unset = 16;
-	b = prune_current_step(&p);
+	b = prune_current_step(p);
 	assert(a == 16 * DEPTH_STRIDE + 16);
 	assert(b == 16 * DEPTH_STRIDE + 48);
-	assert(tables()->prune_min_entropy[PRUNE_D1][a] != tables()->prune_min_entropy[PRUNE_D1][b]);
-	t = effective_depth(8, 16, 16, 0);
-	assert(tables()->prune_min_entropy[PRUNE_D1][b] == (int)(1000000*t + .5));
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][a] != tables(&g_state)->prune_min_entropy[PRUNE_D1][b]);
+	t = effective_depth(params(&g_state), 8, 16, 48);
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][b] == (int)(1000000*t + .5));
 	assert(node.tree.depth == 16);
 	node.tree.depth = 0;
-	assert(prune_current_step(&p) == 48); /* The root uses the same table. */
+	assert(prune_current_step(p) == 48); /* The root uses the same table. */
 	node.domain.num_unset = 64;
-	assert(prune_current_step(&p) == 0);
+	assert(prune_current_step(p) == 0);
 	node.domain.num_unset = 62;
-	assert(prune_current_step(&p) == 2);
-	p.given_count = 2;
-	assert(prune_current_step(&p) == 0);
+	assert(prune_current_step(p) == 2);
+	p->run.given_count = 2;
+	assert(prune_current_step(p) == 0);
 	node.domain.num_unset = 60;
-	assert(prune_current_step(&p) == 2);
-	assert(tables()->prune_min_entropy[PRUNE_D1][0] != tables()->prune_min_entropy[PRUNE_D1][2]);
+	assert(prune_current_step(p) == 2);
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][0] != tables(&g_state)->prune_min_entropy[PRUNE_D1][2]);
 }
 
 /* Independent domain scan, retained only as a test oracle. */
@@ -193,12 +203,12 @@ static int recompute_entropy(const t_node_state *node, int size)
 
 	for (int i = 0; i < size * size; i++)
 		total += get_log2_scaled(bit_count(node->domain.valid_val_bmps[i]))
-			* get_weight_cell(size) / ENTROPY_SCALE;
+			* get_weight_cell(params(&g_state), size) / ENTROPY_SCALE;
 	for (int i = 0; i < 2 * size; i++)
 		for (int v = 0; v < size; v++)
 			total += get_log2_scaled(
 				bit_count(node->domain.constrs.positions[i][v]))
-				* get_weight_constr(size) / ENTROPY_SCALE;
+				* get_weight_constr(params(&g_state), size) / ENTROPY_SCALE;
 	return (total);
 }
 
@@ -207,7 +217,7 @@ static void check_prune_configs(void)
 {
 	t_prune_routine_cfg cfg;
 	t_check_mode mode;
-	t_node_state empty;
+	t_node_state empty, node;
 	int size, i, v, method, b;
 
 	for (size = 4; size <= 9; size++)
@@ -218,63 +228,65 @@ static void check_prune_configs(void)
 		for (i = 0; i < 2*size; i++)
 			for (v = 0; v < size; v++)
 				empty.domain.constrs.positions[i][v] = (t_u16)((1 << size) - 1);
-		assert(compute_max_entropy(size) == recompute_entropy(&empty, size));
+		assert(compute_max_entropy(params(&g_state), size) == recompute_entropy(&empty, size));
 	}
-	init_depth_arrays(8, 64);
+	prepare();
 	b = 3 * DEPTH_STRIDE + 20;
+	memset(&node, 0, sizeof(node));
+	node.solver = &g_state;
 	for (method = 0; method < PRUNE_METHOD_COUNT; method++)
 	{
-		init_prune_cfg(&cfg, method, 0, b);
-		assert(cfg.min_entropy == tables()->prune_min_entropy[method][b]);
+		init_prune_cfg(&cfg, &node, method, b);
+		assert(cfg.min_entropy == tables(&g_state)->prune_min_entropy[method][b]);
 		assert(cfg.constr.global_min_entropy == cfg.min_entropy);
-		assert(cfg.constr.min_entropy == tables()->constr_local_min_entropy[b]);
-		assert(cfg.constr.max_entropy == tables()->constr_local_max_entropy[b]);
+		assert(cfg.constr.min_entropy == tables(&g_state)->constr_local_min_entropy[b]);
+		assert(cfg.constr.max_entropy == tables(&g_state)->constr_local_max_entropy[b]);
 		assert(cfg.lookahead.check_mode.constr.global_min_entropy
-			== tables()->lookahead_constr_global_min_entropy[b]);
+			== tables(&g_state)->lookahead_constr_global_min_entropy[b]);
 	}
-	mode = lookahead_check_mode(b);
+	mode = lookahead_check_mode(&g_state, b);
 	assert(mode.run_constr && mode.run_prop);
-	assert(mode.continue_min_entropy == tables()->lookahead_continue_min_entropy[b]);
-	assert(mode.continue_slope == tables()->lookahead_continue_slope[b]);
-	assert(mode.constr.min_entropy == tables()->lookahead_constr_local_min_entropy[b]);
-	assert(mode.constr.max_entropy == tables()->lookahead_constr_local_max_entropy[b]);
-	mode = main_check_mode(b);
+	assert(mode.continue_min_entropy == tables(&g_state)->lookahead_continue_min_entropy[b]);
+	assert(mode.continue_slope == tables(&g_state)->lookahead_continue_slope[b]);
+	assert(mode.constr.min_entropy == tables(&g_state)->lookahead_constr_local_min_entropy[b]);
+	assert(mode.constr.max_entropy == tables(&g_state)->lookahead_constr_local_max_entropy[b]);
+	mode = main_check_mode(&g_state, b);
 	assert(mode.run_constr && mode.run_prop);
-	assert(mode.continue_min_entropy == tables()->main_continue_min_entropy[b]);
-	assert(mode.continue_slope == tables()->main_continue_slope[b]);
-	assert(mode.constr.min_entropy == tables()->main_constr_local_min_entropy[b]);
-	assert(mode.constr.max_entropy == tables()->main_constr_local_max_entropy[b]);
+	assert(mode.continue_min_entropy == tables(&g_state)->main_continue_min_entropy[b]);
+	assert(mode.continue_slope == tables(&g_state)->main_continue_slope[b]);
+	assert(mode.constr.min_entropy == tables(&g_state)->main_constr_local_min_entropy[b]);
+	assert(mode.constr.max_entropy == tables(&g_state)->main_constr_local_max_entropy[b]);
 	assert(mode.constr.global_min_entropy
-		== tables()->main_constr_global_min_entropy[b]);
+		== tables(&g_state)->main_constr_global_min_entropy[b]);
 }
 
 static void check_grid_schedule_knots(void)
 {
 	const int positions[] = {0, 1, 16, 32, 64};
 	int *const grids[][SCHEDULE_KNOT_COUNT] = {
-		{&params()->prune_min_entropy_constr_p00, &params()->prune_min_entropy_constr_p1_64,
-		 &params()->prune_min_entropy_constr_p25, &params()->prune_min_entropy_constr_p50,
-		 &params()->prune_min_entropy_constr_p100},
-		{&params()->prune_min_entropy_d3_p00, &params()->prune_min_entropy_d3_p1_64,
-		 &params()->prune_min_entropy_d3_p25, &params()->prune_min_entropy_d3_p50,
-		 &params()->prune_min_entropy_d3_p100},
-		{&params()->lookahead_constr_global_min_entropy_p00,
-		 &params()->lookahead_constr_global_min_entropy_p1_64,
-		 &params()->lookahead_constr_global_min_entropy_p25,
-		 &params()->lookahead_constr_global_min_entropy_p50,
-		 &params()->lookahead_constr_global_min_entropy_p100},
-		{&params()->main_constr_global_min_entropy_p00,
-		 &params()->main_constr_global_min_entropy_p1_64,
-		 &params()->main_constr_global_min_entropy_p25,
-		 &params()->main_constr_global_min_entropy_p50,
-		 &params()->main_constr_global_min_entropy_p100}};
+		{&params(&g_state)->prune_min_entropy_constr_p00, &params(&g_state)->prune_min_entropy_constr_p1_64,
+		 &params(&g_state)->prune_min_entropy_constr_p25, &params(&g_state)->prune_min_entropy_constr_p50,
+		 &params(&g_state)->prune_min_entropy_constr_p100},
+		{&params(&g_state)->prune_min_entropy_d3_p00, &params(&g_state)->prune_min_entropy_d3_p1_64,
+		 &params(&g_state)->prune_min_entropy_d3_p25, &params(&g_state)->prune_min_entropy_d3_p50,
+		 &params(&g_state)->prune_min_entropy_d3_p100},
+		{&params(&g_state)->lookahead_constr_global_min_entropy_p00,
+		 &params(&g_state)->lookahead_constr_global_min_entropy_p1_64,
+		 &params(&g_state)->lookahead_constr_global_min_entropy_p25,
+		 &params(&g_state)->lookahead_constr_global_min_entropy_p50,
+		 &params(&g_state)->lookahead_constr_global_min_entropy_p100},
+		{&params(&g_state)->main_constr_global_min_entropy_p00,
+		 &params(&g_state)->main_constr_global_min_entropy_p1_64,
+		 &params(&g_state)->main_constr_global_min_entropy_p25,
+		 &params(&g_state)->main_constr_global_min_entropy_p50,
+		 &params(&g_state)->main_constr_global_min_entropy_p100}};
 	const int *depth[] = {
-		tables()->prune_min_entropy[PRUNE_CONSTR],
-		tables()->prune_min_entropy[PRUNE_D3],
-		tables()->lookahead_constr_global_min_entropy,
-		tables()->main_constr_global_min_entropy};
+		tables(&g_state)->prune_min_entropy[PRUNE_CONSTR],
+		tables(&g_state)->prune_min_entropy[PRUNE_D3],
+		tables(&g_state)->lookahead_constr_global_min_entropy,
+		tables(&g_state)->main_constr_global_min_entropy};
 
-	init_depth_arrays(8, 64);
+	prepare();
 	for (int g = 0; g < 4; g++)
 		for (int knot = 0; knot < SCHEDULE_KNOT_COUNT; knot++)
 			assert(depth[g][positions[knot] * (DEPTH_STRIDE + 1)]

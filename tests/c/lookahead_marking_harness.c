@@ -38,7 +38,7 @@ static void prepare(t_lookahead_ctx *ctx, t_search_scope *scope)
     memset(&config, 0, sizeof(config));
     config.criterion = SELECT_MAX;
     rebuild_cache_if_stale(&puzzle, &config, 1);
-    enter_lookahead(puzzle.cur_node, ctx, ALL_LINES, scope);
+    enter_lookahead(puzzle.run.cur_node, ctx, ALL_LINES, scope);
     ctx->probe_pass = LOOKAHEAD_POS;
     ctx->positive_probe_depth = 3;
 }
@@ -61,12 +61,12 @@ static void test_marks_only_successful_probe_leaves(void)
     assert(set_cell_invalid(&puzzle, 15, 1));
     assert(set_cell_invalid(&puzzle, 15, 2));
     assert(set_cell_invalid(&puzzle, 15, 3));
-    assert(get_cell_value(puzzle.cur_node, 15) == 4);
+    assert(get_cell_value(puzzle.run.cur_node, 15) == 4);
     assert(!is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
     enter_search_child(&puzzle, next_value(5, 2), 0);
-    assert(!puzzle.cur_node->domain.is_invalid);
+    assert(!puzzle.run.cur_node->domain.is_invalid);
     enter_search_child(&puzzle, next_value(10, 3), 0);
-    assert(!puzzle.cur_node->domain.is_invalid);
+    assert(!puzzle.run.cur_node->domain.is_invalid);
     (void)handle_leaf_node(&puzzle);
     assert(is_lookahead_assignment_marked(&ctx, request.next));
     assert(is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
@@ -75,11 +75,11 @@ static void test_marks_only_successful_probe_leaves(void)
     leave_search_child(&puzzle);
     leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
-    assert(memcmp(&saved, puzzle.cur_node, sizeof(saved)) == 0);
+    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
     init_node_transition(&next);
     while (get_next_lookahead(&puzzle, &next))
         assert(!is_lookahead_assignment_marked(&ctx, next));
-    leave_lookahead(puzzle.cur_node, &scope);
+    leave_lookahead(puzzle.run.cur_node, &scope);
     free_solution_storage(&puzzle);
 }
 
@@ -96,11 +96,11 @@ static void test_failed_probe_does_not_mark(void)
     request.depth = 3;
     request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
-    puzzle.cur_node->domain.is_invalid = 1;
+    puzzle.run.cur_node->domain.is_invalid = 1;
     (void)handle_leaf_node(&puzzle);
     assert(!is_lookahead_assignment_marked(&ctx, request.next));
     leave_probe(&puzzle, &saved);
-    leave_lookahead(puzzle.cur_node, &scope);
+    leave_lookahead(puzzle.run.cur_node, &scope);
     free_solution_storage(&puzzle);
 }
 
@@ -113,7 +113,7 @@ static void test_depth_one_preserves_probe_eligibility(void)
 
     reset(0);
     prepare(&outer, &outer_scope);
-    enter_lookahead(puzzle.cur_node, &inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, &inner, ALL_LINES, &inner_scope);
     inner.positive_probe_depth = 1;
     inner.probe_pass = LOOKAHEAD_POS;
     inner.explored_assignments[0] = 0xffff;
@@ -125,9 +125,9 @@ static void test_depth_one_preserves_probe_eligibility(void)
     assert(count == 64);
     assert(inner.parent == &outer);
     assert(!is_lookahead_assignment_marked(&outer, next_value(0, 1)));
-    leave_lookahead(puzzle.cur_node, &inner_scope);
-    assert(puzzle.cur_node->lookahead_ctx == &outer);
-    leave_lookahead(puzzle.cur_node, &outer_scope);
+    leave_lookahead(puzzle.run.cur_node, &inner_scope);
+    assert(puzzle.run.cur_node->lookahead_ctx == &outer);
+    leave_lookahead(puzzle.run.cur_node, &outer_scope);
     free_solution_storage(&puzzle);
 }
 
@@ -137,28 +137,28 @@ static void test_context_stack_and_reuse(void)
     t_search_scope outer_scope, inner_scope;
 
     reset(0);
-    outer = &puzzle.lookahead_stack[0];
-    inner = &puzzle.lookahead_stack[1];
+    outer = &puzzle.run.lookahead_stack[0];
+    inner = &puzzle.run.lookahead_stack[1];
     prepare(outer, &outer_scope);
-    puzzle.cur_node->tree.lookahead_depth = 1;
-    enter_lookahead(puzzle.cur_node, inner, ALL_LINES, &inner_scope);
+    puzzle.run.cur_node->tree.lookahead_depth = 1;
+    enter_lookahead(puzzle.run.cur_node, inner, ALL_LINES, &inner_scope);
     inner->probe_pass = LOOKAHEAD_POS;
     inner->positive_probe_depth = 3;
     inner->probe_nesting_depth = 1;
     assert(inner->parent == outer);
-    mark_cell_fixed(puzzle.cur_node, 5);
-    puzzle.cur_node->domain.valid_val_bmps[5] = 1 << 1;
-    mark_lookahead_leaf(puzzle.cur_node);
+    mark_cell_fixed(puzzle.run.cur_node, 5);
+    puzzle.run.cur_node->domain.valid_val_bmps[5] = 1 << 1;
+    mark_lookahead_leaf(puzzle.run.cur_node);
     assert(is_lookahead_assignment_marked(inner, next_value(5, 2)));
     assert(!is_lookahead_assignment_marked(outer, next_value(5, 2)));
-    leave_lookahead(puzzle.cur_node, &inner_scope);
-    assert(puzzle.cur_node->lookahead_ctx == outer);
-    enter_lookahead(puzzle.cur_node, inner, ALL_LINES, &inner_scope);
+    leave_lookahead(puzzle.run.cur_node, &inner_scope);
+    assert(puzzle.run.cur_node->lookahead_ctx == outer);
+    enter_lookahead(puzzle.run.cur_node, inner, ALL_LINES, &inner_scope);
     inner->probe_pass = LOOKAHEAD_POS;
     inner->positive_probe_depth = 3;
     assert(!is_lookahead_assignment_marked(inner, next_value(5, 2)));
-    leave_lookahead(puzzle.cur_node, &inner_scope);
-    leave_lookahead(puzzle.cur_node, &outer_scope);
+    leave_lookahead(puzzle.run.cur_node, &inner_scope);
+    leave_lookahead(puzzle.run.cur_node, &outer_scope);
     free_solution_storage(&puzzle);
 }
 
@@ -168,23 +168,23 @@ static void test_solution_counts_and_unique_storage(int limit)
     int row, col, rmask, cmask;
     reset(limit);
     assert(solve_puzzle(&puzzle, -1) == (limit < 576 ? limit : 576));
-    for (i = 0; i < puzzle.solutions_found; ++i)
+    for (i = 0; i < puzzle.run.solutions_found; ++i)
     {
-        assert(puzzle.solutions[i].domain.is_complete);
-        assert(!puzzle.solutions[i].domain.is_invalid);
+        assert(puzzle.run.solutions[i].domain.is_complete);
+        assert(!puzzle.run.solutions[i].domain.is_invalid);
         for (row = 0; row < 4; ++row)
         {
             rmask = 0; cmask = 0;
             for (col = 0; col < 4; ++col)
             {
-                rmask |= 1 << (get_cell_value(&puzzle.solutions[i], row*4+col)-1);
-                cmask |= 1 << (get_cell_value(&puzzle.solutions[i], col*4+row)-1);
+                rmask |= 1 << (get_cell_value(&puzzle.run.solutions[i], row*4+col)-1);
+                cmask |= 1 << (get_cell_value(&puzzle.run.solutions[i], col*4+row)-1);
             }
             assert(rmask == 15 && cmask == 15);
         }
         for (j = 0; j < i; ++j)
-            assert(memcmp(puzzle.solutions[i].domain.valid_val_bmps,
-                          puzzle.solutions[j].domain.valid_val_bmps,
+            assert(memcmp(puzzle.run.solutions[i].domain.valid_val_bmps,
+                          puzzle.run.solutions[j].domain.valid_val_bmps,
                           16 * sizeof(short)) != 0);
     }
     free_solution_storage(&puzzle);

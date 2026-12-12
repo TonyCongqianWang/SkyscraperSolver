@@ -35,7 +35,7 @@ static void	init_select_config(t_solver_state *puzzle,
 {
 	t_node_state	*node;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	select_node_select_config(puzzle, config);
 	if (node->lookahead_ctx && g_lh_criterion_defined)
 		config->criterion = g_lh_criterion;
@@ -47,14 +47,14 @@ int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)
 	t_node_state			*node;
 	int						refresh_stale;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	if (node->domain.is_complete || node->domain.is_invalid)
 		return (0);
 	init_select_config(puzzle, &config);
 	refresh_stale = (node->search_policy.branch.cache_refresh
 			== CACHE_REFRESH_STALE);
 	rebuild_cache_if_stale(puzzle, &config, refresh_stale);
-	if (puzzle->search_failed)
+	if (puzzle->run.search_failed)
 		return (0);
 	if (node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD)
 		return (get_next_lookahead(puzzle, next));

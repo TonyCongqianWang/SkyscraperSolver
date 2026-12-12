@@ -24,7 +24,7 @@ static void check_observations(t_lookahead_pass side, unsigned int lines,
     t_node_order *cache;
     int i, probed;
 
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     for (i = 0; i < cache->items.count; i++)
     {
         probed = records && is_scheduled(cache->items.entries[i].cell_idx,
@@ -54,14 +54,14 @@ static void check_side(t_lookahead_pass side, unsigned int lines, int records)
     config.passes = side;
     config.check_mode = g_check_constr;
     run_lookahead(&puzzle, &config, lines, records);
-    assert(!puzzle.cur_node->domain.is_invalid);
-    assert(puzzle.cur_node->lookahead_ctx == NULL);
-    cache = puzzle.cur_node->order_cache;
+    assert(!puzzle.run.cur_node->domain.is_invalid);
+    assert(puzzle.run.cur_node->lookahead_ctx == NULL);
+    cache = puzzle.run.cur_node->order_cache;
     assert(cache->items.count == 64);
     if (side == LOOKAHEAD_BOTH && records)
     {
         assert(cache->state.lookahead_build_entropy
-            == puzzle.cur_node->domain.remaining_entropy);
+            == puzzle.run.cur_node->domain.remaining_entropy);
         assert(cache->state.scores_dirty == 1);
     }
     else
@@ -96,7 +96,7 @@ static void check_deep_side_not_recorded(void)
     config.passes = LOOKAHEAD_BOTH;
     config.check_mode = g_check_constr;
     run_lookahead(&puzzle, &config, ALL_LINES, 1);
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     for (i = 0; i < cache->items.count; i++)
     {
         assert(cache->items.meta[i].drop_pos == -1);
