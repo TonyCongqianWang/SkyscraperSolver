@@ -8,10 +8,11 @@ tool records, per profile:
 - a correctness signature (solutions and nodes of every instance), checked
   against the first profile, which should be ``baseline``;
 - user CPU time per workload, from interleaved rounds (the profile order
-  rotates every round), as minimum and median;
+  rotates every round; --pin fixes the CPU), as the median and as per-round
+  ratios to the reference;
 - CPU time per search node;
 - parallel throughput: ``--parallel`` copies of the representative workload
-  at once;
+  at once, in separate rounds after the single-process ones;
 - with ``--cachegrind``, simulated instruction counts and cache misses on a
   small workload (valgrind);
 - binary size and an IPA summary: clone symbols and the instructions that
@@ -117,12 +118,23 @@ def parse(output):
     return rows
 
 
+PIN_CPUS = None  # set by --pin: CPUs for the timed processes
+
+
+def _pin(index):
+    """preexec_fn pinning a child to one CPU of PIN_CPUS, or None."""
+    if not PIN_CPUS:
+        return None
+    cpu = PIN_CPUS[index % len(PIN_CPUS)]
+    return lambda: os.sched_setaffinity(0, {cpu})
+
+
 def run(path, stdin_path, max_solutions):
     """(user CPU seconds, wall seconds, rows) of one --stdin run."""
     with open(stdin_path, "rb") as stdin:
         start = time.perf_counter()
         proc = subprocess.Popen([str(path), "--stdin", "-s", str(max_solutions)],
-                                stdin=stdin, stdout=subprocess.PIPE)
+                                stdin=stdin, stdout=subprocess.PIPE, preexec_fn=_pin(0))
         output = proc.stdout.read()
         _, status, usage = os.wait4(proc.pid, 0)
         wall = time.perf_counter() - start
@@ -141,10 +153,11 @@ def parallel(path, stdin_path, max_solutions, copies):
     """Puzzles per wall second with `copies` processes on the same input."""
     start = time.perf_counter()
     procs = []
-    for _ in range(copies):
+    for index in range(copies):
         stdin = open(stdin_path, "rb")
         procs.append((subprocess.Popen([str(path), "--stdin", "-s", str(max_solutions)],
-                                       stdin=stdin, stdout=subprocess.DEVNULL), stdin))
+                                       stdin=stdin, stdout=subprocess.DEVNULL,
+                                       preexec_fn=_pin(index)), stdin))
     for proc, stdin in procs:
         if proc.wait():
             raise RuntimeError(f"{path} exited with {proc.returncode}")
@@ -195,24 +208,34 @@ def static_summary(path):
             "default_param_reads": reads}
 
 
+def _rotated(profiles, round_index):
+    shift = round_index % len(profiles)
+    return profiles[shift:] + profiles[:shift]
+
+
 def measure(profiles, work_dir, loads, rounds, copies, use_cachegrind):
+    """Single-process rounds first, then the parallel rounds: a parallel run
+    slows the single-process run that follows it, so mixing them biases
+    whichever profile comes next."""
     results = {p: {"static": static_summary(binary(p)), "cpu": {}, "wall": {}, "signature": {},
                    "nodes": {}} for p in profiles}
     for round_index in range(rounds):
-        order = profiles[round_index % len(profiles):] + profiles[:round_index % len(profiles)]
-        for profile in order:
+        for profile in _rotated(profiles, round_index):
             for name, (max_solutions, _) in loads.items():
                 cpu, wall, rows = run(binary(profile), work_dir / f"{name}.txt", max_solutions)
                 entry = results[profile]
                 entry["cpu"].setdefault(name, []).append(cpu)
                 entry["wall"].setdefault(name, []).append(wall)
-                entry["signature"][name] = signature(rows)
+                if entry["signature"].setdefault(name, signature(rows)) != signature(rows):
+                    raise RuntimeError(f"{profile} changed its results on {name}")
                 entry["nodes"][name] = sum(n for _, n in rows)
-            if copies > 1:
-                wall = parallel(binary(profile), work_dir / "representative.txt",
-                                loads["representative"][0], copies)
-                results[profile].setdefault("parallel_wall", []).append(wall)
         print(f"round {round_index + 1}/{rounds} done", file=sys.stderr, flush=True)
+    for round_index in range(rounds if copies > 1 else 0):
+        for profile in _rotated(profiles, round_index):
+            wall = parallel(binary(profile), work_dir / "representative.txt",
+                            loads["representative"][0], copies)
+            results[profile].setdefault("parallel_wall", []).append(wall)
+        print(f"parallel round {round_index + 1}/{rounds} done", file=sys.stderr, flush=True)
     if use_cachegrind:
         for profile in profiles:
             results[profile]["cachegrind"] = cachegrind(binary(profile), work_dir / "tiny.txt", 2)
@@ -278,6 +301,31 @@ def library_report(timings):
         print(f"| {key} | " + " | ".join(cells) + " | " + ("same" if same else "DIFFERENT") + " |")
 
 
+def paired_report(results, loads):
+    """Per-round time ratios against the reference profile of the same round.
+
+    Every round runs all profiles, so a ratio compares runs minutes apart at
+    most; the spread over rounds shows how far a profile's difference is
+    resolved. Parallel ratios compare throughput (higher is better)."""
+    profiles = list(results)
+    base = results[profiles[0]]
+    names = list(loads) + (["parallel"] if "parallel_wall" in base else [])
+
+    def series(entry, name):
+        return entry["parallel_wall"] if name == "parallel" else entry["cpu"][name]
+
+    print("| profile | " + " | ".join(f"{n}: median ratio [min, max]" for n in names) + " |")
+    print("|---" * (len(names) + 1) + "|")
+    for profile in profiles[1:]:
+        cells = []
+        for name in names:
+            ratios = [b / c if name == "parallel" else c / b
+                      for c, b in zip(series(results[profile], name), series(base, name))]
+            cells.append(f"{statistics.median(ratios) - 1:+.1%} [{min(ratios) - 1:+.1%}, "
+                         f"{max(ratios) - 1:+.1%}]")
+        print(f"| {profile} | " + " | ".join(cells) + " |")
+
+
 def report(results, loads, copies, tiny_nodes):
     profiles = list(results)
     base = results[profiles[0]]
@@ -324,6 +372,8 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--work-dir", type=Path, default=ROOT / "scratch" / "profiles")
     parser.add_argument("--output", type=Path, help="write the raw results as JSON")
+    parser.add_argument("--pin", help="comma-separated CPUs: pin the single-process runs to the "
+                        "first and the parallel copies to one each")
     parser.add_argument("--workloads", help="comma-separated subset of the workloads to time")
     parser.add_argument("--library", action="store_true",
                         help="time the Python interface's fixed and tunable libraries")
@@ -332,6 +382,8 @@ def main(argv=None):
     parser.add_argument("--library-only", action="store_true", help="skip the CLI profiles")
     args = parser.parse_args(argv)
     profiles = [p for p in args.profiles.split(",") if p]
+    global PIN_CPUS
+    PIN_CPUS = [int(cpu) for cpu in args.pin.split(",")] if args.pin else None
     if args.cachegrind and not shutil.which("valgrind"):
         parser.error("--cachegrind needs valgrind")
     args.work_dir.mkdir(parents=True, exist_ok=True)
@@ -371,6 +423,9 @@ def main(argv=None):
         args.output.write_text(json.dumps({"profiles": results, "tiny_nodes": tiny_nodes,
                                            "parallel": args.parallel}, indent=1))
     report(results, loads, args.parallel, tiny_nodes)
+    if args.rounds > 1 and len(profiles) > 1:
+        print()
+        paired_report(results, loads)
 
 
 if __name__ == "__main__":
