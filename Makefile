@@ -89,7 +89,7 @@ endif
 # binary, then PROFILE=pgo-use, which reads each object's counts from the
 # pgo-generate object directory.
 SKY_PROFILES = baseline no-lto o3 ipa-clone inline fp-contract-off \
-	mutable-params pgo-generate pgo-use x86-64-v3 x86-64-v3-fp-contract-off
+	mutable-params pgo-generate pgo-use x86-64-v2 x86-64-v3 x86-64-v3-fp-contract-off
 PROFILE_CFLAGS_baseline =
 PROFILE_CFLAGS_no-lto = -fno-lto
 PROFILE_CFLAGS_o3 = -O3
@@ -103,6 +103,7 @@ PROFILE_CFLAGS_pgo-use = -fprofile-use -fprofile-partial-training \
 	-Wno-missing-profile
 # x86-64 only: the baseline ISA has no fused multiply-add, so contraction
 # changes nothing there. These two show its effect where FMA exists.
+PROFILE_CFLAGS_x86-64-v2 = -march=x86-64-v2
 PROFILE_CFLAGS_x86-64-v3 = -march=x86-64-v3
 PROFILE_CFLAGS_x86-64-v3-fp-contract-off = -march=x86-64-v3 -ffp-contract=off
 
