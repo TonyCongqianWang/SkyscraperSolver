@@ -248,7 +248,6 @@ typedef struct s_puzzle_run
 {
 	int						size;
 	int						squared_size;
-	int						given_count;
 	char					given_grid[MAX_CELL_COUNT];
 	int						max_entropy;
 	int						constr_max_entropy;

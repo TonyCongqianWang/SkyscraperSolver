@@ -14,8 +14,8 @@
 #include "params_math.h"
 
 /*
-** Columns count solver assignments, so one table serves every given count
-** at the same board size.
+** Columns count every set cell, givens included: the table is indexed by
+** (depth, set cells) for the puzzle's board size.
 */
 void	init_depth_arrays(t_solver_state *puzzle)
 {

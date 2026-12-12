@@ -189,10 +189,8 @@ static void check_node_schedules(void)
 	assert(prune_current_step(p) == 0);
 	node.domain.num_unset = 62;
 	assert(prune_current_step(p) == 2);
-	p->run.given_count = 2;
-	assert(prune_current_step(p) == 0);
-	node.domain.num_unset = 60;
-	assert(prune_current_step(p) == 2);
+	node.domain.num_unset = 60; /* givens count like solver assignments */
+	assert(prune_current_step(p) == 4);
 	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][0] != tables(&g_state)->prune_min_entropy[PRUNE_D1][2]);
 }
 

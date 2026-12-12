@@ -45,19 +45,17 @@ static double	warp_progress(double u, double w0, double w1, double w2)
 	return (w2 + 4.0 * (u - 0.75) * (1.0 - w2));
 }
 
-/* Columns count the cells the solver assigned, not the given ones. */
+/* Columns count every set cell: givens and solver assignments. */
 int	effective_depth_bucket(const t_solver_state *puzzle)
 {
 	const t_node_state	*node;
-	int					assigned;
 
 	node = puzzle->run.cur_node;
-	assigned = puzzle->run.squared_size - node->domain.num_unset
-		- puzzle->run.given_count;
-	return (node->tree.depth * DEPTH_STRIDE + assigned);
+	return (node->tree.depth * DEPTH_STRIDE
+		+ puzzle->run.squared_size - node->domain.num_unset);
 }
 
-/* assigned: the cells the solver assigned (not counting given ones). */
+/* assigned: the set cells, givens included. */
 double	effective_depth(const t_solver_params *p, int size, int depth,
 		int assigned)
 {
