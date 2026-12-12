@@ -14,35 +14,42 @@
 
 double	get_sel_weight_cell_constr_ratio(int size)
 {
+	const t_solver_params	*p;
+
+	p = solver_params();
 	if (size <= 7)
-		return (g_sel_weight_cell_constr_ratio_le7);
+		return (p->sel_weight_cell_constr_ratio_le7);
 	if (size == 8)
-		return (g_sel_weight_cell_constr_ratio_s8);
-	return (g_sel_weight_cell_constr_ratio_s9);
+		return (p->sel_weight_cell_constr_ratio_s8);
+	return (p->sel_weight_cell_constr_ratio_s9);
 }
 
 double	get_sel_power_cell(int size)
 {
-	double	u;
+	const t_solver_params	*p;
+	double					u;
 
+	p = solver_params();
 	if (size <= 7)
-		u = g_sel_power_cell_le7;
+		u = p->sel_power_cell_le7;
 	else if (size == 8)
-		u = g_sel_power_cell_s8;
+		u = p->sel_power_cell_s8;
 	else
-		u = g_sel_power_cell_s9;
+		u = p->sel_power_cell_s9;
 	return (u * u * u);
 }
 
 double	get_sel_power_constr(int size)
 {
-	double	u;
+	const t_solver_params	*p;
+	double					u;
 
+	p = solver_params();
 	if (size <= 7)
-		u = g_sel_power_constr_le7;
+		u = p->sel_power_constr_le7;
 	else if (size == 8)
-		u = g_sel_power_constr_s8;
+		u = p->sel_power_constr_s8;
 	else
-		u = g_sel_power_constr_s9;
+		u = p->sel_power_constr_s9;
 	return (u * u * u);
 }

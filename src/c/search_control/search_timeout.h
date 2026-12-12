@@ -28,15 +28,36 @@ typedef struct s_search_budget
 	double			work_seconds;
 }	t_search_budget;
 
-void	search_timeout_set_budget(const t_search_budget *budget);
-void	search_timeout_init(void);
-int		search_timeout_check(t_node_count main_nodes,
-			const t_search_stop *stop);
-int		search_timeout_stopped(void);
-int		search_timeout_cancelled(void);
-int		search_timeout_expired(void);
-int		search_timeout_tripped(void);
-int		search_timeout_failed(void);
+/*
+** A solver instance's budget and the state of its current solve, owned by
+** the instance (t_solver_state.timeout). All zero, as after
+** reset_instance_state, means no budget: the search runs until it ends or
+** a stop is requested. A caller sets a budget between solves, from any
+** source it likes (the CLI reads its environment, the native ABI a
+** sky_budget per row). cancelled records an external stop and tripped a
+** budget expiry, so callers can tell the two apart.
+*/
+typedef struct s_search_timeout
+{
+	t_search_budget	budget;
+	double			cpu_deadline;
+	t_node_count	last;
+	int				active;
+	int				tripped;
+	int				cancelled;
+	int				error;
+}	t_search_timeout;
+
+void	search_timeout_set_budget(t_search_timeout *timeout,
+			const t_search_budget *budget);
+void	search_timeout_init(t_search_timeout *timeout);
+int		search_timeout_check(t_search_timeout *timeout,
+			t_node_count main_nodes, const t_search_stop *stop);
+int		search_timeout_stopped(const t_search_timeout *timeout);
+int		search_timeout_cancelled(const t_search_timeout *timeout);
+int		search_timeout_expired(const t_search_timeout *timeout);
+int		search_timeout_tripped(const t_search_timeout *timeout);
+int		search_timeout_failed(const t_search_timeout *timeout);
 double	search_timeout_cpu_seconds(void);
 int		search_timeout_cpu_nanoseconds(unsigned long long *ns);
 

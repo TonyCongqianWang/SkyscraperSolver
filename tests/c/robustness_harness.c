@@ -95,7 +95,7 @@ static void test_solver_owned_stop(void)
                                  sizeof(g_puzzle.sol_node_storage)));
     assert(init_puzzle_bound(&g_puzzle, 4));
     assert(solve_puzzle(&g_puzzle, -1) == 0);
-    assert(search_timeout_stopped());
+    assert(search_timeout_stopped(&g_puzzle.timeout));
 
     reset_instance_state(&g_puzzle);
     search_clear_stop(&g_puzzle.stop);
@@ -103,8 +103,15 @@ static void test_solver_owned_stop(void)
                                  sizeof(g_puzzle.sol_node_storage)));
     assert(init_puzzle_bound(&g_puzzle, 4));
     assert(solve_puzzle(&g_puzzle, -1) == 1);
-    assert(!search_timeout_stopped());
+    assert(!search_timeout_stopped(&g_puzzle.timeout));
+
+    /* The budget belongs to the instance and a reset disables it. */
+    const t_search_budget budget = {1, 0, 0};
+    search_timeout_set_budget(&g_puzzle.timeout, &budget);
+    assert(g_puzzle.timeout.active);
     free_solution_storage(&g_puzzle);
+    reset_instance_state(&g_puzzle);
+    assert(!g_puzzle.timeout.active && !g_puzzle.timeout.budget.main_nodes);
 }
 
 int main(void)

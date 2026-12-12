@@ -1,102 +1,125 @@
 #include "skyscraper/solver_api.h"
-#include "params_depth_arrays.h"
+#include "params_table.h"
 #include <limits.h>
+#include <string.h>
 
-#ifdef PYTHON_TUNABLE
-# define PARAM(type, symbol, name, low, high) extern type symbol;
-#else
-# define PARAM(type, symbol, name, low, high) extern const type symbol;
-#endif
-#include "parameters.inc"
-#undef PARAM
+/*
+ * Parameter access of the native ABI. Index i names param_table[i], whose
+ * offset locates the member in t_solver_params. Values are read from the
+ * configuration in force (solver_params()); tunable builds
+ * (SKY_MUTABLE_PARAMETERS) replace it between solves with
+ * solver_params_set(), which also invalidates the prepared depth tables.
+ */
 
-enum parameter_index {
-#define PARAM(type, symbol, name, low, high) PARAM_##symbol,
-#include "parameters.inc"
-#undef PARAM
-    PARAM_COUNT
-};
+static const struct param_entry *entry(size_t i)
+{
+    return i < PARAM_COUNT ? &param_table[i] : NULL;
+}
 
-#define INTEGER_int 1
-#define INTEGER_double 0
-static const struct {
-    const char *name;
+static double read_member(const t_solver_params *params, size_t i)
+{
+    const char *member = (const char *)params + param_table[i].offset;
     int integer;
-    double low, high;
-} parameters[] = {
-#define PARAM(type, symbol, name, low, high) {name, INTEGER_##type, low, high},
-#include "parameters.inc"
-#undef PARAM
-};
+    double value;
+
+    if (param_table[i].integer)
+    {
+        memcpy(&integer, member, sizeof(integer));
+        return integer;
+    }
+    memcpy(&value, member, sizeof(value));
+    return value;
+}
 
 size_t sky_parameter_count(void) { return PARAM_COUNT; }
+
 const char *sky_parameter_name(size_t i)
 {
-    return i < PARAM_COUNT ? parameters[i].name : NULL;
+    return entry(i) ? param_table[i].name : NULL;
 }
+
 int sky_parameter_integer(size_t i)
 {
-    return i < PARAM_COUNT ? parameters[i].integer : -1;
+    return entry(i) ? param_table[i].integer : -1;
 }
 
 double sky_parameter_value(size_t i)
 {
-    switch (i)
-    {
-#define PARAM(type, symbol, name, low, high) case PARAM_##symbol: return symbol;
-#include "parameters.inc"
-#undef PARAM
-    default: return 0;
-    }
+    return entry(i) ? read_member(solver_params(), i) : 0;
 }
 
-#ifdef PYTHON_TUNABLE
-static double defaults[PARAM_COUNT];
-static int defaults_captured;
-
-static void apply(const double *values)
+double sky_parameter_default(size_t i)
 {
-    int changed = 0;
-#define PARAM(type, symbol, name, low, high) \
-    if (symbol != (type)values[PARAM_##symbol]) \
-    { \
-        symbol = (type)values[PARAM_##symbol]; \
-        changed = 1; \
+    return entry(i) ? read_member(solver_params_default(), i) : 0;
+}
+
+#ifdef SKY_MUTABLE_PARAMETERS
+/*
+ * A member changes only when its value compares unequal, so setting 0.0
+ * over -0.0 keeps the stored sign, as the parameter globals this replaces
+ * did. The depth tables are invalidated only when something changed.
+ */
+static int assign(t_solver_params *params, size_t i, double value)
+{
+    char *member = (char *)params + param_table[i].offset;
+    int integer;
+    double current;
+
+    if (param_table[i].integer)
+    {
+        memcpy(&integer, member, sizeof(integer));
+        if (integer == (int)value)
+            return 0;
+        integer = (int)value;
+        memcpy(member, &integer, sizeof(integer));
+        return 1;
     }
-#include "parameters.inc"
-#undef PARAM
+    memcpy(&current, member, sizeof(current));
+    if (current == value)
+        return 0;
+    memcpy(member, &value, sizeof(value));
+    return 1;
+}
+
+static void apply(const t_solver_params *source)
+{
+    t_solver_params next = *solver_params();
+    int changed = 0;
+    size_t i;
+
+    for (i = 0; i < PARAM_COUNT; ++i)
+        changed |= assign(&next, i, read_member(source, i));
     if (changed)
-        invalidate_depth_arrays();
+        solver_params_set(&next);
 }
 
 int sky_set_parameters(const double *values, size_t count)
 {
+    t_solver_params next = *solver_params();
+    int changed = 0;
     size_t i;
+
     if (!values || count != PARAM_COUNT)
         return -1;
     for (i = 0; i < count; ++i)
     {
         double value = values[i];
-        if (!(value >= parameters[i].low && value <= parameters[i].high))
+        if (!(value >= param_table[i].low && value <= param_table[i].high))
             return -1;
-        if (parameters[i].integer && (value < INT_MIN || value > INT_MAX
+        if (param_table[i].integer && (value < INT_MIN || value > INT_MAX
                 || value != (int)value))
             return -1;
     }
-    if (!defaults_captured)
-    {
-        for (i = 0; i < count; ++i)
-            defaults[i] = sky_parameter_value(i);
-        defaults_captured = 1;
-    }
-    apply(values);
+    for (i = 0; i < count; ++i)
+        changed |= assign(&next, i, values[i]);
+    if (changed)
+        solver_params_set(&next);
     return 0;
 }
 
 int sky_reset_parameters(void)
 {
-    if (defaults_captured)
-        apply(defaults);
+    apply(solver_params_default());
     return 0;
 }
 #else
@@ -109,12 +132,3 @@ int sky_set_parameters(const double *values, size_t count)
 
 int sky_reset_parameters(void) { return -1; }
 #endif
-
-double sky_parameter_default(size_t i)
-{
-#ifdef PYTHON_TUNABLE
-    if (defaults_captured && i < PARAM_COUNT)
-        return defaults[i];
-#endif
-    return sky_parameter_value(i);
-}

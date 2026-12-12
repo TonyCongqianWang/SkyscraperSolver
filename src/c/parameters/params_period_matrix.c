@@ -10,36 +10,49 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+#include <stddef.h>
 #include "params_period_matrix.h"
-#include "params_double.h"
+#include "params_struct.h"
 
 /*
 ** Row: the method waiting to run; column: the method whose last run on the
 ** line it waits for. The diagonal is each method's own period multiplier;
-** cross terms let a method wait after another one covered the line.
+** cross terms let a method wait after another one covered the line. Each
+** entry is the offset of its member in t_solver_params.
 */
-static const double *const	g_period_matrix[][PRUNE_METHOD_COUNT]
-	= {
-{&g_period_matrix_constr_constr, &g_period_matrix_constr_d1,
-	&g_period_matrix_constr_d3},
-{&g_period_matrix_d1_constr, &g_period_matrix_d1_d1, &g_period_matrix_d1_d3},
-{&g_period_matrix_d3_constr, &g_period_matrix_d3_d1, &g_period_matrix_d3_d3}
+static const size_t	g_period_matrix[][PRUNE_METHOD_COUNT] = {
+{offsetof(t_solver_params, period_matrix_constr_constr),
+	offsetof(t_solver_params, period_matrix_constr_d1),
+	offsetof(t_solver_params, period_matrix_constr_d3)},
+{offsetof(t_solver_params, period_matrix_d1_constr),
+	offsetof(t_solver_params, period_matrix_d1_d1),
+	offsetof(t_solver_params, period_matrix_d1_d3)},
+{offsetof(t_solver_params, period_matrix_d3_constr),
+	offsetof(t_solver_params, period_matrix_d3_d1),
+	offsetof(t_solver_params, period_matrix_d3_d3)}
 };
 
 /*
-** Negative values from env overrides act as 0: a negative wait would keep
-** a method due forever after a run that pruned nothing.
+** Negative values act as 0: a negative wait would keep a method due
+** forever after a run that pruned nothing.
 */
 double	get_period_multiplier(int method, int since)
 {
-	if (*g_period_matrix[method][since] < 0)
+	double	value;
+
+	value = *(const double *)((const char *)solver_params()
+			+ g_period_matrix[method][since]);
+	if (value < 0)
 		return (0);
-	return (*g_period_matrix[method][since]);
+	return (value);
 }
 
 double	get_sched_local_weight(void)
 {
-	if (g_sched_local_weight < 0)
+	double	value;
+
+	value = solver_params()->sched_local_weight;
+	if (value < 0)
 		return (0);
-	return (g_sched_local_weight);
+	return (value);
 }

@@ -37,7 +37,8 @@ static int	stop_search_run(t_solver_state *puzzle, int start_d,
 	if (!config && start_d == 0
 		&& puzzle->cur_node->tree.lookahead_depth == 0
 		&& !solution_limit_reached(puzzle)
-		&& search_timeout_check(puzzle->main_nodes_visited, &puzzle->stop))
+		&& search_timeout_check(&puzzle->timeout, puzzle->main_nodes_visited,
+			&puzzle->stop))
 	{
 		frame->node_sols.exhausted = 0;
 		frame->node_sols.solutions_registered = puzzle->solutions_found;

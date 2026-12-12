@@ -135,10 +135,12 @@ a modified checkout), and compiler that were baked into the library, its
 capabilities, the current work model SHA-256 (or `None`), and the parameter
 values in force.
 
-Each loaded library has its own global parameters and caches. Multiple
+Each loaded library has its own parameter configuration and caches (see
+[docs/parameters.md](../../../docs/parameters.md)). Multiple
 `Solver` objects for that library share the same lock and parameters. Updates
 validate every key and value before applying the complete change.
-`get_default_parameters()` returns the defaults compiled into the library.
+`get_default_parameters()` returns the defaults compiled into the library
+(`default` in `config/parameters.toml`).
 For multiprocessing, initialize a solver per worker. Use the spawn start method
 when the parent is running solver threads.
 `src/python/skyscraper_native/runner.py` provides such a pool, with chunked

@@ -20,8 +20,9 @@ LIBRARY_INCLUDES = $(addprefix -I,$(SKY_LIBRARY_INCLUDE_DIRS))
 OBJS = $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
 
-# Python tooling invoked by make (test, the WORK_TIMEOUT header) is imported
-# from src/python; building the CLI itself never runs Python.
+# Python tooling invoked by make (test, generate, check-generated, a
+# WORK_MODEL header) is imported from src/python; building the CLI itself
+# never runs Python.
 ifeq ($(OS),Windows_NT)
 	BINARY = $(NAME).exe
 	CLEAN_CMD = if exist $(OBJ_DIR) rmdir /S /Q $(OBJ_DIR)
@@ -70,9 +71,14 @@ endif
 	ifeq ($(OS),Windows_NT)
 		BINARY = $(NAME)_work_tuning.exe
 	endif
-	WORK_MODEL ?= calibration/work_calibration.model.json
-	WORK_HEADER = generated/work_calibration_coefficients.h
-	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated
+	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off
+	# The default model's header is committed (src/c/instrumentation), so this
+	# build needs no Python. WORK_MODEL=path generates one for another model
+	# into generated/, which precedes the source directories.
+	ifdef WORK_MODEL
+		WORK_HEADER = generated/work_calibration_coefficients.h
+		CFLAGS += -Igenerated
+	endif
 endif
 
 ifeq ($(DEBUG),1)
@@ -81,7 +87,7 @@ endif
 
 all: $(BINARY)
 
-ifeq ($(WORK_TIMEOUT),1)
+ifneq ($(WORK_HEADER),)
 # Force the generator to check the selected model even when the path changes.
 # It preserves the header timestamp if the contents are unchanged.
 .PHONY: FORCE_WORK_HEADER
@@ -126,6 +132,18 @@ test: export PYTHONPATH := $(TOOLS_PYTHONPATH)
 test: $(BINARY)
 	$(PYTHON) -m skyscraper_tools.verification.verify_consistency -c $(BINARY) $(VERIFY_ARGS)
 
+# Generated, committed sources: the parameter code from config/parameters.toml
+# and the default work model's header. Normal builds never run these.
+generate: export PYTHONPATH := $(TOOLS_PYTHONPATH)
+generate:
+	$(PYTHON) -m skyscraper_tools.parameters write
+	$(PYTHON) -m skyscraper_tools.calibration.generate_work_calibration_header
+
+check-generated: export PYTHONPATH := $(TOOLS_PYTHONPATH)
+check-generated:
+	$(PYTHON) -m skyscraper_tools.parameters check
+	$(PYTHON) -m skyscraper_tools.calibration.generate_work_calibration_header --check
+
 # Norminette over the CLI dependency closure (SKY_NORM_DIRS). Fails on
 # style errors and also when the checker crashes or reports unreadable output.
 norm:
@@ -145,8 +163,8 @@ wasm:
 		-o $(WASM_OUTPUT)
 
 # Skip including dependency files if we are cleaning/rebuilding
-ifeq ($(filter clean fclean re debug instrumented norm wasm,$(MAKECMDGOALS)),)
+ifeq ($(filter clean fclean re debug instrumented norm wasm generate check-generated,$(MAKECMDGOALS)),)
 -include $(DEPS)
 endif
 
-.PHONY: all clean fclean re debug test instrumented norm wasm
+.PHONY: all clean fclean re debug test instrumented norm wasm generate check-generated

@@ -146,7 +146,8 @@ and printing in `src/c/cli` (`search_timeout_cli.h`,
 
 - Components: NATIVE_API (the native C ABI, `include/skyscraper/solver_api.h`)
   is split from PYTHON_ADAPTER, which keeps only the runtime parameter
-  registry (`parameters.c`, built with the generated `parameters.inc`).
+  registry (`parameters.c`, built with the generated `parameters.inc`;
+  Phase 4 replaced it with the committed `params_table.h`).
   PYTHON = LIBRARY + NATIVE_API + PYTHON_ADAPTER; WASM = LIBRARY + NATIVE_API
   + WASM_ADAPTER; CLI unchanged.
 - The library and the adapters see only SKY_LIBRARY_INCLUDE_DIRS; `src/c/cli`
@@ -174,7 +175,7 @@ and printing in `src/c/cli` (`search_timeout_cli.h`,
   symbols). The internal parameter globals declared `extern` in
   `src/c/parameters` remain until the Phase 4 parameter struct and static
   const defaults; PYTHON_ADAPTER still reads and writes them through
-  `parameters.inc`.
+  `parameters.inc`. (Done in Phase 4; see below.)
 - The generated WORK_TIMEOUT header stays outside `make norm` until Phase 4
   makes generated C deterministic and Norminette-compliant.
 - No ABI change (`sky_abi_version()` is 3).
@@ -216,6 +217,90 @@ stacked on Phase 2. Usage and the extension recipe are in
   contract. Budgets, parameters and instrumentation stay native-specific,
   and a common time limit is left for later (CPU versus wall time differs
   between backends).
+
+## Phase 4 status (checkpoint)
+
+Phase 4 (parameters and generation) is implemented on a branch stacked on
+Phase 3. Details: [parameters.md](parameters.md).
+
+- Registry: `config/parameters.toml` holds the 160 parameters in ABI order.
+  - Each entry has its name, struct member, type, compiled default,
+    validity bounds, scale, perturbation scale, frozen flag and tuning group.
+    The 18 tuning constraints are separate entries.
+  - `frozen` is tuning policy only: frozen values stay settable within the
+    bounds.
+  - The 34 compiled defaults that were rounded to about 8 significant digits
+    (for Norminette's line length) now use the full-precision values the
+    tuning already started from. The solver's results are unchanged on every
+    check (CLI transcripts, `make test`, library runs, SPSA smoke); only the
+    reported defaults differ. An optional `tuning_default` remains for
+    `apply_winners --no-update-tune`.
+- Generation (`python -m skyscraper_tools.parameters`, standard library only):
+  - The generated files are `params_struct.h`, `params_defaults.c`,
+    `params_table.h` and `param_registry.py`, plus the default work model's
+    header (`src/c/instrumentation/work_calibration_coefficients.h`).
+  - They are committed, marked "do not edit", have no timestamps (the fixed
+    42 header date), and the C files pass Norminette.
+  - `make generate` writes them and `make check-generated` checks them. The
+    CI job `generated-files` runs the check.
+  - No CLI build runs Python, including `INSTRUMENT=1 WORK_TIMEOUT=1`.
+    Only an explicit `WORK_MODEL=path` generates a header into `generated/`.
+- C: no parameter is a global variable any more.
+  - Raw parameters are the members of `t_solver_params`, read through the
+    const getter `solver_params()`.
+  - The defaults are a private `static const` object. The CLI and
+    `native_fixed` read it directly; nothing can write it.
+  - `-DSKY_MUTABLE_PARAMETERS` (the tunable libraries and test builds) adds
+    a private active copy, which `solver_params_set` replaces as a whole.
+    This replaces `_fixed_sources`, which rewrote the sources to
+    const-qualify the globals for `native_fixed`.
+  - The derived depth tables are a private `t_depth_tables`, read through
+    `depth_tables()`. They are prepared per board size at puzzle
+    initialization, reused across rows and batches, and invalidated when the
+    configuration changes.
+  - The schedule and period-matrix tables use member offsets instead of
+    pointers to globals.
+  - Structural constants (`g_probe_depths`, the sizes) stay compile-time
+    constants.
+- Search budgets (brought forward from Phase 5): the solver instance owns
+  its budget and the state of its solve.
+  - `t_search_timeout` (`search_control/search_timeout.h`) is a member of
+    `t_solver_state`. It replaces the process-wide timeout state
+    (`search_timeout_state.h`, removed).
+  - All zero, as after `reset_instance_state`, means no budget. A caller
+    sets one between solves with `search_timeout_set_budget` and reads the
+    outcome from the same instance.
+  - The CLI parses its environment once and applies the budget to the
+    instance before each solve (`cli/search_timeout_cli.h`). The native ABI
+    sets each row's `sky_budget` on the workspace. The library does not read
+    the CLI's configuration.
+  - The CLI output, the `--stdin` budgets, the library statuses and the
+    WASM results are unchanged.
+- Python:
+  - `param_metadata` reads the generated registry. Its API and every value
+    are unchanged: `PARAM_METADATA`, the scales, frozen set, constraints,
+    groups and `get_active_param_names` are equal to before.
+  - `PARAMETER_MAPPING` is replaced by `PARAM_MEMBERS` and
+    `COMPILED_DEFAULTS`.
+  - `apply_winners` edits the registry and regenerates.
+  - The CLI override overlay sets the struct.
+  - `examples/apply_env_overrides.py` is removed: it rewrote the C globals,
+    and the overlay covers its use.
+- Unchanged:
+  - The ABI (v3), its parameter order, names, bounds and rejection
+    behaviour; the defaults except the 34 full-precision values above.
+  - Flags and algorithms.
+  - The CLI output of all four variants.
+  - The library results and parameter handling, the WASM results, the
+    `make test` signatures and the SPSA smoke winners.
+- Left for Phase 5:
+  - The configuration is still one per loaded library (or CLI process), set
+    between solves.
+  - Per-instance configurations and the other mutable statics (work model,
+    work counters, micro-timing) belong to instance ownership. The search
+    budget is already per instance (above).
+- Left for Phase 6: whether the representation changes the optimized code
+  (const and LTO visibility, IPA) was not measured.
 
 ## References
 

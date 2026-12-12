@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
+"""Apply SPSA winners to the parameter registry and regenerate its code.
+
+Winners become the compiled defaults (`default` in config/parameters.toml),
+and, unless --no-update-tune is given, also the tuning starting points.
+With --no-update-tune the previous starting point is kept as the entry's
+`tuning_default`. Frozen parameters are skipped.
+"""
+import argparse
 import os
 import sys
-import re
-import subprocess
+import tomllib
 
-from skyscraper_native import param_metadata as _param_metadata
-from skyscraper_native.param_metadata import PARAMETER_MAPPING, FROZEN_PARAMS
-from skyscraper_tools.repository import ROOT
+from skyscraper_tools.parameters import REGISTRY, RegistryError, set_value, validate
+from skyscraper_tools.parameters.generate import write
+
 
 def parse_winners(winners_path):
     parsed = {}
     if not os.path.exists(winners_path):
         print(f"Error: Winners file '{winners_path}' not found.", file=sys.stderr)
         sys.exit(1)
-        
+
     with open(winners_path, "r") as f:
         for line in f:
             line = line.strip()
@@ -33,113 +40,70 @@ def parse_winners(winners_path):
                     parsed[name] = val
     return parsed
 
-def main():
-    import argparse
-    parser = argparse.ArgumentParser(description="Apply SPSA winners to C sources and tune script defaults.")
+
+def format_value(kind, raw):
+    """The registry literal of a winner: an integer, or 15 significant digits."""
+    return str(int(float(raw))) if kind == "int" else f"{float(raw):.15g}"
+
+
+def apply(text, winners, update_tune=True):
+    """Return the registry text with winners applied, and the changes made."""
+    entries = {entry["name"]: entry for entry in validate(tomllib.loads(text))["parameter"]}
+    changes = []
+    for name, raw in winners.items():
+        entry = entries.get(name)
+        if entry is None:
+            continue
+        value = format_value(entry["type"], raw)
+        start = entry.get("tuning_default", entry["default"])
+        text = set_value(text, name, "default", value)
+        # tuning_default only records a starting point that differs.
+        keep = None if update_tune else format_value(entry["type"], start)
+        text = set_value(text, name, "tuning_default", None if keep == value else keep)
+        changes.append((name, entry["default"], value))
+    validate(tomllib.loads(text))
+    return text, changes
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("winners_file", help="Path to the winners file (e.g. scratch/ref_s9_combined.txt)")
-    parser.add_argument("--no-update-tune", action="store_true", help="Do not update the tune script defaults (param_metadata.py).")
-    args = parser.parse_args()
-    
+    parser.add_argument("--no-update-tune", action="store_true",
+                        help="Keep the tuning starting points (tuning_default); change only the compiled defaults.")
+    parser.add_argument("--registry", type=os.path.abspath, default=str(REGISTRY),
+                        help="registry to update (default: config/parameters.toml)")
+    parser.add_argument("--no-generate", action="store_true",
+                        help="Update the registry only; run `make generate` later.")
+    args = parser.parse_args(argv)
+
     winners = parse_winners(args.winners_file)
     if not winners:
         print("No valid parameters found in the winners file.")
         sys.exit(1)
+    with open(args.registry, "rb") as source:
+        text = source.read().decode("utf-8")
+    frozen_names = {entry["name"] for entry in validate(tomllib.loads(text))["parameter"]
+                    if entry["frozen"]}
     # Frozen parameters keep their current defaults; older winner files
     # (from before they were frozen) may still list them.
-    frozen = sorted(name for name in winners if name in FROZEN_PARAMS)
+    frozen = sorted(name for name in winners if name in frozen_names)
     if frozen:
         print(f"Warning: skipping frozen parameters: {', '.join(frozen)}")
-        winners = {name: value for name, value in winners.items() if name not in FROZEN_PARAMS}
-        
-    # Check if overrides are currently applied
-    needs_unapply = False
-    for name in PARAMETER_MAPPING:
-        filepath, _, _ = PARAMETER_MAPPING[name]
-        if os.path.exists(filepath):
-            with open(filepath, "r") as f:
-                content = f.read()
-            if "getenv" in content:
-                needs_unapply = True
-                break
-                
-    if needs_unapply:
-        print("Detected active env overrides in C source files. Unapplying first...")
-        unapply_script = os.path.join(ROOT, "examples", "apply_env_overrides.py")
-        if os.path.exists(unapply_script):
-            subprocess.run([sys.executable, unapply_script, "--unapply"], check=True)
-        else:
-            print("Warning: unapply script not found. Proceeding with direct replacement.")
+        winners = {name: value for name, value in winners.items() if name not in frozen_names}
+    try:
+        text, changes = apply(text, winners, update_tune=not args.no_update_tune)
+    except RegistryError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)
+    for name, old, new in changes:
+        print(f"Updated {name}: {old} -> {new}")
+    with open(args.registry, "wb") as target:
+        target.write(text.encode("utf-8"))
+    print(f"Saved changes to {args.registry}")
+    if not args.no_generate:
+        for path in write():
+            print(f"wrote {path.as_posix()}")
 
-    # Group updates by file to minimize open/close operations
-    by_file = {}
-    for name, value in winners.items():
-        if name not in PARAMETER_MAPPING:
-            continue
-        filepath, var_name, var_type = PARAMETER_MAPPING[name]
-        by_file.setdefault(filepath, []).append((var_name, var_type, value))
-
-    for filepath, updates in by_file.items():
-        if not os.path.exists(filepath):
-            print(f"Warning: File '{filepath}' not found. Skipping updates.")
-            continue
-            
-        with open(filepath, "r") as f:
-            content = f.read()
-            
-        original_content = content
-        for var_name, var_type, raw_val in updates:
-            # Format value based on variable type
-            if var_type == "int":
-                formatted_val = str(int(float(raw_val)))
-            else:
-                # Same precision as the param_metadata.py default below, so the
-                # C source and the metadata hold the identical value.
-                formatted_val = f"{float(raw_val):.15g}"
-                
-            # Regex pattern to match: [static] [const] type name = value;
-            pattern = re.compile(rf'((?:static\s+)?(?:const\s+)?{var_type}\s+{var_name}\s*=\s*)([^;]+)(;)')
-            match = pattern.search(content)
-            if match:
-                old_val = match.group(2).strip()
-                content = pattern.sub(rf'\g<1>{formatted_val}\g<3>', content)
-                print(f"[{filepath}] Updated {var_name}: {old_val} -> {formatted_val}")
-            else:
-                print(f"Warning: Could not find declaration for '{var_name}' of type '{var_type}' in '{filepath}'")
-                
-        if content != original_content:
-            with open(filepath, "w") as f:
-                f.write(content)
-            print(f"Saved changes to {filepath}")
-
-    # Update param_metadata.py defaults unless disabled
-    if not args.no_update_tune:
-        metadata_path = os.path.realpath(_param_metadata.__file__)
-        if os.path.exists(metadata_path):
-            with open(metadata_path, "r") as f:
-                meta_content = f.read()
-                
-            meta_original = meta_content
-            for name, value in winners.items():
-                if name not in PARAMETER_MAPPING:
-                    continue
-                _, _, var_type = PARAMETER_MAPPING[name]
-                if var_type == "int":
-                    formatted_val = str(int(float(value)))
-                else:
-                    formatted_val = f"{float(value):.15g}"
-                    
-                # Match: ('NAME', min, max, default, type, ...) or ("NAME", ...)
-                pattern = re.compile(rf'(\(\s*[\'"]{name}[\'"]\s*,\s*[^,]+\s*,\s*[^,]+\s*,\s*)([^,]+)(\s*,\s*\w+.*?\))')
-                if pattern.search(meta_content):
-                    meta_content = pattern.sub(rf'\g<1>{formatted_val}\g<3>', meta_content)
-                    print(f"[param_metadata.py] Updated {name} default -> {formatted_val}")
-                    
-            if meta_content != meta_original:
-                with open(metadata_path, "w") as f:
-                    f.write(meta_content)
-                print(f"Saved changes to {metadata_path}")
-        else:
-            print(f"Warning: param_metadata.py not found at {metadata_path}")
 
 if __name__ == "__main__":
     main()

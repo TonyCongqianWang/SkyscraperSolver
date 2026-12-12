@@ -30,12 +30,14 @@ class InterfaceTests(unittest.TestCase):
         cls.cli = cls.directory / ("cli.exe" if os.name == "nt" else "cli")
         # Use the repository's existing runtime-override overlay only for the
         # independent CLI reference. The shared libraries never use it.
-        from skyscraper_tools.benchmarking.cli_overrides import runtime_override_source
+        from skyscraper_tools.benchmarking.cli_overrides import (OVERLAY_CFLAGS,
+                                                                 runtime_override_source)
         overrides = cls.directory / "overrides.c"
         overrides.write_text(runtime_override_source(), encoding="utf-8")
         sources = cli_sources()
         subprocess.run([*shlex.split(os.environ.get("CC", "gcc")), "-O2", "-flto",
-                        "-DWORK_INSTRUMENTED", "-DWORK_MICRO_TIMING", *cli_include_flags(),
+                        "-DWORK_INSTRUMENTED", "-DWORK_MICRO_TIMING", *OVERLAY_CFLAGS,
+                        *cli_include_flags(),
                         str(overrides), *map(str, sources), "-o", str(cls.cli)], check=True)
         lines = (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt").read_text().splitlines()
         cls.clues, cls.givens = (bytes(map(int, x.split())) for x in shlex.split(lines[0]))
@@ -268,6 +270,19 @@ class InterfaceTests(unittest.TestCase):
         same.reset_parameters()
         self.assertEqual(solve(), before)
 
+    def test_defaults_come_from_the_registry_and_frozen_values_stay_settable(self):
+        from skyscraper_native.param_metadata import COMPILED_DEFAULTS, FROZEN_PARAMS
+        s = self.solver("native_tunable")
+        self.addCleanup(s.reset_parameters)
+        self.assertEqual(s.get_default_parameters(), COMPILED_DEFAULTS)
+        self.assertEqual(self.solver().get_parameters(), COMPILED_DEFAULTS)
+        # Frozen is tuning policy: an in-range value is still valid.
+        name = sorted(FROZEN_PARAMS)[0]
+        s.set_parameters({name: COMPILED_DEFAULTS[name] / 2})
+        self.assertEqual(s.get_parameters()[name], COMPILED_DEFAULTS[name] / 2)
+        s.reset_parameters()
+        self.assertEqual(s.get_parameters(), COMPILED_DEFAULTS)
+
     def test_lazy_parameter_mapping_can_read_parameters(self):
         subprocess.run([sys.executable, "-c", """
 from collections.abc import Mapping
@@ -396,12 +411,13 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         fixed = LIBRARIES / ("native_fixed" + SUFFIX)
         exported = subprocess.check_output(["nm", "-D", "--defined-only", str(fixed)], text=True)
         self.assertTrue(all(line.split()[-1].startswith("sky_") for line in exported.splitlines()))
+        # The fixed variant has no replaceable configuration: its only
+        # parameter object is the read-only default.
         defined = subprocess.check_output(["nm", "--defined-only", str(fixed)], text=True)
-        from skyscraper_native.param_metadata import PARAMETER_MAPPING
-        mapped = {symbol for _, symbol, _ in PARAMETER_MAPPING.values()}
         for line in defined.splitlines():
             _, kind, name = line.split()
-            if name in mapped:
+            self.assertFalse(name.startswith("g_active_params"))
+            if name.startswith("g_default_params"):
                 self.assertEqual(kind.lower(), "r")
 
 

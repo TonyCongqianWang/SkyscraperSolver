@@ -145,9 +145,11 @@ micromamba run -n solver make test
 micromamba run -n solver bash setup_and_tune.sh
 ```
 
-The apply script updates mapped C parameters and `src/python/skyscraper_native/param_metadata.py`
-by default. It skips parameters in `FROZEN_PARAMS` (issue #110) with a warning,
-so older winner files cannot move them. Inspect the diff for only selected entries and effective formatting
+The apply script updates `config/parameters.toml` (the compiled `default`,
+and the tuning start unless `--no-update-tune`) and regenerates the C and
+Python parameter code (`make generate`; see `docs/parameters.md`). It skips
+frozen parameters (issue #110) with a warning, so older winner files cannot
+move them. `make check-generated` must pass. Inspect the diff for only selected entries and effective formatting
 precision. Require **zero Norminette errors** and report notices separately.
 `setup_and_tune.sh` without arguments builds the Python interface libraries
 without launching tuning. If mamba's cache lock is inaccessible, a workspace-local

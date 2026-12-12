@@ -12,21 +12,23 @@
 
 #include "strategy_routing.h"
 #include "math_utils.h"
-#include "params_double.h"
+#include "params_struct.h"
 #include "params_cache_period.h"
 #include <limits.h>
 
 static double	selection_period(t_solver_state *puzzle)
 {
-	double	raw;
-	int		rem;
+	const t_solver_params	*p;
+	double					raw;
+	int						rem;
 
+	p = solver_params();
 	rem = puzzle->cur_node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
 	raw = (double)(puzzle->max_entropy - rem) / rem;
-	return ((g_sel_period_coef_sqrt * dsqrt_approx(raw)
-			+ g_sel_period_coef_inv * raw)
+	return ((p->sel_period_coef_sqrt * dsqrt_approx(raw)
+			+ p->sel_period_coef_inv * raw)
 		* get_sel_period_scale(puzzle->size));
 }
 

@@ -20,6 +20,7 @@
 #include "solution_storage.h"
 #include "solution_storage_owned.h"
 #include "argument_parsing.h"
+#include "search_timeout_cli.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -36,6 +37,7 @@ static void	process_stdin_instance(t_solver_state *puzzle, int argc,
 		free_solution_storage(puzzle);
 		return ;
 	}
+	search_timeout_apply_cli(&puzzle->timeout);
 	solve_puzzle(puzzle, -1);
 	print_solver_result(puzzle);
 	printf("--- END_OF_INSTANCE ---\n");

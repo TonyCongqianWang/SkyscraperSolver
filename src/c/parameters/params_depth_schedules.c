@@ -12,98 +12,138 @@
 
 #include <stddef.h>
 #include "params_depth_arrays.h"
-#include "params_int.h"
-#include "params_double.h"
+
+/*
+** The tables prepared from the configuration in force for one board size
+** (params_depth_arrays.c). Each schedule names its output table and the
+** offsets of its five knot parameters in t_solver_params.
+*/
+static t_depth_tables			g_depth_tables;
 
 static const t_int_schedule		g_int_schedules[] = {
-{g_depth_prune_min_entropy[PRUNE_CONSTR],
-{&g_prune_min_entropy_constr_p00, &g_prune_min_entropy_constr_p1_64,
-	&g_prune_min_entropy_constr_p25, &g_prune_min_entropy_constr_p50,
-	&g_prune_min_entropy_constr_p100}},
-{g_depth_prune_min_entropy[PRUNE_D1],
-{&g_prune_min_entropy_d1_p00, &g_prune_min_entropy_d1_p1_64,
-	&g_prune_min_entropy_d1_p25, &g_prune_min_entropy_d1_p50,
-	&g_prune_min_entropy_d1_p100}},
-{g_depth_prune_min_entropy[PRUNE_D3],
-{&g_prune_min_entropy_d3_p00, &g_prune_min_entropy_d3_p1_64,
-	&g_prune_min_entropy_d3_p25, &g_prune_min_entropy_d3_p50,
-	&g_prune_min_entropy_d3_p100}},
-{g_depth_lookahead_continue_min_entropy,
-{&g_lookahead_continue_min_entropy_p00, &g_lookahead_continue_min_entropy_p1_64,
-	&g_lookahead_continue_min_entropy_p25,
-	&g_lookahead_continue_min_entropy_p50,
-	&g_lookahead_continue_min_entropy_p100}},
-{g_depth_lookahead_constr_global_min_entropy,
-{&g_lookahead_constr_global_min_entropy_p00,
-	&g_lookahead_constr_global_min_entropy_p1_64,
-	&g_lookahead_constr_global_min_entropy_p25,
-	&g_lookahead_constr_global_min_entropy_p50,
-	&g_lookahead_constr_global_min_entropy_p100}},
-{g_depth_main_continue_min_entropy,
-{&g_main_continue_min_entropy_p00, &g_main_continue_min_entropy_p1_64,
-	&g_main_continue_min_entropy_p25, &g_main_continue_min_entropy_p50,
-	&g_main_continue_min_entropy_p100}},
-{g_depth_main_constr_global_min_entropy,
-{&g_main_constr_global_min_entropy_p00, &g_main_constr_global_min_entropy_p1_64,
-	&g_main_constr_global_min_entropy_p25,
-	&g_main_constr_global_min_entropy_p50,
-	&g_main_constr_global_min_entropy_p100}}
+{g_depth_tables.prune_min_entropy[PRUNE_CONSTR],
+{offsetof(t_solver_params, prune_min_entropy_constr_p00),
+	offsetof(t_solver_params, prune_min_entropy_constr_p1_64),
+	offsetof(t_solver_params, prune_min_entropy_constr_p25),
+	offsetof(t_solver_params, prune_min_entropy_constr_p50),
+	offsetof(t_solver_params, prune_min_entropy_constr_p100)}},
+{g_depth_tables.prune_min_entropy[PRUNE_D1],
+{offsetof(t_solver_params, prune_min_entropy_d1_p00),
+	offsetof(t_solver_params, prune_min_entropy_d1_p1_64),
+	offsetof(t_solver_params, prune_min_entropy_d1_p25),
+	offsetof(t_solver_params, prune_min_entropy_d1_p50),
+	offsetof(t_solver_params, prune_min_entropy_d1_p100)}},
+{g_depth_tables.prune_min_entropy[PRUNE_D3],
+{offsetof(t_solver_params, prune_min_entropy_d3_p00),
+	offsetof(t_solver_params, prune_min_entropy_d3_p1_64),
+	offsetof(t_solver_params, prune_min_entropy_d3_p25),
+	offsetof(t_solver_params, prune_min_entropy_d3_p50),
+	offsetof(t_solver_params, prune_min_entropy_d3_p100)}},
+{g_depth_tables.lookahead_continue_min_entropy,
+{offsetof(t_solver_params, lookahead_continue_min_entropy_p00),
+	offsetof(t_solver_params, lookahead_continue_min_entropy_p1_64),
+	offsetof(t_solver_params, lookahead_continue_min_entropy_p25),
+	offsetof(t_solver_params, lookahead_continue_min_entropy_p50),
+	offsetof(t_solver_params, lookahead_continue_min_entropy_p100)}},
+{g_depth_tables.lookahead_constr_global_min_entropy,
+{offsetof(t_solver_params, lookahead_constr_global_min_entropy_p00),
+	offsetof(t_solver_params, lookahead_constr_global_min_entropy_p1_64),
+	offsetof(t_solver_params, lookahead_constr_global_min_entropy_p25),
+	offsetof(t_solver_params, lookahead_constr_global_min_entropy_p50),
+	offsetof(t_solver_params, lookahead_constr_global_min_entropy_p100)}},
+{g_depth_tables.main_continue_min_entropy,
+{offsetof(t_solver_params, main_continue_min_entropy_p00),
+	offsetof(t_solver_params, main_continue_min_entropy_p1_64),
+	offsetof(t_solver_params, main_continue_min_entropy_p25),
+	offsetof(t_solver_params, main_continue_min_entropy_p50),
+	offsetof(t_solver_params, main_continue_min_entropy_p100)}},
+{g_depth_tables.main_constr_global_min_entropy,
+{offsetof(t_solver_params, main_constr_global_min_entropy_p00),
+	offsetof(t_solver_params, main_constr_global_min_entropy_p1_64),
+	offsetof(t_solver_params, main_constr_global_min_entropy_p25),
+	offsetof(t_solver_params, main_constr_global_min_entropy_p50),
+	offsetof(t_solver_params, main_constr_global_min_entropy_p100)}}
 };
 
 static const t_double_schedule	g_double_schedules[] = {
-{g_depth_lookahead_continue_slope,
-{&g_lookahead_continue_slope_p00, &g_lookahead_continue_slope_p1_64,
-	&g_lookahead_continue_slope_p25, &g_lookahead_continue_slope_p50,
-	&g_lookahead_continue_slope_p100}},
-{g_depth_period_coef_scale,
-{&g_period_coef_scale_p00, &g_period_coef_scale_p1_64, &g_period_coef_scale_p25,
-	&g_period_coef_scale_p50, &g_period_coef_scale_p100}},
-{g_depth_period_coef_unset,
-{&g_period_coef_unset_p00, &g_period_coef_unset_p1_64, &g_period_coef_unset_p25,
-	&g_period_coef_unset_p50, &g_period_coef_unset_p100}},
-{g_depth_constr_local_min_entropy,
-{&g_constr_local_min_entropy_p00, &g_constr_local_min_entropy_p1_64,
-	&g_constr_local_min_entropy_p25, &g_constr_local_min_entropy_p50,
-	&g_constr_local_min_entropy_p100}},
-{g_depth_constr_local_max_entropy,
-{&g_constr_local_max_entropy_p00, &g_constr_local_max_entropy_p1_64,
-	&g_constr_local_max_entropy_p25, &g_constr_local_max_entropy_p50,
-	&g_constr_local_max_entropy_p100}},
-{g_depth_lookahead_constr_local_min_entropy,
-{&g_lookahead_constr_local_min_entropy_p00,
-	&g_lookahead_constr_local_min_entropy_p1_64,
-	&g_lookahead_constr_local_min_entropy_p25,
-	&g_lookahead_constr_local_min_entropy_p50,
-	&g_lookahead_constr_local_min_entropy_p100}},
-{g_depth_lookahead_constr_local_max_entropy,
-{&g_lookahead_constr_local_max_entropy_p00,
-	&g_lookahead_constr_local_max_entropy_p1_64,
-	&g_lookahead_constr_local_max_entropy_p25,
-	&g_lookahead_constr_local_max_entropy_p50,
-	&g_lookahead_constr_local_max_entropy_p100}},
-{g_depth_main_continue_slope,
-{&g_main_continue_slope_p00, &g_main_continue_slope_p1_64,
-	&g_main_continue_slope_p25, &g_main_continue_slope_p50,
-	&g_main_continue_slope_p100}},
-{g_depth_main_constr_local_min_entropy,
-{&g_main_constr_local_min_entropy_p00, &g_main_constr_local_min_entropy_p1_64,
-	&g_main_constr_local_min_entropy_p25, &g_main_constr_local_min_entropy_p50,
-	&g_main_constr_local_min_entropy_p100}},
-{g_depth_main_constr_local_max_entropy,
-{&g_main_constr_local_max_entropy_p00, &g_main_constr_local_max_entropy_p1_64,
-	&g_main_constr_local_max_entropy_p25, &g_main_constr_local_max_entropy_p50,
-	&g_main_constr_local_max_entropy_p100}}
+{g_depth_tables.lookahead_continue_slope,
+{offsetof(t_solver_params, lookahead_continue_slope_p00),
+	offsetof(t_solver_params, lookahead_continue_slope_p1_64),
+	offsetof(t_solver_params, lookahead_continue_slope_p25),
+	offsetof(t_solver_params, lookahead_continue_slope_p50),
+	offsetof(t_solver_params, lookahead_continue_slope_p100)}},
+{g_depth_tables.period_coef_scale,
+{offsetof(t_solver_params, period_coef_scale_p00),
+	offsetof(t_solver_params, period_coef_scale_p1_64),
+	offsetof(t_solver_params, period_coef_scale_p25),
+	offsetof(t_solver_params, period_coef_scale_p50),
+	offsetof(t_solver_params, period_coef_scale_p100)}},
+{g_depth_tables.period_coef_unset,
+{offsetof(t_solver_params, period_coef_unset_p00),
+	offsetof(t_solver_params, period_coef_unset_p1_64),
+	offsetof(t_solver_params, period_coef_unset_p25),
+	offsetof(t_solver_params, period_coef_unset_p50),
+	offsetof(t_solver_params, period_coef_unset_p100)}},
+{g_depth_tables.constr_local_min_entropy,
+{offsetof(t_solver_params, constr_local_min_entropy_p00),
+	offsetof(t_solver_params, constr_local_min_entropy_p1_64),
+	offsetof(t_solver_params, constr_local_min_entropy_p25),
+	offsetof(t_solver_params, constr_local_min_entropy_p50),
+	offsetof(t_solver_params, constr_local_min_entropy_p100)}},
+{g_depth_tables.constr_local_max_entropy,
+{offsetof(t_solver_params, constr_local_max_entropy_p00),
+	offsetof(t_solver_params, constr_local_max_entropy_p1_64),
+	offsetof(t_solver_params, constr_local_max_entropy_p25),
+	offsetof(t_solver_params, constr_local_max_entropy_p50),
+	offsetof(t_solver_params, constr_local_max_entropy_p100)}},
+{g_depth_tables.lookahead_constr_local_min_entropy,
+{offsetof(t_solver_params, lookahead_constr_local_min_entropy_p00),
+	offsetof(t_solver_params, lookahead_constr_local_min_entropy_p1_64),
+	offsetof(t_solver_params, lookahead_constr_local_min_entropy_p25),
+	offsetof(t_solver_params, lookahead_constr_local_min_entropy_p50),
+	offsetof(t_solver_params, lookahead_constr_local_min_entropy_p100)}},
+{g_depth_tables.lookahead_constr_local_max_entropy,
+{offsetof(t_solver_params, lookahead_constr_local_max_entropy_p00),
+	offsetof(t_solver_params, lookahead_constr_local_max_entropy_p1_64),
+	offsetof(t_solver_params, lookahead_constr_local_max_entropy_p25),
+	offsetof(t_solver_params, lookahead_constr_local_max_entropy_p50),
+	offsetof(t_solver_params, lookahead_constr_local_max_entropy_p100)}},
+{g_depth_tables.main_continue_slope,
+{offsetof(t_solver_params, main_continue_slope_p00),
+	offsetof(t_solver_params, main_continue_slope_p1_64),
+	offsetof(t_solver_params, main_continue_slope_p25),
+	offsetof(t_solver_params, main_continue_slope_p50),
+	offsetof(t_solver_params, main_continue_slope_p100)}},
+{g_depth_tables.main_constr_local_min_entropy,
+{offsetof(t_solver_params, main_constr_local_min_entropy_p00),
+	offsetof(t_solver_params, main_constr_local_min_entropy_p1_64),
+	offsetof(t_solver_params, main_constr_local_min_entropy_p25),
+	offsetof(t_solver_params, main_constr_local_min_entropy_p50),
+	offsetof(t_solver_params, main_constr_local_min_entropy_p100)}},
+{g_depth_tables.main_constr_local_max_entropy,
+{offsetof(t_solver_params, main_constr_local_max_entropy_p00),
+	offsetof(t_solver_params, main_constr_local_max_entropy_p1_64),
+	offsetof(t_solver_params, main_constr_local_max_entropy_p25),
+	offsetof(t_solver_params, main_constr_local_max_entropy_p50),
+	offsetof(t_solver_params, main_constr_local_max_entropy_p100)}}
 };
+
+const t_depth_tables	*depth_tables(void)
+{
+	return (&g_depth_tables);
+}
 
 static double	knot_value_int(const t_int_schedule *schedule, const double *w)
 {
-	double	val;
-	int		k;
+	const char	*p;
+	double		val;
+	int			k;
 
+	p = (const char *)solver_params();
 	val = 0.0;
 	k = -1;
 	while (++k < SCHEDULE_KNOT_COUNT)
-		val += w[k] * *schedule->knots[k];
+		val += w[k] * *(const int *)(p + schedule->knots[k]);
 	if (val < 0.0)
 		val = 0.0;
 	return (val);
@@ -112,13 +152,15 @@ static double	knot_value_int(const t_int_schedule *schedule, const double *w)
 static double	knot_value_double(const t_double_schedule *schedule,
 					const double *w)
 {
-	double	val;
-	int		k;
+	const char	*p;
+	double		val;
+	int			k;
 
+	p = (const char *)solver_params();
 	val = 0.0;
 	k = -1;
 	while (++k < SCHEDULE_KNOT_COUNT)
-		val += w[k] * *schedule->knots[k];
+		val += w[k] * *(const double *)(p + schedule->knots[k]);
 	if (val < 0.0)
 		val = 0.0;
 	return (val);

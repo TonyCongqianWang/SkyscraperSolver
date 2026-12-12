@@ -23,6 +23,9 @@ SOURCES = components.sources("CLI")
 INCLUDES = tuple(components.include_flags("CLI"))
 CC = os.environ.get("CC", "gcc")
 BASE_FLAGS = ("-Wall", "-Wextra", "-Werror", "-O2")
+# Solver objects with a writable configuration, for harnesses that set
+# parameters (tests/c/params_access.h).
+MUTABLE = ("-DSKY_MUTABLE_PARAMETERS",)
 
 _lock = threading.Lock()
 _objects = {}

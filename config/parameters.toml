@@ -1,0 +1,1738 @@
+# Canonical registry of the solver's tunable algorithm parameters.
+#
+# Generated from this file (python -m skyscraper_tools.parameters write;
+# check with `python -m skyscraper_tools.parameters check` or
+# `make check-generated`). Never edit the generated files by hand:
+#   src/c/parameters/params_struct.h        parameter struct
+#   src/c/parameters/params_defaults.c      compiled defaults and accessors
+#   src/c/interfaces/python/params_table.h  names, types and bounds (native ABI)
+#   src/python/skyscraper_native/param_registry.py  Python registry
+#
+# The order of [[parameter]] entries is the native ABI's parameter index
+# order (sky_parameter_name(i)) and the tuning vector order: append new
+# parameters, never reorder.
+#
+# Per parameter:
+#   name            stable public name (Python interface, tuning, winners)
+#   member          member of t_solver_params (params_struct.h)
+#   type            "int" or "double"
+#   default         compiled default: the value the CLI and every native
+#                   library variant start from
+#   tuning_default  optional SPSA/sweep starting point when it differs from
+#                   default; only `apply_winners --no-update-tune` writes it
+#   min, max        physical validity: the native interface rejects values
+#                   outside [min, max]; also the tuning range
+#   scale           tuning coordinates, "linear" (default) or "log"
+#   perturb         SPSA/sweep perturbation, a fraction of the range in
+#                   tuning coordinates
+#   frozen          true: excluded from every tune mode and sweep (tuning
+#                   policy only; the value stays valid to set)
+#   group           tuning group: "strategy:<subgroup>", "math:<all|7|8|9>"
+#                   or "d3" (D3 lookahead is off; tuned on its own)
+#
+# [[constraint]] entries: tuning keeps value(low) <= value(high) + eps.
+
+schema = 1
+
+
+[[parameter]]
+name = "SEL_PERIOD_SCALE_LE7"
+member = "sel_period_scale_le7"
+type = "double"
+default = 0.717854748945621
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "SEL_PERIOD_SCALE_S8"
+member = "sel_period_scale_s8"
+type = "double"
+default = 0.460465376549606
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:8"
+
+[[parameter]]
+name = "SEL_PERIOD_SCALE_S9"
+member = "sel_period_scale_s9"
+type = "double"
+default = 2.18955552694571
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:9"
+
+[[parameter]]
+name = "SEL_CACHE_COMPACT_PERIOD_LE7"
+member = "sel_compact_period_le7"
+type = "double"
+default = 1
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "SEL_CACHE_COMPACT_PERIOD_S8"
+member = "sel_compact_period_s8"
+type = "double"
+default = 1
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:8"
+
+[[parameter]]
+name = "SEL_CACHE_COMPACT_PERIOD_S9"
+member = "sel_compact_period_s9"
+type = "double"
+default = 0.28
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:9"
+
+[[parameter]]
+name = "SEL_CACHE_RESCORE_PERIOD_LE7"
+member = "sel_rescore_period_le7"
+type = "double"
+default = 1
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "SEL_CACHE_RESCORE_PERIOD_S8"
+member = "sel_rescore_period_s8"
+type = "double"
+default = 1
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:8"
+
+[[parameter]]
+name = "SEL_CACHE_RESCORE_PERIOD_S9"
+member = "sel_rescore_period_s9"
+type = "double"
+default = 3.63998285536548
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:9"
+
+[[parameter]]
+name = "SEL_CACHE_BLEND_PERIOD_LE7"
+member = "sel_blend_period_le7"
+type = "double"
+default = 2.92
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "SEL_CACHE_BLEND_PERIOD_S8"
+member = "sel_blend_period_s8"
+type = "double"
+default = 1
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:8"
+
+[[parameter]]
+name = "SEL_CACHE_BLEND_PERIOD_S9"
+member = "sel_blend_period_s9"
+type = "double"
+default = 4.34955552694571
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:9"
+
+[[parameter]]
+name = "SEL_CACHE_SORT_PERIOD_LE7"
+member = "sel_sort_period_le7"
+type = "double"
+default = 1
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "SEL_CACHE_SORT_PERIOD_S8"
+member = "sel_sort_period_s8"
+type = "double"
+default = 0.28874460247937
+min = 0.0
+max = 16.0
+perturb = 1.0
+frozen = true
+group = "math:8"
+
+[[parameter]]
+name = "SEL_CACHE_SORT_PERIOD_S9"
+member = "sel_sort_period_s9"
+type = "double"
+default = 2.42085465683955
+min = 0.0
+max = 16.0
+perturb = 1.0
+group = "math:9"
+
+[[parameter]]
+name = "NUM_SET_WARP_0_LE7"
+member = "num_set_warp_0_le7"
+type = "double"
+default = 0.320713854810212
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:7"
+
+[[parameter]]
+name = "NUM_SET_WARP_1_LE7"
+member = "num_set_warp_1_le7"
+type = "double"
+default = 0.569910391107659
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:7"
+
+[[parameter]]
+name = "NUM_SET_WARP_2_LE7"
+member = "num_set_warp_2_le7"
+type = "double"
+default = 0.7608
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:7"
+
+[[parameter]]
+name = "NUM_SET_WARP_0_S8"
+member = "num_set_warp_0_s8"
+type = "double"
+default = 0.325415000077878
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:8"
+
+[[parameter]]
+name = "NUM_SET_WARP_1_S8"
+member = "num_set_warp_1_s8"
+type = "double"
+default = 0.510840585661338
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:8"
+
+[[parameter]]
+name = "NUM_SET_WARP_2_S8"
+member = "num_set_warp_2_s8"
+type = "double"
+default = 0.763166140691596
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:8"
+
+[[parameter]]
+name = "NUM_SET_WARP_0_S9"
+member = "num_set_warp_0_s9"
+type = "double"
+default = 0.315378275444035
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:9"
+
+[[parameter]]
+name = "NUM_SET_WARP_1_S9"
+member = "num_set_warp_1_s9"
+type = "double"
+default = 0.497729380441389
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:9"
+
+[[parameter]]
+name = "NUM_SET_WARP_2_S9"
+member = "num_set_warp_2_s9"
+type = "double"
+default = 0.722788348698254
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:9"
+
+[[parameter]]
+name = "EFFECTIVE_DEPTH_C0"
+member = "effective_depth_c0"
+type = "double"
+default = 0.645826937228302
+min = -2.0
+max = 2.0
+perturb = 0.1
+group = "strategy:effective-depth"
+
+[[parameter]]
+name = "EFFECTIVE_DEPTH_CD"
+member = "effective_depth_cd"
+type = "double"
+default = 0.178645012010973
+min = -2.0
+max = 2.0
+perturb = 0.1
+group = "strategy:effective-depth"
+
+[[parameter]]
+name = "EFFECTIVE_DEPTH_CS"
+member = "effective_depth_cs"
+type = "double"
+default = -0.0177085622373873
+min = -2.0
+max = 2.0
+perturb = 0.1
+group = "strategy:effective-depth"
+
+[[parameter]]
+name = "EFFECTIVE_DEPTH_CDD"
+member = "effective_depth_cdd"
+type = "double"
+default = 0.0909922247554113
+min = -2.0
+max = 2.0
+perturb = 0.1
+group = "strategy:effective-depth"
+
+[[parameter]]
+name = "EFFECTIVE_DEPTH_CDS"
+member = "effective_depth_cds"
+type = "double"
+default = 0.00919437562644861
+min = -2.0
+max = 2.0
+perturb = 0.1
+group = "strategy:effective-depth"
+
+[[parameter]]
+name = "EFFECTIVE_DEPTH_CSS"
+member = "effective_depth_css"
+type = "double"
+default = 0.0830945144213987
+min = -2.0
+max = 2.0
+perturb = 0.1
+group = "strategy:effective-depth"
+
+[[parameter]]
+name = "WEIGHT_CELL_CONSTR_RATIO_LE7"
+member = "weight_cell_constr_ratio_le7"
+type = "double"
+default = 0.808959544502402
+min = 0.35
+max = 0.85
+perturb = 0.7
+group = "math:7"
+
+[[parameter]]
+name = "WEIGHT_CELL_CONSTR_RATIO_S8"
+member = "weight_cell_constr_ratio_s8"
+type = "double"
+default = 0.763479276293019
+min = 0.35
+max = 0.85
+perturb = 0.7
+group = "math:8"
+
+[[parameter]]
+name = "WEIGHT_CELL_CONSTR_RATIO_S9"
+member = "weight_cell_constr_ratio_s9"
+type = "double"
+default = 0.568871057064263
+min = 0.35
+max = 0.85
+perturb = 0.7
+group = "math:9"
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_LE7"
+member = "weight_total_scale_le7"
+type = "double"
+default = 3828.87873622202
+min = 1500
+max = 20000
+perturb = 0.475
+group = "math:7"
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_S8"
+member = "weight_total_scale_s8"
+type = "double"
+default = 3271.81700001973
+min = 1500
+max = 20000
+perturb = 0.475
+group = "math:8"
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_S9"
+member = "weight_total_scale_s9"
+type = "double"
+default = 2600.29109607014
+min = 1500
+max = 20000
+perturb = 0.475
+group = "math:9"
+
+[[parameter]]
+name = "SEL_WEIGHT_CELL_CONSTR_RATIO_LE7"
+member = "sel_weight_cell_constr_ratio_le7"
+type = "double"
+default = 0.00383971368807196
+min = 0.0
+max = 1.0
+perturb = 0.2
+frozen = true
+group = "math:7"
+
+[[parameter]]
+name = "SEL_WEIGHT_CELL_CONSTR_RATIO_S8"
+member = "sel_weight_cell_constr_ratio_s8"
+type = "double"
+default = 0.00541396129648818
+min = 0.0
+max = 1.0
+perturb = 0.2
+frozen = true
+group = "math:8"
+
+[[parameter]]
+name = "SEL_WEIGHT_CELL_CONSTR_RATIO_S9"
+member = "sel_weight_cell_constr_ratio_s9"
+type = "double"
+default = 0
+min = 0.0
+max = 1.0
+perturb = 0.2
+frozen = true
+group = "math:9"
+
+[[parameter]]
+name = "SEL_POWER_CELL_LE7"
+member = "sel_power_cell_le7"
+type = "double"
+default = -0.514585050272142
+min = -1.6
+max = 0.5
+perturb = 0.02
+group = "math:7"
+
+[[parameter]]
+name = "SEL_POWER_CELL_S8"
+member = "sel_power_cell_s8"
+type = "double"
+default = -0.520492073448922
+min = -1.6
+max = 0.5
+perturb = 0.02
+group = "math:8"
+
+[[parameter]]
+name = "SEL_POWER_CELL_S9"
+member = "sel_power_cell_s9"
+type = "double"
+default = -0.528872875630353
+min = -1.6
+max = 0.5
+perturb = 0.02
+group = "math:9"
+
+[[parameter]]
+name = "SEL_POWER_CONSTR_LE7"
+member = "sel_power_constr_le7"
+type = "double"
+default = -0.529958317159822
+min = -1.6
+max = 0.5
+perturb = 0.02
+group = "math:7"
+
+[[parameter]]
+name = "SEL_POWER_CONSTR_S8"
+member = "sel_power_constr_s8"
+type = "double"
+default = -0.514104871943858
+min = -1.6
+max = 0.5
+perturb = 0.02
+group = "math:8"
+
+[[parameter]]
+name = "SEL_POWER_CONSTR_S9"
+member = "sel_power_constr_s9"
+type = "double"
+default = -0.525930578342663
+min = -1.6
+max = 0.5
+perturb = 0.02
+group = "math:9"
+
+[[parameter]]
+name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_LE7"
+member = "lookahead_score_weight_split0_le7"
+type = "double"
+default = 0.47481659218091
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:7"
+
+[[parameter]]
+name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S8"
+member = "lookahead_score_weight_split0_s8"
+type = "double"
+default = 0.46903140266231
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:8"
+
+[[parameter]]
+name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S9"
+member = "lookahead_score_weight_split0_s9"
+type = "double"
+default = 0.466298256215008
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:9"
+
+[[parameter]]
+name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_LE7"
+member = "lookahead_score_weight_split1_le7"
+type = "double"
+default = 0.756515516768868
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:7"
+
+[[parameter]]
+name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S8"
+member = "lookahead_score_weight_split1_s8"
+type = "double"
+default = 0.745953618514333
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:8"
+
+[[parameter]]
+name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S9"
+member = "lookahead_score_weight_split1_s9"
+type = "double"
+default = 0.758158264253868
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:9"
+
+[[parameter]]
+name = "LOOKAHEAD_ENTROPY_WEIGHT_LE7"
+member = "lookahead_entropy_weight_le7"
+type = "double"
+default = 0.0279402849932357
+min = 0.0
+max = 0.2
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "LOOKAHEAD_ENTROPY_WEIGHT_S8"
+member = "lookahead_entropy_weight_s8"
+type = "double"
+default = 0.0254757117485705
+min = 0.0
+max = 0.2
+perturb = 1.0
+group = "math:8"
+
+[[parameter]]
+name = "LOOKAHEAD_ENTROPY_WEIGHT_S9"
+member = "lookahead_entropy_weight_s9"
+type = "double"
+default = 0.0257846393682045
+min = 0.0
+max = 0.2
+perturb = 1.0
+group = "math:9"
+
+[[parameter]]
+name = "DEPTH_WARP_0_LE7"
+member = "depth_warp_0_le7"
+type = "double"
+default = 0.225186145189788
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:7"
+
+[[parameter]]
+name = "DEPTH_WARP_0_S8"
+member = "depth_warp_0_s8"
+type = "double"
+default = 0.229398067132265
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:8"
+
+[[parameter]]
+name = "DEPTH_WARP_0_S9"
+member = "depth_warp_0_s9"
+type = "double"
+default = 0.276579260671076
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:9"
+
+[[parameter]]
+name = "DEPTH_WARP_1_LE7"
+member = "depth_warp_1_le7"
+type = "double"
+default = 0.5054
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:7"
+
+[[parameter]]
+name = "DEPTH_WARP_1_S8"
+member = "depth_warp_1_s8"
+type = "double"
+default = 0.500704256010078
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:8"
+
+[[parameter]]
+name = "DEPTH_WARP_1_S9"
+member = "depth_warp_1_s9"
+type = "double"
+default = 0.524816081343754
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:9"
+
+[[parameter]]
+name = "DEPTH_WARP_2_LE7"
+member = "depth_warp_2_le7"
+type = "double"
+default = 0.7716
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:7"
+
+[[parameter]]
+name = "DEPTH_WARP_2_S8"
+member = "depth_warp_2_s8"
+type = "double"
+default = 0.74984734606579
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:8"
+
+[[parameter]]
+name = "DEPTH_WARP_2_S9"
+member = "depth_warp_2_s9"
+type = "double"
+default = 0.760574690864289
+min = 0.05
+max = 0.95
+perturb = 0.2
+group = "math:9"
+
+[[parameter]]
+name = "SEL_PERIOD_COEF_SQRT"
+member = "sel_period_coef_sqrt"
+type = "double"
+default = 4721.31265435425
+min = 0.0
+max = 15000.0
+perturb = 0.3
+group = "strategy:period-base"
+
+[[parameter]]
+name = "SEL_PERIOD_COEF_INV"
+member = "sel_period_coef_inv"
+type = "double"
+default = 28410.3821602732
+min = 0.0
+max = 50000.0
+perturb = 0.3
+group = "strategy:period-base"
+
+[[parameter]]
+name = "SCHED_LOCAL_WEIGHT"
+member = "sched_local_weight"
+type = "double"
+default = 0.354363046427939
+min = 0.0
+max = 8.0
+perturb = 0.4
+group = "strategy:period-matrix"
+
+[[parameter]]
+name = "PERIOD_MATRIX_CONSTR_CONSTR"
+member = "period_matrix_constr_constr"
+type = "double"
+default = 1.72085422688927
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "strategy:period-matrix"
+
+[[parameter]]
+name = "PERIOD_MATRIX_CONSTR_D1"
+member = "period_matrix_constr_d1"
+type = "double"
+default = 1.57925255147189
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "strategy:period-matrix"
+
+[[parameter]]
+name = "PERIOD_MATRIX_CONSTR_D3"
+member = "period_matrix_constr_d3"
+type = "double"
+default = 0.25
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "d3"
+
+[[parameter]]
+name = "PERIOD_MATRIX_D1_CONSTR"
+member = "period_matrix_d1_constr"
+type = "double"
+default = 2.14893221638841
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "strategy:period-matrix"
+
+[[parameter]]
+name = "PERIOD_MATRIX_D1_D1"
+member = "period_matrix_d1_d1"
+type = "double"
+default = 5.85893221638841
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "strategy:period-matrix"
+
+[[parameter]]
+name = "PERIOD_MATRIX_D1_D3"
+member = "period_matrix_d1_d3"
+type = "double"
+default = 0.25
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "d3"
+
+[[parameter]]
+name = "PERIOD_MATRIX_D3_CONSTR"
+member = "period_matrix_d3_constr"
+type = "double"
+default = 0.25
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "d3"
+
+[[parameter]]
+name = "PERIOD_MATRIX_D3_D1"
+member = "period_matrix_d3_d1"
+type = "double"
+default = 0.25
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "d3"
+
+[[parameter]]
+name = "PERIOD_MATRIX_D3_D3"
+member = "period_matrix_d3_d3"
+type = "double"
+default = 6.0
+min = 0.0
+max = 20.0
+perturb = 0.4
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00"
+member = "lookahead_continue_min_entropy_p00"
+type = "int"
+default = 260385
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "LOOKAHEAD_CONTINUE_SLOPE_P00"
+member = "lookahead_continue_slope_p00"
+type = "double"
+default = 0.351410574740393
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "PERIOD_COEF_SCALE_P00"
+member = "period_coef_scale_p00"
+type = "double"
+default = 684.70484920117
+min = 2.5
+max = 12500
+scale = "log"
+perturb = 0.5
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_UNSET_P00"
+member = "period_coef_unset_p00"
+type = "double"
+default = 18.6251636036246
+min = 0
+max = 75
+perturb = 0.285
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
+member = "constr_local_min_entropy_p00"
+type = "double"
+default = 0.160022556709541
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "CONSTR_LOCAL_MAX_ENTROPY_P00"
+member = "constr_local_max_entropy_p00"
+type = "double"
+default = 0.802378309576188
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00"
+member = "lookahead_constr_local_min_entropy_p00"
+type = "double"
+default = 0.0332948821270395
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00"
+member = "lookahead_constr_local_max_entropy_p00"
+type = "double"
+default = 0.899518766395694
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P1_64"
+member = "lookahead_continue_min_entropy_p1_64"
+type = "int"
+default = 288680
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P25"
+member = "lookahead_continue_min_entropy_p25"
+type = "int"
+default = 400824
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P50"
+member = "lookahead_continue_min_entropy_p50"
+type = "int"
+default = 401646
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P100"
+member = "lookahead_continue_min_entropy_p100"
+type = "int"
+default = 787995
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "LOOKAHEAD_CONTINUE_SLOPE_P1_64"
+member = "lookahead_continue_slope_p1_64"
+type = "double"
+default = 0.0538907591558944
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "LOOKAHEAD_CONTINUE_SLOPE_P25"
+member = "lookahead_continue_slope_p25"
+type = "double"
+default = 0.935173383645965
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "LOOKAHEAD_CONTINUE_SLOPE_P50"
+member = "lookahead_continue_slope_p50"
+type = "double"
+default = 0.938382431450987
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "LOOKAHEAD_CONTINUE_SLOPE_P100"
+member = "lookahead_continue_slope_p100"
+type = "double"
+default = 0.631970255458018
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:lookahead-continue"
+
+[[parameter]]
+name = "PERIOD_COEF_SCALE_P1_64"
+member = "period_coef_scale_p1_64"
+type = "double"
+default = 74.0743375621969
+min = 2.5
+max = 12500
+scale = "log"
+perturb = 0.5
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_SCALE_P25"
+member = "period_coef_scale_p25"
+type = "double"
+default = 263.771574760334
+min = 2.5
+max = 12500
+scale = "log"
+perturb = 0.5
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_SCALE_P50"
+member = "period_coef_scale_p50"
+type = "double"
+default = 1267.17832670401
+min = 2.5
+max = 12500
+scale = "log"
+perturb = 0.5
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_SCALE_P100"
+member = "period_coef_scale_p100"
+type = "double"
+default = 88.2732288793321
+min = 2.5
+max = 12500
+scale = "log"
+perturb = 0.5
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_UNSET_P1_64"
+member = "period_coef_unset_p1_64"
+type = "double"
+default = 9.0354720610866
+min = 0
+max = 75
+perturb = 0.285
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_UNSET_P25"
+member = "period_coef_unset_p25"
+type = "double"
+default = 14.9390554994677
+min = 0
+max = 75
+perturb = 0.285
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_UNSET_P50"
+member = "period_coef_unset_p50"
+type = "double"
+default = 13.8453910792825
+min = 0
+max = 75
+perturb = 0.285
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PERIOD_COEF_UNSET_P100"
+member = "period_coef_unset_p100"
+type = "double"
+default = 11.097448220475
+min = 0
+max = 75
+perturb = 0.285
+group = "strategy:period-base"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64"
+member = "constr_local_min_entropy_p1_64"
+type = "double"
+default = 0.0476625319967855
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25"
+member = "constr_local_min_entropy_p25"
+type = "double"
+default = 0.0873667486587665
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50"
+member = "constr_local_min_entropy_p50"
+type = "double"
+default = 0.135195562099644
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100"
+member = "constr_local_min_entropy_p100"
+type = "double"
+default = 0.150164297230049
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+member = "constr_local_max_entropy_p1_64"
+type = "double"
+default = 0.914080364885696
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "CONSTR_LOCAL_MAX_ENTROPY_P25"
+member = "constr_local_max_entropy_p25"
+type = "double"
+default = 0.998046223518977
+min = 0.0
+max = 1.0
+perturb = 0.2
+frozen = true
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "CONSTR_LOCAL_MAX_ENTROPY_P50"
+member = "constr_local_max_entropy_p50"
+type = "double"
+default = 0.953311879066995
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "CONSTR_LOCAL_MAX_ENTROPY_P100"
+member = "constr_local_max_entropy_p100"
+type = "double"
+default = 0.909440652722879
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:prune-line"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P1_64"
+member = "lookahead_constr_local_min_entropy_p1_64"
+type = "double"
+default = 0.0230466853437886
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P25"
+member = "lookahead_constr_local_min_entropy_p25"
+type = "double"
+default = 0.183269656371061
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P50"
+member = "lookahead_constr_local_min_entropy_p50"
+type = "double"
+default = 0.181939779696888
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P100"
+member = "lookahead_constr_local_min_entropy_p100"
+type = "double"
+default = 0.016965012716658
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+member = "lookahead_constr_local_max_entropy_p1_64"
+type = "double"
+default = 0.757287468419954
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25"
+member = "lookahead_constr_local_max_entropy_p25"
+type = "double"
+default = 0.97520791348395
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50"
+member = "lookahead_constr_local_max_entropy_p50"
+type = "double"
+default = 0.975623507068709
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100"
+member = "lookahead_constr_local_max_entropy_p100"
+type = "double"
+default = 0.771890712726711
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_P00"
+member = "prune_min_entropy_constr_p00"
+type = "int"
+default = 308466
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_P1_64"
+member = "prune_min_entropy_constr_p1_64"
+type = "int"
+default = 339278
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_P25"
+member = "prune_min_entropy_constr_p25"
+type = "int"
+default = 176128
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_P50"
+member = "prune_min_entropy_constr_p50"
+type = "int"
+default = 160722
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_CONSTR_P100"
+member = "prune_min_entropy_constr_p100"
+type = "int"
+default = 308466
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D1_P00"
+member = "prune_min_entropy_d1_p00"
+type = "int"
+default = 134740
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D1_P1_64"
+member = "prune_min_entropy_d1_p1_64"
+type = "int"
+default = 172699
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D1_P25"
+member = "prune_min_entropy_d1_p25"
+type = "int"
+default = 215026
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D1_P50"
+member = "prune_min_entropy_d1_p50"
+type = "int"
+default = 221876
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D1_P100"
+member = "prune_min_entropy_d1_p100"
+type = "int"
+default = 494291
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D3_P00"
+member = "prune_min_entropy_d3_p00"
+type = "int"
+default = 151403
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D3_P1_64"
+member = "prune_min_entropy_d3_p1_64"
+type = "int"
+default = 192139
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D3_P25"
+member = "prune_min_entropy_d3_p25"
+type = "int"
+default = 206882
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D3_P50"
+member = "prune_min_entropy_d3_p50"
+type = "int"
+default = 221585
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_D3_P100"
+member = "prune_min_entropy_d3_p100"
+type = "int"
+default = 506788
+min = 0
+max = 2567700
+perturb = 0.0475
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00"
+member = "lookahead_constr_global_min_entropy_p00"
+type = "int"
+default = 661595
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64"
+member = "lookahead_constr_global_min_entropy_p1_64"
+type = "int"
+default = 661282
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25"
+member = "lookahead_constr_global_min_entropy_p25"
+type = "int"
+default = 666704
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50"
+member = "lookahead_constr_global_min_entropy_p50"
+type = "int"
+default = 666016
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100"
+member = "lookahead_constr_global_min_entropy_p100"
+type = "int"
+default = 640722
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-lookahead"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P00"
+member = "main_continue_min_entropy_p00"
+type = "int"
+default = 261339
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P1_64"
+member = "main_continue_min_entropy_p1_64"
+type = "int"
+default = 277707
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25"
+member = "main_continue_min_entropy_p25"
+type = "int"
+default = 389851
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P50"
+member = "main_continue_min_entropy_p50"
+type = "int"
+default = 404986
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100"
+member = "main_continue_min_entropy_p100"
+type = "int"
+default = 787995
+min = 0
+max = 2567700
+perturb = 0.095
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P00"
+member = "main_constr_global_min_entropy_p00"
+type = "int"
+default = 292535
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P1_64"
+member = "main_constr_global_min_entropy_p1_64"
+type = "int"
+default = 308669
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P25"
+member = "main_constr_global_min_entropy_p25"
+type = "int"
+default = 160519
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P50"
+member = "main_constr_global_min_entropy_p50"
+type = "int"
+default = 160519
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P100"
+member = "main_constr_global_min_entropy_p100"
+type = "int"
+default = 308669
+min = 0
+max = 2567700
+perturb = 0.1
+group = "strategy:check-main"
+
+[[parameter]]
+name = "MAIN_CONTINUE_SLOPE_P00"
+member = "main_continue_slope_p00"
+type = "double"
+default = 0.889265606200865
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "MAIN_CONTINUE_SLOPE_P1_64"
+member = "main_continue_slope_p1_64"
+type = "double"
+default = 0.0985123184855351
+min = 0.0
+max = 5.0
+perturb = 1.0
+frozen = true
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "MAIN_CONTINUE_SLOPE_P25"
+member = "main_continue_slope_p25"
+type = "double"
+default = 0.720031371061776
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "MAIN_CONTINUE_SLOPE_P50"
+member = "main_continue_slope_p50"
+type = "double"
+default = 1.36366180598286
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "MAIN_CONTINUE_SLOPE_P100"
+member = "main_continue_slope_p100"
+type = "double"
+default = 0.631970255458018
+min = 0.0
+max = 5.0
+perturb = 1.0
+group = "strategy:main-continue"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00"
+member = "main_constr_local_min_entropy_p00"
+type = "double"
+default = 0.0527163797286137
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64"
+member = "main_constr_local_min_entropy_p1_64"
+type = "double"
+default = 0.0460770236820048
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25"
+member = "main_constr_local_min_entropy_p25"
+type = "double"
+default = 0.14899642530946
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50"
+member = "main_constr_local_min_entropy_p50"
+type = "double"
+default = 0.144239225529126
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
+member = "main_constr_local_min_entropy_p100"
+type = "double"
+default = 0.0432411565305524
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00"
+member = "main_constr_local_max_entropy_p00"
+type = "double"
+default = 0.861818212227932
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+member = "main_constr_local_max_entropy_p1_64"
+type = "double"
+default = 0.791560699481555
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25"
+member = "main_constr_local_max_entropy_p25"
+type = "double"
+default = 0.989068024598509
+min = 0.0
+max = 1.0
+perturb = 0.2
+frozen = true
+group = "strategy:check-main"
+
+[[parameter]]
+name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50"
+member = "main_constr_local_max_entropy_p50"
+type = "double"
+default = 0.943635158077881
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[parameter]]
+name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
+member = "main_constr_local_max_entropy_p100"
+type = "double"
+default = 0.771890712726711
+min = 0.0
+max = 1.0
+perturb = 0.2
+group = "strategy:check-main"
+
+[[constraint]]
+low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_LE7"
+high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_LE7"
+eps = 0.0
+
+[[constraint]]
+low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S8"
+high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S8"
+eps = 0.0
+
+[[constraint]]
+low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S9"
+high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S9"
+eps = 0.0
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
+high = "CONSTR_LOCAL_MAX_ENTROPY_P00"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00"
+high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64"
+high = "CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P1_64"
+high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25"
+high = "CONSTR_LOCAL_MAX_ENTROPY_P25"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P25"
+high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50"
+high = "CONSTR_LOCAL_MAX_ENTROPY_P50"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P50"
+high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100"
+high = "CONSTR_LOCAL_MAX_ENTROPY_P100"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P100"
+high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00"
+high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64"
+high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25"
+high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50"
+high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50"
+eps = 0.05
+
+[[constraint]]
+low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
+high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
+eps = 0.05
