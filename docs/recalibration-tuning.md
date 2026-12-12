@@ -2,8 +2,8 @@
 
 Status: **preview, not implemented**. Base: `main` at `fee5095` (#122).
 This document describes the planned changes and the Kaggle campaign.
-Decided points are marked as such. The remaining open questions (Q1, Q2) are
-in the last section.
+All design questions are decided (last section). Implementation (Phase A)
+can start.
 
 ## Summary
 
@@ -11,7 +11,7 @@ in the last section.
 |---|---|---|---|
 | S1 | Solver | Count givens as progress in the effective-depth coordinate | No (deliberate) |
 | S2 | Solver | le7 size polynomials for the total entropy weight and the threshold multiplier; an s8 threshold multiplier | Yes |
-| S3 | Solver | Priority levels for pruning methods instead of the fixed first-due order | Yes (checked empirically) |
+| S3 | Solver | Priority levels −1…2 from a cascade of scaled due tests, with separate total/line marks | Yes, exactly |
 | T1 | Tuning | Default comparison: a fixed 10k subset of `val` only, with a fixed seed distinct from training | n/a |
 | T2 | Tuning | SPSA batches 1024/512/256, sweep panels 2^14/2^13/2^12, 8 directions | n/a |
 | T3 | Tuning | SGM shifts at the 75th percentile; le7 sizes weighted 1:2:4 | n/a |
@@ -127,74 +127,114 @@ A third multiplier for s9 would be redundant with the thresholds themselves).
 
 ## S3. Pruning-method priority
 
-**Now** (`prune_strat_depth_bucket`): methods are tried in enum order
-(CONSTR, D1, D3), and the first one that is due on at least one line runs on
-its due lines. Two binary tests decide whether a method can run:
+**Now.** Two binary tests decide whether a method can run (code in
+`prune_strat_bucket.c`, `prune_method_lines.c`, `pruning_schedule.c`):
 
-1. **Entropy gate:** `remaining_entropy ≥ PRUNE_MIN_ENTROPY_<m>[bucket]`. Below
-   it, the method is not scheduled at this node.
+1. **Entropy gate** (`method_lines`): `remaining_entropy ≥ PRUNE_MIN_ENTROPY_<m>[bucket]`.
+   Below it, the method is not scheduled at this node.
 2. **Due test per line** (`is_line_due`): each method keeps, per line, the line
-   potential at its last run (`sched_marks`, the "timestamp"; the potential only
-   falls as the search goes deeper). The method is due on the line when the
-   potential fell by more than `period × M[m][m]` since its own last run, and
-   by at least `period × M[m][k]` since every other method `k` ran there.
+   potential at its last run (`sched_marks`, the "timestamp"), where
+   `potential = remaining_entropy + (int)(2·size·SCHED_LOCAL_WEIGHT·line_entropy)`.
+   For every method `since`, `progress = sched_marks[since][line] − potential`
+   must clear `wait = period × M[m][since]`: strictly (`>`) for `since == m`,
+   and `≥` for the other methods.
 
-**New:** each line gets a level `p ∈ {−1, 0, 1, 2}` per method. `−1` means
-that today's tests fail. The method with the highest `P(m) = max_line p` runs.
-Ties keep today's order (CONSTR, D1, D3). **It runs only on its lines at level
-`P(m)`** (decided, Q3). Its due lines at lower levels keep their marks and come
-up again at the next step. How levels 0–2 are assigned is open question Q1;
-the two readings are below.
+`prune_strat_depth_bucket` runs the first method, in enum order (CONSTR, D1,
+D3), that has at least one due line, on all its due lines.
 
-**Reading A – time since the last run (default plan).** The levels come from
-the method's own clock on the line:
+**New.** The entropy gate stays unchanged. The due test becomes a cascade over
+levels 2, 1 and 0. The first level whose test passes is the line's level, and
+`−1` means today's "not due":
+
+```c
+/* factor[m][0] = 1, factor[m][1] = 1 + P1[m], factor[m][2] = 1 + P1[m] + P2[m] */
+static int	clears_level(node, sched, method, line, level)
+{
+	since = -1;
+	while (++since < PRUNE_METHOD_COUNT)
+	{
+		progress = level_progress(node, sched, since, line, level);
+		wait = sched->period * get_period_multiplier(p, method, since)
+			* factor[method][level];
+		if (since == method && progress <= wait)
+			return (0);
+		if (since != method && progress < wait)
+			return (0);
+	}
+	return (1);
+}
+
+static int	line_level(node, sched, method, line)
+{
+	level = 3;
+	while (--level >= 0)
+		if (clears_level(node, sched, method, line, level))
+			return (level);
+	return (-1);
+}
+```
+
+- The method with the highest line level runs, **only on its lines at that level**.
+  Ties keep the enum order. Its lower-level due lines keep their marks and come
+  up again at the next step.
+- `P1[m]` and `P2[m]` (≥ 0) scale the method's whole row of the period matrix,
+  cross terms included.
+- Lines where a method has never run (marks at `SCHED_MARK_UNSET`, 2^29) are level 0.
+  Marks are reset only at the root, and children inherit them.
+
+**Split marks.** `sched_marks` becomes two arrays, set together by
+`checkpoint_lines` and `mark_line_run`:
+
+- `sched_marks_total[m][line]`: `remaining_entropy` at the last run;
+- `sched_marks_line[m][line]`: `line_entropy(line)` at the last run.
+
+Each level gets its own progress measure:
 
 ```
-progress = sched_marks[m][line] − potential[line]
-p = 2 if progress > period × T1[m] × T2[m]
-    1 if progress > period × T1[m]
-    0 otherwise (but due)
+Δtotal     = sched_marks_total[since][line] − remaining_entropy
+Δline      = sched_marks_line[since][line]  − line_entropy(line)
+progress_0 = today's potential difference, recomputed from the two marks
+             with today's integer rounding (bit-identical)
+progress_L = α_L · Δtotal + 2·size·w_L · Δline           (L = 1, 2)
 ```
 
-| Parameter | Default | Range | Scale | Group |
-|---|---|---|---|---|
-| `PRUNE_PRIORITY_T1_{CONSTR,D1}`, `PRUNE_PRIORITY_T2_{CONSTR,D1}` | 1024 | 1 – 1024 | log | strategy:prune-priority (new) |
-| `PRUNE_PRIORITY_T1_D3`, `PRUNE_PRIORITY_T2_D3` | 1024 | 1 – 1024 | log | d3 |
+For example, "level 2 only cares about the own line" is `α_2 = 0`. A
+never-run line gets level 0 regardless of its progress values.
 
-`T2` is a ratio ≥ 1 over `T1`, so the levels stay ordered without a
-`[[constraint]]`. A method that has waited long on a line moves ahead of the
-methods before it in the order.
+**Parameters** (appended to the registry; new sweep mode `prune-priority`,
+tuned on sizes 8 and 9 like the other strategy groups):
 
-**Reading B – entropy ladder.** Today's entropy gate is the −1→0 step. Two more
-entropy thresholds per method raise the level to 1 and 2:
-`p = 2 if remaining_entropy ≥ E2[m]`, `1 if ≥ E1[m]`, else `0` (if due). With full
-schedules over effective depth this adds 5 knots × 2 levels × 3 methods = 30
-parameters. As scalar ratios on the existing gate (`E1 = gate × R1`,
-`E2 = E1 × R2`) it adds 6. Then the timestamps decide only due-ness, as now,
-and the order depends on the node's state, for example D1 first at high
-entropy and CONSTR first deep in the tree.
+| Parameter | Default | Range | Group |
+|---|---|---|---|
+| `PRUNE_PRIORITY_P1_CONSTR`, `PRUNE_PRIORITY_P2_CONSTR` | 1 | 0 – 16 | strategy:prune-priority |
+| `PRUNE_PRIORITY_P1_D1`, `PRUNE_PRIORITY_P2_D1` | 1 | 0 – 16 | strategy:prune-priority |
+| `PRUNE_PRIORITY_P1_D3`, `PRUNE_PRIORITY_P2_D3` | 1 | 0 – 16 | d3 |
+| `SCHED_TOTAL_WEIGHT_L1`, `SCHED_TOTAL_WEIGHT_L2` (α) | 0 | 0 – 2 | strategy:prune-priority |
+| `SCHED_LOCAL_WEIGHT_L1`, `SCHED_LOCAL_WEIGHT_L2` (w) | 0 | 0 – 2 | strategy:prune-priority |
 
-**Never-run lines (Q2, reading A only).** Marks are reset only at the root, and
-children inherit them. A line where a method has never run has mark `2^29`,
-i.e. infinite progress. This happens near the root, and on every line when a
-method's entropy gate opens for the first time deeper in the tree (typically D1,
-whose gate opens later). Proposal: level 0, which keeps the defaults neutral.
-Alternative: level 2, so that a method whose gate has just opened gets one
-immediate pass over all lines before the others.
+That is 10 parameters, 8 active while D3 is off. The level weights are shared by all
+methods (one set per method would be 12).
 
-**Cost.** Today the loop stops at the first due method. Now it checks every
-method unless the first one reaches level 2. D3 has probe depth 0 at every
-nesting (`g_probe_depths`), so it yields no lines, and the extra cost is one
-`due_lines` pass for D1. The extra scans are counted in `prune_line_scan`.
+**Exact neutrality at the defaults.** With `α_L = w_L = 0`, levels 1 and 2 have
+progress 0, and the own-method term needs `0 > wait` with `wait ≥ 0`, which is
+always false. Every due line is then level 0, the selection and line sets equal
+today's, and level 0 is bit-identical. Checks: `make test` exact counts and a
+Python A/A on a val subset with identical node counts. The cost of the default
+start: α and w begin at their lower bound, so SPSA's first steps there are
+one-sided. The `prune-priority` sweep goes first (wave 2) and moves them off
+the bound.
 
-**Neutrality check.** With the defaults, levels above 0 are practically
-unreachable (reading A: `T = 1024`; reading B: ratios at their upper bound).
-The selected method and line set equal today's. This is verified by identical
-node counts on a val subset and the benchmark sets (`make test` exact counts
-plus a Python A/A run).
+**Cost.**
 
-The new group adds a sweep mode `prune-priority`. Like the other strategy groups,
-it is tuned on sizes 8 and 9.
+- **Memory:** the marks grow from `int[3][18]` to two such arrays, 216 more
+  bytes per search node. They are copied with every node and probe.
+- **Scheduler time:** the loop no longer stops at the first due method. It
+  evaluates every method that passes its gate, up to 3 levels each, unless the
+  first one reaches level 2. D3 has probe depth 0 at every nesting, so it yields
+  no lines.
+- **Counting and measurement:** the extra scans are counted in
+  `prune_line_scan`. Both costs are measured with a micro benchmark and a
+  balanced A/B before the Kaggle waves.
 
 ---
 
@@ -265,7 +305,8 @@ approval before the next one starts.
 
 1. S1 effective depth, with tests and the doc update.
 2. S2 multipliers and le7 polynomials: registry entries, getters, table scaling, tests.
-3. S3 priority levels (after Q1/Q2): registry entries, scheduler, neutrality A/A.
+3. S3 priority cascade and split marks: registry entries, scheduler, neutrality A/A,
+   micro benchmark and A/B for the node-size and scheduler cost.
 4. T1–T3 tooling: validation-only defaults, seed constant and clash check,
    batch/panel/direction defaults, 1:2:4 weights and stratified draws, p75 shift
    measurement script, docs.
@@ -287,18 +328,15 @@ stay above the wave-0 noise floor.
 
 ---
 
-## Decisions so far
+## Decisions
 
+- Q1: the priority levels come from today's due test as a cascade: waits ×(1 + P1)
+  and ×(1 + P1 + P2) per method row; each level has its own progress from split
+  total/line marks.
+- Q2: lines a method has never run on are level 0; the defaults are exactly
+  neutral.
 - Q3: the selected method runs only on its top-level lines.
 - Q4: a threshold multiplier for le7 (polynomial) and s8; s9 is the reference.
 - Q5: le7 sizes weighted 1:2:4.
 - Q6 / batches: SPSA 1024 / 512 / 256, sweeps 2^14 / 2^13 / 2^12, 8 directions.
 - Shifts: 75th percentile per size.
-
-## Open questions
-
-- **Q1 – priority signal.** Reading A (time since the method last ran on the
-  line, in multiples of the period) or reading B (an entropy ladder above
-  today's gate)?
-- **Q2 – never-run lines (reading A only).** Level 0 (neutral, proposed) or
-  level 2 (a method whose gate just opened gets one immediate pass)?
