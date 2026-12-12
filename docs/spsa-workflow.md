@@ -370,8 +370,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
   but absolute work seconds overstate native time and a work budget is
   stricter than the same elapsed budget. Recalibration on the interface
   (`docs/work-calibration.md`) and
-  a new tuning round are deliberately deferred until the planned repository
-  restructuring and compiler configuration have settled.
+  a new tuning round were deferred until the repository restructuring and
+  compiler configuration had settled; they are now tracked in #121.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
   indicative. Re-measure them together with the recalibration.

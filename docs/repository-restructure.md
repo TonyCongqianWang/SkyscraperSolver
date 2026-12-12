@@ -1,5 +1,10 @@
 # Repository restructure: implementation brief
 
+**Status: complete.** All six phases are merged (#112, #114–#118) and
+tracking issue #111 is closed; see [Completion](#completion) for the
+follow-ups. The brief below and the phase checkpoints are kept as the
+record of what was planned and delivered.
+
 Tracking issue: [#111](https://github.com/TonyCongqianWang/SkyscraperSolver/issues/111).
 Working draft: [#112](https://github.com/TonyCongqianWang/SkyscraperSolver/pull/112).
 
@@ -65,7 +70,7 @@ Private headers live alongside implementations. Keep core flat and use search_co
 - Preserve all #113 runner fixes and tests: large-message IPC/deadlock handling, rejected-input recovery, consistent configuration broadcasts, warm-up, affinity, worker errors and cancellation. Keep regression coverage and CI triggering for downstream consumers of the native interface, including data tests.
 - Move the SQLite puzzle_data package into skyscraper_tools/puzzle_data. Preserve schema/format versions, integer-only mask RNG, uniqueness and symmetry rules, square/mask identities, splits, seed, database paths, manifest checksums and verify-before-replace behavior. Do not regenerate the full databases just because files move. Retain the historical generator hash and reproduction commands, and document how to reproduce from the recorded generator revision. Source hashing should not inadvertently depend on checkout location; preserve the existing hash algorithm/virtual paths for existing provenance, and distinguish pure relocation from actual source-byte edits. If moving or editing imports changes the generator hash, document that explicitly; do not relabel old databases or rewrite their provenance. Test with small fixtures and existing databases if available.
 - Preserve tuning/calibration behavior: physical parameter values, log-scale transformations, frozen/inactive policy, constraints, groups, perturbation scales, historical sidecars, max_solutions=2 objective, PAR-4 timeout policy, budgets/watchdog, timing labels, primer solves, AB/BA comparisons, build_info and resume/journal identity. Do not change calibration model or numerical defaults as part of the restructure.
-- Existing work-model limitations are documented in #113. Defer expensive recalibration and SPSA to a separately approved follow-up after the architecture and compiler configuration stabilize. Lightweight correctness and smoke checks are expected.
+- Existing work-model limitations are documented in #113. Defer expensive recalibration and SPSA to a separately approved follow-up after the architecture and compiler configuration stabilize (now #121). Lightweight correctness and smoke checks are expected.
 
 ## Later phases (design constraints, not current implementation scope)
 
@@ -96,8 +101,8 @@ Use reviewable commits, no force-push, update existing draft PR #112 with findin
 
 ## Phase 1 status (checkpoint)
 
-Phase 1 is implemented on this branch; later phases have not started. The
-checkpoint report, with commands and results, is on PR #112.
+Phase 1 is merged (#112). The checkpoint report, with commands and results,
+is on that PR.
 
 Layout as implemented:
 
@@ -138,7 +143,7 @@ resolves the first two):
 
 ## Phase 2 status (checkpoint)
 
-Phase 2 (library boundaries) is implemented on a branch stacked on #112.
+Phase 2 (library boundaries) is merged (#114).
 Layout changes: `src/c/interfaces/native/solver_api.c` (moved from
 `interfaces/python`), `src/c/core/puzzle_text.[ch]`, and the CLI-only headers
 and printing in `src/c/cli` (`search_timeout_cli.h`,
@@ -182,8 +187,7 @@ and printing in `src/c/cli` (`search_timeout_cli.h`,
 
 ## Phase 3 status (checkpoint)
 
-Phase 3 (Python contract and backend discovery) is implemented on a branch
-stacked on Phase 2. Usage and the extension recipe are in
+Phase 3 (Python contract and backend discovery) is merged (#115). Usage and the extension recipe are in
 [python-api.md](python-api.md).
 
 - `src/python/skyscraper_api`: dependency-free contract. It has `Puzzle`,
@@ -220,8 +224,7 @@ stacked on Phase 2. Usage and the extension recipe are in
 
 ## Phase 4 status (checkpoint)
 
-Phase 4 (parameters and generation) is implemented on a branch stacked on
-Phase 3. Details: [parameters.md](parameters.md).
+Phase 4 (parameters and generation) is merged (#116). Details: [parameters.md](parameters.md).
 
 - Registry: `config/parameters.toml` holds the 160 parameters in ABI order.
   - Each entry has its name, struct member, type, compiled default,
@@ -304,7 +307,7 @@ Phase 3. Details: [parameters.md](parameters.md).
 
 ## Phase 5 status (checkpoint)
 
-Instance ownership is complete: everything mutable that a solve reads or
+Phase 5 is merged (#117). Instance ownership is complete: everything mutable that a solve reads or
 writes belongs to the solver instance (`t_solver_state`, the native
 workspace), and the library keeps no mutable state of its own.
 
@@ -374,8 +377,8 @@ workspace), and the library keeps no mutable state of its own.
 
 ## Phase 6 status (checkpoint)
 
-Phase 6 (performance and numerical semantics) is implemented on a branch
-stacked on Phase 5. Details and full tables: [performance.md](performance.md).
+Phase 6 (performance and numerical semantics) is merged (#118); two
+post-merge review fixes followed in #120. Details and full tables: [performance.md](performance.md).
 
 - Default flags and numerical behaviour are unchanged (`-O2 -flto`).
 - Profiles: `make PROFILE=<name>` builds in its own object directory and
@@ -417,6 +420,30 @@ stacked on Phase 5. Details and full tables: [performance.md](performance.md).
   - Valgrind's default cache model and the VM's processor both changed
     during the session.
   - The tool now guards against both.
+
+## Completion
+
+Every phase of #111 is merged:
+
+| Phase | PR |
+|---|---|
+| 1. Layout | #112 |
+| 2. Library boundaries | #114 |
+| 3. Python contract and backend discovery | #115 |
+| 4. Parameters and generation | #116 |
+| 5. Instance ownership and concurrency | #117 |
+| 6. Performance and numerical semantics | #118, review fixes in #120 |
+
+Follow-ups, outside the restructure:
+
+- Work-model recalibration, re-measured tuning constants and a new SPSA
+  round on the settled build: #121. These runs need approval
+  (`AGENT_RULES.md`).
+- Optional, unscheduled:
+  - a thread-based execution strategy for `InterfaceRunner`, now possible
+    because native instances are independent;
+  - immutable sharing of prepared tables between instances;
+  - separately installable backend distributions.
 
 ## References
 
