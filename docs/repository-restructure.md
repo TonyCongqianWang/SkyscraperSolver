@@ -229,11 +229,12 @@ Phase 3. Details: [parameters.md](parameters.md).
     The 18 tuning constraints are separate entries.
   - `frozen` is tuning policy only: frozen values stay settable within the
     bounds.
-  - 34 parameters keep a separate `tuning_default`, the full-precision SPSA
-    starting point. Their compiled defaults are rounded to about 8
-    significant digits. Both values are unchanged from before; unifying them
-    would change either the solver or the tuning starting points, so it is
-    left as a decision.
+  - The 34 compiled defaults that were rounded to about 8 significant digits
+    (for Norminette's line length) now use the full-precision values the
+    tuning already started from. The solver's results are unchanged on every
+    check (CLI transcripts, `make test`, library runs, SPSA smoke); only the
+    reported defaults differ. An optional `tuning_default` remains for
+    `apply_winners --no-update-tune`.
 - Generation (`python -m skyscraper_tools.parameters`, standard library only):
   - The generated files are `params_struct.h`, `params_defaults.c`,
     `params_table.h` and `param_registry.py`, plus the default work model's
@@ -272,8 +273,8 @@ Phase 3. Details: [parameters.md](parameters.md).
   - `examples/apply_env_overrides.py` is removed: it rewrote the C globals,
     and the overlay covers its use.
 - Unchanged:
-  - The ABI (v3), its parameter order, names, bounds, defaults and
-    rejection behaviour.
+  - The ABI (v3), its parameter order, names, bounds and rejection
+    behaviour; the defaults except the 34 full-precision values above.
   - Flags and algorithms.
   - The CLI output of all four variants.
   - The library results and parameter handling, the WASM results, the

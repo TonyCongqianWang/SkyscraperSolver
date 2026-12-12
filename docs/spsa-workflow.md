@@ -481,8 +481,8 @@ The nine subsections are the `strategy:<subgroup>` groups of
 cover every strategy parameter exactly once. A subsection
 sweep holds all other parameters at their current defaults: only the swept
 parameters are sent to the library, as in SPSA, so the others keep its
-compiled values (the `PARAM_METADATA` defaults can differ from them in the
-last digits: the registry's `tuning_default`, see [parameters.md](parameters.md)). It does not automatically inherit winners from another sweep. Apply desired winners before
+compiled values (the `PARAM_METADATA` defaults equal them unless the
+registry records a separate `tuning_default`, see [parameters.md](parameters.md)). It does not automatically inherit winners from another sweep. Apply desired winners before
 starting a later session. Each mode writes its own uniquely named winner files.
 Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 

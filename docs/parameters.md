@@ -62,9 +62,10 @@ Each `[[parameter]]` entry has:
 - `type`: `"int"` or `"double"`.
 - `default`: the compiled default.
 - `tuning_default` (optional): the SPSA/sweep starting point, when it differs
-  from `default`. Historically, 34 winners were applied to the C sources
-  rounded to about 8 significant digits but kept at full precision in the
-  tuning metadata. Both values are kept unchanged.
+  from `default`. Only `apply_winners --no-update-tune` writes it; no entry
+  has one now. (Before Phase 4, 34 compiled defaults were rounded to about 8
+  significant digits for Norminette's line length; the registry now compiles
+  the full-precision values the tuning already used.)
 - `min`, `max`: physical validity. The native interface rejects values outside
   them. They are also the tuning range.
 - `scale`: tuning coordinates, `"linear"` (default) or `"log"`.

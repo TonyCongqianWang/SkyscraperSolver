@@ -13,8 +13,8 @@ _TYPES = {'int': int, 'double': float}
 # Bounds and defaults are physical values. perturb_scale is a fraction of the
 # parameter's range in tuning coordinates (see PARAM_SCALES below). The
 # default is the tuning starting point: the registry's tuning_default where
-# it records one (the unrounded value of a rounded compiled default),
-# otherwise the compiled default.
+# it records one (only `apply_winners --no-update-tune` does), otherwise the
+# compiled default.
 PARAM_METADATA = [
     (name, low, high, default if tuning_default is None else tuning_default, _TYPES[kind], perturb)
     for name, _, kind, default, tuning_default, low, high, _, perturb, _, _ in PARAMETERS

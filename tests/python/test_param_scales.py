@@ -261,11 +261,14 @@ class FrozenTests(unittest.TestCase):
         from skyscraper_tools.tuning.apply_winners import apply
         text = (ROOT / 'config' / 'parameters.toml').read_text()
         name = 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50'
-        self.assertIn('tuning_default', next(e for e in tomllib.loads(text)['parameter']
-                                             if e['name'] == name))
+        default = meta.COMPILED_DEFAULTS[name]
+        # --no-update-tune records the old start; a later full update drops it.
+        text, _ = apply(text, {name: '0.9'}, update_tune=False)
+        entry = next(e for e in tomllib.loads(text)['parameter'] if e['name'] == name)
+        self.assertEqual((entry['default'], entry['tuning_default']), (0.9, default))
         text, changes = apply(text, {name: '0.5', 'UNKNOWN': '1'})
         entry = next(e for e in tomllib.loads(text)['parameter'] if e['name'] == name)
-        self.assertEqual(changes, [(name, 0.94363516, '0.5')])
+        self.assertEqual(changes, [(name, 0.9, '0.5')])
         self.assertEqual(entry['default'], 0.5)
         self.assertNotIn('tuning_default', entry)
 
