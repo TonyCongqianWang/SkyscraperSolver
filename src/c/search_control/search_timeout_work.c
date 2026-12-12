@@ -35,7 +35,7 @@ double	search_timeout_work_seconds(void)
 
 const char	*search_timeout_work_model_sha256(void)
 {
-	return (WORK_CALIBRATION_SHA256);
+	return (g_work_model_sha256);
 }
 
 #endif

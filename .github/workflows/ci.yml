@@ -50,6 +50,7 @@ jobs:
           filters: |
             native:
               - 'src/c/**'
+              - 'config/**'
               - 'include/**'
               - 'Makefile'
               - 'scripts/check_norminette.py'
@@ -60,6 +61,7 @@ jobs:
               - '.github/workflows/ci.yml'
             python:
               - 'src/python/**'
+              - 'config/**'
               - 'tests/python/**'
               - 'examples/**'
               - 'pyproject.toml'
@@ -71,6 +73,7 @@ jobs:
               - '.github/workflows/ci.yml'
             python_interface:
               - 'src/c/**'
+              - 'config/**'
               - 'include/**'
               - 'src/python/skyscraper_api/**'
               - 'src/python/skyscraper/**'
@@ -105,6 +108,7 @@ jobs:
               - '.github/workflows/ci.yml'
             spsa:
               - 'src/c/**'
+              - 'config/**'
               - 'include/**'
               - 'setup_and_tune.sh'
               - 'scripts/setup_and_tune.sh'
@@ -137,6 +141,20 @@ jobs:
       # Fails on style errors and on checker crashes or unreadable output.
       - name: Check native formatting
         run: make norm
+
+  # The committed generated sources (parameter code from
+  # config/parameters.toml, the default work model's header) must match their
+  # inputs. Cheap and standard-library only, so it always runs.
+  generated-files:
+    needs: changes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Check generated files for drift
+        run: make check-generated
 
   verify-correctness:
     needs: changes
@@ -339,7 +357,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, norminette-formatting, verify-correctness, verify-deep-lookahead, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
+    needs: [changes, generated-files, norminette-formatting, verify-correctness, verify-deep-lookahead, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all selected checks to pass

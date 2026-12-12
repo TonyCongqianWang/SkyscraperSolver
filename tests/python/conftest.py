@@ -7,8 +7,9 @@ too.
 
 Every test module belongs to exactly one CI group, selected with --group:
 
-- native: C harnesses that link the real solver sources (solver behaviour)
-          and the shared build component definition.
+- native: C harnesses that link the real solver sources (solver behaviour),
+          the shared build component definition and the parameter
+          registry with its generated code.
 - interface: the native Python interface, the skyscraper_api contract and
           the skyscraper frontend (python-interface CI job, which runs them
           with unittest and needs neither NumPy nor pytest).
@@ -42,7 +43,7 @@ GROUPS = {
         "test_speculative_registration", "test_stdin_mode",
         "test_unified_search",
         "test_valid_depth", "test_line_support",
-        "test_build_components",
+        "test_build_components", "test_parameter_registry",
     ),
     "interface": (
         "test_interface", "test_budgets", "test_api", "test_backend_registry",

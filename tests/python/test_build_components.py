@@ -90,15 +90,12 @@ def _reusable_files():
 
 def test_library_and_adapters_include_no_cli_header():
     # Quoted includes resolve next to the file or in the library include
-    # directories, except the WORK_TIMEOUT build's work model (generated/,
-    # from the Makefile).
-    generated = {"work_calibration_coefficients.h"}
+    # directories. Generated files are committed (make generate), so they
+    # resolve like any other.
     library_dirs = components.include_dirs("LIBRARY")
     include = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
     for path in _reusable_files():
         for name in include.findall(path.read_text(encoding="utf-8")):
-            if name in generated:
-                continue
             found = [directory for directory in (path.parent, *library_dirs)
                      if (directory / name).is_file()]
             assert found and C_ROOT / "cli" not in found, (path, name)
