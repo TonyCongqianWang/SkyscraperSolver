@@ -234,9 +234,25 @@ the bound.
   evaluates every method that passes its gate, up to 3 levels each, unless the
   first one reaches level 2. D3 has probe depth 0 at every nesting, so it yields
   no lines.
-- **Counting and measurement:** the extra scans are counted in
-  `prune_line_scan`. Both costs are measured with a micro benchmark and a
-  balanced A/B before the Kaggle waves.
+- **Counting:** the extra scans are not counted (`prune_line_scan` stays at
+  coefficient 0, as before), so predicted work is unchanged at the defaults.
+  Revisit if the wave-1 recalibration shows unexplained scheduler time.
+
+**Measured (Phase A, local).**
+
+- Neutrality: on the 10k val subsets of le7, s8 and s9 (40,000 puzzles),
+  node counts, all work counters and statuses at the defaults are
+  bit-identical to the S2 build; `make test` signatures are unchanged. A
+  non-default probe (α₁ = w₁ = α₂ = 1, P1(D1) = 0.5) changes the search on
+  0.1–4% of the puzzles per size and about triples s8/s9 nodes, so the
+  levels are live (and such weights are far from useful).
+- Cost: a balanced AB/BA elapsed-time A/B against S2 on the same subsets
+  (8 rounds, pinned workers) gives median per-round ratios 0.99 (le7), 1.02
+  (s8) and 1.00 (s9), inside the spread of a HEAD-vs-HEAD control (round
+  ratios 0.80–1.25 on this shared machine). No cost is detectable at that
+  resolution; instruction counts were not available (`perf` counters are
+  blocked locally, no valgrind). The wave-0 A/A on Kaggle gives the finer
+  noise floor.
 
 ---
 
