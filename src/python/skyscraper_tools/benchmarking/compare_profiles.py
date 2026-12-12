@@ -245,13 +245,13 @@ LIBRARY_VARIANTS = ("native_fixed", "native_tunable")
 
 
 def _batches(lines):
-    """{size: int32 clue array} from CLI puzzle lines (clues only)."""
+    """{size: uint8 clue array} from CLI puzzle lines (clues only)."""
     import numpy as np
     by_size = {}
     for line in lines:
         values = [int(v) for v in line.strip().strip('"').split()]
         by_size.setdefault(len(values) // 4, []).append(values)
-    return {size: np.array(rows, dtype=np.int32) for size, rows in by_size.items()}
+    return {size: np.array(rows, dtype=np.uint8) for size, rows in by_size.items()}
 
 
 def library_timing(library_dirs, loads, rounds):
