@@ -9,12 +9,13 @@ Every test module belongs to exactly one CI group, selected with --group:
 
 - native: C harnesses that link the real solver sources (solver behaviour)
           and the shared build component definition.
-- interface: the native Python interface (python-interface CI job, which
-          runs them with unittest and needs neither NumPy nor pytest).
+- interface: the native Python interface, the skyscraper_api contract and
+          the skyscraper frontend (python-interface CI job, which runs them
+          with unittest and needs neither NumPy nor pytest).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
 - data:   dataset generation, puzzle bank curation, the binary puzzle
           databases (puzzle_data), website assets and the independent Python
-          solver backends.
+          solver backends (also as skyscraper_api backends).
 
 Modules outside the selected group are not imported at all, so a group's
 job only needs that group's dependencies (e.g. NumPy only for `data`); a
@@ -44,7 +45,8 @@ GROUPS = {
         "test_build_components",
     ),
     "interface": (
-        "test_interface", "test_budgets",
+        "test_interface", "test_budgets", "test_api", "test_backend_registry",
+        "test_native_backend", "test_package_boundaries",
     ),
     "tuning": (
         "test_aggregate_runs",
@@ -64,6 +66,7 @@ GROUPS = {
         "test_dataset_sessions", "test_fill_curated",
         "test_fill_curated_retry", "test_puzzle_data",
         "test_puzzle_data_solver", "test_python_solver_verification",
+        "test_reference_backends",
         "test_size9_verification", "test_unique_puzzle_bank",
         "test_web_assets", "test_z3_backend",
     ),

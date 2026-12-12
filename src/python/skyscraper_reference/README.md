@@ -1,5 +1,13 @@
 # Python reference verification
 
+The Z3 and CP-SAT models are also available as `z3` and `cpsat` backends of
+the `skyscraper` frontend (`backends.py`; see
+[docs/python-api.md](../../../docs/python-api.md)). They use the same models,
+unrandomized, and depend on nothing but `skyscraper_api` and their solver
+packages.
+
+## Verification
+
 Install `requirements.txt`, then run both reference backends explicitly:
 
 ```sh
