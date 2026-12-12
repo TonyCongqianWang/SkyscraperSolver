@@ -55,6 +55,7 @@ t_level_query	select_pruning_method(t_solver_state *puzzle,
 	best.method = -1;
 	best.level = -1;
 	best.line = 0;
+	q.line = 0;
 	q.method = -1;
 	while (++q.method < PRUNE_METHOD_COUNT && best.level < PRIORITY_LEVELS - 1)
 	{

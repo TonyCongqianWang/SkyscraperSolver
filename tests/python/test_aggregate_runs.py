@@ -170,7 +170,11 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(values[NAMES[0]], FLOATS[0][2])
 
 
-LOG_ROWS = [row for row in PARAM_METADATA if param_scale(row) == LOG]
+# The period coefficients: log-scaled, and the only parameters whose legacy
+# sidecars recorded another perturb_scale (the MIN_ENTROPY_SCALE_* threshold
+# multipliers are log-scaled too, but have no history).
+LOG_ROWS = [row for row in PARAM_METADATA
+            if param_scale(row) == LOG and row[0].startswith('PERIOD_COEF_SCALE_')]
 
 
 class LogScaleTests(unittest.TestCase):
