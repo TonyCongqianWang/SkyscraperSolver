@@ -475,12 +475,14 @@ with `--mode` (counts are of swept parameters, frozen ones excluded):
 | `period-matrix` | 5 | Line-scheduling local weight and the propagation/D1 period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
 
-The nine subsections are derived in `param_metadata.py`, alongside the existing
-`effective-depth` group, and cover every strategy parameter exactly once. A subsection
+The nine subsections are the `strategy:<subgroup>` groups of
+[`config/parameters.toml`](../config/parameters.toml) (read through
+`param_metadata.py`), alongside the existing `effective-depth` group, and
+cover every strategy parameter exactly once. A subsection
 sweep holds all other parameters at their current defaults: only the swept
 parameters are sent to the library, as in SPSA, so the others keep its
 compiled values (the `PARAM_METADATA` defaults can differ from them in the
-last digits). It does not automatically inherit winners from another sweep. Apply desired winners before
+last digits: the registry's `tuning_default`, see [parameters.md](parameters.md)). It does not automatically inherit winners from another sweep. Apply desired winners before
 starting a later session. Each mode writes its own uniquely named winner files.
 Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 
@@ -528,8 +530,9 @@ log path. The JSON includes the seed, parameter order, fixed panels, candidate
 scores, selected values, database identities, the evaluation (variant, budgets,
 penalty, build info, work model hash), timeout counts, source hashes, and
 completion/comparison status.
-Winners can be applied with `src/python/skyscraper_tools/tuning/apply_winners.py`; sweeps do not
-change defaults automatically.
+Winners can be applied with `src/python/skyscraper_tools/tuning/apply_winners.py`, which
+updates `config/parameters.toml` and regenerates the C and Python parameter
+code; sweeps do not change defaults automatically.
 
 Several complete runs of one mode from the same start (for example, different
 seeds) can be combined with `src/python/skyscraper_tools/tuning/aggregate_runs.py`, which shrinks
@@ -559,10 +562,12 @@ tuning.
 
 ## Parameter scales and frozen parameters
 
-`param_metadata.py` keeps every bound and default in physical units. The
+The parameter registry, [`config/parameters.toml`](../config/parameters.toml)
+(read through `param_metadata.py`; see [parameters.md](parameters.md)), keeps
+every bound and default in physical units. The
 optimizers work in **tuning coordinates** `u ∈ [0, 1]`, given by `to_unit(name,
-value)` and `from_unit(name, u)` with the scale in `PARAM_SCALES` (unlisted
-parameters are linear):
+value)` and `from_unit(name, u)` with the scale in `PARAM_SCALES` (the
+registry's `scale`; unlisted parameters are linear):
 
 | Scale | `u` |
 |---|---|
@@ -584,7 +589,7 @@ sized for the range overshoots the small ones. The log range is
 0.03`) a factor of about 1.14: the default grid spans factors 1.07 (±0.5) to
 1.67 (±4), and SPSA's ±c probes are ±14 %. The bounds are unchanged.
 
-`FROZEN_PARAMS` lists parameters that sit at a natural bound, within about
+`FROZEN_PARAMS` (`frozen = true` in the registry) lists parameters that sit at a natural bound, within about
 one sweep step of a hard limit, so their perturbations were clipped and wasted:
 
 | Parameter | Default | Bound |
@@ -604,8 +609,10 @@ include_frozen=True)` still gives the earlier membership, which
 `analyze_spsa_runs.py` uses for historical runs without metadata. Tuning a
 frozen parameter explicitly (`coordinate_sweep`, `candidate_values`, or an SPSA
 active set that contains one) raises an error, and `apply_winners.py` skips
-frozen parameters in older winner files with a warning. To tune one again,
-remove it from `FROZEN_PARAMS`.
+frozen parameters in older winner files with a warning. Frozen is tuning
+policy only: the native interface still accepts any value within the bounds.
+To tune one again, remove its `frozen = true` from `config/parameters.toml`
+and run `make generate`.
 
 ## Independent selection-cache periods
 
