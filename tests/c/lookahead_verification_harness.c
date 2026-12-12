@@ -164,12 +164,12 @@ static void test_child_check_modes(void)
     int d;
 
     d = child_bucket();
-    main_mode = main_check_mode(d);
+    main_mode = main_check_mode(&puzzle, d);
     enter_search_child(&puzzle, next_value(4, 2), 0);
     assert(same_check(puzzle.run.cur_node->search_policy.check, main_mode));
     d = child_bucket();
-    request.check_mode = lookahead_check_mode(d);
-    assert(!same_check(request.check_mode, main_check_mode(d)));
+    request.check_mode = lookahead_check_mode(&puzzle, d);
+    assert(!same_check(request.check_mode, main_check_mode(&puzzle, d)));
     assert(enter_probe(&puzzle, &request, &saved));
     assert(same_check(puzzle.run.cur_node->search_policy.check, request.check_mode));
     enter_search_child(&puzzle, next_value(8, 3), 0);

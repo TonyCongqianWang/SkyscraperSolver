@@ -36,22 +36,22 @@ static const size_t	g_period_matrix[][PRUNE_METHOD_COUNT] = {
 ** Negative values act as 0: a negative wait would keep a method due
 ** forever after a run that pruned nothing.
 */
-double	get_period_multiplier(int method, int since)
+double	get_period_multiplier(const t_solver_params *p, int method, int since)
 {
 	double	value;
 
-	value = *(const double *)((const char *)solver_params()
+	value = *(const double *)((const char *)p
 			+ g_period_matrix[method][since]);
 	if (value < 0)
 		return (0);
 	return (value);
 }
 
-double	get_sched_local_weight(void)
+double	get_sched_local_weight(const t_solver_params *p)
 {
 	double	value;
 
-	value = solver_params()->sched_local_weight;
+	value = p->sched_local_weight;
 	if (value < 0)
 		return (0);
 	return (value);

@@ -14,6 +14,7 @@
 #include "math_utils.h"
 #include "params_struct.h"
 #include "params_cache_period.h"
+#include "params_config.h"
 #include <limits.h>
 
 static double	selection_period(t_solver_state *puzzle)
@@ -22,14 +23,14 @@ static double	selection_period(t_solver_state *puzzle)
 	double					raw;
 	int						rem;
 
-	p = solver_params();
+	p = solver_params(puzzle);
 	rem = puzzle->run.cur_node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
 	raw = (double)(puzzle->run.max_entropy - rem) / rem;
 	return ((p->sel_period_coef_sqrt * dsqrt_approx(raw)
 			+ p->sel_period_coef_inv * raw)
-		* get_sel_period_scale(puzzle->run.size));
+		* get_sel_period_scale(p, puzzle->run.size));
 }
 
 static int	bound_period(double period)
@@ -44,13 +45,15 @@ static int	bound_period(double period)
 void	select_node_select_config(t_solver_state *puzzle,
 			t_node_select_config *config)
 {
-	double	period;
-	int		i;
+	const t_solver_params	*p;
+	double					period;
+	int						i;
 
+	p = solver_params(puzzle);
 	config->criterion = SELECT_MAX;
 	period = selection_period(puzzle);
 	i = -1;
 	while (++i < ORDER_REFRESH_COUNT)
 		config->refresh_period[i] = bound_period(period
-				* get_cache_period_scale(puzzle->run.size, i));
+				* get_cache_period_scale(p, puzzle->run.size, i));
 }

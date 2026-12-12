@@ -113,12 +113,12 @@ static void check_sides(int positive, int negative)
 static void set_matrix(double diagonal, double cross)
 {
     double *const cells[PRUNE_METHOD_COUNT][PRUNE_METHOD_COUNT] = {
-        {&params()->period_matrix_constr_constr, &params()->period_matrix_constr_d1,
-         &params()->period_matrix_constr_d3},
-        {&params()->period_matrix_d1_constr, &params()->period_matrix_d1_d1,
-         &params()->period_matrix_d1_d3},
-        {&params()->period_matrix_d3_constr, &params()->period_matrix_d3_d1,
-         &params()->period_matrix_d3_d3}};
+        {&params(&puzzle)->period_matrix_constr_constr, &params(&puzzle)->period_matrix_constr_d1,
+         &params(&puzzle)->period_matrix_constr_d3},
+        {&params(&puzzle)->period_matrix_d1_constr, &params(&puzzle)->period_matrix_d1_d1,
+         &params(&puzzle)->period_matrix_d1_d3},
+        {&params(&puzzle)->period_matrix_d3_constr, &params(&puzzle)->period_matrix_d3_d1,
+         &params(&puzzle)->period_matrix_d3_d3}};
     int t, s;
 
     for (t = 0; t < PRUNE_METHOD_COUNT; ++t)
@@ -136,7 +136,7 @@ static void check_line_schedule(void)
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     node = puzzle.run.cur_node;
-    saved_weight = params()->sched_local_weight;
+    saved_weight = params(&puzzle)->sched_local_weight;
     /* Root: every line is open and every method is due everywhere. */
     compute_line_sched(node, &sched);
     sched.period = 10.0;
@@ -144,11 +144,11 @@ static void check_line_schedule(void)
     for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
         assert(due_lines(node, &sched, method, ALL_LINES) == ALL_LINES);
     /* Potential: global entropy plus 2N * weight * line entropy. */
-    params()->sched_local_weight = 0.0;
+    params(&puzzle)->sched_local_weight = 0.0;
     compute_line_sched(node, &sched);
     for (line = 0; line < 8; ++line)
         assert(sched.potential[line] == node->domain.remaining_entropy);
-    params()->sched_local_weight = 1.0;
+    params(&puzzle)->sched_local_weight = 1.0;
     compute_line_sched(node, &sched);
     potential = sched.potential[0];
     assert(potential > node->domain.remaining_entropy);
@@ -173,7 +173,7 @@ static void check_line_schedule(void)
     assert(due_lines(node, &sched, PRUNE_CONSTR, ALL_LINES) == 0);
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES & ~2u) == 0);
     /* Cross term: D1 also waits period * M[D1][CONSTR] after CONSTR ran. */
-    params()->period_matrix_d1_constr = 0.5;
+    params(&puzzle)->period_matrix_d1_constr = 0.5;
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
     node->sched_marks[PRUNE_CONSTR][1] = sched.potential[1] + 5;
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 2u);
@@ -182,9 +182,9 @@ static void check_line_schedule(void)
     assert(node->sched_marks[PRUNE_D1][1] == sched.potential[1]);
     assert(node->sched_marks[PRUNE_CONSTR][1] == sched.potential[1] + 5);
     /* Back to a plain matrix; later checks set a period of 0. */
-    params()->sched_local_weight = saved_weight;
+    params(&puzzle)->sched_local_weight = saved_weight;
     set_matrix(3.0, 0.25);
-    params()->period_matrix_d3_d3 = 6.0;
+    params(&puzzle)->period_matrix_d3_d3 = 6.0;
     free_solution_storage(&puzzle);
 }
 
@@ -195,8 +195,8 @@ static void save_min_entropy(int b, int *saved)
 
     for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
     {
-        saved[method] = tables()->prune_min_entropy[method][b];
-        tables()->prune_min_entropy[method][b] = 0;
+        saved[method] = tables(&puzzle)->prune_min_entropy[method][b];
+        tables(&puzzle)->prune_min_entropy[method][b] = 0;
     }
 }
 
@@ -205,7 +205,7 @@ static void restore_min_entropy(int b, const int *saved)
     int method;
 
     for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
-        tables()->prune_min_entropy[method][b] = saved[method];
+        tables(&puzzle)->prune_min_entropy[method][b] = saved[method];
 }
 
 /* Any line-support run restarts the propagation clock of its line; a line
@@ -260,9 +260,9 @@ static void check_pruning_before_branch(int depth)
     puzzle.run.cur_node->tree.depth = depth;
     b += puzzle.run.squared_size - puzzle.run.cur_node->domain.num_unset;
     save_min_entropy(b, saved_depth_min);
-    saved_depth_scale = tables()->period_coef_scale[b];
-    saved_depth_unset = tables()->period_coef_unset[b];
-    tables()->period_coef_scale[b] = tables()->period_coef_unset[b] = 0;
+    saved_depth_scale = tables(&puzzle)->period_coef_scale[b];
+    saved_depth_unset = tables(&puzzle)->period_coef_unset[b];
+    tables(&puzzle)->period_coef_scale[b] = tables(&puzzle)->period_coef_unset[b] = 0;
     visited = puzzle.run.nodes_visited;
     count = expected_methods(expected);
     checking_schedule = 1;
@@ -282,8 +282,8 @@ static void check_pruning_before_branch(int depth)
     assert(puzzle.run.nodes_visited == visited);
     checking_schedule = 0;
     restore_min_entropy(b, saved_depth_min);
-    tables()->period_coef_scale[b] = saved_depth_scale;
-    tables()->period_coef_unset[b] = saved_depth_unset;
+    tables(&puzzle)->period_coef_scale[b] = saved_depth_scale;
+    tables(&puzzle)->period_coef_unset[b] = saved_depth_unset;
     free_solution_storage(&puzzle);
 }
 
@@ -299,10 +299,10 @@ static void check_extra_dispatch(void)
     b = puzzle.run.cur_node->tree.depth * DEPTH_STRIDE
         + puzzle.run.squared_size - puzzle.run.cur_node->domain.num_unset;
     save_min_entropy(b, saved_min);
-    saved_scale = tables()->period_coef_scale[b];
-    saved_unset = tables()->period_coef_unset[b];
-    tables()->period_coef_scale[b] = 0;
-    tables()->period_coef_unset[b] = 0;
+    saved_scale = tables(&puzzle)->period_coef_scale[b];
+    saved_unset = tables(&puzzle)->period_coef_unset[b];
+    tables(&puzzle)->period_coef_scale[b] = 0;
+    tables(&puzzle)->period_coef_unset[b] = 0;
     /* D1 has just run everywhere, so the deeper method is next. */
     compute_line_sched(puzzle.run.cur_node, &sched);
     checkpoint_lines(puzzle.run.cur_node, &sched, PRUNE_D1, ALL_LINES);
@@ -313,8 +313,8 @@ static void check_extra_dispatch(void)
     assert(prune_strat_depth_bucket(&puzzle, b) == 1);
     checking_extra = 0;
     restore_min_entropy(b, saved_min);
-    tables()->period_coef_scale[b] = saved_scale;
-    tables()->period_coef_unset[b] = saved_unset;
+    tables(&puzzle)->period_coef_scale[b] = saved_scale;
+    tables(&puzzle)->period_coef_unset[b] = saved_unset;
     assert(positive_calls > 0 && negative_calls == 0);
     assert(!puzzle.run.cur_node->domain.is_invalid);
     assert(puzzle.run.cur_node->lookahead_ctx == NULL);
@@ -335,28 +335,28 @@ static void check_negative_clamped(void)
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     node = puzzle.run.cur_node;
-    saved_weight = params()->sched_local_weight;
-    params()->sched_local_weight = -1.0;
+    saved_weight = params(&puzzle)->sched_local_weight;
+    params(&puzzle)->sched_local_weight = -1.0;
     compute_line_sched(node, &sched);
     assert(sched.potential[0] == node->domain.remaining_entropy);
     /* A no-op run must not leave the method due at the same node. */
     set_matrix(-0.5, -0.5);
     sched.period = 10.0;
-    assert(get_period_multiplier(PRUNE_D1, PRUNE_D1) == 0);
+    assert(get_period_multiplier(params(&puzzle), PRUNE_D1, PRUNE_D1) == 0);
     checkpoint_lines(node, &sched, PRUNE_D1, ALL_LINES);
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
-    params()->sched_local_weight = saved_weight;
+    params(&puzzle)->sched_local_weight = saved_weight;
     set_matrix(3.0, 0.25);
-    params()->period_matrix_d3_d3 = 6.0;
+    params(&puzzle)->period_matrix_d3_d3 = 6.0;
     free_solution_storage(&puzzle);
 }
 
 /* Local bounds of bucket 0 through init_prune_cfg, with no entropy floor. */
 static void constr_cfg(t_prune_routine_cfg *config, double lo, double hi)
 {
-    tables()->constr_local_min_entropy[0] = lo;
-    tables()->constr_local_max_entropy[0] = hi;
-    init_prune_cfg(config, PRUNE_CONSTR, 0, 0);
+    tables(&puzzle)->constr_local_min_entropy[0] = lo;
+    tables(&puzzle)->constr_local_max_entropy[0] = hi;
+    init_prune_cfg(config, puzzle.run.cur_node, PRUNE_CONSTR, 0);
 }
 
 /* Visibility propagation admits a clued line at partial entropy only when
@@ -381,8 +381,8 @@ static void check_constr_lines(void)
     ratio = get_relative_constr_entropy(puzzle.run.cur_node, 0, puzzle.run.size);
     assert(ratio > 0.2 && ratio < 0.8);
     save_min_entropy(0, saved);
-    saved_lo = tables()->constr_local_min_entropy[0];
-    saved_hi = tables()->constr_local_max_entropy[0];
+    saved_lo = tables(&puzzle)->constr_local_min_entropy[0];
+    saved_hi = tables(&puzzle)->constr_local_max_entropy[0];
     constr_cfg(&config, 0.2, 0.8);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 1u);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES & ~1u) == 0);
@@ -390,8 +390,8 @@ static void check_constr_lines(void)
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
     constr_cfg(&config, 0.2, (ratio + 0.2) / 2);
     assert(method_lines(&puzzle, &config, PRUNE_CONSTR, ALL_LINES) == 0);
-    tables()->constr_local_min_entropy[0] = saved_lo;
-    tables()->constr_local_max_entropy[0] = saved_hi;
+    tables(&puzzle)->constr_local_min_entropy[0] = saved_lo;
+    tables(&puzzle)->constr_local_max_entropy[0] = saved_hi;
     restore_min_entropy(0, saved);
     free_solution_storage(&puzzle);
 }
@@ -420,7 +420,7 @@ int main(void)
         puzzle.run.cur_node->tree.lookahead_depth = nesting;
         for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
         {
-            init_prune_cfg(&config, method, nesting, puzzle.run.size);
+            init_prune_cfg(&config, puzzle.run.cur_node, method, puzzle.run.size);
             positive = nesting < MAX_LOOKAHEAD_DEPTH ? expected[nesting][method].positive : 0;
             negative = nesting < MAX_LOOKAHEAD_DEPTH ? expected[nesting][method].negative : 0;
             assert(config.lookahead.depth.positive == positive);

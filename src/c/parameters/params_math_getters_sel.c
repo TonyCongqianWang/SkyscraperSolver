@@ -12,11 +12,9 @@
 
 #include "params_math.h"
 
-double	get_sel_weight_cell_constr_ratio(int size)
+double	get_sel_weight_cell_constr_ratio(const t_solver_params *p,
+		int size)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7)
 		return (p->sel_weight_cell_constr_ratio_le7);
 	if (size == 8)
@@ -24,12 +22,10 @@ double	get_sel_weight_cell_constr_ratio(int size)
 	return (p->sel_weight_cell_constr_ratio_s9);
 }
 
-double	get_sel_power_cell(int size)
+double	get_sel_power_cell(const t_solver_params *p, int size)
 {
-	const t_solver_params	*p;
-	double					u;
+	double	u;
 
-	p = solver_params();
 	if (size <= 7)
 		u = p->sel_power_cell_le7;
 	else if (size == 8)
@@ -39,12 +35,10 @@ double	get_sel_power_cell(int size)
 	return (u * u * u);
 }
 
-double	get_sel_power_constr(int size)
+double	get_sel_power_constr(const t_solver_params *p, int size)
 {
-	const t_solver_params	*p;
-	double					u;
+	double	u;
 
-	p = solver_params();
 	if (size <= 7)
 		u = p->sel_power_constr_le7;
 	else if (size == 8)

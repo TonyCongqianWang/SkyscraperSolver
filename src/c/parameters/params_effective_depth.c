@@ -13,11 +13,8 @@
 #include "params_math.h"
 #include "params_depth_arrays.h"
 
-double	get_num_set_warp(int size, int idx)
+double	get_num_set_warp(const t_solver_params *p, int size, int idx)
 {
-	const t_solver_params	*p;
-
-	p = solver_params();
 	if (size <= 7 && idx == 0)
 		return (p->num_set_warp_0_le7);
 	if (size <= 7 && idx == 1)
@@ -48,39 +45,34 @@ static double	warp_progress(double u, double w0, double w1, double w2)
 	return (w2 + 4.0 * (u - 0.75) * (1.0 - w2));
 }
 
-static int	solver_assigned_cells(int area, int num_unset, int given_count)
-{
-	return (area - num_unset - given_count);
-}
-
+/* Columns count the cells the solver assigned, not the given ones. */
 int	effective_depth_bucket(const t_solver_state *puzzle)
 {
 	const t_node_state	*node;
 	int					assigned;
 
 	node = puzzle->run.cur_node;
-	assigned = solver_assigned_cells(puzzle->run.squared_size,
-			node->domain.num_unset, puzzle->run.given_count);
+	assigned = puzzle->run.squared_size - node->domain.num_unset
+		- puzzle->run.given_count;
 	return (node->tree.depth * DEPTH_STRIDE + assigned);
 }
 
-double	effective_depth(int size, int depth, int num_unset, int given_count)
+/* assigned: the cells the solver assigned (not counting given ones). */
+double	effective_depth(const t_solver_params *p, int size, int depth,
+		int assigned)
 {
-	const t_solver_params	*p;
-	double					d;
-	double					s;
-	double					alpha;
-	int						area;
+	double	d;
+	double	s;
+	double	alpha;
+	int		area;
 
-	p = solver_params();
 	area = size * size;
 	d = warp_progress((double)depth / area,
-			get_depth_warp(size, 0), get_depth_warp(size, 1),
-			get_depth_warp(size, 2));
-	s = warp_progress((double)solver_assigned_cells(area, num_unset,
-				given_count) / area,
-			get_num_set_warp(size, 0), get_num_set_warp(size, 1),
-			get_num_set_warp(size, 2));
+			get_depth_warp(p, size, 0), get_depth_warp(p, size, 1),
+			get_depth_warp(p, size, 2));
+	s = warp_progress((double)assigned / area,
+			get_num_set_warp(p, size, 0), get_num_set_warp(p, size, 1),
+			get_num_set_warp(p, size, 2));
 	alpha = p->effective_depth_c0 + p->effective_depth_cd * d
 		+ p->effective_depth_cs * s + p->effective_depth_cdd * d * d
 		+ p->effective_depth_cds * d * s + p->effective_depth_css * s * s;

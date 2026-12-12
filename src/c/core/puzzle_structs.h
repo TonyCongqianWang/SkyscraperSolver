@@ -16,6 +16,8 @@
 # include "types.h"
 # include "search_stop.h"
 # include "search_timeout.h"
+# include "prune_method.h"
+# include "solver_config.h"
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
@@ -29,22 +31,6 @@
 # define MAX_PENDING_SINGLES 256
 
 typedef struct s_solver_state		t_solver_state;
-
-/*
-** Pruning methods: visibility propagation over scheduled lines, the
-** double-sided lookahead that records branching scores (D1) and a deeper
-** pruning-only lookahead (D3). Precedence follows the enum order. The
-** two counts follow the methods: all of them, and the lookahead methods
-** from D1 on.
-*/
-typedef enum e_prune_method
-{
-	PRUNE_CONSTR,
-	PRUNE_D1,
-	PRUNE_D3,
-	PRUNE_METHOD_COUNT,
-	LOOKAHEAD_METHOD_COUNT = PRUNE_METHOD_COUNT - PRUNE_D1
-}	t_prune_method;
 
 typedef struct s_node_transition
 {
@@ -294,6 +280,7 @@ typedef struct s_puzzle_run
 **   order_stack   reusable order caches (about 4.5 MB); a reset keeps the
 **                 storage and clears only the stack metadata.
 **   line_support  workspace of the exact line support; cleared per puzzle.
+**   config        parameters and prepared tables (solver_config.h); kept.
 **   timeout       search budget and run state; cleared (no budget).
 **   stop          pending stop request; kept, so a stop survives setup.
 */
@@ -302,6 +289,7 @@ typedef struct s_solver_state
 	t_puzzle_run			run;
 	t_node_orders_stack		order_stack;
 	t_line_support			line_support;
+	t_solver_config			config;
 	t_search_timeout		timeout;
 	t_search_stop			stop;
 }		t_solver_state;

@@ -111,11 +111,12 @@ SKY_CORE_SRCS = \
 	src/c/core/tree_search_frame.c \
 	src/c/core/tree_search_transition.c
 
-# Algorithm parameters, their derived depth tables and the lookahead depth
-# configuration.
+# Instance configuration: algorithm parameters, their derived depth tables
+# and the lookahead depth configuration.
 SKY_PARAMETERS_SRCS = \
 	src/c/parameters/lookahead_depth.c \
 	src/c/parameters/params_cache_period_get.c \
+	src/c/parameters/params_config.c \
 	src/c/parameters/params_defaults.c \
 	src/c/parameters/params_depth_arrays.c \
 	src/c/parameters/params_depth_bounds.c \
@@ -150,10 +151,12 @@ SKY_INSTRUMENTATION_SRCS = \
 	src/c/instrumentation/work_instrumentation_names.c
 
 # CLI front end: argument and stdin parsing, printing (results, work
-# counters, search status), the CLI's search budget and owned (malloc)
-# solution storage. Only the CLI and the C test harnesses use it.
+# counters, search status), the CLI's search budget, its instance
+# configuration hook and owned (malloc) solution storage. Only the CLI and
+# the C test harnesses use it.
 SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/argument_parsing.c \
+	src/c/cli/cli_instance_config.c \
 	src/c/cli/print_grid.c \
 	src/c/cli/print_io.c \
 	src/c/cli/print_solver_summary.c \

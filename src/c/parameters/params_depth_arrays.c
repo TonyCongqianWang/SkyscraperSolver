@@ -14,44 +14,38 @@
 #include "params_math.h"
 
 /*
-** Board size the depth tables were prepared for; 0 when the configuration
-** changed since.
-*/
-static int	g_prepared_size;
-
-void	init_depth_arrays(int size, int squared_size)
-{
-	int		b;
-	int		d;
-	int		assigned;
-	double	w[SCHEDULE_KNOT_COUNT];
-
-	d = -1;
-	while (++d <= squared_size)
-	{
-		assigned = -1;
-		while (++assigned <= squared_size)
-		{
-			b = d * DEPTH_STRIDE + assigned;
-			compute_catmull_weights(effective_depth(size, d,
-					squared_size - assigned, 0), w);
-			init_depth_schedules_at(b, w);
-		}
-	}
-	g_prepared_size = size;
-}
-
-/*
 ** Columns count solver assignments, so one table serves every given count
 ** at the same board size.
 */
-void	invalidate_depth_arrays(void)
+void	init_depth_arrays(t_solver_state *puzzle)
 {
-	g_prepared_size = 0;
+	const t_solver_params	*p;
+	int						d;
+	int						assigned;
+	int						area;
+	double					w[SCHEDULE_KNOT_COUNT];
+
+	p = solver_params(puzzle);
+	area = puzzle->run.squared_size;
+	d = -1;
+	while (++d <= area)
+	{
+		assigned = -1;
+		while (++assigned <= area)
+		{
+			compute_catmull_weights(effective_depth(p, puzzle->run.size, d,
+					assigned), w);
+			init_depth_schedules_at(p, &puzzle->config.tables,
+				d * DEPTH_STRIDE + assigned, w);
+		}
+	}
+	puzzle->config.prepared_size = puzzle->run.size;
 }
 
-void	ensure_depth_arrays(int size, int squared_size)
+/* Prepares the tables when the size or the configuration changed. */
+void	ensure_depth_arrays(t_solver_state *puzzle)
 {
-	if (g_prepared_size != size)
-		init_depth_arrays(size, squared_size);
+	solver_config_ensure(&puzzle->config);
+	if (puzzle->config.prepared_size != puzzle->run.size)
+		init_depth_arrays(puzzle);
 }

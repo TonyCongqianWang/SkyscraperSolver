@@ -13,11 +13,15 @@
 #include "work_instrumentation.h"
 #include "node_selection_score.h"
 #include "params_math.h"
+#include "params_config.h"
 
 static void	get_clamped_splits(t_node_state *node, double *s0, double *s1)
 {
-	*s0 = get_lookahead_score_weight_split0(node->solver->run.size);
-	*s1 = get_lookahead_score_weight_split1(node->solver->run.size);
+	const t_solver_params	*p;
+
+	p = solver_params(node->solver);
+	*s0 = get_lookahead_score_weight_split0(p, node->solver->run.size);
+	*s1 = get_lookahead_score_weight_split1(p, node->solver->run.size);
 	if (*s0 < 0.0)
 		*s0 = 0.0;
 	if (*s1 < *s0)
@@ -62,13 +66,16 @@ double	calculate_blended_score(t_node_state *node,
 	double	s1;
 	double	e_pos;
 	double	e_neg;
+	double	weight;
 
 	if (cache->state.lookahead_build_entropy < 0)
 		return (cache->items.meta[idx].cached_br_score);
 	get_clamped_splits(node, &s0, &s1);
 	get_normalized_entropies(node, &cache->items.meta[idx], &e_pos, &e_neg);
 	work_add(WORK_LOOKAHEAD_BLEND, 1);
-	return (get_lookahead_entropy_weight(node->solver->run.size)
+	weight = get_lookahead_entropy_weight(solver_params(node->solver),
+			node->solver->run.size);
+	return (weight
 		* (1.0 - (s0 * e_pos + (1.0 - s1) * e_neg + (s1 - s0) * e_pos
 				* e_neg)) + cache->items.meta[idx].cached_br_score);
 }

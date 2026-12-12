@@ -14,7 +14,7 @@
  * libraries only). Consumers: the Python bindings (ctypes) and the WASM
  * adapter. No variables are exported.
  *
- * ABI v3. All buffers are caller-owned, aligned and nonoverlapping.
+ * ABI v4. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length.
  * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {
@@ -59,7 +59,12 @@ SKY_API const char *sky_build_info(void);
 SKY_API size_t sky_work_count(void);
 SKY_API const char *sky_work_name(size_t index);
 SKY_API uint64_t sky_micro_ticks_per_second(void);
-/* Initialize once before any solve or stop call on this workspace. */
+/* Initialize once before any solve, stop or parameter call on this
+ * workspace. A workspace is one solver instance: it holds its own
+ * parameters (initially the compiled defaults), stop flag and solve state.
+ * Different workspaces may be used from different threads at once; one
+ * workspace must not be used by two calls at once, except for the stop
+ * calls below. */
 SKY_API int sky_workspace_init(void *workspace, size_t bytes);
 /* The pointer must refer to an initialized workspace. These are atomic
  * operations and may be called concurrently with sky_solve_batch. */
@@ -74,11 +79,17 @@ SKY_API int sky_solve_batch(const sky_batch *batch, size_t *processed);
 SKY_API size_t sky_parameter_count(void);
 SKY_API const char *sky_parameter_name(size_t index);
 SKY_API int sky_parameter_integer(size_t index);
-SKY_API double sky_parameter_value(size_t index);
+/* The value in force for one initialized workspace. */
+SKY_API double sky_parameter_value(const void *workspace, size_t index);
 SKY_API double sky_parameter_default(size_t index);
-/* Apply a complete vector atomically; reset separately to compiled defaults. */
-SKY_API int sky_set_parameters(const double *values, size_t count);
-SKY_API int sky_reset_parameters(void);
+/* Validate a complete vector (count, range, integrality): 0 or -1. */
+SKY_API int sky_check_parameters(const double *values, size_t count);
+/* Tunable variants only: apply a complete, valid vector to one workspace
+ * atomically, or reset it to the compiled defaults. Return 0, or -1
+ * without changing anything (always -1 on fixed-parameter variants). */
+SKY_API int sky_set_parameters(void *workspace, const double *values,
+    size_t count);
+SKY_API int sky_reset_parameters(void *workspace);
 
 /* Work variants only. Coefficients are seconds per count in sky_work_name
  * order (count must equal sky_work_count()), then the intercept in seconds.

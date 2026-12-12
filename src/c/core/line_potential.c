@@ -12,6 +12,7 @@
 
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"
+#include "params_config.h"
 #include "bit_ops.h"
 
 int	line_entropy(const t_node_state *node, int line)
@@ -35,8 +36,11 @@ int	line_entropy(const t_node_state *node, int line)
 */
 int	entropy_potential(const t_node_state *node, int entropy)
 {
+	double	weight;
+
+	weight = get_sched_local_weight(solver_params(node->solver));
 	return (node->domain.remaining_entropy
-		+ (int)(2.0 * node->size * get_sched_local_weight() * entropy));
+		+ (int)(2.0 * node->size * weight * entropy));
 }
 
 int	line_potential(const t_node_state *node, int line)

@@ -27,7 +27,7 @@ class Status(IntEnum):
     TIMEOUT = 6
 
 
-ABI_VERSION = 3
+ABI_VERSION = 4
 WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v1")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
@@ -150,6 +150,23 @@ class Workspace:
         storage = _pointer(self._workspace)
         if dll.sky_workspace_init(storage.data, storage.bytes):
             raise RuntimeError("Could not initialize the solver workspace")
+        self._address = storage.data
+        # The configuration this workspace holds; a new one starts at the
+        # compiled defaults.
+        self._applied = library.default_config
+
+    def _configure(self, config):
+        """Make this workspace hold a Solver's configuration (token, vector)."""
+        token, vector = config
+        if self._applied is token:
+            return
+        dll = self._library.dll
+        if self._library.flags & 1:
+            status = (dll.sky_reset_parameters(self._address) if vector is None
+                      else dll.sky_set_parameters(self._address, vector, len(vector)))
+            if status:
+                raise RuntimeError("The library rejected a validated parameter vector")
+        self._applied = token
 
 
 def _input(value, name):
@@ -302,10 +319,11 @@ class _Library:
             ("micro_ticks_per_second", C.c_uint64, ()),
             ("parameter_name", C.c_char_p, (C.c_size_t,)),
             ("parameter_integer", C.c_int, (C.c_size_t,)),
-            ("parameter_value", C.c_double, (C.c_size_t,)),
+            ("parameter_value", C.c_double, (C.c_void_p, C.c_size_t)),
             ("parameter_default", C.c_double, (C.c_size_t,)),
-            ("set_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
-            ("reset_parameters", C.c_int, ()),
+            ("check_parameters", C.c_int, (C.POINTER(C.c_double), C.c_size_t)),
+            ("set_parameters", C.c_int, (C.c_void_p, C.POINTER(C.c_double), C.c_size_t)),
+            ("reset_parameters", C.c_int, (C.c_void_p,)),
             ("workspace_init", C.c_int, (C.c_void_p, C.c_size_t)),
             ("build_info", C.c_char_p, ()),
             ("set_work_model", C.c_int, (C.POINTER(C.c_double), C.c_size_t, C.c_double)),
@@ -334,6 +352,13 @@ class _Library:
             dll.sky_parameter_name(i).decode("ascii"): (i, int if dll.sky_parameter_integer(i) else float)
             for i in range(dll.sky_parameter_count())
         }
+        self.defaults = tuple(dll.sky_parameter_default(i)
+                              for i in range(dll.sky_parameter_count()))
+        self.default_bytes = bytes((C.c_double * len(self.defaults))(*self.defaults))
+        # Token of the compiled-default configuration; any other
+        # configuration gets a fresh token, so a workspace can tell whether
+        # it already holds a Solver's configuration.
+        self.default_config = object()
 
     def request_stop(self, batch=None):
         with self.stop_lock:
@@ -383,6 +408,9 @@ class Solver:
                 _libraries[dll._handle] = _Library(dll)
             self._library = _libraries[dll._handle]
         self._workspace = None
+        # (token, vector): this Solver's parameters, applied to a workspace
+        # before each batch. vector is None for the compiled defaults.
+        self._config = (self._library.default_config, None)
 
     @property
     def work_names(self):
@@ -392,19 +420,36 @@ class Solver:
     def micro_ticks_per_second(self):
         return self._library.dll.sky_micro_ticks_per_second() or None
 
-    def _parameters(self, defaults):
-        lib = self._library
-        function = lib.dll.sky_parameter_default if defaults else lib.dll.sky_parameter_value
-        with lib.solve_lock:
-            return {name: kind(function(i)) for name, (i, kind) in lib.parameters.items()}
+    def _values(self):
+        vector = self._config[1]
+        return self._library.defaults if vector is None else tuple(vector)
+
+    def _parameters(self, values):
+        return {name: kind(values[i]) for name, (i, kind) in self._library.parameters.items()}
 
     def get_parameters(self):
-        return self._parameters(False)
+        """This Solver's parameters (other Solvers keep their own)."""
+        return self._parameters(self._values())
 
     def get_default_parameters(self):
-        return self._parameters(True)
+        return self._parameters(self._library.defaults)
+
+    def _set_values(self, values):
+        lib = self._library
+        vector = (C.c_double * len(values))(*values)
+        if lib.dll.sky_check_parameters(vector, len(vector)):
+            raise ValueError("Parameter value outside its supported range")
+        if bytes(vector) == lib.default_bytes:
+            self._config = (lib.default_config, None)
+        else:
+            self._config = (object(), vector)
 
     def set_parameters(self, values: Mapping):
+        """Change some of this Solver's parameters; all or none are applied.
+
+        A value replaces the current one only when it compares unequal, so
+        0.0 keeps a current -0.0.
+        """
         lib = self._library
         if not lib.flags & 1:
             raise ValueError("This solver variant has fixed parameters")
@@ -422,19 +467,19 @@ class Solver:
             if kind is int and value != int(value):
                 raise ValueError(f"{name} requires an integer")
             overrides[i] = numeric
-        with lib.solve_lock:
-            vector = (C.c_double * len(lib.parameters))(
-                *(lib.dll.sky_parameter_value(i) for i in range(len(lib.parameters))))
-            for i, value in overrides.items():
-                vector[i] = value
-            if lib.dll.sky_set_parameters(vector, len(vector)):
-                raise ValueError("Parameter value outside its supported range")
+        current = list(self._values())
+        for i, value in overrides.items():
+            if current[i] != value:
+                current[i] = value
+        self._set_values(current)
 
     def reset_parameters(self):
+        """Return this Solver to the compiled defaults."""
         lib = self._library
-        with lib.solve_lock:
-            if lib.dll.sky_reset_parameters():
-                raise ValueError("This solver variant has fixed parameters")
+        if not lib.flags & 1:
+            raise ValueError("This solver variant has fixed parameters")
+        self._set_values([value if value == default else default
+                          for value, default in zip(self._values(), lib.defaults)])
 
     @property
     def work_model_sha256(self):
@@ -468,13 +513,12 @@ class Solver:
             lib.work_model_sha256 = None
 
     def build_info(self):
-        """Return the library identity and the configuration currently in force."""
+        """Return the library identity and this Solver's configuration."""
         lib = self._library
+        native = lib.dll.sky_build_info().decode("ascii")
+        parameters = self.get_parameters()
         with lib.solve_lock:
-            native = lib.dll.sky_build_info().decode("ascii")
             sha = lib.work_model_sha256
-            parameters = {name: kind(lib.dll.sky_parameter_value(i))
-                          for name, (i, kind) in lib.parameters.items()}
         info = dict(entry.split("=", 1) for entry in native.split(";"))
         info["abi"] = int(info["abi"])
         flags = lib.flags
@@ -547,6 +591,7 @@ class Solver:
         alignment = C.alignment(C.c_uint64)
         work_bytes = _output(out.work, count * work_width * 8, alignment) if work else None
         micro_bytes = _output(out.micro, count * work_width * 32, alignment) if micro else None
+        config = self._config
         with lib.solve_lock:
             if workspace is None:
                 if self._workspace is None or self._workspace._scratch.nbytes < scratch_size:
@@ -556,6 +601,7 @@ class Solver:
                 raise ValueError("Workspace has the wrong library or insufficient scratch")
             if work_seconds is not None and lib.work_model_sha256 is None:
                 raise ValueError("work_seconds needs a work model; call set_work_model first")
+            workspace._configure(config)
             batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (
                 workspace._workspace, workspace._scratch, clues, givens,
                 results, grid_bytes, work_bytes, micro_bytes, budgets,

@@ -19,6 +19,7 @@ void	set_puzzle_clue(t_solver_state *puzzle, int index, int value);
 void	reset_instance_state(t_solver_state *puzzle);
 /* No given cells until a grid argument is parsed. */
 void	init_given_grid(t_solver_state *puzzle);
+void	init_puzzle_weights(t_solver_state *puzzle, int size);
 /* Bind solution storage and initialize the stop flag before first use. */
 int		init_puzzle_bound(t_solver_state *puzzle, int size);
 

@@ -11,47 +11,58 @@ from it and committed.
 |---|---|---|
 | Structural compile-time constants | `#define`s and `const` tables such as `MAX_SIZE`, `DEPTH_STRIDE` and the probe depths (`g_probe_depths`, `src/c/parameters/lookahead_depth.c`; alternative tables in `tests/c/config`) | Only by recompiling. Not in the registry. |
 | Raw algorithm parameters | `t_solver_params` (`src/c/parameters/params_struct.h`), one member per registry entry | Compiled defaults; tunable builds can replace them between solves. |
-| Prepared tables | `t_depth_tables` (`src/c/parameters/params_depth_arrays.h`): schedules interpolated per (depth, assigned cells) bucket | Derived from the parameters for one board size. |
+| Prepared tables | `t_depth_tables` (`src/c/parameters/solver_config.h`): schedules interpolated per (depth, assigned cells) bucket | Derived from the instance's parameters for one board size. |
 | Execution options | Budgets, solution limits, stop requests and work models: `sky_batch`, `sky_budget`, `sky_set_work_model`, the CLI flags and `SOLVER_*` environment | Per call or per row; the budget is held by the solver instance (`t_search_timeout`, disabled by default). Not parameters. |
 
 ## The configuration in C
 
-- `solver_params()` returns `const t_solver_params *`, the configuration in
-  force. The solver reads parameters only through it, the getters in
-  `src/c/parameters` and the prepared tables. No parameter is a global
-  variable.
+- Each solver instance (`t_solver_state`, the native workspace) holds its
+  configuration in `config` (`t_solver_config`,
+  `src/c/parameters/solver_config.h`): the parameters, their prepared tables
+  and the board size the tables were prepared for. No parameter or table is
+  a global variable.
+- `solver_params(instance)` returns `const t_solver_params *`, the
+  parameters in force for that instance. The solver reads parameters only
+  through it, the getters in `src/c/parameters` (which take that pointer)
+  and the prepared tables.
 - `solver_params_default()` returns the compiled defaults, a private
   `static const` object in the generated `params_defaults.c`.
 - Without `SKY_MUTABLE_PARAMETERS` (the CLI and the `native_fixed` library),
-  `solver_params()` returns that default object. Nothing can change it, and
-  with LTO the compiler sees the values.
+  `solver_params()` ignores the instance and returns that default object.
+  Nothing can change it, and with LTO the compiler sees the values.
 - With `SKY_MUTABLE_PARAMETERS` (`native_tunable`, `work_tunable`,
-  `work_timing_tunable`, and test builds), a private writable copy is in
-  force. `solver_params_set(values)` replaces it as a whole and invalidates
-  the prepared tables.
+  `work_timing_tunable`, and test builds), `solver_params()` returns the
+  instance's own copy. `solver_config_set(&instance->config, values)`
+  replaces it as a whole and marks the instance's tables stale.
 
 ### Lifetime and ownership
 
-- The configuration belongs to the loaded library, or to the CLI process,
-  and lasts as long as it does. Every solve in that process reads it.
-- `sky_set_parameters` and `sky_reset_parameters` copy the values in. The
-  caller's array is not retained.
-- Change the configuration only between solves. A change during a running
-  `sky_solve_batch` is not supported, as before. The Python interface sets
-  parameters under the same per-library lock as its solves.
-- Per-instance configurations are part of Phase 5 (instance ownership and
-  concurrency); see [repository-restructure.md](repository-restructure.md).
+- A zeroed instance means the compiled defaults: `solver_config_ensure`
+  fills them in on first use, and `sky_workspace_init` does so for a native
+  workspace. Puzzle resets keep the configuration.
+- `sky_set_parameters(workspace, ...)` and `sky_reset_parameters(workspace)`
+  copy the values into that workspace only. The caller's array is not
+  retained. `sky_check_parameters` validates a vector without applying it.
+- Change a workspace's configuration only between its solves. Different
+  workspaces may hold different configurations and solve at the same time.
+- In Python each `Solver` owns its parameters. Before a batch it applies
+  them to the workspace the batch uses, unless that workspace already holds
+  them, so `Solver`s of one library never see each other's changes.
+- The CLI's runtime-override overlay (tuning and benchmarking builds) sets
+  the instance's configuration through `cli_configure_instance`; the normal
+  CLI uses the defaults.
 
 ### Prepared tables
 
 - The depth tables are prepared at puzzle initialization
   (`ensure_depth_arrays`) for the puzzle's board size, and only read during
   the solve.
-- They are reused for every later puzzle of the same size, across the rows of
-  a batch and across batches, until the size or the configuration changes.
-  `solver_params_set` invalidates them only when a value changed.
-- They are private to `src/c/parameters`. The solver reads them through
-  `depth_tables()`, which returns a const pointer.
+- They are reused for every later puzzle of the same size on the same
+  instance, across the rows of a batch and across batches, until the size or
+  the configuration changes. `sky_set_parameters` marks them stale only when
+  a value's bytes changed, so reapplying a configuration costs nothing.
+- The solver reads them through `depth_tables(instance)`, which returns a
+  const pointer.
 
 ## The registry
 

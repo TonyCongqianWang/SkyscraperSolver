@@ -329,7 +329,7 @@ class BudgetTests(unittest.TestCase):
                 solver = self.solver(variant)
                 info = solver.build_info()
                 self.assertEqual(info["variant"], variant)
-                self.assertEqual(info["abi"], 3)
+                self.assertEqual(info["abi"], 4)
                 self.assertEqual(info["abi"], solver._library.dll.sky_abi_version())
                 self.assertTrue(info["compiler"])
                 self.assertNotEqual(info["compiler"], "unknown")

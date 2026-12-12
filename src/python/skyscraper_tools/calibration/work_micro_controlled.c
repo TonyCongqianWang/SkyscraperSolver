@@ -7,6 +7,7 @@
 #include "grid_availability.h"
 #include "cell_bounds.h"
 #include "entropy.h"
+#include "params_config.h"
 #include "constraint_checking.h"
 #include "constraint_selection.h"
 #include "grid_manipulation.h"
@@ -445,7 +446,7 @@ static void bench_assignment(int repeats, int round)
     node.domain.num_unset = 49;
     node.domain.is_invalid = 0;
     node.domain.is_complete = 0;
-    node.domain.remaining_entropy = compute_max_entropy(7);
+    node.domain.remaining_entropy = compute_max_entropy(solver_params(&puzzle), 7);
     node.dirty_lines = 0;
     for (i = 0; i < 49; i++)
     {

@@ -229,7 +229,7 @@ class InterfaceTests(unittest.TestCase):
         dll.sky_clear_stop(pointer_a)
         self.assertEqual(run(workspace_a), (1, Status.LIMIT))
 
-    def test_parameters_are_atomic_and_shared_per_variant(self):
+    def test_parameters_are_atomic_and_owned_per_solver(self):
         s = self.solver("work_tunable")
         same = self.solver("work_tunable")
         other = self.solver("work_timing_tunable")
@@ -237,10 +237,10 @@ class InterfaceTests(unittest.TestCase):
         defaults = s.get_default_parameters()
         self.assertEqual(len(defaults), fixed._library.dll.sky_parameter_count())
         self.assertEqual(defaults, fixed.get_parameters())
-        self.addCleanup(s.reset_parameters)
 
-        def solve():
-            result = s.solve(self.clues, givens=self.givens, max_solutions=2, work=True)
+        def solve(solver=s, workspace=None):
+            result = solver.solve(self.clues, givens=self.givens, max_solutions=2,
+                                  work=True, workspace=workspace)
             return signature(result.rows[0]), bytes(result.solution_grids(0)), list(result.work)
 
         before = solve()
@@ -251,24 +251,58 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(changed, (expected, grids, [work[name] for name in s.work_names]))
         self.assertNotEqual(before, changed)
         self.assertEqual(s.get_default_parameters(), defaults)
+        # Another Solver of the same library keeps its own parameters, also
+        # when it solves on the workspace that holds this Solver's.
+        shared = s.make_workspace(2)
+        self.assertEqual(solve(workspace=shared), changed)
+        self.assertEqual(solve(same, shared), before)
+        self.assertEqual(solve(workspace=shared), changed)
         for key, value in CHANGE.items():
-            self.assertEqual(same.get_parameters()[key], value)
+            self.assertEqual(s.get_parameters()[key], value)
+            self.assertEqual(s.build_info()["parameters"][key], value)
+            self.assertEqual(same.get_parameters()[key], defaults[key])
             self.assertEqual(other.get_parameters()[key], defaults[key])
         for name, value in (("PERIOD_COEF_SCALE_P00", float("nan")),
                             ("PRUNE_MIN_ENTROPY_CONSTR_P25", 10.1),
                             ("PERIOD_COEF_SCALE_P25", 13_000),
                             ("UNKNOWN", 0)):
             with self.assertRaises((ValueError, KeyError)):
-                same.set_parameters({"PERIOD_COEF_SCALE_P00": 7000, name: value})
+                s.set_parameters({"PERIOD_COEF_SCALE_P00": 7000, name: value})
             self.assertEqual(solve(), changed)
         same.set_parameters(CHANGE)
-        self.assertEqual(solve(), changed)
+        self.assertEqual(solve(same), changed)
         with self.assertRaises(ValueError):
             fixed.set_parameters(CHANGE)
         with self.assertRaises(ValueError):
             fixed.reset_parameters()
-        same.reset_parameters()
+        s.reset_parameters()
+        self.assertEqual(s.get_parameters(), defaults)
         self.assertEqual(solve(), before)
+        self.assertEqual(solve(same), changed)
+
+    def test_c_abi_parameters_are_workspace_local(self):
+        s = self.solver("native_tunable")
+        dll = s._library.dll
+        a, b = s.make_workspace(), s.make_workspace()
+        count = dll.sky_parameter_count()
+        index = s._library.parameters["PERIOD_COEF_SCALE_P00"][0]
+        values = (C.c_double * count)(*(dll.sky_parameter_default(i) for i in range(count)))
+        self.assertEqual(dll.sky_check_parameters(values, count), 0)
+        self.assertEqual(dll.sky_check_parameters(values, count - 1), -1)
+        values[index] = 7000
+        self.assertEqual(dll.sky_set_parameters(a._address, values, count), 0)
+        self.assertEqual(dll.sky_parameter_value(a._address, index), 7000)
+        self.assertEqual(dll.sky_parameter_value(b._address, index),
+                         dll.sky_parameter_default(index))
+        values[index] = float("nan")
+        self.assertEqual(dll.sky_check_parameters(values, count), -1)
+        self.assertEqual(dll.sky_set_parameters(a._address, values, count), -1)
+        self.assertEqual(dll.sky_parameter_value(a._address, index), 7000)
+        self.assertEqual(dll.sky_reset_parameters(a._address), 0)
+        self.assertEqual(dll.sky_parameter_value(a._address, index),
+                         dll.sky_parameter_default(index))
+        fixed = self.solver()._library.dll
+        self.assertEqual(fixed.sky_reset_parameters(self.solver().make_workspace()._address), -1)
 
     def test_defaults_come_from_the_registry_and_frozen_values_stay_settable(self):
         from skyscraper_native.param_metadata import COMPILED_DEFAULTS, FROZEN_PARAMS

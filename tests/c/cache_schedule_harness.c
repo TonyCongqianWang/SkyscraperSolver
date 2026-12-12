@@ -17,10 +17,14 @@
 static t_solver_state puzzle;
 static t_node_select_config config;
 
+/* A fresh puzzle on the same instance configuration, which the tests
+ * write before calling this. */
 static void reset(void)
 {
+    t_solver_config kept = puzzle.config;
     int i;
     memset(&puzzle, 0, sizeof(puzzle));
+    puzzle.config = kept;
     memset(&config, 0, sizeof(config));
     init_puzzle(&puzzle, 4, 1);
     config.criterion = SELECT_MAX;
@@ -138,9 +142,9 @@ static void test_dirty_score_update_preserves_parent_cache(void)
 static void test_period_scales_are_size_specific(void)
 {
     t_node_select_config other;
-    double *controls[] = {&params()->sel_period_scale_le7, &params()->sel_compact_period_le7,
-        &params()->sel_rescore_period_le7, &params()->sel_blend_period_le7, &params()->sel_sort_period_le7,
-        &params()->sel_period_scale_s8, &params()->sel_sort_period_s9};
+    double *controls[] = {&params(&puzzle)->sel_period_scale_le7, &params(&puzzle)->sel_compact_period_le7,
+        &params(&puzzle)->sel_rescore_period_le7, &params(&puzzle)->sel_blend_period_le7, &params(&puzzle)->sel_sort_period_le7,
+        &params(&puzzle)->sel_period_scale_s8, &params(&puzzle)->sel_sort_period_s9};
     double saved[7];
     int i;
 
@@ -150,23 +154,23 @@ static void test_period_scales_are_size_specific(void)
         saved[i] = *controls[i];
         *controls[i] = 1;
     }
-    params()->sel_period_scale_s8 = 2.5;
-    params()->sel_sort_period_s9 = 4.5;
+    params(&puzzle)->sel_period_scale_s8 = 2.5;
+    params(&puzzle)->sel_sort_period_s9 = 4.5;
     reset();
     puzzle.run.cur_node->domain.remaining_entropy = puzzle.run.max_entropy / 2;
     select_node_select_config(&puzzle, &config);
-    params()->sel_period_scale_le7 = 2;
-    params()->sel_sort_period_le7 = 3;
+    params(&puzzle)->sel_period_scale_le7 = 2;
+    params(&puzzle)->sel_sort_period_le7 = 3;
     select_node_select_config(&puzzle, &other);
     assert(other.refresh_period[ORDER_COMPACT] >= 2 * config.refresh_period[ORDER_COMPACT]);
     assert(other.refresh_period[ORDER_SORT] >= 3 * other.refresh_period[ORDER_COMPACT]);
     assert(other.refresh_period[ORDER_SORT] < 3 * other.refresh_period[ORDER_COMPACT] + 3);
     assert(other.refresh_period[ORDER_BLEND] == other.refresh_period[ORDER_COMPACT]);
-    assert(get_sel_period_scale(8) == 2.5);
-    assert(get_cache_period_scale(9, ORDER_SORT) == 4.5);
+    assert(get_sel_period_scale(params(&puzzle), 8) == 2.5);
+    assert(get_cache_period_scale(params(&puzzle), 9, ORDER_SORT) == 4.5);
     puzzle.run.cur_node->domain.remaining_entropy = 1;
-    params()->sel_period_scale_le7 = 16;
-    params()->sel_sort_period_le7 = 16;
+    params(&puzzle)->sel_period_scale_le7 = 16;
+    params(&puzzle)->sel_sort_period_le7 = 16;
     select_node_select_config(&puzzle, &other);
     assert(other.refresh_period[ORDER_COMPACT] == INT_MAX);
     assert(other.refresh_period[ORDER_SORT] == INT_MAX);
@@ -177,22 +181,22 @@ static void test_period_scales_are_size_specific(void)
 
 static void test_solution_counts_with_independent_reuse(void)
 {
-    double *scales[] = {&params()->sel_compact_period_le7, &params()->sel_rescore_period_le7,
-        &params()->sel_blend_period_le7, &params()->sel_sort_period_le7};
+    double *scales[] = {&params(&puzzle)->sel_compact_period_le7, &params(&puzzle)->sel_rescore_period_le7,
+        &params(&puzzle)->sel_blend_period_le7, &params(&puzzle)->sel_sort_period_le7};
     int trial;
     int i;
     for (trial = 0; trial < 4; trial++)
     {
         memset(&puzzle, 0, sizeof(puzzle));
         init_puzzle(&puzzle, 4, 0);
-        params()->sel_period_scale_le7 = trial == 0 ? 0 : 16;
+        params(&puzzle)->sel_period_scale_le7 = trial == 0 ? 0 : 16;
         for (i = 0; i < ORDER_REFRESH_COUNT; i++)
             *scales[i] = trial < 2 ? 1 : 16;
         if (trial == 2)
-            params()->sel_rescore_period_le7 = 0;
+            params(&puzzle)->sel_rescore_period_le7 = 0;
         if (trial == 3)
         {
-            params()->sel_compact_period_le7 = 0;
+            params(&puzzle)->sel_compact_period_le7 = 0;
         }
         solve_puzzle(&puzzle, -1);
         assert(puzzle.run.solutions_found == 576);
@@ -200,7 +204,7 @@ static void test_solution_counts_with_independent_reuse(void)
     }
     for (i = 0; i < ORDER_REFRESH_COUNT; i++)
         *scales[i] = 1;
-    params()->sel_period_scale_le7 = 1;
+    params(&puzzle)->sel_period_scale_le7 = 1;
 }
 
 static void test_probe_record_uses_scan_index_with_fallback(void)

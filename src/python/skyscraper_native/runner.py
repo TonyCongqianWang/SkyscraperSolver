@@ -209,19 +209,16 @@ class _StopSignal:
 
 
 class _WorkerState:
-    """One solver plus its cached parameters; shared by both backends."""
+    """One solver and its workspace; shared by both backends."""
 
-    def __init__(self, index, variant, library_dir, stop, shared=False):
+    def __init__(self, index, variant, library_dir, stop):
         self.index = index
-        # shared: the library may also be used by other Solvers in this process.
-        self.shared = shared
         self.solver = Solver(variant, library_dir=library_dir)
         self.stop = stop
         self.lock = threading.Lock()
         self.token = None
         self.run_id = None
-        self.parameters = None  # last applied full set; None = library state at load
-        # Puzzle size whose depth-schedule tables the library holds, or None
+        # Puzzle size whose depth-schedule tables the workspace holds, or None
         # after loading and after any parameter or work-model change. The
         # first solve of another size rebuilds them inside setup_ns.
         self.warm_size = None
@@ -269,14 +266,13 @@ class _WorkerState:
         raise ValueError(f"Unknown runner message {kind!r}")
 
     def apply_parameters(self, values):
-        current = self.solver.get_parameters() if self.shared else self.parameters
-        if values == current:
+        # The Solver owns its parameters, so no other Solver can change them.
+        if values == self.solver.get_parameters():
             return ("ok", False)
         try:
             self.solver.set_parameters(values)
         except (KeyError, TypeError, ValueError) as error:
             return ("rejected", error)
-        self.parameters = dict(values)
         self.warm_size = None
         self.stats["parameter_updates"] += 1
         return ("ok", True)
@@ -607,7 +603,7 @@ class _LocalBackend:
     """workers=0: one in-process solver driven by the same message handler."""
 
     def __init__(self, variant, library_dir, stop):
-        self.state = _WorkerState(0, variant, library_dir, stop, shared=True)
+        self.state = _WorkerState(0, variant, library_dir, stop)
         self.processes = []
 
     def ready(self):

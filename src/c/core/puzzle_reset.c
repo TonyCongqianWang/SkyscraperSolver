@@ -11,6 +11,10 @@
 /* ************************************************************************** */
 
 #include "puzzle_init.h"
+#include "entropy.h"
+#include "params_math.h"
+#include "params_config.h"
+#include "node_selection_score.h"
 #include <string.h>
 
 /*
@@ -38,4 +42,18 @@ void	init_given_grid(t_solver_state *puzzle)
 	idx = 0;
 	while (idx < MAX_CELL_COUNT)
 		puzzle->run.given_grid[idx++] = 0;
+}
+
+/* A zeroed instance gets the compiled defaults before the first read. */
+void	init_puzzle_weights(t_solver_state *puzzle, int size)
+{
+	const t_solver_params	*p;
+
+	solver_config_ensure(&puzzle->config);
+	p = solver_params(puzzle);
+	puzzle->run.selection_lut = make_selection_lut(size,
+			get_sel_power_cell(p, size), get_sel_power_constr(p, size),
+			get_sel_weight_cell_constr_ratio(p, size));
+	puzzle->run.constr_max_entropy = size * get_log2_scaled(size)
+		* get_weight_constr(p, size) / ENTROPY_SCALE;
 }

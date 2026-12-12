@@ -6,6 +6,7 @@
 #include "rule_checking.h"
 #include "fixed_cells.h"
 #include "search_timeout.h"
+#include "params_config.h"
 #include "search_timeout_work.h"
 #include "work_instrumentation.h"
 #include <math.h>
@@ -15,7 +16,7 @@
 # include <windows.h>
 #endif
 
-#define SKY_ABI_VERSION 3
+#define SKY_ABI_VERSION 4
 #define SKY_STRING(x) #x
 #define SKY_XSTRING(x) SKY_STRING(x)
 #ifndef SKY_VARIANT
@@ -184,6 +185,9 @@ int sky_workspace_init(void *workspace, size_t bytes)
     if (!buffer_ok(buffer, 1, sizeof(*puzzle), _Alignof(t_solver_state), 0))
         return -1;
     search_stop_init(&puzzle->stop);
+    /* The buffer may hold anything: start from the compiled defaults. */
+    puzzle->config.ready = 0;
+    solver_config_ensure(&puzzle->config);
     return 0;
 }
 

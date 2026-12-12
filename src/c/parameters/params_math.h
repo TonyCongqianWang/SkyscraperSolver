@@ -15,19 +15,19 @@
 
 # include "params_struct.h"
 
-/* Size-indexed accessors of the configuration in force (solver_params). */
-double	get_weight_cell_constr_ratio(int size);
-double	get_weight_total_scale(int size);
-double	get_sel_weight_cell_constr_ratio(int size);
-double	get_sel_power_cell(int size);
-double	get_sel_power_constr(int size);
-double	get_lookahead_score_weight_split0(int size);
-double	get_lookahead_score_weight_split1(int size);
-double	get_lookahead_entropy_weight(int size);
-double	get_depth_warp(int size, int idx);
+/* Size-indexed accessors of a configuration (solver_params). */
+double	get_weight_cell_constr_ratio(const t_solver_params *p, int size);
+double	get_weight_total_scale(const t_solver_params *p, int size);
+double	get_sel_weight_cell_constr_ratio(const t_solver_params *p, int size);
+double	get_sel_power_cell(const t_solver_params *p, int size);
+double	get_sel_power_constr(const t_solver_params *p, int size);
+double	get_lookahead_score_weight_split0(const t_solver_params *p, int size);
+double	get_lookahead_score_weight_split1(const t_solver_params *p, int size);
+double	get_lookahead_entropy_weight(const t_solver_params *p, int size);
+double	get_depth_warp(const t_solver_params *p, int size, int idx);
 
-double	get_num_set_warp(int size, int idx);
-double	effective_depth(int size, int depth, int num_unset,
-			int given_count);
+double	get_num_set_warp(const t_solver_params *p, int size, int idx);
+double	effective_depth(const t_solver_params *p, int size, int depth,
+			int assigned);
 
 #endif

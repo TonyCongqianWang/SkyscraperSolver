@@ -31,6 +31,7 @@
 #include "bit_ops.h"
 #include "node_selection_eval.h"
 #include "entropy.h"
+#include "params_config.h"
 #include "push_dirty_constraints.h"
 #include "solution_storage.h"
 #include "fixed_cells.h"
@@ -85,11 +86,11 @@ static void ref_decrement_constr(t_node_state *s, int cell, int val)
     int col, row, ncol, nrow;
 
     col = s->solver->run.grid_constr_map[cell][0];
-    s->domain.remaining_entropy -= entropy_delta_constr(
+    s->domain.remaining_entropy -= entropy_delta_constr(solver_params(s->solver),
         g_ref_lines[col][val - 1], s->size);
     ncol = --(g_ref_lines[col][val - 1]);
     row = s->solver->run.grid_constr_map[cell][1];
-    s->domain.remaining_entropy -= entropy_delta_constr(
+    s->domain.remaining_entropy -= entropy_delta_constr(solver_params(s->solver),
         g_ref_lines[row][val - 1], s->size);
     nrow = --(g_ref_lines[row][val - 1]);
     if (ncol == 0 || nrow == 0)
@@ -121,7 +122,7 @@ static void ref_set_invalid(t_node_state *s, int cell, int val)
         s->domain.is_invalid = 1;
     if (is_valid_value(s, cell, val))
     {
-        s->domain.remaining_entropy -= entropy_delta_cell(
+        s->domain.remaining_entropy -= entropy_delta_cell(solver_params(s->solver),
             g_ref_cells[cell], s->size);
         s->domain.valid_val_bmps[cell] &= ~(1 << (val - 1));
         ref_update_bounds(s, cell);

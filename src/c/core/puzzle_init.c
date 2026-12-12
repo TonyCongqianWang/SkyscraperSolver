@@ -26,9 +26,9 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
 	t_node_state	*node;
 
-	ensure_depth_arrays(size, puzzle->run.squared_size);
+	ensure_depth_arrays(puzzle);
 	node = puzzle->run.cur_node;
-	puzzle->run.max_entropy = compute_max_entropy(size);
+	puzzle->run.max_entropy = compute_max_entropy(solver_params(puzzle), size);
 	init_entropy_deltas(puzzle, size);
 	node->domain.remaining_entropy = puzzle->run.max_entropy;
 }
@@ -54,12 +54,8 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	puzzle->run.size = size;
 	puzzle->run.squared_size = size * size;
 	init_given_grid(puzzle);
-	puzzle->run.selection_lut = make_selection_lut(size,
-			get_sel_power_cell(size), get_sel_power_constr(size),
-			get_sel_weight_cell_constr_ratio(size));
+	init_puzzle_weights(puzzle, size);
 	init_cell_distance_order(puzzle, size);
-	puzzle->run.constr_max_entropy = size * get_log2_scaled(size)
-		* get_weight_constr(size) / ENTROPY_SCALE;
 	puzzle->run.nodes_visited = 0;
 	puzzle->run.main_nodes_visited = 0;
 	puzzle->run.prune_runs_count = 0;

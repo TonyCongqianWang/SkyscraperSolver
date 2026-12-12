@@ -13,17 +13,18 @@
 #include "entropy.h"
 #include "bit_ops.h"
 #include "work_instrumentation.h"
+#include "params_config.h"
 
-int	entropy_delta_cell(int old_count, int size)
+int	entropy_delta_cell(const t_solver_params *p, int old_count, int size)
 {
 	return ((get_log2_scaled(old_count) - get_log2_scaled(old_count - 1))
-		* get_weight_cell(size) / ENTROPY_SCALE);
+		* get_weight_cell(p, size) / ENTROPY_SCALE);
 }
 
-int	entropy_delta_constr(int old_count, int size)
+int	entropy_delta_constr(const t_solver_params *p, int old_count, int size)
 {
 	return ((get_log2_scaled(old_count) - get_log2_scaled(old_count - 1))
-		* get_weight_constr(size) / ENTROPY_SCALE);
+		* get_weight_constr(p, size) / ENTROPY_SCALE);
 }
 
 /*
@@ -33,8 +34,10 @@ int	entropy_delta_constr(int old_count, int size)
 */
 void	init_entropy_deltas(t_solver_state *puzzle, int size)
 {
-	int	count;
+	const t_solver_params	*p;
+	int						count;
 
+	p = solver_params(puzzle);
 	puzzle->run.cell_entropy_cum[0] = 0;
 	puzzle->run.constr_entropy_cum[0] = 0;
 	count = 1;
@@ -42,27 +45,29 @@ void	init_entropy_deltas(t_solver_state *puzzle, int size)
 	{
 		puzzle->run.cell_entropy_cum[count]
 			= puzzle->run.cell_entropy_cum[count - 1]
-			+ entropy_delta_cell(count, size);
+			+ entropy_delta_cell(p, count, size);
 		puzzle->run.constr_entropy_cum[count]
 			= puzzle->run.constr_entropy_cum[count - 1]
-			+ entropy_delta_constr(count, size);
+			+ entropy_delta_constr(p, count, size);
 		count++;
 	}
 }
 
 int	compute_constr_entropy(t_node_state *node, int idx, int size)
 {
-	int	entropy;
-	int	v;
-	int	pos_count;
+	const t_solver_params	*p;
+	int						entropy;
+	int						v;
+	int						pos_count;
 
+	p = solver_params(node->solver);
 	entropy = 0;
 	v = 0;
 	while (v < size)
 	{
 		pos_count = bit_count(node->domain.constrs.positions[idx][v]);
 		entropy += get_log2_scaled(pos_count)
-			* get_weight_constr(size) / ENTROPY_SCALE;
+			* get_weight_constr(p, size) / ENTROPY_SCALE;
 		v++;
 	}
 	return (entropy);

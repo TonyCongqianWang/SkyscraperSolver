@@ -18,7 +18,7 @@
 void	set_main_search_check_mode(t_node_state *node, int bucket)
 {
 	if (node->tree.lookahead_depth == 0)
-		node->search_policy.check = main_check_mode(bucket);
+		node->search_policy.check = main_check_mode(node->solver, bucket);
 }
 
 int	prune_current_step(t_solver_state *puzzle)
