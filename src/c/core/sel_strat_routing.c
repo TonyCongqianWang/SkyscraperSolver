@@ -23,13 +23,13 @@ static double	selection_period(t_solver_state *puzzle)
 	int						rem;
 
 	p = solver_params();
-	rem = puzzle->cur_node->domain.remaining_entropy;
+	rem = puzzle->run.cur_node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
-	raw = (double)(puzzle->max_entropy - rem) / rem;
+	raw = (double)(puzzle->run.max_entropy - rem) / rem;
 	return ((p->sel_period_coef_sqrt * dsqrt_approx(raw)
 			+ p->sel_period_coef_inv * raw)
-		* get_sel_period_scale(puzzle->size));
+		* get_sel_period_scale(puzzle->run.size));
 }
 
 static int	bound_period(double period)
@@ -52,5 +52,5 @@ void	select_node_select_config(t_solver_state *puzzle,
 	i = -1;
 	while (++i < ORDER_REFRESH_COUNT)
 		config->refresh_period[i] = bound_period(period
-				* get_cache_period_scale(puzzle->size, i));
+				* get_cache_period_scale(puzzle->run.size, i));
 }

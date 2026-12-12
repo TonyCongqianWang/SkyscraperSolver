@@ -22,7 +22,7 @@ int	line_entropy(const t_node_state *node, int line)
 	entropy = 0;
 	digit = -1;
 	while (++digit < node->size)
-		entropy += node->solver->constr_entropy_cum[
+		entropy += node->solver->run.constr_entropy_cum[
 			bit_count(node->domain.constrs.positions[line][digit])];
 	return (entropy);
 }

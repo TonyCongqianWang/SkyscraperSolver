@@ -60,15 +60,15 @@ void	collect_cache_entries(t_solver_state *puzzle, t_node_order *cache,
 	t_node_state	*state;
 
 	(void)config;
-	state = puzzle->cur_node;
+	state = puzzle->run.cur_node;
 	cache->items.count = 0;
 	i = 0;
-	while (i < puzzle->squared_size)
+	while (i < puzzle->run.squared_size)
 	{
 		work_add(WORK_CACHE_BUILD_CELL_SCAN, 1);
-		c = puzzle->cell_distance_order[i];
+		c = puzzle->run.cell_distance_order[i];
 		if (!is_cell_fixed(state, c))
-			collect_cell_entries(state, cache, c, puzzle->size);
+			collect_cell_entries(state, cache, c, puzzle->run.size);
 		i++;
 	}
 }

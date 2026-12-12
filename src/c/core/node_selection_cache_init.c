@@ -43,7 +43,7 @@ void	rebuild_cache_if_stale(t_solver_state *puzzle,
 {
 	t_node_order	*cache;
 
-	cache = puzzle->cur_node->order_cache;
+	cache = puzzle->run.cur_node->order_cache;
 	if (cache->state.refresh_entropy[ORDER_COMPACT] < 0)
 		build_node_order(puzzle, config);
 	else

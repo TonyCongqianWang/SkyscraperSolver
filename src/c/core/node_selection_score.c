@@ -16,8 +16,8 @@
 
 static void	get_clamped_splits(t_node_state *node, double *s0, double *s1)
 {
-	*s0 = get_lookahead_score_weight_split0(node->solver->size);
-	*s1 = get_lookahead_score_weight_split1(node->solver->size);
+	*s0 = get_lookahead_score_weight_split0(node->solver->run.size);
+	*s1 = get_lookahead_score_weight_split1(node->solver->run.size);
 	if (*s0 < 0.0)
 		*s0 = 0.0;
 	if (*s1 < *s0)
@@ -31,7 +31,7 @@ static void	get_normalized_entropies(t_node_state *node,
 {
 	double	max_e;
 
-	max_e = (double)node->solver->max_entropy;
+	max_e = (double)node->solver->run.max_entropy;
 	if (max_e <= 0.0)
 	{
 		*e_pos = 0.0;
@@ -68,7 +68,7 @@ double	calculate_blended_score(t_node_state *node,
 	get_clamped_splits(node, &s0, &s1);
 	get_normalized_entropies(node, &cache->items.meta[idx], &e_pos, &e_neg);
 	work_add(WORK_LOOKAHEAD_BLEND, 1);
-	return (get_lookahead_entropy_weight(node->solver->size)
+	return (get_lookahead_entropy_weight(node->solver->run.size)
 		* (1.0 - (s0 * e_pos + (1.0 - s1) * e_neg + (s1 - s0) * e_pos
 				* e_neg)) + cache->items.meta[idx].cached_br_score);
 }

@@ -10,6 +10,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 static t_solver_state g_puzzle;
 
@@ -53,31 +54,56 @@ static void test_one_cell_scores(void)
     init_node_transition(&tr);
     tr.cell_idx = 0;
     tr.cell_val = 1;
-    score_transition_strat(g_puzzle.cur_node, &tr);
+    score_transition_strat(g_puzzle.run.cur_node, &tr);
     assert(isfinite(tr.score));
-    cache = g_puzzle.cur_node->order_cache;
+    cache = g_puzzle.run.cur_node->order_cache;
     cache->items.meta[0].drop_pos = -1;
     cache->items.meta[0].drop_neg = -1;
     cache->items.meta[0].cached_br_score = tr.score;
     cache->state.lookahead_build_entropy = 0;
-    assert(isfinite(calculate_blended_score(g_puzzle.cur_node, cache, 0)));
+    assert(isfinite(calculate_blended_score(g_puzzle.run.cur_node, cache, 0)));
     free_solution_storage(&g_puzzle);
 }
 
 static void test_storage_overflow(void)
 {
     assert(!init_solution_storage(&g_puzzle, MAX_SOL_COUNT));
-    assert(g_puzzle.solutions == NULL);
+    assert(g_puzzle.run.solutions == NULL);
     assert(init_solution_storage(&g_puzzle, 0));
-    assert(g_puzzle.solutions == &g_puzzle.sol_node_storage);
+    assert(g_puzzle.run.solutions == &g_puzzle.run.sol_node_storage);
 }
 
-/* reset_instance_state clears every byte before stop, so any member added
- * after it would silently survive between puzzles. */
-static void test_stop_is_last_member(void)
+static int all_zero(const void *data, size_t bytes)
 {
-    assert(sizeof(t_solver_state) - offsetof(t_solver_state, stop)
-           - sizeof(t_search_stop) < _Alignof(t_solver_state));
+    const unsigned char *b = data;
+
+    for (size_t i = 0; i < bytes; ++i)
+        if (b[i])
+            return 0;
+    return 1;
+}
+
+/* Each lifetime group is reset by its own rule, whatever the layout. */
+static void test_reset_by_lifetime(void)
+{
+    memset(&g_puzzle.run, 0x5a, sizeof(g_puzzle.run));
+    memset(&g_puzzle.line_support, 0x5a, sizeof(g_puzzle.line_support));
+    memset(&g_puzzle.timeout, 0x5a, sizeof(g_puzzle.timeout));
+    g_puzzle.order_stack.top_idx = 7;
+    g_puzzle.order_stack.built_top = 5;
+    g_puzzle.order_stack.orders[3].items.count = 42;
+    search_stop_init(&g_puzzle.stop);
+    search_request_stop(&g_puzzle.stop);
+    reset_instance_state(&g_puzzle);
+    assert(all_zero(&g_puzzle.run, sizeof(g_puzzle.run)));
+    assert(all_zero(&g_puzzle.line_support, sizeof(g_puzzle.line_support)));
+    assert(all_zero(&g_puzzle.timeout, sizeof(g_puzzle.timeout)));
+    assert(g_puzzle.order_stack.top_idx == 0);
+    assert(g_puzzle.order_stack.built_top == 0);
+    assert(g_puzzle.order_stack.orders[3].items.count == 42);
+    assert(search_stop_requested(&g_puzzle.stop));
+    search_clear_stop(&g_puzzle.stop);
+    g_puzzle.order_stack.orders[3].items.count = 0;
 }
 
 static void test_solver_owned_stop(void)
@@ -91,16 +117,16 @@ static void test_solver_owned_stop(void)
     assert(search_stop_requested(&g_puzzle.stop));
     assert(!search_stop_requested(&other_stop));
 
-    assert(bind_solution_storage(&g_puzzle, 1, &g_puzzle.sol_node_storage,
-                                 sizeof(g_puzzle.sol_node_storage)));
+    assert(bind_solution_storage(&g_puzzle, 1, &g_puzzle.run.sol_node_storage,
+                                 sizeof(g_puzzle.run.sol_node_storage)));
     assert(init_puzzle_bound(&g_puzzle, 4));
     assert(solve_puzzle(&g_puzzle, -1) == 0);
     assert(search_timeout_stopped(&g_puzzle.timeout));
 
     reset_instance_state(&g_puzzle);
     search_clear_stop(&g_puzzle.stop);
-    assert(bind_solution_storage(&g_puzzle, 1, &g_puzzle.sol_node_storage,
-                                 sizeof(g_puzzle.sol_node_storage)));
+    assert(bind_solution_storage(&g_puzzle, 1, &g_puzzle.run.sol_node_storage,
+                                 sizeof(g_puzzle.run.sol_node_storage)));
     assert(init_puzzle_bound(&g_puzzle, 4));
     assert(solve_puzzle(&g_puzzle, -1) == 1);
     assert(!search_timeout_stopped(&g_puzzle.timeout));
@@ -120,7 +146,7 @@ int main(void)
     test_line_support_boundaries();
     test_one_cell_scores();
     test_storage_overflow();
-    test_stop_is_last_member();
+    test_reset_by_lifetime();
     test_solver_owned_stop();
     return (0);
 }

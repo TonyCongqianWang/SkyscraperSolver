@@ -35,15 +35,16 @@ void	init_entropy_deltas(t_solver_state *puzzle, int size)
 {
 	int	count;
 
-	puzzle->cell_entropy_cum[0] = 0;
-	puzzle->constr_entropy_cum[0] = 0;
+	puzzle->run.cell_entropy_cum[0] = 0;
+	puzzle->run.constr_entropy_cum[0] = 0;
 	count = 1;
 	while (count <= MAX_SIZE)
 	{
-		puzzle->cell_entropy_cum[count] = puzzle->cell_entropy_cum[count - 1]
+		puzzle->run.cell_entropy_cum[count]
+			= puzzle->run.cell_entropy_cum[count - 1]
 			+ entropy_delta_cell(count, size);
-		puzzle->constr_entropy_cum[count]
-			= puzzle->constr_entropy_cum[count - 1]
+		puzzle->run.constr_entropy_cum[count]
+			= puzzle->run.constr_entropy_cum[count - 1]
 			+ entropy_delta_constr(count, size);
 		count++;
 	}
@@ -73,7 +74,7 @@ double	get_relative_constr_entropy(t_node_state *node, int idx, int size)
 
 	work_add(WORK_REL_ENTROPY_VALUE, size);
 	current_entropy = compute_constr_entropy(node, idx, size);
-	if (node->solver->constr_max_entropy <= 0)
+	if (node->solver->run.constr_max_entropy <= 0)
 		return (0.0);
-	return ((double)current_entropy / node->solver->constr_max_entropy);
+	return ((double)current_entropy / node->solver->run.constr_max_entropy);
 }

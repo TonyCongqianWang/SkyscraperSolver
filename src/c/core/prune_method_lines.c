@@ -28,11 +28,11 @@ static unsigned int	constr_lines(t_solver_state *puzzle,
 
 	lines = 0;
 	line = -1;
-	while (++line < 2 * puzzle->size)
+	while (++line < 2 * puzzle->run.size)
 	{
-		pair = &puzzle->constraint_pairs[line];
+		pair = &puzzle->run.constraint_pairs[line];
 		if ((open & (1u << line)) && (pair->fwd_val || pair->bwd_val)
-			&& check_ratios(puzzle, line, puzzle->size, &cfg->constr))
+			&& check_ratios(puzzle, line, puzzle->run.size, &cfg->constr))
 			lines |= 1u << line;
 	}
 	return (lines);
@@ -42,8 +42,8 @@ static unsigned int	lookahead_lines(t_solver_state *puzzle,
 						const t_prune_routine_cfg *cfg, unsigned int open)
 {
 	if (solution_limit_reached(puzzle)
-		|| puzzle->cur_node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH
-		|| get_enabled_passes(puzzle->cur_node, &cfg->lookahead)
+		|| puzzle->run.cur_node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH
+		|| get_enabled_passes(puzzle->run.cur_node, &cfg->lookahead)
 		== LOOKAHEAD_NONE)
 		return (0);
 	return (open);
@@ -58,7 +58,7 @@ unsigned int	method_lines(t_solver_state *puzzle,
 					const t_prune_routine_cfg *cfg, int method,
 					unsigned int open)
 {
-	if (puzzle->cur_node->domain.remaining_entropy < cfg->min_entropy)
+	if (puzzle->run.cur_node->domain.remaining_entropy < cfg->min_entropy)
 		return (0);
 	if (method == PRUNE_CONSTR)
 		return (constr_lines(puzzle, cfg, open));

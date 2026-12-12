@@ -251,7 +251,11 @@ typedef struct s_line_support
 	t_u64			target;
 }	t_line_support;
 
-typedef struct s_solver_state
+/*
+** Per-puzzle state of one solve. reset_instance_state clears it before each
+** puzzle; init_puzzle and the argument parser then fill it.
+*/
+typedef struct s_puzzle_run
 {
 	int						size;
 	int						squared_size;
@@ -274,7 +278,6 @@ typedef struct s_solver_state
 	t_node_state			*solutions;
 	int						solutions_owned;
 	t_constraint_bounds		constr_bounds;
-	t_node_orders_stack		order_stack;
 	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
@@ -283,10 +286,23 @@ typedef struct s_solver_state
 	t_selection_lut			selection_lut;
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
+}		t_puzzle_run;
+
+/*
+** One solver instance (the native workspace), grouped by lifetime:
+**   run           per puzzle; cleared by reset_instance_state.
+**   order_stack   reusable order caches (about 4.5 MB); a reset keeps the
+**                 storage and clears only the stack metadata.
+**   line_support  workspace of the exact line support; cleared per puzzle.
+**   timeout       search budget and run state; cleared (no budget).
+**   stop          pending stop request; kept, so a stop survives setup.
+*/
+typedef struct s_solver_state
+{
+	t_puzzle_run			run;
+	t_node_orders_stack		order_stack;
 	t_line_support			line_support;
-	/* Budget and run state of the solve; all zero means no budget. */
 	t_search_timeout		timeout;
-	/* Must stay last: reset_instance_state clears all bytes before it. */
 	t_search_stop			stop;
 }		t_solver_state;
 

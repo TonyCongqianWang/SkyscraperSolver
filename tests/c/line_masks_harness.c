@@ -84,11 +84,11 @@ static void ref_decrement_constr(t_node_state *s, int cell, int val)
 {
     int col, row, ncol, nrow;
 
-    col = s->solver->grid_constr_map[cell][0];
+    col = s->solver->run.grid_constr_map[cell][0];
     s->domain.remaining_entropy -= entropy_delta_constr(
         g_ref_lines[col][val - 1], s->size);
     ncol = --(g_ref_lines[col][val - 1]);
-    row = s->solver->grid_constr_map[cell][1];
+    row = s->solver->run.grid_constr_map[cell][1];
     s->domain.remaining_entropy -= entropy_delta_constr(
         g_ref_lines[row][val - 1], s->size);
     nrow = --(g_ref_lines[row][val - 1]);
@@ -187,7 +187,7 @@ static void compare_bounds(int size, int step)
     short lb, ub;
     int cell, from, found;
 
-    g_puzzle.cur_node = &g_new;
+    g_puzzle.run.cur_node = &g_new;
     for (cell = 0; cell < size * size; cell++)
     {
         get_cell_bounds(&g_new, cell, &lb, &ub);
@@ -204,7 +204,7 @@ static void compare_bounds(int size, int step)
                 fail("next valid value", size, step);
         }
     }
-    g_puzzle.cur_node = &g_puzzle.node_stack[0];
+    g_puzzle.run.cur_node = &g_puzzle.run.node_stack[0];
 }
 
 static void compare_counts(int size, int step)
@@ -218,9 +218,9 @@ static void compare_counts(int size, int step)
             fail("cell counts", size, step);
         for (d = 1; d <= size; d++)
             if (get_col_num_valids(&g_new, cell, d)
-                    != g_ref_lines[g_puzzle.grid_constr_map[cell][0]][d - 1]
+                    != g_ref_lines[g_puzzle.run.grid_constr_map[cell][0]][d - 1]
                 || get_row_num_valids(&g_new, cell, d)
-                    != g_ref_lines[g_puzzle.grid_constr_map[cell][1]][d - 1])
+                    != g_ref_lines[g_puzzle.run.grid_constr_map[cell][1]][d - 1])
                 fail("line counts", size, step);
     }
     for (line = 0; line < 2 * size; line++)
@@ -342,12 +342,12 @@ static void run_sequence(int size, int ops)
 
     for (line = 0; line < 2 * size; line++)
     {
-        g_puzzle.constraint_pairs[line].fwd_val = (int)(next_rand() % 2);
-        g_puzzle.constraint_pairs[line].bwd_val = (int)(next_rand() % 2);
+        g_puzzle.run.constraint_pairs[line].fwd_val = (int)(next_rand() % 2);
+        g_puzzle.run.constraint_pairs[line].bwd_val = (int)(next_rand() % 2);
     }
-    g_ref = g_puzzle.node_stack[0];
+    g_ref = g_puzzle.run.node_stack[0];
     memset(g_ref_vals, 0, sizeof(g_ref_vals));
-    g_new = g_puzzle.node_stack[0];
+    g_new = g_puzzle.run.node_stack[0];
     for (cell = 0; cell < size * size; cell++)
     {
         ref_update_bounds(&g_ref, cell);

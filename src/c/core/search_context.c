@@ -37,7 +37,7 @@ void	leave_lookahead(t_node_state *node, const t_search_scope *saved)
 void	leave_probe(t_solver_state *puzzle, const t_node_state *saved)
 {
 	work_add(WORK_NODE_COPY, 1);
-	*puzzle->cur_node = *saved;
+	*puzzle->run.cur_node = *saved;
 	sync_cache_stacks(puzzle);
 }
 
@@ -53,6 +53,6 @@ void	init_root_search_policy(t_node_state *node)
 	node->search_policy.check = g_check_constr;
 	node->search_policy.branch.cache_refresh = CACHE_REFRESH_STALE;
 	node->search_policy.branch.eligibility = CANDIDATES_VALID;
-	node->search_policy.limits.max_solutions = node->solver->max_solutions;
+	node->search_policy.limits.max_solutions = node->solver->run.max_solutions;
 	set_search_bounds(node, node->size * node->size, 0);
 }

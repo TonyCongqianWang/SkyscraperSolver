@@ -28,7 +28,7 @@ int	get_col_num_valids(t_node_state *state, int cell_idx, int val)
 {
 	int		constr_idx;
 
-	constr_idx = state->solver->grid_constr_map[cell_idx][0];
+	constr_idx = state->solver->run.grid_constr_map[cell_idx][0];
 	return (bit_count(state->domain.constrs.positions[constr_idx][val - 1]));
 }
 
@@ -36,7 +36,7 @@ int	get_row_num_valids(t_node_state *state, int cell_idx, int val)
 {
 	int		constr_idx;
 
-	constr_idx = state->solver->grid_constr_map[cell_idx][1];
+	constr_idx = state->solver->run.grid_constr_map[cell_idx][1];
 	return (bit_count(state->domain.constrs.positions[constr_idx][val - 1]));
 }
 

@@ -45,7 +45,7 @@ int	init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
 	t_sol_count	max_solutions;
 	char		clues[4 * MAX_SIZE];
 
-	puzzle->solutions = (0);
+	puzzle->run.solutions = (0);
 	if (!parse_max_solution(max_sol, &max_solutions))
 		return (0);
 	size = puzzle_text_clues(str, clues);
@@ -62,5 +62,5 @@ int	init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
 
 int	set_puzzle_grid_to_str_vals(t_solver_state *puzzle, char *str)
 {
-	return (puzzle_text_grid(str, puzzle->size, puzzle->given_grid));
+	return (puzzle_text_grid(str, puzzle->run.size, puzzle->run.given_grid));
 }

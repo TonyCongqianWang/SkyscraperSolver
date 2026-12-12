@@ -111,9 +111,9 @@ static int clue_check(const int *dom, int n, const int *clues)
     t_constraint_pair *pair;
     int i;
 
-    pair = &g_puzzle.constraint_pairs[0];
-    g_puzzle.size = n;
-    g_puzzle.cur_node = &g_node;
+    pair = &g_puzzle.run.constraint_pairs[0];
+    g_puzzle.run.size = n;
+    g_puzzle.run.cur_node = &g_node;
     g_node.size = n;
     pair->fwd_val = clues[0];
     pair->bwd_val = clues[1];

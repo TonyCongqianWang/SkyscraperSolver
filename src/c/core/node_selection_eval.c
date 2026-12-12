@@ -21,8 +21,8 @@ int	set_next_valid_val(t_solver_state *puzzle, t_node_transition *next)
 	int	mask;
 	int	from;
 
-	mask = puzzle->cur_node->domain.valid_val_bmps[next->cell_idx]
-		& ((1 << puzzle->size) - 1);
+	mask = puzzle->run.cur_node->domain.valid_val_bmps[next->cell_idx]
+		& ((1 << puzzle->run.size) - 1);
 	from = next->cell_val;
 	if (from > 1)
 		mask &= ~((1 << (from - 1)) - 1);

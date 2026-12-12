@@ -15,12 +15,6 @@
 # include <windows.h>
 #endif
 
-/* reset_instance_state clears every byte before stop; nothing may follow it
- * except tail padding. Mirrored at runtime in robustness_harness.c. */
-_Static_assert(sizeof(t_solver_state) - offsetof(t_solver_state, stop)
-    - sizeof(t_search_stop) < _Alignof(t_solver_state),
-    "t_search_stop stop must be the last member of t_solver_state");
-
 #define SKY_ABI_VERSION 3
 #define SKY_STRING(x) #x
 #define SKY_XSTRING(x) SKY_STRING(x)
@@ -271,7 +265,7 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
     for (i = 0; i < 4 * n; ++i)
         set_puzzle_clue(p, (int)i, clues[i]);
     if (givens)
-        memcpy(p->given_grid, givens, n * n);
+        memcpy(p->run.given_grid, givens, n * n);
     return !check_rule_violations(p);
 }
 
@@ -326,7 +320,7 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
 static uint32_t row_status(const t_solver_state *p)
 {
     int expired = search_timeout_expired(&p->timeout);
-    if (search_timeout_failed(&p->timeout) || p->search_failed)
+    if (search_timeout_failed(&p->timeout) || p->run.search_failed)
         return SKY_ERROR;
     if (search_timeout_cancelled(&p->timeout)
         || (search_timeout_tripped(&p->timeout)
@@ -350,7 +344,7 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
     if (!row_budget(b, row, &budget) || !initialize(p, b, row))
     {
         r->status = SKY_INVALID;
-        p->solutions = NULL;
+        p->run.solutions = NULL;
         return;
     }
     search_timeout_set_budget(&p->timeout, &budget);
@@ -374,17 +368,17 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
     if (work_micro_clock_failed())
         r->status = SKY_ERROR;
 #endif
-    r->solutions_found = p->solutions_found;
-    r->nodes = p->nodes_visited;
-    r->main_nodes = p->main_nodes_visited;
-    r->stored = p->max_solutions == 0 && p->solutions_found > 0
-        ? 1 : p->solutions_found;
+    r->solutions_found = p->run.solutions_found;
+    r->nodes = p->run.nodes_visited;
+    r->main_nodes = p->run.main_nodes_visited;
+    r->stored = p->run.max_solutions == 0 && p->run.solutions_found > 0
+        ? 1 : p->run.solutions_found;
     if (b->grids.data)
         for (i = 0; i < r->stored; ++i)
             copy_grid((uint8_t *)b->grids.data + row * grid_stride
-                + i * p->squared_size, &p->solutions[i], p->squared_size);
+                + i * p->run.squared_size, &p->run.solutions[i], p->run.squared_size);
     snapshot(b, row);
-    p->solutions = NULL;
+    p->run.solutions = NULL;
 }
 
 int sky_solve_batch(const sky_batch *b, size_t *processed)

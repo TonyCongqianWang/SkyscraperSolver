@@ -46,17 +46,17 @@ static void check_order(int size)
     int previous = (size + 1) * (size + 1) + 1;
     int score;
 
-    puzzle.squared_size = size * size;
+    puzzle.run.squared_size = size * size;
     init_cell_distance_order(&puzzle, size);
     for (i = 0; i < size * size; i++)
     {
-        idx = puzzle.cell_distance_order[i];
+        idx = puzzle.run.cell_distance_order[i];
         assert(idx >= 0 && idx < size * size && !seen[idx]);
         seen[idx] = 1;
         score = get_cell_dist_val(idx, size);
         assert(score <= previous);
         if (i > 0 && score == previous)
-            assert(idx > puzzle.cell_distance_order[i - 1]);
+            assert(idx > puzzle.run.cell_distance_order[i - 1]);
         previous = score;
     }
 }

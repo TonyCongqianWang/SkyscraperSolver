@@ -32,10 +32,10 @@ void	sync_cache_stacks(t_solver_state *puzzle)
 	int				top;
 	t_node_order	*stack;
 
-	if (puzzle->cur_node->order_cache)
+	if (puzzle->run.cur_node->order_cache)
 	{
 		stack = &puzzle->order_stack.orders[0];
-		idx = puzzle->cur_node->order_cache - stack;
+		idx = puzzle->run.cur_node->order_cache - stack;
 		puzzle->order_stack.top_idx = idx;
 		top = puzzle->order_stack.built_top;
 		if (top > idx)

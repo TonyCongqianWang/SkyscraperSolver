@@ -58,9 +58,9 @@ int	effective_depth_bucket(const t_solver_state *puzzle)
 	const t_node_state	*node;
 	int					assigned;
 
-	node = puzzle->cur_node;
-	assigned = solver_assigned_cells(puzzle->squared_size,
-			node->domain.num_unset, puzzle->given_count);
+	node = puzzle->run.cur_node;
+	assigned = solver_assigned_cells(puzzle->run.squared_size,
+			node->domain.num_unset, puzzle->run.given_count);
 	return (node->tree.depth * DEPTH_STRIDE + assigned);
 }
 

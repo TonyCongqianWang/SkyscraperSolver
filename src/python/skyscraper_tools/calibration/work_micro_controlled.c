@@ -115,17 +115,17 @@ static void micro_update(t_grid_op op, int cell, int val)
 static void prepare(int size)
 {
     int i, j;
-    puzzle.size = size;
-    puzzle.squared_size = size * size;
+    puzzle.run.size = size;
+    puzzle.run.squared_size = size * size;
     init_entropy_deltas(&puzzle, size);
     node.solver = &puzzle;
     node.size = size;
     node.order_cache = &puzzle.order_stack.orders[0];
-    puzzle.cur_node = &node;
+    puzzle.run.cur_node = &node;
     puzzle.order_stack.top_idx = 1;
     for (i = 0; i < size * size; i++)
     {
-        puzzle.cell_distance_order[i] = i;
+        puzzle.run.cell_distance_order[i] = i;
         node.domain.valid_val_bmps[i] = (1 << size) - 1;
         unfix_cell(&node, i);
     }
@@ -289,11 +289,11 @@ static void bench_constraint_affine(int repeats, int round)
 {
     int n, i;
     double start;
-    t_constraint_pair *pair = &puzzle.constraint_pairs[0];
+    t_constraint_pair *pair = &puzzle.run.constraint_pairs[0];
 
     for (n = 0; n <= 9; n += 3)
     {
-        puzzle.size = n;
+        puzzle.run.size = n;
         node.size = n;
         pair->fwd_val = n > 0 ? n : 1;
         pair->bwd_val = 0;
@@ -449,18 +449,18 @@ static void bench_assignment(int repeats, int round)
     node.dirty_lines = 0;
     for (i = 0; i < 49; i++)
     {
-        puzzle.grid_constr_map[i][0] = i % 7;
-        puzzle.grid_constr_map[i][1] = 7 + i / 7;
+        puzzle.run.grid_constr_map[i][0] = i % 7;
+        puzzle.run.grid_constr_map[i][1] = 7 + i / 7;
     }
     for (i = 0; i < 14; i++)
     {
-        puzzle.constraint_pairs[i].fwd_val = 0;
-        puzzle.constraint_pairs[i].bwd_val = 0;
+        puzzle.run.constraint_pairs[i].fwd_val = 0;
+        puzzle.run.constraint_pairs[i].bwd_val = 0;
         for (j = 0; j < 7; j++)
             node.domain.constrs.positions[i][j] = 0x7f;
     }
-    puzzle.constraint_pairs[0].fwd_val = 1;
-    puzzle.constraint_pairs[7].fwd_val = 1;
+    puzzle.run.constraint_pairs[0].fwd_val = 1;
+    puzzle.run.constraint_pairs[7].fwd_val = 1;
     assignment_clean = node;
 
     batches = (repeats + ASSIGNMENT_BATCH - 1) / ASSIGNMENT_BATCH;
@@ -518,12 +518,12 @@ static void bench_constraint_subtasks(int repeats, int round)
         sink += (unsigned long long)scan.mub;
     }
     emit_individual("constraint_check_unset_cell", round, repeats, start);
-    puzzle.grid_constr_map[0][0] = 0;
-    puzzle.grid_constr_map[0][1] = 1;
-    puzzle.constraint_pairs[0].fwd_val = 1;
-    puzzle.constraint_pairs[0].bwd_val = 0;
-    puzzle.constraint_pairs[1].fwd_val = 0;
-    puzzle.constraint_pairs[1].bwd_val = 0;
+    puzzle.run.grid_constr_map[0][0] = 0;
+    puzzle.run.grid_constr_map[0][1] = 1;
+    puzzle.run.constraint_pairs[0].fwd_val = 1;
+    puzzle.run.constraint_pairs[0].bwd_val = 0;
+    puzzle.run.constraint_pairs[1].fwd_val = 0;
+    puzzle.run.constraint_pairs[1].bwd_val = 0;
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -721,7 +721,7 @@ static void bench_extra_counters(int repeats, int round)
     double start;
     unsigned long long before;
     t_node_order *cache = &puzzle.order_stack.orders[0];
-    t_lookahead_ctx *ctx = &puzzle.lookahead_stack[0];
+    t_lookahead_ctx *ctx = &puzzle.run.lookahead_stack[0];
     t_node_transition next;
 
     prepare(7);
@@ -792,7 +792,7 @@ static void bench_extra_counters(int repeats, int round)
                      (unsigned long long)repeats);
     emit_individual("base_score", round, repeats, start);
 
-    puzzle.constr_max_entropy = 100;
+    puzzle.run.constr_max_entropy = 100;
     before = work_get(WORK_REL_ENTROPY_VALUE);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
@@ -809,9 +809,9 @@ static void bench_extra_counters(int repeats, int round)
     for (i = 0; i < repeats; i++)
     {
         /* The same full-node copy performed by enter_search_child(). */
-        puzzle.node_stack[1] = puzzle.node_stack[0];
-        barrier(&puzzle.node_stack[1]);
-        sink += (unsigned long long)puzzle.node_stack[1].size;
+        puzzle.run.node_stack[1] = puzzle.run.node_stack[0];
+        barrier(&puzzle.run.node_stack[1]);
+        sink += (unsigned long long)puzzle.run.node_stack[1].size;
     }
     /* This copy is a real operation, but not the wrapper that increments
      * WORK_NODE_COPY; count the executed copies explicitly via loop size.
@@ -824,9 +824,9 @@ static void bench_extra_counters(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        puzzle.sol_node_storage = node;
-        barrier(&puzzle.sol_node_storage);
-        sink += (unsigned long long)puzzle.sol_node_storage.size;
+        puzzle.run.sol_node_storage = node;
+        barrier(&puzzle.run.sol_node_storage);
+        sink += (unsigned long long)puzzle.run.sol_node_storage.size;
     }
     check_work_units("solution_copy_is_not_instrumented_here",
                      WORK_SOLUTION_COPY, before, 0);
@@ -840,7 +840,7 @@ static void bench_extra_counters(int repeats, int round)
     cache->items.meta[0].drop_pos = 30;
     cache->items.meta[0].drop_neg = 70;
     node.domain.remaining_entropy = 100;
-    puzzle.max_entropy = 1000;
+    puzzle.run.max_entropy = 1000;
     before = work_get(WORK_LOOKAHEAD_BLEND);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
@@ -857,8 +857,8 @@ static void bench_extra_counters(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        puzzle.provisional_solution = 1;
-        puzzle.solutions_found = 1;
+        puzzle.run.provisional_solution = 1;
+        puzzle.run.solutions_found = 1;
         rollback_provisional_solution(&puzzle);
         barrier(&puzzle);
     }
@@ -873,8 +873,8 @@ static void bench_extra_counters(int repeats, int round)
     prepare(7);
     for (i = 0; i < 49; i++)
     {
-        puzzle.grid_constr_map[i][0] = i % 7;
-        puzzle.grid_constr_map[i][1] = 7 + i / 7;
+        puzzle.run.grid_constr_map[i][0] = i % 7;
+        puzzle.run.grid_constr_map[i][1] = 7 + i / 7;
     }
     for (i = 0; i < 14; i++)
         for (j = 0; j < 7; j++)

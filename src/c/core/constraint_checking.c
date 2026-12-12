@@ -89,21 +89,21 @@ int	check_line_clues(t_solver_state *puzzle, int line)
 	int						i;
 	int						span;
 
-	pair = &puzzle->constraint_pairs[line];
+	pair = &puzzle->run.constraint_pairs[line];
 	if (pair->fwd_val == 0 && pair->bwd_val == 0)
 		return (1);
 	i = -1;
-	while (++i < puzzle->size)
+	while (++i < puzzle->run.size)
 	{
-		span = bit_span(puzzle->cur_node->domain.valid_val_bmps[
+		span = bit_span(puzzle->run.cur_node->domain.valid_val_bmps[
 				pair->grid_indeces[i]]);
 		if (span == 0)
-			span = 0x10 | puzzle->size;
+			span = 0x10 | puzzle->run.size;
 		fwd[i] = (unsigned char)span;
-		bwd[puzzle->size - 1 - i] = (unsigned char)span;
+		bwd[puzzle->run.size - 1 - i] = (unsigned char)span;
 	}
-	if (pair->fwd_val && !scan_clue(fwd, puzzle->size, pair->fwd_val))
+	if (pair->fwd_val && !scan_clue(fwd, puzzle->run.size, pair->fwd_val))
 		return (0);
 	return (pair->bwd_val == 0
-		|| scan_clue(bwd, puzzle->size, pair->bwd_val));
+		|| scan_clue(bwd, puzzle->run.size, pair->bwd_val));
 }

@@ -56,14 +56,14 @@ static void check_grid(const t_node_state *node)
 static void fill_latin(void)
 {
     int i;
-    for (i = 0; i < puzzle.squared_size; ++i)
+    for (i = 0; i < puzzle.run.squared_size; ++i)
     {
-        int value = (i / puzzle.size + i % puzzle.size) % puzzle.size + 1;
-        if (get_cell_value(puzzle.cur_node, i) == 0)
+        int value = (i / puzzle.run.size + i % puzzle.run.size) % puzzle.run.size + 1;
+        if (get_cell_value(puzzle.run.cur_node, i) == 0)
             set_cell_val(&puzzle, i, value);
-        assert(get_cell_value(puzzle.cur_node, i) == value);
+        assert(get_cell_value(puzzle.run.cur_node, i) == value);
     }
-    check_grid(puzzle.cur_node);
+    check_grid(puzzle.run.cur_node);
 }
 
 static void test_forced_completion(int negative)
@@ -74,7 +74,7 @@ static void test_forced_completion(int negative)
     t_sol_info aggregate, rest;
 
     reset(2, 3);
-    saved = *puzzle.cur_node;
+    saved = *puzzle.run.cur_node;
     transition.next = next_value(0, 1);
     transition.is_neg = negative;
     if (negative)
@@ -83,20 +83,20 @@ static void test_forced_completion(int negative)
         probe = probe_assumption(&puzzle, transition.next, 1, g_check_constr);
     assert(probe.status == DIVE_PASS);
     assert(probe.outcome.solutions_registered == 1 && probe.outcome.exhausted);
-    assert(puzzle.solutions_found == 1 && !puzzle.provisional_solution);
-    assert(memcmp(&saved, puzzle.cur_node, sizeof(saved)) == 0);
-    check_grid(&puzzle.solutions[0]);
-    assert(puzzle.solutions[0].tree.depth == 1);
-    assert(puzzle.solutions[0].tree.unbounded_depth == 0);
+    assert(puzzle.run.solutions_found == 1 && !puzzle.run.provisional_solution);
+    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
+    check_grid(&puzzle.run.solutions[0]);
+    assert(puzzle.run.solutions[0].tree.depth == 1);
+    assert(puzzle.run.solutions[0].tree.unbounded_depth == 0);
     init_sol_info(&aggregate, 1, 0);
     consume_child_result(&puzzle, &transition, &probe.outcome, &aggregate);
     assert(aggregate.solutions_registered == 1);
     rest = tree_search(&puzzle);
     assert(rest.solutions_registered == 1 && rest.exhausted);
-    assert(puzzle.solutions_found == 2);
-    check_grid(&puzzle.solutions[1]);
-    assert(memcmp(puzzle.solutions[0].domain.valid_val_bmps,
-                  puzzle.solutions[1].domain.valid_val_bmps,
+    assert(puzzle.run.solutions_found == 2);
+    check_grid(&puzzle.run.solutions[1]);
+    assert(memcmp(puzzle.run.solutions[0].domain.valid_val_bmps,
+                  puzzle.run.solutions[1].domain.valid_val_bmps,
                   4 * sizeof(short)) != 0);
     free_solution_storage(&puzzle);
 }
@@ -108,18 +108,18 @@ static void test_disallowed_and_provisional_leaf(void)
     for (limit = 0; limit <= 2; ++limit)
     {
         reset(4, limit);
-        puzzle.cur_node->tree.depth = 3;
-        puzzle.cur_node->tree.unbounded_depth = 0;
-        puzzle.cur_node->tree.lookahead_depth = 2;
+        puzzle.run.cur_node->tree.depth = 3;
+        puzzle.run.cur_node->tree.unbounded_depth = 0;
+        puzzle.run.cur_node->tree.lookahead_depth = 2;
         fill_latin();
         result = handle_leaf_node(&puzzle);
         assert(!result.exhausted);
         assert(result.solutions_registered == (limit == 1));
-        assert(puzzle.solutions_found == (t_sol_count)(limit == 1));
-        assert(puzzle.provisional_solution == (limit == 1));
+        assert(puzzle.run.solutions_found == (t_sol_count)(limit == 1));
+        assert(puzzle.run.provisional_solution == (limit == 1));
         rollback_provisional_solution(&puzzle);
         rollback_provisional_solution(&puzzle);
-        assert(puzzle.solutions_found == 0 && !puzzle.provisional_solution);
+        assert(puzzle.run.solutions_found == 0 && !puzzle.run.provisional_solution);
         free_solution_storage(&puzzle);
     }
 }
@@ -129,24 +129,24 @@ static void test_unbounded_prefix(void)
     t_probe_request request;
     t_node_state saved;
     reset(4, 0);
-    assert(puzzle.cur_node->tree.unbounded_depth == 0);
+    assert(puzzle.run.cur_node->tree.unbounded_depth == 0);
     enter_search_child(&puzzle, next_value(0, 1), 0);
-    assert(puzzle.cur_node->tree.depth == 1);
-    assert(puzzle.cur_node->tree.unbounded_depth == 1);
+    assert(puzzle.run.cur_node->tree.depth == 1);
+    assert(puzzle.run.cur_node->tree.unbounded_depth == 1);
     request.next = next_value(1, 2);
     request.depth = 3;
     request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
-    assert(puzzle.cur_node->tree.depth == 2);
-    assert(puzzle.cur_node->tree.unbounded_depth == 1);
+    assert(puzzle.run.cur_node->tree.depth == 2);
+    assert(puzzle.run.cur_node->tree.unbounded_depth == 1);
     enter_search_child(&puzzle, next_value(2, 3), 0);
-    assert(puzzle.cur_node->tree.depth == 3);
-    assert(puzzle.cur_node->tree.unbounded_depth == 1);
+    assert(puzzle.run.cur_node->tree.depth == 3);
+    assert(puzzle.run.cur_node->tree.unbounded_depth == 1);
     leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
-    assert(memcmp(&saved, puzzle.cur_node, sizeof(saved)) == 0);
+    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
     leave_search_child(&puzzle);
-    assert(puzzle.cur_node->tree.unbounded_depth == 0);
+    assert(puzzle.run.cur_node->tree.unbounded_depth == 0);
     free_solution_storage(&puzzle);
 }
 
@@ -158,20 +158,20 @@ static void test_automatic_rollback_on_resume(void)
     t_node_count visited;
 
     reset(4, 1);
-    before = *puzzle.cur_node;
+    before = *puzzle.run.cur_node;
     probe = probe_assumption(&puzzle, next_value(0, 1), 16, g_check_constr);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
-    assert(puzzle.solutions_found == 1 && puzzle.provisional_solution);
-    assert(memcmp(&before, puzzle.cur_node, sizeof(before)) == 0);
-    check_grid(&puzzle.solutions[0]);
-    assert(puzzle.solutions[0].tree.depth > 1);
-    visited = puzzle.nodes_visited;
+    assert(puzzle.run.solutions_found == 1 && puzzle.run.provisional_solution);
+    assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
+    check_grid(&puzzle.run.solutions[0]);
+    assert(puzzle.run.solutions[0].tree.depth > 1);
+    visited = puzzle.run.nodes_visited;
     /* A continuation must replace the retracted slot, not reuse stale storage. */
-    puzzle.solutions[0].domain.fixed[0] = 0;
+    puzzle.run.solutions[0].domain.fixed[0] = 0;
     result = tree_search(&puzzle);
     assert(result.solutions_registered == 1 && !result.exhausted);
-    assert(puzzle.solutions_found == 1 && puzzle.nodes_visited > visited);
-    check_grid(&puzzle.solutions[0]);
+    assert(puzzle.run.solutions_found == 1 && puzzle.run.nodes_visited > visited);
+    check_grid(&puzzle.run.solutions[0]);
     free_solution_storage(&puzzle);
 }
 
@@ -182,24 +182,24 @@ static void test_only_last_slot_is_retracted(void)
     t_sol_info result;
 
     reset(4, 2);
-    empty = *puzzle.cur_node;
+    empty = *puzzle.run.cur_node;
     fill_latin();
     result = handle_leaf_node(&puzzle);
     assert(result.solutions_registered == 1 && result.exhausted);
-    committed = puzzle.solutions[0];
-    *puzzle.cur_node = empty;
+    committed = puzzle.run.solutions[0];
+    *puzzle.run.cur_node = empty;
     probe = probe_assumption(&puzzle, next_value(0, 2), 16, g_check_constr);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
-    assert(puzzle.solutions_found == 2 && puzzle.provisional_solution);
-    assert(get_cell_value(&puzzle.solutions[1], 0) == 2);
+    assert(puzzle.run.solutions_found == 2 && puzzle.run.provisional_solution);
+    assert(get_cell_value(&puzzle.run.solutions[1], 0) == 2);
     probe = probe_assumption(&puzzle, next_value(0, 3), 16, g_check_constr);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
-    assert(puzzle.solutions_found == 2 && puzzle.provisional_solution);
-    assert(get_cell_value(&puzzle.solutions[1], 0) == 3);
-    assert(memcmp(&committed, &puzzle.solutions[0], sizeof(committed)) == 0);
-    check_grid(&puzzle.solutions[1]);
+    assert(puzzle.run.solutions_found == 2 && puzzle.run.provisional_solution);
+    assert(get_cell_value(&puzzle.run.solutions[1], 0) == 3);
+    assert(memcmp(&committed, &puzzle.run.solutions[0], sizeof(committed)) == 0);
+    check_grid(&puzzle.run.solutions[1]);
     rollback_provisional_solution(&puzzle);
-    assert(puzzle.solutions_found == 1 && !puzzle.provisional_solution);
+    assert(puzzle.run.solutions_found == 1 && !puzzle.run.provisional_solution);
     free_solution_storage(&puzzle);
 }
 
@@ -209,15 +209,15 @@ static void test_unique_storage(int limit)
     int expected = limit < 576 ? limit : 576;
     reset(4, limit);
     assert(solve_puzzle(&puzzle, -1) == expected);
-    assert(puzzle.solutions_found == (t_sol_count)expected);
+    assert(puzzle.run.solutions_found == (t_sol_count)expected);
     if (limit > 576)
-        assert(!puzzle.provisional_solution);
-    for (i = 0; i < puzzle.solutions_found; ++i)
+        assert(!puzzle.run.provisional_solution);
+    for (i = 0; i < puzzle.run.solutions_found; ++i)
     {
-        check_grid(&puzzle.solutions[i]);
+        check_grid(&puzzle.run.solutions[i]);
         for (j = 0; j < i; ++j)
-            assert(memcmp(puzzle.solutions[i].domain.valid_val_bmps,
-                          puzzle.solutions[j].domain.valid_val_bmps,
+            assert(memcmp(puzzle.run.solutions[i].domain.valid_val_bmps,
+                          puzzle.run.solutions[j].domain.valid_val_bmps,
                           16 * sizeof(short)) != 0);
     }
     free_solution_storage(&puzzle);

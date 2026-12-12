@@ -46,7 +46,7 @@ void	update_domains(t_node_state *node, t_grid_op op,
 int	update_grid(t_solver_state *puzzle, t_grid_op op,
 		const t_grid_update *updates, int count)
 {
-	update_domains(puzzle->cur_node, op, updates, count);
+	update_domains(puzzle->run.cur_node, op, updates, count);
 	return (check_node_validity(puzzle));
 }
 

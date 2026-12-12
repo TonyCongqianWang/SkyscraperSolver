@@ -20,7 +20,7 @@ int	check_rule_violations(t_solver_state *puzzle)
 	int		constr_idx;
 
 	constr_idx = 0;
-	while (constr_idx < 2 * puzzle->size)
+	while (constr_idx < 2 * puzzle->run.size)
 	{
 		if (is_rule_violated(puzzle, constr_idx, 0))
 			return (1);
@@ -64,22 +64,22 @@ static int	is_rule_violated(t_solver_state *puzzle, int constr_idx,
 	int						grid_val;
 	int						target_val;
 
-	init_state(&state, puzzle->constraint_pairs[constr_idx]);
+	init_state(&state, puzzle->run.constraint_pairs[constr_idx]);
 	idx = 0;
-	while (idx < puzzle->size)
+	while (idx < puzzle->run.size)
 	{
 		if (!reverse)
 			grid_idx = state.constr_pair.grid_indeces[idx];
 		else
-			grid_idx = state.constr_pair.grid_indeces[puzzle->size - idx - 1];
-		grid_val = puzzle->given_grid[grid_idx];
+			grid_idx = state.constr_pair.grid_indeces[
+				puzzle->run.size - idx - 1];
+		grid_val = puzzle->run.given_grid[grid_idx];
 		if (!try_add_value(&state, grid_val))
 			return (1);
 		idx++;
 	}
-	if (!reverse)
-		target_val = state.constr_pair.fwd_val;
-	else
+	target_val = state.constr_pair.fwd_val;
+	if (reverse)
 		target_val = state.constr_pair.bwd_val;
 	return (!(state.seen_bmp & 1) && (state.cur_num_visible != target_val)
 		&& target_val != 0);

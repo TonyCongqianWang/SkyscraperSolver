@@ -21,7 +21,7 @@ static void	push_line(t_node_state *state, int line)
 {
 	t_constraint_pair	*pair;
 
-	pair = &state->solver->constraint_pairs[line];
+	pair = &state->solver->run.constraint_pairs[line];
 	if ((pair->fwd_val == 0 && pair->bwd_val == 0)
 		|| (state->dirty_lines & (1u << line)))
 		return ;
@@ -31,6 +31,6 @@ static void	push_line(t_node_state *state, int line)
 
 void	push_dirty_constraints(t_node_state *state, int cell_idx)
 {
-	push_line(state, state->solver->grid_constr_map[cell_idx][0]);
-	push_line(state, state->solver->grid_constr_map[cell_idx][1]);
+	push_line(state, state->solver->run.grid_constr_map[cell_idx][0]);
+	push_line(state, state->solver->run.grid_constr_map[cell_idx][1]);
 }

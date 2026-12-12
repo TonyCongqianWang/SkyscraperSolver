@@ -27,8 +27,8 @@
 */
 void	push_single(t_solver_state *solver, int item)
 {
-	assert(solver->pending_count < MAX_PENDING_SINGLES);
-	solver->pending_singles[solver->pending_count++] = (short)item;
+	assert(solver->run.pending_count < MAX_PENDING_SINGLES);
+	solver->run.pending_singles[solver->run.pending_count++] = (short)item;
 }
 
 static void	place_cell_single(t_node_state *state, int cell)
@@ -69,13 +69,13 @@ void	drain_singles(t_node_state *state)
 	int				item;
 
 	solver = state->solver;
-	while (solver->pending_count > 0 && !state->domain.is_invalid)
+	while (solver->run.pending_count > 0 && !state->domain.is_invalid)
 	{
-		item = solver->pending_singles[--solver->pending_count];
+		item = solver->run.pending_singles[--solver->run.pending_count];
 		if (item < MAX_CELL_COUNT)
 			place_cell_single(state, item);
 		else
 			place_line_single(state, item - MAX_CELL_COUNT);
 	}
-	solver->pending_count = 0;
+	solver->run.pending_count = 0;
 }

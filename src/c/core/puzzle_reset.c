@@ -11,25 +11,22 @@
 /* ************************************************************************** */
 
 #include "puzzle_init.h"
-#include <stddef.h>
 #include <string.h>
 
 /*
-** Preserve the stop flag so a concurrent request survives setup. Clear the
-** puzzle data while skipping the order cache slots (about 4.5 MB).
-** init_order_stacks resets their metadata before use.
+** Starts a new puzzle on the instance, member by member (puzzle_structs.h):
+** clears the per-puzzle state, the line-support workspace and the budget
+** (none until the caller sets one), and resets the order stack's metadata
+** while keeping its storage (about 4.5 MB). The pending stop request is
+** kept, so a concurrent request survives setup.
 */
 void	reset_instance_state(t_solver_state *puzzle)
 {
-	size_t	start;
-	size_t	end;
-
-	start = offsetof(t_solver_state, order_stack);
-	end = start + sizeof(puzzle->order_stack);
-	memset(puzzle, 0, start);
-	memset((char *)puzzle + end, 0, offsetof(t_solver_state, stop) - end);
+	memset(&puzzle->run, 0, sizeof(puzzle->run));
 	puzzle->order_stack.top_idx = 0;
 	puzzle->order_stack.built_top = 0;
+	memset(&puzzle->line_support, 0, sizeof(puzzle->line_support));
+	memset(&puzzle->timeout, 0, sizeof(puzzle->timeout));
 }
 
 /* No given cells until a grid argument is parsed. */
@@ -37,8 +34,8 @@ void	init_given_grid(t_solver_state *puzzle)
 {
 	int	idx;
 
-	puzzle->given_count = 0;
+	puzzle->run.given_count = 0;
 	idx = 0;
 	while (idx < MAX_CELL_COUNT)
-		puzzle->given_grid[idx++] = 0;
+		puzzle->run.given_grid[idx++] = 0;
 }

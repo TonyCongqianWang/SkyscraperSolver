@@ -29,10 +29,10 @@ static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 	rem = node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
-	raw = (double)(puzzle->max_entropy - rem) / rem;
+	raw = (double)(puzzle->run.max_entropy - rem) / rem;
 	return (t->period_coef_scale[b] * dpow075_approx(raw)
 		+ t->period_coef_unset[b]
-		* (puzzle->squared_size - node->domain.num_unset));
+		* (puzzle->run.squared_size - node->domain.num_unset));
 }
 
 /*
@@ -84,7 +84,7 @@ int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 	unsigned int		lines;
 	int					method;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	if (!is_prunable(node, b))
 		return (0);
 	compute_line_sched(node, &sched);

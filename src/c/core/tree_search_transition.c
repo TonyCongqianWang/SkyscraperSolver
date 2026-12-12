@@ -40,7 +40,7 @@ static void	execute_probe_transition(t_solver_state *puzzle,
 		result = probe_assumption(puzzle, frame->next, depth,
 				config->check_mode);
 	if (result.status == DIVE_PASS && depth == 1)
-		node_order_record_probe(puzzle->cur_node, frame->next,
+		node_order_record_probe(puzzle->run.cur_node, frame->next,
 			frame->probe_pass, result.remaining_entropy);
 	consume_child_result(puzzle, &transition, &result.outcome,
 		&frame->node_sols);
@@ -50,7 +50,7 @@ static void	execute_dfs_transition(t_solver_state *puzzle, int *d,
 				t_search_frame *frames)
 {
 	descend_to_child(puzzle, d, frames);
-	if (has_reached_terminal_state(puzzle->cur_node))
+	if (has_reached_terminal_state(puzzle->run.cur_node))
 	{
 		frames[*d].node_sols = handle_leaf_node(puzzle);
 		backtrack_to_parent(puzzle, d, frames);
@@ -64,7 +64,7 @@ static void	execute_dfs_transition(t_solver_state *puzzle, int *d,
 void	execute_search_transition(t_solver_state *puzzle, int *d,
 			t_search_frame *frames)
 {
-	if (puzzle->cur_node->search_policy.mode == SEARCH_LOOKAHEAD)
+	if (puzzle->run.cur_node->search_policy.mode == SEARCH_LOOKAHEAD)
 		execute_probe_transition(puzzle, &frames[*d]);
 	else
 		execute_dfs_transition(puzzle, d, frames);

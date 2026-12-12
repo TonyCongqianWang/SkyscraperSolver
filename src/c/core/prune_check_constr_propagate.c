@@ -24,7 +24,7 @@ void	copy_indices(t_solver_state *puzzle, int *grid, int size)
 	i = 0;
 	while (i < size)
 	{
-		grid[i] = puzzle->constr_bounds.cur_c_pair.grid_indeces[i];
+		grid[i] = puzzle->run.constr_bounds.cur_c_pair.grid_indeces[i];
 		i++;
 	}
 	work_micro_end(WORK_INDEX_COPY_CALL);
@@ -35,10 +35,10 @@ int	check_ratios(t_solver_state *puzzle, int constr_idx, int size,
 {
 	double	local_ratio;
 
-	if (puzzle->cur_node->domain.remaining_entropy
+	if (puzzle->run.cur_node->domain.remaining_entropy
 		< limits->global_min_entropy)
 		return (0);
-	local_ratio = get_relative_constr_entropy(puzzle->cur_node, constr_idx,
+	local_ratio = get_relative_constr_entropy(puzzle->run.cur_node, constr_idx,
 			size);
 	return (local_ratio >= limits->min_entropy
 		&& local_ratio <= limits->max_entropy);

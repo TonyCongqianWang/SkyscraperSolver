@@ -158,9 +158,9 @@ static void check_node_schedules(void)
 
 	memset(&p, 0, sizeof(p));
 	memset(&node, 0, sizeof(node));
-	p.size = 8;
-	p.squared_size = 64;
-	p.cur_node = &node;
+	p.run.size = 8;
+	p.run.squared_size = 64;
+	p.run.cur_node = &node;
 	node.tree.depth = 16;
 	node.domain.num_unset = 48;
 	init_depth_arrays(8, 64);
@@ -179,7 +179,7 @@ static void check_node_schedules(void)
 	assert(prune_current_step(&p) == 0);
 	node.domain.num_unset = 62;
 	assert(prune_current_step(&p) == 2);
-	p.given_count = 2;
+	p.run.given_count = 2;
 	assert(prune_current_step(&p) == 0);
 	node.domain.num_unset = 60;
 	assert(prune_current_step(&p) == 2);

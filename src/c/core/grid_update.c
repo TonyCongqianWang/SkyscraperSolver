@@ -31,8 +31,8 @@ void	drop_cell_value(t_node_state *state, int cell, int val)
 	old_count = bit_count(state->domain.valid_val_bmps[cell]);
 	state->domain.valid_val_bmps[cell] &= ~(1 << (val - 1));
 	state->domain.remaining_entropy
-		-= state->solver->cell_entropy_cum[old_count]
-		- state->solver->cell_entropy_cum[old_count - 1];
+		-= state->solver->run.cell_entropy_cum[old_count]
+		- state->solver->run.cell_entropy_cum[old_count - 1];
 	if (old_count == 1)
 		state->domain.is_invalid = 1;
 	else if (old_count == 2 && !is_cell_fixed(state, cell))
@@ -48,8 +48,8 @@ void	drop_line_position(t_node_state *state, int line, int pos, int val)
 	old_count = bit_count(*mask);
 	*mask &= ~(1 << pos);
 	state->domain.remaining_entropy
-		-= state->solver->constr_entropy_cum[old_count]
-		- state->solver->constr_entropy_cum[old_count - 1];
+		-= state->solver->run.constr_entropy_cum[old_count]
+		- state->solver->run.constr_entropy_cum[old_count - 1];
 	if (old_count == 1)
 		state->domain.is_invalid = 1;
 	else if (old_count == 2)
@@ -74,8 +74,8 @@ void	drop_other_values(t_node_state *state, int cell, int val)
 	work_add(WORK_DOMAIN_INVALIDATION, old_count - 1);
 	state->domain.valid_val_bmps[cell] = 1 << (val - 1);
 	state->domain.remaining_entropy
-		-= state->solver->cell_entropy_cum[old_count]
-		- state->solver->cell_entropy_cum[1];
+		-= state->solver->run.cell_entropy_cum[old_count]
+		- state->solver->run.cell_entropy_cum[1];
 	while (others && !state->domain.is_invalid)
 	{
 		digit = lowest_bit_idx(others) + 1;
@@ -105,8 +105,8 @@ void	drop_line_peers(t_node_state *state, int line, int pos, int val)
 	old_count = bit_count(*mask);
 	*mask = 1 << pos;
 	state->domain.remaining_entropy
-		-= state->solver->constr_entropy_cum[old_count]
-		- state->solver->constr_entropy_cum[1];
+		-= state->solver->run.constr_entropy_cum[old_count]
+		- state->solver->run.constr_entropy_cum[1];
 	while (peers && !state->domain.is_invalid)
 	{
 		peer = lowest_bit_idx(peers);

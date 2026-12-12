@@ -26,6 +26,6 @@ int	prune_current_step(t_solver_state *puzzle)
 	int	bucket;
 
 	bucket = effective_depth_bucket(puzzle);
-	set_main_search_check_mode(puzzle->cur_node, bucket);
+	set_main_search_check_mode(puzzle->run.cur_node, bucket);
 	return (prune_strat_depth_bucket(puzzle, bucket));
 }

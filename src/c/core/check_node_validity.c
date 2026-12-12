@@ -27,7 +27,7 @@ static void	process_dirty_line(t_solver_state *puzzle, int line,
 {
 	t_node_state	*node;
 
-	node = puzzle->cur_node;
+	node = puzzle->run.cur_node;
 	if (mode.run_constr && !check_line_clues(puzzle, line))
 		node->domain.is_invalid = 1;
 	if (node->domain.is_invalid)
@@ -60,7 +60,7 @@ static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
 		return (mode);
 	req_entropy = (int)((double)mode.continue_min_entropy
 			* (1.0 + mode.continue_slope * (double)iter));
-	if (puzzle->cur_node->domain.remaining_entropy >= req_entropy)
+	if (puzzle->run.cur_node->domain.remaining_entropy >= req_entropy)
 		return (mode);
 	return (g_check_constr);
 }
@@ -80,24 +80,24 @@ int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 	t_check_mode	cur_mode;
 
 	iter = 0;
-	while (puzzle->cur_node->dirty_lines != 0
-		&& !puzzle->cur_node->domain.is_invalid)
+	while (puzzle->run.cur_node->dirty_lines != 0
+		&& !puzzle->run.cur_node->domain.is_invalid)
 	{
-		lines = puzzle->cur_node->dirty_lines;
-		puzzle->cur_node->dirty_lines = 0;
+		lines = puzzle->run.cur_node->dirty_lines;
+		puzzle->run.cur_node->dirty_lines = 0;
 		cur_mode = get_pass_mode(puzzle, mode, iter++);
-		while (lines != 0 && !puzzle->cur_node->domain.is_invalid)
+		while (lines != 0 && !puzzle->run.cur_node->domain.is_invalid)
 		{
 			work_add(WORK_DIRTY_CONSTRAINT_ENTRY, 1);
 			process_dirty_line(puzzle, lowest_line(lines), cur_mode);
 			lines &= lines - 1;
 		}
 	}
-	return (!puzzle->cur_node->domain.is_invalid);
+	return (!puzzle->run.cur_node->domain.is_invalid);
 }
 
 int	check_node_validity(t_solver_state *puzzle)
 {
 	return (propagate_dirty_lines(puzzle,
-			select_search_check_mode(puzzle->cur_node)));
+			select_search_check_mode(puzzle->run.cur_node)));
 }

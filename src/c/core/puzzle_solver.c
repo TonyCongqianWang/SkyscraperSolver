@@ -25,15 +25,15 @@ static int	insert_initial_grid(t_solver_state *puzzle)
 
 	count = 0;
 	idx = -1;
-	while (++idx < puzzle->squared_size)
+	while (++idx < puzzle->run.squared_size)
 	{
-		if (puzzle->given_grid[idx] != 0)
+		if (puzzle->run.given_grid[idx] != 0)
 		{
 			updates[count].cell_idx = idx;
-			updates[count++].val = puzzle->given_grid[idx];
+			updates[count++].val = puzzle->run.given_grid[idx];
 		}
 	}
-	puzzle->given_count = count;
+	puzzle->run.given_count = count;
 	if (count > 0 && !update_grid(puzzle, GRID_ASSIGN, updates, count))
 		return (0);
 	return (1);
@@ -45,8 +45,8 @@ int	solve_puzzle(t_solver_state *puzzle, int max_depth)
 	if (search_timeout_failed(&puzzle->timeout) || !insert_initial_grid(puzzle))
 		return (0);
 	if (max_depth >= 0)
-		set_search_bounds(puzzle->cur_node, max_depth,
-			puzzle->squared_size - max_depth);
+		set_search_bounds(puzzle->run.cur_node, max_depth,
+			puzzle->run.squared_size - max_depth);
 	tree_search(puzzle);
-	return (puzzle->solutions_found);
+	return (puzzle->run.solutions_found);
 }

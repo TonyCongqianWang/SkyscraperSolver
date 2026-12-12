@@ -35,12 +35,12 @@ static void test_block_nested_negative(void)
     init_node_transition(&tr);
     tr.cell_idx = 0;
     tr.cell_val = 1;
-    puzzle.cur_node->tree.neg_lookahead_depth = 1;
-    before = *puzzle.cur_node;
-    visited = puzzle.nodes_visited;
+    puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
+    before = *puzzle.run.cur_node;
+    visited = puzzle.run.nodes_visited;
     assert(probe_exclusion(&puzzle, tr, 2, g_check_constr).status == DIVE_SKIP);
-    assert(memcmp(&before, puzzle.cur_node, sizeof(before)) == 0);
-    assert(puzzle.nodes_visited == visited);
+    assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
+    assert(puzzle.run.nodes_visited == visited);
     free_solution_storage(&puzzle);
 }
 
@@ -58,19 +58,19 @@ static void test_nested_dispatch_and_context_restore(void)
     cfg.depth.negative = 1;
     cfg.passes = LOOKAHEAD_BOTH;
     cfg.check_mode = g_check_constr;
-    puzzle.cur_node->tree.neg_lookahead_depth = 1;
-    puzzle.cur_node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
+    puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
+    puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
     outer.lines = OUTER_LINES;
-    puzzle.cur_node->search_policy.mode = SEARCH_LOOKAHEAD;
-    puzzle.cur_node->lookahead_ctx = &outer;
+    puzzle.run.cur_node->search_policy.mode = SEARCH_LOOKAHEAD;
+    puzzle.run.cur_node->lookahead_ctx = &outer;
     run_lookahead(&puzzle, &cfg, ALL_LINES, 1);
-    assert(puzzle.cur_node->tree.neg_lookahead_depth == 1);
-    assert(puzzle.cur_node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD);
+    assert(puzzle.run.cur_node->tree.neg_lookahead_depth == 1);
+    assert(puzzle.run.cur_node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD);
     assert(outer.lines == OUTER_LINES);
-    assert(puzzle.cur_node->lookahead_ctx == &outer);
-    assert(puzzle.cur_node->search_policy.mode == SEARCH_LOOKAHEAD);
+    assert(puzzle.run.cur_node->lookahead_ctx == &outer);
+    assert(puzzle.run.cur_node->search_policy.mode == SEARCH_LOOKAHEAD);
     assert(cfg.passes == LOOKAHEAD_BOTH);
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     assert(cache->state.lookahead_build_entropy == -1);
     assert(cache->state.scores_dirty == 0);
     for (i = 0; i < cache->items.count; ++i)
@@ -93,13 +93,13 @@ static void test_nested_negative_side_skips_all_passes(void)
     cfg.depth.negative = 1;
     cfg.passes = LOOKAHEAD_NEG;
     cfg.check_mode = g_check_constr;
-    puzzle.cur_node->tree.neg_lookahead_depth = 1;
-    cache = puzzle.cur_node->order_cache;
-    visited = puzzle.nodes_visited;
+    puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
+    cache = puzzle.run.cur_node->order_cache;
+    visited = puzzle.run.nodes_visited;
     run_lookahead(&puzzle, &cfg, ALL_LINES, 1);
     assert(cfg.passes == LOOKAHEAD_NEG);
-    assert(puzzle.nodes_visited == visited);
-    assert(cache == puzzle.cur_node->order_cache);
+    assert(puzzle.run.nodes_visited == visited);
+    assert(cache == puzzle.run.cur_node->order_cache);
     assert(cache->items.count == 0);
     assert(cache->state.lookahead_build_entropy == -1);
     assert(cache->state.scores_dirty == 0);
@@ -118,9 +118,9 @@ static void test_subnode_both_sides_does_not_mark_cache(void)
     cfg.depth.negative = 1;
     cfg.passes = LOOKAHEAD_BOTH;
     cfg.check_mode = g_check_constr;
-    puzzle.cur_node->tree.lookahead_depth = 1;
+    puzzle.run.cur_node->tree.lookahead_depth = 1;
     run_lookahead(&puzzle, &cfg, ALL_LINES, 1);
-    cache = puzzle.cur_node->order_cache;
+    cache = puzzle.run.cur_node->order_cache;
     assert(cache->items.count == 64);
     assert(cache->state.lookahead_build_entropy == -1);
     assert(cache->state.scores_dirty == 0);
@@ -141,28 +141,28 @@ static void test_regular_dfs_branching_allowed(void)
 
     reset_puzzle();
     memset(&outer, 0, sizeof(outer));
-    puzzle.cur_node->lookahead_ctx = &outer;
-    puzzle.cur_node->tree.neg_lookahead_depth = 1;
-    puzzle.cur_node->tree.depth = 1;
-    puzzle.cur_node->search_policy.limits.max_depth = 3;
-    puzzle.cur_node->domain.remaining_entropy = 0;
-    puzzle.cur_node->search_policy.branch.eligibility = CANDIDATES_VALID;
+    puzzle.run.cur_node->lookahead_ctx = &outer;
+    puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
+    puzzle.run.cur_node->tree.depth = 1;
+    puzzle.run.cur_node->search_policy.limits.max_depth = 3;
+    puzzle.run.cur_node->domain.remaining_entropy = 0;
+    puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_VALID;
     outer.lines = OUTER_LINES;
-    parent_policy = puzzle.cur_node->search_policy;
+    parent_policy = puzzle.run.cur_node->search_policy;
     init_sol_info(&frames[0].node_sols, 1, 0);
-    frames[0].registered_start = puzzle.solutions_found;
+    frames[0].registered_start = puzzle.run.solutions_found;
     depth = 0;
     assert(process_search_frame(&puzzle, &depth, 0, frames) == SEARCH_CONTINUE);
     assert(depth == 1);
-    assert(puzzle.cur_node == &puzzle.node_stack[1]);
-    assert(puzzle.cur_node->tree.neg_lookahead_depth == 1);
-    assert(puzzle.cur_node->search_policy.branch.eligibility
+    assert(puzzle.run.cur_node == &puzzle.run.node_stack[1]);
+    assert(puzzle.run.cur_node->tree.neg_lookahead_depth == 1);
+    assert(puzzle.run.cur_node->search_policy.branch.eligibility
         == parent_policy.branch.eligibility);
-    assert(puzzle.cur_node->lookahead_ctx == &outer);
+    assert(puzzle.run.cur_node->lookahead_ctx == &outer);
     assert(outer.lines == OUTER_LINES);
-    assert(puzzle.cur_node->search_policy.limits.max_depth
+    assert(puzzle.run.cur_node->search_policy.limits.max_depth
         == parent_policy.limits.max_depth);
-    assert(puzzle.node_stack[0].search_policy.limits.max_solutions
+    assert(puzzle.run.node_stack[0].search_policy.limits.max_solutions
         == parent_policy.limits.max_solutions);
     free_solution_storage(&puzzle);
 }
@@ -175,12 +175,12 @@ static void test_probe_scope_and_leaf_states(void)
     t_probe_request request;
 
     reset_puzzle();
-    assert(classify_search_leaf(puzzle.cur_node) == LEAF_NONE);
-    enter_lookahead(puzzle.cur_node, &cursor, ALL_LINES, &scope);
-    assert(puzzle.node_stack_top == 0);
-    assert(puzzle.cur_node->search_policy.mode == SEARCH_LOOKAHEAD);
-    assert(puzzle.cur_node->search_policy.branch.cache_refresh == CACHE_REFRESH_REQUIRED);
-    assert(puzzle.cur_node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD);
+    assert(classify_search_leaf(puzzle.run.cur_node) == LEAF_NONE);
+    enter_lookahead(puzzle.run.cur_node, &cursor, ALL_LINES, &scope);
+    assert(puzzle.run.node_stack_top == 0);
+    assert(puzzle.run.cur_node->search_policy.mode == SEARCH_LOOKAHEAD);
+    assert(puzzle.run.cur_node->search_policy.branch.cache_refresh == CACHE_REFRESH_REQUIRED);
+    assert(puzzle.run.cur_node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD);
     assert(cursor.lines == ALL_LINES);
     init_node_transition(&request.next);
     request.next.cell_idx = 0;
@@ -188,26 +188,26 @@ static void test_probe_scope_and_leaf_states(void)
     request.check_mode = g_check_constr;
     request.depth = -2;
     assert(enter_probe(&puzzle, &request, &saved));
-    assert(puzzle.cur_node->tree.depth == saved.tree.depth + 1);
-    assert(!is_valid_value(puzzle.cur_node, 0, 1));
-    assert(puzzle.cur_node->search_policy.mode == SEARCH_DFS);
-    assert(puzzle.cur_node->search_policy.branch.cache_refresh == CACHE_REFRESH_STALE);
-    assert(puzzle.cur_node->search_policy.branch.eligibility == CANDIDATES_VALID);
-    assert(puzzle.cur_node->lookahead_ctx == &cursor);
-    assert(puzzle.cur_node->tree.neg_lookahead_depth == 1);
-    assert(puzzle.cur_node->tree.lookahead_depth == 1);
-    puzzle.cur_node->tree.depth = puzzle.cur_node->search_policy.limits.max_depth;
-    assert(classify_search_leaf(puzzle.cur_node) == LEAF_DEPTH_LIMIT);
-    puzzle.cur_node->domain.is_complete = 1;
-    assert(classify_search_leaf(puzzle.cur_node) == LEAF_COMPLETE);
-    puzzle.cur_node->domain.is_invalid = 1;
-    assert(classify_search_leaf(puzzle.cur_node) == LEAF_INVALID);
+    assert(puzzle.run.cur_node->tree.depth == saved.tree.depth + 1);
+    assert(!is_valid_value(puzzle.run.cur_node, 0, 1));
+    assert(puzzle.run.cur_node->search_policy.mode == SEARCH_DFS);
+    assert(puzzle.run.cur_node->search_policy.branch.cache_refresh == CACHE_REFRESH_STALE);
+    assert(puzzle.run.cur_node->search_policy.branch.eligibility == CANDIDATES_VALID);
+    assert(puzzle.run.cur_node->lookahead_ctx == &cursor);
+    assert(puzzle.run.cur_node->tree.neg_lookahead_depth == 1);
+    assert(puzzle.run.cur_node->tree.lookahead_depth == 1);
+    puzzle.run.cur_node->tree.depth = puzzle.run.cur_node->search_policy.limits.max_depth;
+    assert(classify_search_leaf(puzzle.run.cur_node) == LEAF_DEPTH_LIMIT);
+    puzzle.run.cur_node->domain.is_complete = 1;
+    assert(classify_search_leaf(puzzle.run.cur_node) == LEAF_COMPLETE);
+    puzzle.run.cur_node->domain.is_invalid = 1;
+    assert(classify_search_leaf(puzzle.run.cur_node) == LEAF_INVALID);
     leave_probe(&puzzle, &saved);
-    assert(memcmp(&saved, puzzle.cur_node, sizeof(saved)) == 0);
-    leave_lookahead(puzzle.cur_node, &scope);
-    assert(puzzle.cur_node->search_policy.mode == SEARCH_DFS);
-    assert(puzzle.cur_node->search_policy.branch.eligibility == CANDIDATES_VALID);
-    assert(puzzle.cur_node->lookahead_ctx == NULL);
+    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
+    leave_lookahead(puzzle.run.cur_node, &scope);
+    assert(puzzle.run.cur_node->search_policy.mode == SEARCH_DFS);
+    assert(puzzle.run.cur_node->search_policy.branch.eligibility == CANDIDATES_VALID);
+    assert(puzzle.run.cur_node->lookahead_ctx == NULL);
     free_solution_storage(&puzzle);
 }
 
@@ -222,11 +222,11 @@ static void test_eligibility_independent_of_cache_refresh(void)
     reset_puzzle();
     memset(&ctx, 0, sizeof(ctx));
     /* Only column 1, which holds cell 1, is scheduled. */
-    enter_lookahead(puzzle.cur_node, &ctx, 1u << 1, &saved);
-    cache = puzzle.cur_node->order_cache;
+    enter_lookahead(puzzle.run.cur_node, &ctx, 1u << 1, &saved);
+    cache = puzzle.run.cur_node->order_cache;
     cache->items.count = 2;
     cache->state.build_depth = 0;
-    stale_entropy = puzzle.cur_node->domain.remaining_entropy + 1000000;
+    stale_entropy = puzzle.run.cur_node->domain.remaining_entropy + 1000000;
     cache->state.refresh_entropy[ORDER_COMPACT] = stale_entropy;
     cache->items.entries[0].cell_idx = 0;
     cache->items.entries[0].cell_val = 1;
@@ -234,24 +234,24 @@ static void test_eligibility_independent_of_cache_refresh(void)
     cache->items.entries[1].cell_idx = 1;
     cache->items.entries[1].cell_val = 1;
     cache->items.entries[1].score = 50;
-    puzzle.cur_node->search_policy.branch.eligibility = CANDIDATES_VALID;
+    puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_VALID;
     init_node_transition(&next);
     assert(try_select_transition(&puzzle, &next));
     assert(next.cell_idx == 0);
     assert(ctx.curr_index == 0);
     assert(cache->state.refresh_entropy[ORDER_COMPACT] == stale_entropy);
-    puzzle.cur_node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
+    puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
     init_node_transition(&next);
     assert(try_select_transition(&puzzle, &next));
     assert(next.cell_idx == 1);
     assert(!try_select_transition(&puzzle, &next));
     assert(cache->state.refresh_entropy[ORDER_COMPACT] == stale_entropy);
-    puzzle.cur_node->search_policy.branch.eligibility = CANDIDATES_VALID;
-    puzzle.cur_node->search_policy.branch.cache_refresh = CACHE_REFRESH_STALE;
+    puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_VALID;
+    puzzle.run.cur_node->search_policy.branch.cache_refresh = CACHE_REFRESH_STALE;
     assert(try_select_transition(&puzzle, &next));
-    assert(cache->state.refresh_entropy[ORDER_COMPACT] == puzzle.cur_node->domain.remaining_entropy);
+    assert(cache->state.refresh_entropy[ORDER_COMPACT] == puzzle.run.cur_node->domain.remaining_entropy);
     assert(ctx.curr_index == 2);
-    leave_lookahead(puzzle.cur_node, &saved);
+    leave_lookahead(puzzle.run.cur_node, &saved);
     free_solution_storage(&puzzle);
 }
 
@@ -266,25 +266,25 @@ static void test_nesting_limits(void)
     init_node_transition(&tr);
     tr.cell_idx = 0;
     tr.cell_val = 1;
-    puzzle.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH;
-    before = *puzzle.cur_node;
-    visited = puzzle.nodes_visited;
+    puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH;
+    before = *puzzle.run.cur_node;
+    visited = puzzle.run.nodes_visited;
     assert(probe_assumption(&puzzle, tr, 1, g_check_constr).status == DIVE_SKIP);
     assert(probe_exclusion(&puzzle, tr, 1, g_check_constr).status == DIVE_SKIP);
-    assert(memcmp(&before, puzzle.cur_node, sizeof(before)) == 0);
-    assert(puzzle.nodes_visited == visited);
+    assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
+    assert(puzzle.run.nodes_visited == visited);
     memset(&cfg, 0, sizeof(cfg));
     cfg.passes = LOOKAHEAD_BOTH;
     cfg.depth.positive = 1;
     cfg.depth.negative = 1;
     cfg.check_mode = g_check_constr;
     run_lookahead(&puzzle, &cfg, ALL_LINES, 1);
-    assert(puzzle.nodes_visited == visited);
-    puzzle.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH - 1;
-    puzzle.cur_node->tree.neg_lookahead_depth = MAX_NEG_LOOKAHEAD_DEPTH;
-    before = *puzzle.cur_node;
+    assert(puzzle.run.nodes_visited == visited);
+    puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH - 1;
+    puzzle.run.cur_node->tree.neg_lookahead_depth = MAX_NEG_LOOKAHEAD_DEPTH;
+    before = *puzzle.run.cur_node;
     assert(probe_exclusion(&puzzle, tr, 1, g_check_constr).status == DIVE_SKIP);
-    assert(memcmp(&before, puzzle.cur_node, sizeof(before)) == 0);
+    assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
     free_solution_storage(&puzzle);
 }
 
