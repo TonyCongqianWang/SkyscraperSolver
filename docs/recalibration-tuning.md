@@ -361,3 +361,39 @@ stay above the wave-0 noise floor.
 - Q5: le7 sizes weighted 1:2:4.
 - Q6 / batches: SPSA 1024 / 512 / 256, sweeps 2^14 / 2^13 / 2^12, 8 directions.
 - Shifts: 75th percentile per size.
+
+---
+
+## Results
+
+**Wave 0.** An A/A of the 10k val comparison put the noise floor of the median
+SGM-time difference at about ±0.1% (s9), ±1.5% (s8) and ±4% (le7 per size);
+node counts were identical. One SPSA iteration took 0.9 s (le7, s8) and 1.5 s
+(s9); one sweep pass 7 to 13 minutes.
+
+**Wave 1.** Five calibrations (seeds 7302 to 7306) ran on Intel Xeon @ 2.20GHz
+machines; their machine factors lay within ±5% of each other, inside the
+seed-to-seed fit spread, so no seed was rescaled. The averaged model scored
+held-out R^2 0.985 to 0.994 and ranking 0.983 to 0.988; the previous model
+scored 0.83 to 0.90 and 0.95 and over-predicted the restructured solver 2 to 6x.
+On fresh val timings of sizes 5 and 6, which calibration does not sample, the
+model ranked every noise-clear pair correctly.
+
+**Wave 2.** One sweep pass per mode, three seeds each, from the Phase A
+defaults. Applied: `math7` seed 3072, `math8` seed 3082, `math9` seed 3091
+without `WEIGHT_TOTAL_SCALE_S9`, and the common `effective-depth` and
+`prune-method` winners. Against the previous defaults on the 10k val subset:
+s5 −55%, s6 −41%, s7 −9%, s8 −17% and s9 −3% median SGM time, no timeouts.
+
+- Two `math9` winners raised `SEL_CACHE_RESCORE_PERIOD_S9`; on one val puzzle
+  that turns 1,199 nodes into about 1.8M (a 10 s timeout). All three lowered
+  `WEIGHT_TOTAL_SCALE_S9` to 2337, which turns two train puzzles of about 1,000
+  and 2,000 nodes into about 150,000. A 4,096-puzzle panel cannot see such
+  1-in-10,000 tails; check the val maximum and the train maximum
+  (`measure_objective_shifts.py`) before applying s9 winners.
+- `prune-priority` did not move: one coordinate at a time from the neutral
+  defaults, only the total level weights change the search, and they only
+  slow it. P1/P2 and the local weights act only jointly; tune them with SPSA.
+- Nearly every moved parameter stopped at the ±4-width edge of the grid. The
+  second pass uses `--sweep-grid=-16,-8,-4,-2,-1,-0.5,0.5,1,2,4,8,16`, and
+  `WEIGHT_CELL_CONSTR_RATIO_*` may now reach 0.95 (was 0.85).

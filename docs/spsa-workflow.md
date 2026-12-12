@@ -144,16 +144,16 @@ are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.000178 / 0.000148 / 0.00175 | 7.45e-05 / 6.71e-05 / 0.00534 | 88 / 66 / 642 |
-| 6 | 0.00034 / 0.000314 / 0.00279 | 0.00015 / 0.000144 / 0.00541 | 267 / 224 / 3,206 |
-| 7 | 0.00065 / 0.000402 / 0.00256 | 0.000366 / 0.000237 / 0.00469 | 424 / 160 / 5,176 |
-| 8 | 0.00161 / 0.00108 / 0.00609 | 0.00103 / 0.000711 / 0.00677 | 758 / 336 / 7,291 |
-| 9 | 0.00348 / 0.00254 / 0.538 | 0.00285 / 0.00209 / 0.385 | 1,170 / 638 / 16,779 |
+| 5 | 9.49e-05 / 6.71e-05 / 0.000526 | 3.55e-05 / 3.02e-05 / 0.00499 | 36 / 14 / 1,006 |
+| 6 | 0.00029 / 0.000169 / 0.00165 | 0.000132 / 8.77e-05 / 0.00425 | 196 / 65 / 1,871 |
+| 7 | 0.000604 / 0.000374 / 0.0028 | 0.000357 / 0.000232 / 0.00525 | 419 / 153 / 4,209 |
+| 8 | 0.00139 / 0.00094 / 0.0129 | 0.000949 / 0.000653 / 0.00748 | 752 / 318 / 6,747 |
+| 9 | 0.00345 / 0.0025 / 0.538 | 0.00395 / 0.00285 / 0.693 | 1,175 / 612 / 23,614 |
 
-The work column uses the five-seed Intel model of the restructured solver
-(intercept 0.01 ms). Its predicted work is in Kaggle Intel seconds, so it runs
-1.2x (size 9) to 2.4x (size 5) the local elapsed p75; only ratios matter
-for the loss.
+Measured with the wave-2 defaults and the five-seed Intel work model
+(intercept 0.01 ms). Predicted work is in Kaggle Intel seconds, about 0.9x
+(size 9) to 2.7x (size 5) the local elapsed p75; only ratios matter for the
+loss.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
@@ -379,7 +379,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - **Work model.** The committed `calibration/work_calibration.model.json`
   is the mean of five interface calibrations of the restructured solver on
   Kaggle Intel Xeon machines (#121); its predicted work is in those machines'
-  seconds, 1.2x (size 9) to 2.4x (size 5) the local elapsed p75 (table above).
+  seconds, about 0.9x (size 9) to 2.7x (size 5) the local elapsed p75 (table
+  above).
   Calibration samples sizes 7 to 9 only, so sizes 5 and 6 of le7 are
   predicted with coefficients fitted on larger puzzles.
 - **Measured constants.** The `-s 2` shifts and references (table above)

@@ -107,11 +107,14 @@ static void check_spline_knots(void)
 {
 	const double knots[] = {0, 1.0/64, .25, .5, 1};
 	const double values[] = {3, 9, -2, 4, 7};
-	double w[SCHEDULE_KNOT_COUNT], left, right, eps = 1e-7;
+	double w[SCHEDULE_KNOT_COUNT], left, right, scale, eps = 1e-7;
 
 	prepare();
-	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][0] == params(&g_state)->prune_min_entropy_d1_p00);
-	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][DEPTH_STRIDE + 1] == params(&g_state)->prune_min_entropy_d1_p1_64);
+	scale = tables(&g_state)->min_entropy_scale;
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][0]
+		== (int)(params(&g_state)->prune_min_entropy_d1_p00 * scale + 0.5));
+	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][DEPTH_STRIDE + 1]
+		== (int)(params(&g_state)->prune_min_entropy_d1_p1_64 * scale + 0.5));
 	for (int i = 0; i < SCHEDULE_KNOT_COUNT; i++)
 	{
 		compute_catmull_weights(knots[i], w);
@@ -129,6 +132,9 @@ static void check_boundaries(void)
 	double w[SCHEDULE_KNOT_COUNT], t;
 	int i;
 
+	/* The exact thresholds here and in check_node_schedules assume a
+	   neutral size-8 multiplier. */
+	params(&g_state)->min_entropy_scale_s8 = 1;
 	for (i = -2; i <= 6; i++)
 	{
 		t = i * .25;

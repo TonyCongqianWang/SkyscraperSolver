@@ -22,6 +22,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
@@ -49,23 +50,35 @@ ARMS = ('Baseline', 'Optimized')
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 
 
-def load_winners(path, log=print):
-    """Physical parameter values from a winners file (``#define NAME VALUE``).
+ASSIGNMENT = re.compile(r'^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\S+)\s*$')
 
-    Names must be known parameters. Frozen parameters keep their defaults,
-    as in apply_winners.py; older files may still list them.
+
+def load_winners(path, log=print):
+    """Physical parameter values from a winners file.
+
+    Lines are ``#define NAME VALUE`` or ``NAME = VALUE``, as apply_winners.py
+    reads them. Names must be known parameters, and a file without any
+    parameter is an error. Frozen parameters keep their defaults, as in
+    apply_winners.py; older files may still list them.
     """
     values = {}
     for line in Path(path).read_text().splitlines():
         parts = line.split()
+        entry = None
         if len(parts) >= 3 and parts[0] == '#define':
-            name, raw = parts[1], parts[2]
+            entry = parts[1], parts[2]
+        elif match := ASSIGNMENT.match(line):
+            entry = match[1], match[2]
+        if entry:
+            name, raw = entry
             if name not in PARAMETERS:
                 raise ValueError(f'{path}: unknown parameter {name}')
             kind = PARAMETERS[name][4]
             value = float(raw)
             values[name] = int(round(value)) if kind is int else value
-    frozen = sorted(set(values) & FROZEN_PARAMS)
+    if not values:
+        raise ValueError(f'{path}: no parameters found')
+    frozen =sorted(set(values) & FROZEN_PARAMS)
     if frozen:
         log(f'Warning: keeping frozen parameters at their defaults: {", ".join(frozen)}')
         values = {name: value for name, value in values.items() if name not in FROZEN_PARAMS}

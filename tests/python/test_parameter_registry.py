@@ -73,12 +73,13 @@ class RegistryTests(unittest.TestCase):
     def test_set_value_edits_one_entry_and_keeps_layout(self):
         text = REGISTRY.read_text(encoding="utf-8")
         name = "SEL_PERIOD_SCALE_S8"
+        default = next(e for e in tomllib.loads(text)["parameter"] if e["name"] == name)["default"]
         edited = set_value(text, name, "default", "0.5")
         edited = set_value(edited, name, "tuning_default", "0.25")
         entry = next(e for e in tomllib.loads(edited)["parameter"] if e["name"] == name)
         self.assertEqual((entry["default"], entry["tuning_default"]), (0.5, 0.25))
         self.assertEqual(set_value(set_value(edited, name, "tuning_default", None),
-                                   name, "default", "0.460465376549606"), text)
+                                   name, "default", repr(default)), text)
         with self.assertRaises(RegistryError):
             set_value(text, "UNKNOWN", "default", "1")
 

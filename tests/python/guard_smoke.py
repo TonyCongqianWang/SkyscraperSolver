@@ -80,19 +80,33 @@ def main(directory):
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT
 
 
+def final_check_budget(solver, clues, kwargs):
+    """A work budget 0.05% below the smallest one the search completes within.
+
+    The final work check then reports TIMEOUT while every earlier checkpoint
+    is still within budget (the last checkpoint stays at least 0.2% below the
+    total on this puzzle). Bisection keeps the fixture independent of the
+    defaults and the work model."""
+    low, high = 1e-6, 1.0
+    for _ in range(40):
+        budget = (low + high) / 2
+        status = solver.solve(clues, work_seconds=budget, **kwargs).rows[0].status
+        low, high = (budget, high) if status == Status.TIMEOUT else (low, budget)
+    return high * 0.9995
+
+
 def check_late_stop(solver, workspace, dll, storage):
     """A stop after the search finished must not turn a final-check TIMEOUT
-    into CANCELLED. With the default model, this puzzle's search completes
-    within its 0.00099 s work budget at every checkpoint, and only the final
-    work check reports TIMEOUT. The puzzle is the 18th of the set: the search
-    must end just past the budget, so a change to the search (for example how
-    givens count toward effective depth) can require another one."""
+    into CANCELLED. The 18th puzzle of the set runs with a budget just below
+    its total work (final_check_budget), so only the final work check
+    reports TIMEOUT."""
     line = [l for l in (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt")
             .read_text().splitlines() if l.strip()][17]
     parts = [bytes(map(int, p.split())) for p in shlex.split(line)]
     solver.set_work_model(ROOT / "calibration" / "work_calibration.model.json")
     kwargs = dict(givens=parts[1] if len(parts) > 1 else None, workspace=workspace,
-                  timing=True, work_seconds=0.00099)
+                  timing=True)
+    kwargs["work_seconds"] = final_check_budget(solver, parts[0], kwargs)
     assert solver.solve(parts[0], **kwargs).rows[0].status == Status.TIMEOUT
     # The third wall clock read follows the row's search.
     dll.guard_mode(3, storage.data)

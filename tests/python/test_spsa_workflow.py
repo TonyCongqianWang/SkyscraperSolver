@@ -312,6 +312,15 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):
             comparison.load_winners(bad)
 
+    def test_winners_file_accepts_assignments_and_rejects_empty_files(self):
+        path = self.directory / 'assign.txt'
+        path.write_text('# selected\nWEIGHT_TOTAL_SCALE_S8 = 1234.5\n')
+        self.assertEqual(comparison.load_winners(path), {'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+        empty = self.directory / 'empty.txt'
+        empty.write_text('# nothing selected\n')
+        with self.assertRaisesRegex(ValueError, 'no parameters'):
+            comparison.load_winners(empty)
+
     def test_comparison_cli_needs_a_database_or_size(self):
         with redirect_stdout(io.StringIO()), patch('sys.stderr', io.StringIO()), \
                 self.assertRaises(SystemExit):

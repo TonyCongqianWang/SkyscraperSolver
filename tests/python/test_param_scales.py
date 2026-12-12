@@ -37,7 +37,7 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + THRESHOLD_SCALE_NAMES))
         self.assertEqual(len(LOG_NAMES), 5)
         for name in THRESHOLD_SCALE_NAMES:
-            self.assertEqual(ROWS[name][1:4], (0.1, 4.0, 1.0))
+            self.assertEqual(ROWS[name][1:3], (0.1, 4.0))
         self.assertEqual(set(PARAM_SCALES.values()), {LOG})
         self.assertEqual(param_scale(LINEAR_FLOAT), LINEAR)
         self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
