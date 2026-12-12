@@ -76,10 +76,10 @@ static void	init_node_grid(t_node_state *node, int size)
 	idx = 0;
 	while (idx < size * size)
 	{
-		work_micro_begin(WORK_SETUP_CELL);
+		work_micro_begin(&node->solver->work, WORK_SETUP_CELL);
 		node->domain.valid_val_bmps[idx] = (1 << size) - 1;
-		work_add(WORK_SETUP_CELL, 1);
-		work_micro_end(WORK_SETUP_CELL);
+		work_add(&node->solver->work, WORK_SETUP_CELL, 1);
+		work_micro_end(&node->solver->work, WORK_SETUP_CELL);
 		idx++;
 	}
 }

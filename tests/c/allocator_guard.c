@@ -69,7 +69,8 @@ void __cyg_profile_func_enter(void *function, void *caller)
     if (guard.mode == -1 && function == (void *)search_probe)
     {
         guard.mode = 0;
-        guard.at_stop = work_get(WORK_ASSIGNMENT);
+        guard.at_stop = work_get(
+            &((t_solver_state *)guard.workspace)->work, WORK_ASSIGNMENT);
         sky_request_stop(guard.workspace);
     }
 }

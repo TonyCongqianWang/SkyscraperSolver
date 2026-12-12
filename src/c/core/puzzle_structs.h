@@ -16,6 +16,7 @@
 # include "types.h"
 # include "search_stop.h"
 # include "search_timeout.h"
+# include "work_instrumentation.h"
 # include "prune_method.h"
 # include "solver_config.h"
 
@@ -217,7 +218,8 @@ typedef struct s_selection_lut
 /*
 ** Workspace of the exact line support (line_support.h). It lives in the
 ** solver state, so each solver instance owns one. pos_of[h] and supp[h]
-** are position sets of height h (bit p = position p of the line).
+** are position sets of height h (bit p = position p of the line). work is
+** the instance's work counters, set before each use.
 */
 typedef struct s_line_support
 {
@@ -235,6 +237,7 @@ typedef struct s_line_support
 	int				stride;
 	t_u64			valid;
 	t_u64			target;
+	t_work_state	*work;
 }	t_line_support;
 
 /*
@@ -282,6 +285,9 @@ typedef struct s_puzzle_run
 **   line_support  workspace of the exact line support; cleared per puzzle.
 **   config        parameters and prepared tables (solver_config.h); kept.
 **   timeout       search budget and run state; cleared (no budget).
+**   work          work counters and micro-timing (instrumented builds);
+**                 cleared by the caller with work_reset before each solve.
+**   work_model    runtime work model for work budgets; kept.
 **   stop          pending stop request; kept, so a stop survives setup.
 */
 typedef struct s_solver_state
@@ -291,6 +297,8 @@ typedef struct s_solver_state
 	t_line_support			line_support;
 	t_solver_config			config;
 	t_search_timeout		timeout;
+	t_work_state			work;
+	t_work_model			work_model;
 	t_search_stop			stop;
 }		t_solver_state;
 

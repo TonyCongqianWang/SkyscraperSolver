@@ -64,7 +64,7 @@ static void	setup_bounds(t_line_support *ls, const int *clues)
 void	line_support_setup(t_line_support *ls, const t_u16 *positions,
 			int size, const int *clues)
 {
-	work_dp_init(size);
+	work_dp_init(ls->work, size);
 	ls->size = size;
 	setup_positions(ls, positions);
 	ls->has_clue = (clues[0] != 0 || clues[1] != 0);

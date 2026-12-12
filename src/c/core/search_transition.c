@@ -41,7 +41,7 @@ void	enter_search_child(t_solver_state *puzzle, t_node_transition next,
 	int				d;
 
 	d = ++puzzle->run.node_stack_top;
-	work_add(WORK_NODE_COPY, 1);
+	work_add(&puzzle->work, WORK_NODE_COPY, 1);
 	puzzle->run.node_stack[d] = puzzle->run.node_stack[d - 1];
 	puzzle->run.cur_node = &puzzle->run.node_stack[d];
 	node = puzzle->run.cur_node;

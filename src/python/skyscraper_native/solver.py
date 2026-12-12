@@ -156,8 +156,11 @@ class Workspace:
         self._applied = library.default_config
 
     def _configure(self, config):
-        """Make this workspace hold a Solver's configuration (token, vector)."""
-        token, vector = config
+        """Make this workspace hold a Solver's configuration.
+
+        config is (token, parameter vector or None, work model or None).
+        """
+        token, vector, model = config
         if self._applied is token:
             return
         dll = self._library.dll
@@ -166,6 +169,12 @@ class Workspace:
                       else dll.sky_set_parameters(self._address, vector, len(vector)))
             if status:
                 raise RuntimeError("The library rejected a validated parameter vector")
+        if self._library.flags & 2:
+            status = (dll.sky_clear_work_model(self._address) if model is None
+                      else dll.sky_set_work_model(self._address, model[0], len(model[0]),
+                                                  model[1]))
+            if status:
+                raise RuntimeError("The library rejected a validated work model")
         self._applied = token
 
 
@@ -326,8 +335,9 @@ class _Library:
             ("reset_parameters", C.c_int, (C.c_void_p,)),
             ("workspace_init", C.c_int, (C.c_void_p, C.c_size_t)),
             ("build_info", C.c_char_p, ()),
-            ("set_work_model", C.c_int, (C.POINTER(C.c_double), C.c_size_t, C.c_double)),
-            ("clear_work_model", C.c_int, ()),
+            ("set_work_model", C.c_int,
+             (C.c_void_p, C.POINTER(C.c_double), C.c_size_t, C.c_double)),
+            ("clear_work_model", C.c_int, (C.c_void_p,)),
             ("request_stop", None, (C.c_void_p,)), ("clear_stop", None, (C.c_void_p,)),
             ("solve_batch", C.c_int, (C.POINTER(_Batch), C.POINTER(C.c_size_t))),
         ]
@@ -344,7 +354,6 @@ class _Library:
                 or dll.sky_budget_size() != C.sizeof(Budget)):
             raise RuntimeError("Incompatible solver ABI")
         self.flags = dll.sky_capabilities()
-        self.work_model_sha256 = None
         self.max_size = dll.sky_max_size()
         self.work_names = tuple(dll.sky_work_name(i).decode("ascii")
                                 for i in range(dll.sky_work_count())) if self.flags & 2 else ()
@@ -355,9 +364,9 @@ class _Library:
         self.defaults = tuple(dll.sky_parameter_default(i)
                               for i in range(dll.sky_parameter_count()))
         self.default_bytes = bytes((C.c_double * len(self.defaults))(*self.defaults))
-        # Token of the compiled-default configuration; any other
-        # configuration gets a fresh token, so a workspace can tell whether
-        # it already holds a Solver's configuration.
+        # Token of the configuration a new workspace holds (compiled default
+        # parameters, no work model); any other configuration gets a fresh
+        # token, so a workspace can tell whether it already holds a Solver's.
         self.default_config = object()
 
     def request_stop(self, batch=None):
@@ -408,9 +417,10 @@ class Solver:
                 _libraries[dll._handle] = _Library(dll)
             self._library = _libraries[dll._handle]
         self._workspace = None
-        # (token, vector): this Solver's parameters, applied to a workspace
-        # before each batch. vector is None for the compiled defaults.
-        self._config = (self._library.default_config, None)
+        # (token, vector, model): this Solver's parameters and work model,
+        # applied to a workspace before each batch. vector is None for the
+        # compiled defaults; model is None or (coefficients, intercept, sha256).
+        self._config = (self._library.default_config, None, None)
 
     @property
     def work_names(self):
@@ -434,15 +444,18 @@ class Solver:
     def get_default_parameters(self):
         return self._parameters(self._library.defaults)
 
-    def _set_values(self, values):
+    def _set_config(self, vector, model):
         lib = self._library
+        if vector is not None and bytes(vector) == lib.default_bytes:
+            vector = None
+        token = lib.default_config if vector is None and model is None else object()
+        self._config = (token, vector, model)
+
+    def _set_values(self, values):
         vector = (C.c_double * len(values))(*values)
-        if lib.dll.sky_check_parameters(vector, len(vector)):
+        if self._library.dll.sky_check_parameters(vector, len(vector)):
             raise ValueError("Parameter value outside its supported range")
-        if bytes(vector) == lib.default_bytes:
-            self._config = (lib.default_config, None)
-        else:
-            self._config = (object(), vector)
+        self._set_config(vector, self._config[2])
 
     def set_parameters(self, values: Mapping):
         """Change some of this Solver's parameters; all or none are applied.
@@ -483,42 +496,36 @@ class Solver:
 
     @property
     def work_model_sha256(self):
-        """SHA-256 of the work model set on this library, or None."""
-        return self._library.work_model_sha256
+        """SHA-256 of this Solver's work model, or None."""
+        model = self._config[2]
+        return None if model is None else model[2]
 
     def set_work_model(self, model):
         """Set the work model used by work_seconds budgets (work variants only).
 
         Accepts a path to a calibration/work_calibration.model.json-format file
-        or an equivalent mapping. The model is shared by every Solver of this
-        library, like the parameters.
+        or an equivalent mapping. Like the parameters, the model belongs to
+        this Solver; other Solvers of the library keep theirs.
         """
         lib = self._library
         if not lib.flags & 2:
             raise ValueError("Work models need a work variant")
         coefficients, intercept, digest = _work_model(model, lib.work_names)
         vector = (C.c_double * len(coefficients))(*coefficients)
-        with lib.solve_lock:
-            if lib.dll.sky_set_work_model(vector, len(vector), intercept):
-                raise ValueError("The library rejected the work model")
-            lib.work_model_sha256 = digest
+        self._set_config(self._config[1], (vector, intercept, digest))
         return digest
 
     def clear_work_model(self):
-        lib = self._library
-        if not lib.flags & 2:
+        if not self._library.flags & 2:
             raise ValueError("Work models need a work variant")
-        with lib.solve_lock:
-            lib.dll.sky_clear_work_model()
-            lib.work_model_sha256 = None
+        self._set_config(self._config[1], None)
 
     def build_info(self):
         """Return the library identity and this Solver's configuration."""
         lib = self._library
         native = lib.dll.sky_build_info().decode("ascii")
         parameters = self.get_parameters()
-        with lib.solve_lock:
-            sha = lib.work_model_sha256
+        sha = self.work_model_sha256
         info = dict(entry.split("=", 1) for entry in native.split(";"))
         info["abi"] = int(info["abi"])
         flags = lib.flags
@@ -599,7 +606,7 @@ class Solver:
                 workspace = self._workspace
             if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
                 raise ValueError("Workspace has the wrong library or insufficient scratch")
-            if work_seconds is not None and lib.work_model_sha256 is None:
+            if work_seconds is not None and config[2] is None:
                 raise ValueError("work_seconds needs a work model; call set_work_model first")
             workspace._configure(config)
             batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (

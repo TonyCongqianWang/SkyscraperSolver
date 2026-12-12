@@ -27,7 +27,7 @@ void	drop_cell_value(t_node_state *state, int cell, int val)
 {
 	int	old_count;
 
-	work_add(WORK_DOMAIN_INVALIDATION, 1);
+	work_add(&state->solver->work, WORK_DOMAIN_INVALIDATION, 1);
 	old_count = bit_count(state->domain.valid_val_bmps[cell]);
 	state->domain.valid_val_bmps[cell] &= ~(1 << (val - 1));
 	state->domain.remaining_entropy
@@ -71,7 +71,7 @@ void	drop_other_values(t_node_state *state, int cell, int val)
 	if (!others)
 		return ;
 	old_count = bit_count(state->domain.valid_val_bmps[cell]);
-	work_add(WORK_DOMAIN_INVALIDATION, old_count - 1);
+	work_add(&state->solver->work, WORK_DOMAIN_INVALIDATION, old_count - 1);
 	state->domain.valid_val_bmps[cell] = 1 << (val - 1);
 	state->domain.remaining_entropy
 		-= state->solver->run.cell_entropy_cum[old_count]

@@ -14,11 +14,17 @@
 #include "search_timeout_backend.h"
 #include <float.h>
 
-/* Starts a solve: clears the run state and keeps the budget. */
-void	search_timeout_init(t_search_timeout *timeout)
+/*
+** Starts a solve: clears the run state and keeps the budget. Work budgets
+** read the instance's counters and model through the pointers given here.
+*/
+void	search_timeout_init(t_search_timeout *timeout, const t_work_state *work,
+			const t_work_model *work_model)
 {
 	double	now;
 
+	timeout->work = work;
+	timeout->work_model = work_model;
 	timeout->cpu_deadline = 0;
 	timeout->last = 0;
 	timeout->tripped = 0;
@@ -57,7 +63,7 @@ static int	budget_expired(t_search_timeout *timeout, t_node_count main_nodes)
 			timeout->cpu_deadline))
 		return (1);
 	return (budget->work_seconds > 0
-		&& clock_expired(timeout, search_timeout_work_now(),
+		&& clock_expired(timeout, search_timeout_work_now(timeout),
 			budget->work_seconds));
 }
 

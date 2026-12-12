@@ -16,9 +16,9 @@
 #ifdef WORK_TIMEOUT
 # include "search_timeout_work.h"
 
-double	search_timeout_work_now(void)
+double	search_timeout_work_now(const t_search_timeout *timeout)
 {
-	return (search_timeout_work_seconds());
+	return (search_timeout_work_seconds(timeout->work));
 }
 
 #endif

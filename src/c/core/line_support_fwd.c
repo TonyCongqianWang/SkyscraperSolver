@@ -39,13 +39,13 @@ static void	expand(t_line_support *ls, int k, int mask, t_u32 sides)
 	t_u64	from;
 	t_u64	valid;
 
-	work_add(WORK_DP_CANDIDATE_CHECK, 1);
+	work_add(ls->work, WORK_DP_CANDIDATE_CHECK, 1);
 	from = ls->fwd[mask];
 	valid = ls->valid;
 	avail = ls->pos_of[ls->size - k] & ~mask;
 	while (avail)
 	{
-		work_add(WORK_DP_PREFIX_CANDIDATE_SCAN, 1);
+		work_add(ls->work, WORK_DP_PREFIX_CANDIDATE_SCAN, 1);
 		pos = lowest_bit_idx(avail);
 		avail &= avail - 1;
 		next = mask | (1 << pos);

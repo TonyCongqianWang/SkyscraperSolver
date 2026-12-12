@@ -67,24 +67,54 @@ typedef enum e_work_counter
 	WORK_COUNT
 }	t_work_counter;
 
-void				work_micro_begin(t_work_counter counter);
-void				work_micro_end(t_work_counter counter);
-void				work_micro_reset(void);
-void				work_micro_get(t_work_counter counter,
-						unsigned long long values[4]);
+/*
+** Sampled CPU timing of selected operations (WORK_MICRO_TIMING builds): every
+** 64th call of an operation is timed; volumes record the paired counter's
+** growth over the timed calls.
+*/
+typedef struct s_work_micro
+{
+	unsigned long long	starts[WORK_COUNT];
+	unsigned long long	calls[WORK_COUNT];
+	unsigned long long	samples[WORK_COUNT];
+	unsigned long long	ticks[WORK_COUNT];
+	unsigned long long	vol_starts[WORK_COUNT];
+	unsigned long long	volumes[WORK_COUNT];
+	int					active[WORK_COUNT];
+	int					clock_failed;
+}	t_work_micro;
+
+/*
+** The work counters and micro-timing of one solver instance
+** (t_solver_state.work), reset by its caller before each solve. Builds
+** without WORK_INSTRUMENTED never touch it.
+*/
+typedef struct s_work_state
+{
+	unsigned long long	counts[WORK_COUNT];
+	t_work_micro		micro;
+}	t_work_state;
+
+void				work_micro_begin(t_work_state *work,
+						t_work_counter counter);
+void				work_micro_end(t_work_state *work, t_work_counter counter);
+void				work_micro_reset(t_work_state *work);
+void				work_micro_get(const t_work_state *work,
+						t_work_counter counter, unsigned long long values[4]);
 const char			*work_counter_name(t_work_counter counter);
-void				work_dp_init(int size);
-void				work_reset(void);
-void				work_add(t_work_counter counter, unsigned long long amount);
-void				work_sort_shift(t_work_counter compare,
+void				work_dp_init(t_work_state *work, int size);
+void				work_reset(t_work_state *work);
+void				work_add(t_work_state *work, t_work_counter counter,
+						unsigned long long amount);
+void				work_sort_shift(t_work_state *work, t_work_counter compare,
 						t_work_counter shift);
-unsigned long long	work_get(t_work_counter counter);
+unsigned long long	work_get(const t_work_state *work, t_work_counter counter);
 
 # if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
 
-unsigned long long	work_micro_now(void);
-void				work_micro_reset_clock(void);
-int					work_micro_clock_failed(void);
+unsigned long long	work_micro_now(t_work_state *work);
+void				work_micro_reset_clock(t_work_state *work);
+int					work_micro_clock_failed(const t_work_state *work);
 
 # endif
 

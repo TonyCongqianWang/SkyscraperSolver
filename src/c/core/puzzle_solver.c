@@ -41,7 +41,7 @@ static int	insert_initial_grid(t_solver_state *puzzle)
 
 int	solve_puzzle(t_solver_state *puzzle, int max_depth)
 {
-	search_timeout_init(&puzzle->timeout);
+	search_timeout_init(&puzzle->timeout, &puzzle->work, &puzzle->work_model);
 	if (search_timeout_failed(&puzzle->timeout) || !insert_initial_grid(puzzle))
 		return (0);
 	if (max_depth >= 0)

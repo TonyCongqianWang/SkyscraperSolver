@@ -26,6 +26,7 @@
 #include <string.h>
 
 static t_line_support g_ls;
+static t_work_state g_work;
 static t_solver_state g_puzzle;
 static t_node_state g_node;
 static int g_support[MAX_SIZE];
@@ -89,6 +90,7 @@ static int solve(const int *dom, int n, const int *clues)
     t_u16 positions[MAX_SIZE];
 
     to_positions(dom, n, positions);
+    g_ls.work = &g_work;
     return line_support_solve(&g_ls, positions, n, clues);
 }
 

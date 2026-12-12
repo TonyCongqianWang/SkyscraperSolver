@@ -30,7 +30,7 @@ static void	process_stdin_instance(t_solver_state *puzzle, int argc,
 		char **argv)
 {
 	reset_instance_state(puzzle);
-	work_reset();
+	work_reset(&puzzle->work);
 	cli_configure_instance(puzzle);
 	if (init_puzzle_from_argv(puzzle, argc, argv) != 0)
 	{

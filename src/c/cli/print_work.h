@@ -12,12 +12,13 @@
 
 #ifndef PRINT_WORK_H
 # define PRINT_WORK_H
+# include "work_instrumentation.h"
 
 /*
 ** WORK_COUNTERS (and, in micro-timing builds, WORK_MICRO) lines of the
 ** instrumented CLI. Prints nothing in builds without work counters.
 */
-void	print_work_counters(unsigned long long solutions,
-			unsigned long long nodes);
+void	print_work_counters(const t_work_state *work,
+			unsigned long long solutions, unsigned long long nodes);
 
 #endif

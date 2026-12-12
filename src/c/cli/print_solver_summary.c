@@ -30,7 +30,8 @@ static void	print_solver_summary(t_solver_state *puzzle)
 	print_value("Main nodes visited", puzzle->run.main_nodes_visited);
 	print_value("Pruning runs", puzzle->run.prune_runs_count);
 	search_timeout_report(&puzzle->timeout);
-	print_work_counters(puzzle->run.solutions_found, puzzle->run.nodes_visited);
+	print_work_counters(&puzzle->work, puzzle->run.solutions_found,
+		puzzle->run.nodes_visited);
 	fflush(stdout);
 }
 

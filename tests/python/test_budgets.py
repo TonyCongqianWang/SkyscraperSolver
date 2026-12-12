@@ -242,7 +242,8 @@ class BudgetTests(unittest.TestCase):
                 solver.solve(bytes(8), work_seconds=0)
             with self.assertRaises(ValueError):
                 solver.set_work_model(MODEL)
-            self.assertEqual(solver._library.dll.sky_clear_work_model(), -1)
+            self.assertEqual(solver._library.dll.sky_clear_work_model(
+                solver.make_workspace()._address), -1)
         solver = self.solver("work_tunable")
         solver.clear_work_model()
         with self.assertRaises(ValueError):
@@ -307,19 +308,30 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             solver.set_work_model(42)
         dll = solver._library.dll
+        workspace = solver._workspace._address
         vector = (C.c_double * 48)(*([1e-9] * 48))
-        self.assertEqual(dll.sky_set_work_model(vector, 47, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(vector, 48, float("nan")), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 47, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 48, float("nan")), -1)
         vector[3] = -1.0
-        self.assertEqual(dll.sky_set_work_model(vector, 48, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 48, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(None, vector, 48, 0.0), -1)
         # A rejected call keeps the previous model.
         self.assertEqual(summary(solver.solve(clues, givens=givens, work_seconds=0.005), 0),
                          summary(from_path, 0))
-        # Models are per loaded library, like parameters.
-        other = self.solver("work_timing_tunable")
-        self.assertIsNone(other.work_model_sha256)
+        # Models are per Solver, like parameters, also on a shared workspace.
+        for other in (self.solver("work_tunable"), self.solver("work_timing_tunable")):
+            self.assertIsNone(other.work_model_sha256)
+            with self.assertRaises(ValueError):
+                other.solve(clues, givens=givens, work_seconds=0.005)
+        same = self.solver("work_tunable")
+        shared = solver.make_workspace()
+        self.assertEqual(summary(solver.solve(clues, givens=givens, work_seconds=0.005,
+                                              workspace=shared), 0), summary(from_path, 0))
+        same.solve(clues, givens=givens, workspace=shared)
         with self.assertRaises(ValueError):
-            other.solve(clues, givens=givens, work_seconds=0.005)
+            same.solve(clues, givens=givens, work_seconds=0.005, workspace=shared)
+        self.assertEqual(summary(solver.solve(clues, givens=givens, work_seconds=0.005,
+                                              workspace=shared), 0), summary(from_path, 0))
 
     def test_build_info(self):
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,

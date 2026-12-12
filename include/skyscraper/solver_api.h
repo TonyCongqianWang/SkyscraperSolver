@@ -59,9 +59,10 @@ SKY_API const char *sky_build_info(void);
 SKY_API size_t sky_work_count(void);
 SKY_API const char *sky_work_name(size_t index);
 SKY_API uint64_t sky_micro_ticks_per_second(void);
-/* Initialize once before any solve, stop or parameter call on this
- * workspace. A workspace is one solver instance: it holds its own
- * parameters (initially the compiled defaults), stop flag and solve state.
+/* Initialize once before any solve, stop, parameter or work-model call on
+ * this workspace. A workspace is one solver instance: it holds its own
+ * parameters (initially the compiled defaults), work model (initially
+ * none), work counters, stop flag and solve state.
  * Different workspaces may be used from different threads at once; one
  * workspace must not be used by two calls at once, except for the stop
  * calls below. */
@@ -71,7 +72,8 @@ SKY_API int sky_workspace_init(void *workspace, size_t bytes);
 SKY_API void sky_request_stop(void *workspace);
 SKY_API void sky_clear_stop(void *workspace);
 /* Return 0 on success (including cancellation); -1 on invalid batch,
- * including any invalid budget or a work budget without a work model.
+ * including any invalid budget or a work budget on a workspace without a
+ * work model.
  * Results of rows not started are marked UNPROCESSED. Budgets apply to one
  * row each and are cleared before the next row and when the call returns. */
 SKY_API int sky_solve_batch(const sky_batch *batch, size_t *processed);
@@ -91,12 +93,14 @@ SKY_API int sky_set_parameters(void *workspace, const double *values,
     size_t count);
 SKY_API int sky_reset_parameters(void *workspace);
 
-/* Work variants only. Coefficients are seconds per count in sky_work_name
- * order (count must equal sky_work_count()), then the intercept in seconds.
- * All must be finite and non-negative. Prediction matches the CLI's
- * WORK_TIMEOUT build bit for bit. Returns 0, or -1 without changing the
- * model. Clearing returns -1 on variants without work counters. */
-SKY_API int sky_set_work_model(const double *coefficients, size_t count,
-    double intercept);
-SKY_API int sky_clear_work_model(void);
+/* Work variants only: the work model of one workspace, used by its
+ * work_seconds budgets and kept across its solves (a new workspace has
+ * none). Coefficients are seconds per count in sky_work_name order (count
+ * must equal sky_work_count()), then the intercept in seconds. All must be
+ * finite and non-negative. Prediction matches the CLI's WORK_TIMEOUT build
+ * bit for bit. Returns 0, or -1 without changing the model. Clearing
+ * returns -1 on variants without work counters. */
+SKY_API int sky_set_work_model(void *workspace, const double *coefficients,
+    size_t count, double intercept);
+SKY_API int sky_clear_work_model(void *workspace);
 #endif

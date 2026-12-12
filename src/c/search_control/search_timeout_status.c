@@ -29,7 +29,8 @@ int	search_timeout_expired(const t_search_timeout *timeout)
 {
 	return (timeout->tripped
 		|| (timeout->budget.work_seconds > 0
-			&& search_timeout_work_now() >= timeout->budget.work_seconds));
+			&& search_timeout_work_now(timeout)
+			>= timeout->budget.work_seconds));
 }
 
 int	search_timeout_cancelled(const t_search_timeout *timeout)

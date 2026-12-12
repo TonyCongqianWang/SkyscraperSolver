@@ -28,6 +28,7 @@ static void test_exact_width_types(void)
 static void test_line_support_boundaries(void)
 {
     static t_line_support ls;
+    static t_work_state work;
     t_u16 no_position[1] = {0};
     t_u16 full[3] = {7, 7, 7};
     t_u16 one[1] = {1};
@@ -36,6 +37,7 @@ static void test_line_support_boundaries(void)
     int contradictory[2] = {3, 3};
     int too_large[2] = {4, 0};
 
+    ls.work = &work;
     assert(!line_support_solve(&ls, no_position, 1, clue1));
     assert(line_support_solve(&ls, one, 1, clue1));
     assert(ls.supp[1] == 1);
@@ -92,9 +94,14 @@ static void test_reset_by_lifetime(void)
     g_puzzle.order_stack.top_idx = 7;
     g_puzzle.order_stack.built_top = 5;
     g_puzzle.order_stack.orders[3].items.count = 42;
+    g_puzzle.work_model.set = 1;
+    g_puzzle.config.ready = 1;
     search_stop_init(&g_puzzle.stop);
     search_request_stop(&g_puzzle.stop);
     reset_instance_state(&g_puzzle);
+    assert(g_puzzle.work_model.set && g_puzzle.config.ready);
+    g_puzzle.work_model.set = 0;
+    g_puzzle.config.ready = 0;
     assert(all_zero(&g_puzzle.run, sizeof(g_puzzle.run)));
     assert(all_zero(&g_puzzle.line_support, sizeof(g_puzzle.line_support)));
     assert(all_zero(&g_puzzle.timeout, sizeof(g_puzzle.timeout)));

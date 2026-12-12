@@ -41,6 +41,7 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	if (clues[0] == 0 && clues[1] == 0)
 		return (0);
 	ls = &puzzle->line_support;
+	ls->work = &puzzle->work;
 	if (!line_support_solve(ls,
 			puzzle->run.cur_node->domain.constrs.positions[idx], size, clues))
 	{

@@ -127,8 +127,9 @@ coefficients in `work_names` order and the intercept, and computes predicted
 work exactly as the `WORK_TIMEOUT` CLI does. It returns the model's SHA-256,
 and `work_model_sha256` holds it until the model is cleared. For a path,
 that digest is of the file bytes and equals the CLI's `--work-model-sha256`.
-For a mapping, it is of the compact, key-sorted JSON encoding. Unlike the
-parameters, the model is still shared by every `Solver` of a loaded library.
+For a mapping, it is of the compact, key-sorted JSON encoding. Like the
+parameters, the model belongs to the `Solver`: it is applied to the workspace
+of each batch, and other `Solver`s of the library keep their own.
 
 `build_info()` returns the variant, ABI version, git commit (with `-dirty` for
 a modified checkout), and compiler that were baked into the library, its
@@ -196,10 +197,12 @@ duration of each call and performs no heap allocation. Use the reported sizes
 and alignments, and pass the batch descriptor and processed count in separate
 storage. The optional `budgets` buffer holds one `sky_budget` per row. Initialize the workspace once with `sky_workspace_init` before using
 it. Pass that workspace to `sky_request_stop` or `sky_clear_stop` to control its
-atomic flag. Puzzle resets preserve the flag. Parameters are set per
-workspace (`sky_set_parameters(workspace, ...)`). The C caller serializes
-solves per loaded library until the work model and counters are
-per-instance too.
+atomic flag. Puzzle resets preserve the flag. Parameters, the work model
+and the work counters belong to the workspace
+(`sky_set_parameters(workspace, ...)`, `sky_set_work_model(workspace, ...)`);
+the library itself holds no mutable state. Different workspaces may solve
+at the same time on different threads; one workspace serves one call at a
+time, apart from the stop calls.
 
 The libraries read no environment variables, and the Python wrapper and
 build script do not consult `os.environ`. The tests check both. The compiler

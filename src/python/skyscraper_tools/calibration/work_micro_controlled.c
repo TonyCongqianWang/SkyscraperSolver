@@ -53,7 +53,7 @@ static void check_work_units(const char *label, t_work_counter counter,
                              unsigned long long expected)
 {
 #ifdef WORK_INSTRUMENTED
-    unsigned long long after = work_get(counter);
+    unsigned long long after = work_get(&puzzle.work, counter);
     if (after < before || after - before != expected)
     {
         fprintf(stderr, "Work unit mismatch for %s: expected %llu, got %llu\n",
@@ -160,7 +160,7 @@ static void benchmark_affine(int repeats, int round)
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            copy_order_items(&target, &source);
+            copy_order_items(&puzzle.work, &target, &source);
             barrier(&target);
             sink += (unsigned long long)target.count;
         }
@@ -314,8 +314,8 @@ static void bench_constraint_affine(int repeats, int round)
                     repeats * n, start);
         if (n == 0)
         {
-            unsigned long long before = work_get(WORK_CONSTRAINT_CHECK_CALL);
-            unsigned long long cells = work_get(WORK_CONSTRAINT_CHECK_CELL);
+            unsigned long long before = work_get(&puzzle.work, WORK_CONSTRAINT_CHECK_CALL);
+            unsigned long long cells = work_get(&puzzle.work, WORK_CONSTRAINT_CHECK_CELL);
             start = clock_seconds();
             for (i = 0; i < repeats; i++)
             {
@@ -372,10 +372,10 @@ static void check_assignment_batch(const char *path, int units,
 
 static void snapshot_assignment_counters(unsigned long long before[4])
 {
-    before[0] = work_get(WORK_ASSIGNMENT);
-    before[1] = work_get(WORK_DOMAIN_INVALIDATION_ATTEMPT);
-    before[2] = work_get(WORK_DOMAIN_INVALIDATION);
-    before[3] = work_get(WORK_DIRTY_CONSTRAINT_ENQUEUE);
+    before[0] = work_get(&puzzle.work, WORK_ASSIGNMENT);
+    before[1] = work_get(&puzzle.work, WORK_DOMAIN_INVALIDATION_ATTEMPT);
+    before[2] = work_get(&puzzle.work, WORK_DOMAIN_INVALIDATION);
+    before[3] = work_get(&puzzle.work, WORK_DIRTY_CONSTRAINT_ENQUEUE);
 }
 
 /* Control: the bulk removals, enqueues and drain of the real path, without
@@ -513,6 +513,7 @@ static void bench_constraint_subtasks(int repeats, int round)
     for (i = 0; i < repeats; i++)
     {
         memset(&scan, 0, sizeof(scan));
+        scan.work = &puzzle.work;
         scan.fwd_lb = 1;
         scan_cell(&scan, 0x71, 7);
         barrier(&scan);
@@ -593,14 +594,15 @@ static void bench_dp_affine(int repeats, int round)
     double start;
     unsigned long long before_call, before_volume;
 
+    g_bench_ls.work = &puzzle.work;
     for (n = 3; n <= 9; n += 2)
     {
         /* One write per height: its position set. */
         writes = n;
         for (j = 0; j < n; j++)
             positions[j] = (t_u16)((1 << n) - 1);
-        before_call = work_get(WORK_DP_INIT_CALL);
-        before_volume = work_get(WORK_DP_INIT_WRITE);
+        before_call = work_get(&puzzle.work, WORK_DP_INIT_CALL);
+        before_volume = work_get(&puzzle.work, WORK_DP_INIT_WRITE);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
@@ -625,8 +627,8 @@ static void bench_dp_affine(int repeats, int round)
         }
         scans = n << (n - 1);
         updates = (1 << n) - 1;
-        before_call = work_get(WORK_DP_CANDIDATE_CHECK);
-        before_volume = work_get(WORK_DP_PREFIX_CANDIDATE_SCAN);
+        before_call = work_get(&puzzle.work, WORK_DP_CANDIDATE_CHECK);
+        before_volume = work_get(&puzzle.work, WORK_DP_PREFIX_CANDIDATE_SCAN);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
@@ -640,8 +642,8 @@ static void bench_dp_affine(int repeats, int round)
                          before_call, (unsigned long long)updates * repeats);
         check_work_units("dp_prefix_candidate_scan", WORK_DP_PREFIX_CANDIDATE_SCAN,
                          before_volume, (unsigned long long)scans * repeats);
-        before_call = work_get(WORK_DP_SUFFIX_CANDIDATE_SCAN);
-        before_volume = work_get(WORK_PROPAGATE_DP_UPDATE);
+        before_call = work_get(&puzzle.work, WORK_DP_SUFFIX_CANDIDATE_SCAN);
+        before_volume = work_get(&puzzle.work, WORK_PROPAGATE_DP_UPDATE);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
@@ -686,12 +688,13 @@ static void bench_dp_scans(int repeats, int round)
         positions[i] = 0x7e;
     /* With complete support nothing is removed, so prune_unsupported
      * must not modify the puzzle between repetitions. */
+    g_bench_ls.work = &puzzle.work;
     if (!line_support_solve(&g_bench_ls, positions, 7, clues))
     {
         fprintf(stderr, "line support benchmark line is infeasible\n");
         exit(3);
     }
-    before = work_get(WORK_DP_PRUNE_VALUE_SCAN);
+    before = work_get(&puzzle.work, WORK_DP_PRUNE_VALUE_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -737,7 +740,7 @@ static void bench_extra_counters(int repeats, int round)
     node.lookahead_ctx = ctx;
     ctx->probe_pass = LOOKAHEAD_NONE;
     ctx->lines = 0;
-    before = work_get(WORK_LOOKAHEAD_SCAN);
+    before = work_get(&puzzle.work, WORK_LOOKAHEAD_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -754,7 +757,7 @@ static void bench_extra_counters(int repeats, int round)
                      16ULL * (unsigned long long)repeats);
     emit_individual("lookahead_scan", round, 16 * repeats, start);
 
-    before = work_get(WORK_RESUME_SCAN);
+    before = work_get(&puzzle.work, WORK_RESUME_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -768,7 +771,7 @@ static void bench_extra_counters(int repeats, int round)
     emit_individual("resume_scan", round, 16 * repeats, start);
 
     cache->state.lookahead_build_entropy = -1;
-    before = work_get(WORK_RESCORE_SCAN);
+    before = work_get(&puzzle.work, WORK_RESCORE_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -782,7 +785,7 @@ static void bench_extra_counters(int repeats, int round)
     prepare(7);
     next.cell_idx = 0;
     next.cell_val = 1;
-    before = work_get(WORK_BASE_SCORE);
+    before = work_get(&puzzle.work, WORK_BASE_SCORE);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -794,7 +797,7 @@ static void bench_extra_counters(int repeats, int round)
     emit_individual("base_score", round, repeats, start);
 
     puzzle.run.constr_max_entropy = 100;
-    before = work_get(WORK_REL_ENTROPY_VALUE);
+    before = work_get(&puzzle.work, WORK_REL_ENTROPY_VALUE);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -805,7 +808,7 @@ static void bench_extra_counters(int repeats, int round)
                      7ULL * (unsigned long long)repeats);
     emit_individual("rel_entropy_value", round, 7 * repeats, start);
 
-    before = work_get(WORK_NODE_COPY);
+    before = work_get(&puzzle.work, WORK_NODE_COPY);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -821,7 +824,7 @@ static void bench_extra_counters(int repeats, int round)
                      WORK_NODE_COPY, before, 0);
     emit_individual("node_copy", round, repeats, start);
 
-    before = work_get(WORK_SOLUTION_COPY);
+    before = work_get(&puzzle.work, WORK_SOLUTION_COPY);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -842,7 +845,7 @@ static void bench_extra_counters(int repeats, int round)
     cache->items.meta[0].drop_neg = 70;
     node.domain.remaining_entropy = 100;
     puzzle.run.max_entropy = 1000;
-    before = work_get(WORK_LOOKAHEAD_BLEND);
+    before = work_get(&puzzle.work, WORK_LOOKAHEAD_BLEND);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -854,7 +857,7 @@ static void bench_extra_counters(int repeats, int round)
     emit_individual("lookahead_blend", round, repeats, start);
 
     /* Provisional rollback is a rare but legitimate event counter. */
-    before = work_get(WORK_PROVISIONAL_SOLUTION_ROLLBACK);
+    before = work_get(&puzzle.work, WORK_PROVISIONAL_SOLUTION_ROLLBACK);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -882,7 +885,7 @@ static void bench_extra_counters(int repeats, int round)
             node.domain.constrs.positions[i][j] = 0x7f;
     {
         t_node_state clean = node;
-        before = work_get(WORK_DOMAIN_INVALIDATION);
+        before = work_get(&puzzle.work, WORK_DOMAIN_INVALIDATION);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {

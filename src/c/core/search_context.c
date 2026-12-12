@@ -36,7 +36,7 @@ void	leave_lookahead(t_node_state *node, const t_search_scope *saved)
 
 void	leave_probe(t_solver_state *puzzle, const t_node_state *saved)
 {
-	work_add(WORK_NODE_COPY, 1);
+	work_add(&puzzle->work, WORK_NODE_COPY, 1);
 	*puzzle->run.cur_node = *saved;
 	sync_cache_stacks(puzzle);
 }

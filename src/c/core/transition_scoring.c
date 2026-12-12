@@ -23,7 +23,7 @@ void	score_transition_full(t_node_state *state, t_node_transition *next)
 	double			w_line;
 	t_selection_lut	*lut;
 
-	work_add(WORK_BASE_SCORE, 1);
+	work_add(&state->solver->work, WORK_BASE_SCORE, 1);
 	transition_add_num_valids(state, next);
 	w_cell = get_sel_weight_cell_constr_ratio(solver_params(state->solver),
 			state->size);

@@ -42,7 +42,7 @@ void	rollback_provisional_solution(t_solver_state *puzzle)
 {
 	if (!puzzle->run.provisional_solution)
 		return ;
-	work_add(WORK_PROVISIONAL_SOLUTION_ROLLBACK, 1);
+	work_add(&puzzle->work, WORK_PROVISIONAL_SOLUTION_ROLLBACK, 1);
 	puzzle->run.solutions_found--;
 	puzzle->run.provisional_solution = 0;
 }

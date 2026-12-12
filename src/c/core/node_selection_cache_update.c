@@ -43,11 +43,11 @@ static void	collect_cell_entries(t_node_state *state,
 	value = size;
 	while (value >= 1)
 	{
-		work_micro_begin(WORK_CACHE_BUILD_CANDIDATE);
-		work_add(WORK_CACHE_BUILD_CANDIDATE, 1);
+		work_micro_begin(&state->solver->work, WORK_CACHE_BUILD_CANDIDATE);
+		work_add(&state->solver->work, WORK_CACHE_BUILD_CANDIDATE, 1);
 		if (is_valid_value(state, cell, value))
 			add_transition(cache, (cell << 8) | value);
-		work_micro_end(WORK_CACHE_BUILD_CANDIDATE);
+		work_micro_end(&state->solver->work, WORK_CACHE_BUILD_CANDIDATE);
 		value--;
 	}
 }
@@ -65,7 +65,7 @@ void	collect_cache_entries(t_solver_state *puzzle, t_node_order *cache,
 	i = 0;
 	while (i < puzzle->run.squared_size)
 	{
-		work_add(WORK_CACHE_BUILD_CELL_SCAN, 1);
+		work_add(&puzzle->work, WORK_CACHE_BUILD_CELL_SCAN, 1);
 		c = puzzle->run.cell_distance_order[i];
 		if (!is_cell_fixed(state, c))
 			collect_cell_entries(state, cache, c, puzzle->run.size);

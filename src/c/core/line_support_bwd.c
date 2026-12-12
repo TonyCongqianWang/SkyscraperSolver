@@ -28,13 +28,13 @@ static void	collect(t_line_support *ls, int k, int mask, t_u32 sides)
 	t_u64	back;
 	t_u64	acc;
 
-	work_add(WORK_PROPAGATE_DP_UPDATE, 1);
+	work_add(ls->work, WORK_PROPAGATE_DP_UPDATE, 1);
 	acc = 0;
 	supp = 0;
 	avail = ls->pos_of[ls->size - k] & ~mask;
 	while (avail)
 	{
-		work_add(WORK_DP_SUFFIX_CANDIDATE_SCAN, 1);
+		work_add(ls->work, WORK_DP_SUFFIX_CANDIDATE_SCAN, 1);
 		pos = lowest_bit_idx(avail);
 		avail &= avail - 1;
 		back = ls->bwd[mask | (1 << pos)] >> (((sides >> pos) & 1)

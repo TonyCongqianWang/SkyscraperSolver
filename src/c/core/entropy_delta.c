@@ -77,7 +77,7 @@ double	get_relative_constr_entropy(t_node_state *node, int idx, int size)
 {
 	int	current_entropy;
 
-	work_add(WORK_REL_ENTROPY_VALUE, size);
+	work_add(&node->solver->work, WORK_REL_ENTROPY_VALUE, size);
 	current_entropy = compute_constr_entropy(node, idx, size);
 	if (node->solver->run.constr_max_entropy <= 0)
 		return (0.0);

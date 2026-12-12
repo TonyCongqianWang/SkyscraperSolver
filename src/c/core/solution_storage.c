@@ -52,7 +52,7 @@ int	store_node_if_solution(t_solver_state *puzzle)
 	else
 		puzzle->run.solutions[puzzle->run.solutions_found]
 			= *puzzle->run.cur_node;
-	work_add(WORK_SOLUTION_COPY, 1);
+	work_add(&puzzle->work, WORK_SOLUTION_COPY, 1);
 	puzzle->run.solutions_found++;
 	puzzle->run.provisional_solution = (kind == REGISTRATION_PROVISIONAL);
 	return (1);

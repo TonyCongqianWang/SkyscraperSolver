@@ -18,16 +18,16 @@ void	copy_indices(t_solver_state *puzzle, int *grid, int size)
 {
 	int	i;
 
-	work_micro_begin(WORK_INDEX_COPY_CALL);
-	work_add(WORK_INDEX_COPY_CALL, 1);
-	work_add(WORK_INDEX_COPY_PAIR, size);
+	work_micro_begin(&puzzle->work, WORK_INDEX_COPY_CALL);
+	work_add(&puzzle->work, WORK_INDEX_COPY_CALL, 1);
+	work_add(&puzzle->work, WORK_INDEX_COPY_PAIR, size);
 	i = 0;
 	while (i < size)
 	{
 		grid[i] = puzzle->run.constr_bounds.cur_c_pair.grid_indeces[i];
 		i++;
 	}
-	work_micro_end(WORK_INDEX_COPY_CALL);
+	work_micro_end(&puzzle->work, WORK_INDEX_COPY_CALL);
 }
 
 int	check_ratios(t_solver_state *puzzle, int constr_idx, int size,

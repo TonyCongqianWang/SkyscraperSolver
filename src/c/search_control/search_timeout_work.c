@@ -18,7 +18,7 @@
 # endif
 # include "work_calibration_coefficients.h"
 
-double	search_timeout_work_seconds(void)
+double	search_timeout_work_seconds(const t_work_state *work)
 {
 	double	sum;
 	int		i;
@@ -27,7 +27,7 @@ double	search_timeout_work_seconds(void)
 	i = 0;
 	while (i < WORK_COUNT)
 	{
-		sum += g_work_coefficients[i] * (double)work_get(i);
+		sum += g_work_coefficients[i] * (double)work_get(work, i);
 		i++;
 	}
 	return (g_work_intercept + sum);

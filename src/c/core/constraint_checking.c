@@ -27,8 +27,8 @@ void	scan_cell(t_vis_scan *scan, int span, int size)
 
 	lo = span & 0xf;
 	hi = span >> 4;
-	work_add(WORK_CONSTRAINT_CHECK_CELL, 1);
-	work_add(WORK_CONSTRAINT_CHECK_UNSET_CELL, lo != hi);
+	work_add(scan->work, WORK_CONSTRAINT_CHECK_CELL, 1);
+	work_add(scan->work, WORK_CONSTRAINT_CHECK_UNSET_CELL, lo != hi);
 	if (hi <= scan->mlb)
 		return ;
 	scan->lhs_ub++;
@@ -51,14 +51,16 @@ void	scan_cell(t_vis_scan *scan, int span, int size)
 ** ones that may be seen plus every height above the tallest so far fall
 ** short of it. After i cells the tallest so far is at least i.
 */
-static int	scan_clue(const unsigned char *span, int size, int clue)
+static int	scan_clue(t_work_state *work, const unsigned char *span, int size,
+		int clue)
 {
 	t_vis_scan	scan;
 	int			i;
 	int			ok;
 
-	work_add(WORK_CONSTRAINT_CHECK_CALL, 1);
-	work_micro_begin(WORK_CONSTRAINT_CHECK_CALL);
+	work_add(work, WORK_CONSTRAINT_CHECK_CALL, 1);
+	work_micro_begin(work, WORK_CONSTRAINT_CHECK_CALL);
+	scan.work = work;
 	scan.fwd_lb = 1;
 	scan.lhs_ub = 0;
 	scan.mlb = 0;
@@ -72,7 +74,7 @@ static int	scan_clue(const unsigned char *span, int size, int clue)
 			scan.mlb = i;
 		ok = (scan.fwd_lb <= clue && scan.lhs_ub + size - scan.mlb >= clue);
 	}
-	work_micro_end(WORK_CONSTRAINT_CHECK_CALL);
+	work_micro_end(work, WORK_CONSTRAINT_CHECK_CALL);
 	return (ok);
 }
 
@@ -102,8 +104,9 @@ int	check_line_clues(t_solver_state *puzzle, int line)
 		fwd[i] = (unsigned char)span;
 		bwd[puzzle->run.size - 1 - i] = (unsigned char)span;
 	}
-	if (pair->fwd_val && !scan_clue(fwd, puzzle->run.size, pair->fwd_val))
+	if (pair->fwd_val
+		&& !scan_clue(&puzzle->work, fwd, puzzle->run.size, pair->fwd_val))
 		return (0);
 	return (pair->bwd_val == 0
-		|| scan_clue(bwd, puzzle->run.size, pair->bwd_val));
+		|| scan_clue(&puzzle->work, bwd, puzzle->run.size, pair->bwd_val));
 }

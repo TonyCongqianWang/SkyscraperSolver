@@ -156,14 +156,14 @@ chunk); 16- and 64-row chunks took 121 and 122 ms, within 5% of ideal.
   the assignment; it is all `None` where pinning is unavailable and for
   `workers=0`.
 
-With `workers=0`, parameters and the work model live in the library loaded
-by the calling process, which every `Solver` of that variant in the process
-shares; the runner always compares with the live values.
+With `workers=0`, the runner's parameters and work model belong to its own
+`Solver` in the calling process; other `Solver`s of the same variant keep
+theirs.
 
 ## Timing and warm-up
 
-Any parameter change invalidates the solver's depth-schedule tables
-(`invalidate_depth_arrays` in `src/c/interfaces/python/parameters.c`), and the
+Any parameter change marks the workspace's depth-schedule tables stale
+(`sky_set_parameters` in `src/c/interfaces/python/parameters.c`), and the
 tables also hold one puzzle size at a time. The next solve rebuilds them
 inside its setup, which adds about 250–800 µs to `setup_ns`, tens to
 hundreds of times a normal setup. Left alone, the first timed row on each worker after a parameter
@@ -176,9 +176,9 @@ work model change, or after solving another size) first solves the first
 row of its chunk untimed with a one-node budget, discards the result, and
 only then solves the chunk. Untimed runs skip this, and so do timed runs
 whose tables are already current. `worker_stats()` counts these solves as
-`warmups`. The results themselves are unaffected. With `workers=0` the
-runner cannot see solves by other `Solver`s sharing the library, so code
-that mixes them should warm up itself.
+`warmups`. The results themselves are unaffected. Each worker's tables
+belong to its own workspace, so solves by other `Solver`s, also with
+`workers=0`, do not affect them.
 
 ## Example: tuning
 

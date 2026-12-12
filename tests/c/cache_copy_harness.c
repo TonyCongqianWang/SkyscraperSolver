@@ -5,6 +5,7 @@
 static t_node_order source;
 static t_node_order target;
 static t_node_order before;
+static t_work_state work;
 
 static void check_copy(int count)
 {
@@ -29,9 +30,9 @@ static void check_copy(int count)
         source.items.meta[i].drop_neg = i + 2;
     }
     before = target;
-    copy_order_items(&target.items, &source.items);
+    copy_order_items(&work, &target.items, &source.items);
     assert(memcmp(&target.state, &before.state, sizeof(target.state)) == 0);
-    copy_node_order(&target, &source);
+    copy_node_order(&work, &target, &source);
     assert(target.items.count == count);
     assert(memcmp(&target.state, &source.state, sizeof(source.state)) == 0);
     assert(memcmp(target.items.entries, source.items.entries,

@@ -22,10 +22,11 @@
 */
 typedef struct s_vis_scan
 {
-	int	fwd_lb;
-	int	lhs_ub;
-	int	mlb;
-	int	mub;
+	int				fwd_lb;
+	int				lhs_ub;
+	int				mlb;
+	int				mub;
+	t_work_state	*work;
 }	t_vis_scan;
 
 void	scan_cell(t_vis_scan *scan, int span, int size);

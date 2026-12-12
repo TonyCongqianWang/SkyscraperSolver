@@ -88,7 +88,7 @@ int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 		cur_mode = get_pass_mode(puzzle, mode, iter++);
 		while (lines != 0 && !puzzle->run.cur_node->domain.is_invalid)
 		{
-			work_add(WORK_DIRTY_CONSTRAINT_ENTRY, 1);
+			work_add(&puzzle->work, WORK_DIRTY_CONSTRAINT_ENTRY, 1);
 			process_dirty_line(puzzle, lowest_line(lines), cur_mode);
 			lines &= lines - 1;
 		}

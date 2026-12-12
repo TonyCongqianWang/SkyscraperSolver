@@ -72,7 +72,7 @@ double	calculate_blended_score(t_node_state *node,
 		return (cache->items.meta[idx].cached_br_score);
 	get_clamped_splits(node, &s0, &s1);
 	get_normalized_entropies(node, &cache->items.meta[idx], &e_pos, &e_neg);
-	work_add(WORK_LOOKAHEAD_BLEND, 1);
+	work_add(&node->solver->work, WORK_LOOKAHEAD_BLEND, 1);
 	weight = get_lookahead_entropy_weight(solver_params(node->solver),
 			node->solver->run.size);
 	return (weight
@@ -88,7 +88,7 @@ void	recalculate_cache_scores(t_node_state *node, t_node_order *cache)
 	i = 0;
 	while (i < cache->items.count)
 	{
-		work_add(WORK_RESCORE_SCAN, 1);
+		work_add(&node->solver->work, WORK_RESCORE_SCAN, 1);
 		score = calculate_blended_score(node, cache, i);
 		if (score != cache->items.entries[i].score)
 			cache->state.order_dirty = 1;

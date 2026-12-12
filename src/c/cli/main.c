@@ -50,7 +50,7 @@ static int	run_single_puzzle(int argc, char **argv)
 	static t_solver_state	puzzle;
 	int						parsing_retcode;
 
-	work_reset();
+	work_reset(&puzzle.work);
 	cli_configure_instance(&puzzle);
 	parsing_retcode = init_puzzle_from_argv(&puzzle, argc, argv);
 	if (parsing_retcode != 0)

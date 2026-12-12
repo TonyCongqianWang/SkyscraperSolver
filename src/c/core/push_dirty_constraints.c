@@ -25,7 +25,7 @@ static void	push_line(t_node_state *state, int line)
 	if ((pair->fwd_val == 0 && pair->bwd_val == 0)
 		|| (state->dirty_lines & (1u << line)))
 		return ;
-	work_add(WORK_DIRTY_CONSTRAINT_ENQUEUE, 1);
+	work_add(&state->solver->work, WORK_DIRTY_CONSTRAINT_ENQUEUE, 1);
 	state->dirty_lines |= 1u << line;
 }
 

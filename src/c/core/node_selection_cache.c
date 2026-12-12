@@ -31,7 +31,7 @@ int	isolate_node_order(t_solver_state *puzzle)
 	puzzle->order_stack.top_idx++;
 	n->order_cache = &puzzle->order_stack
 		.orders[puzzle->order_stack.top_idx];
-	copy_node_order(n->order_cache, parent);
+	copy_node_order(&puzzle->work, n->order_cache, parent);
 	n->order_cache->state.build_depth = n->tree.depth;
 	if (puzzle->order_stack.top_idx > puzzle->order_stack.built_top)
 		puzzle->order_stack.built_top = puzzle->order_stack.top_idx;

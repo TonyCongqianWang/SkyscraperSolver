@@ -84,27 +84,31 @@ static int nonnegative(double value)
     return isfinite(value) && value >= 0;
 }
 
-static int work_model_set(void)
+static int work_model_set(const t_solver_state *puzzle)
 {
 #ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
-    return search_timeout_has_work_model();
+    return search_timeout_has_work_model(&puzzle->work_model);
 #else
+    (void)puzzle;
     return 0;
 #endif
 }
 
-int sky_set_work_model(const double *coefficients, size_t count, double intercept)
+int sky_set_work_model(void *workspace, const double *coefficients, size_t count,
+    double intercept)
 {
 #ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
+    t_solver_state *puzzle = workspace;
     size_t i;
-    if (!coefficients || count != WORK_COUNT || !nonnegative(intercept))
+    if (!puzzle || !coefficients || count != WORK_COUNT || !nonnegative(intercept))
         return -1;
     for (i = 0; i < count; ++i)
         if (!nonnegative(coefficients[i]))
             return -1;
-    search_timeout_set_work_model(coefficients, intercept);
+    search_timeout_set_work_model(&puzzle->work_model, coefficients, intercept);
     return 0;
 #else
+    (void)workspace;
     (void)coefficients;
     (void)count;
     (void)intercept;
@@ -112,20 +116,24 @@ int sky_set_work_model(const double *coefficients, size_t count, double intercep
 #endif
 }
 
-int sky_clear_work_model(void)
+int sky_clear_work_model(void *workspace)
 {
 #ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
-    search_timeout_clear_work_model();
+    t_solver_state *puzzle = workspace;
+    if (!puzzle)
+        return -1;
+    search_timeout_clear_work_model(&puzzle->work_model);
     return 0;
 #else
+    (void)workspace;
     return -1;
 #endif
 }
 
-static int budget_ok(sky_budget budget)
+static int budget_ok(const t_solver_state *puzzle, sky_budget budget)
 {
     return nonnegative(budget.cpu_seconds) && nonnegative(budget.work_seconds)
-        && (budget.work_seconds == 0 || work_model_set());
+        && (budget.work_seconds == 0 || work_model_set(puzzle));
 }
 
 void sky_request_stop(void *workspace)
@@ -185,9 +193,11 @@ int sky_workspace_init(void *workspace, size_t bytes)
     if (!buffer_ok(buffer, 1, sizeof(*puzzle), _Alignof(t_solver_state), 0))
         return -1;
     search_stop_init(&puzzle->stop);
-    /* The buffer may hold anything: start from the compiled defaults. */
+    /* The buffer may hold anything: start from the compiled defaults and
+     * no work model. */
     puzzle->config.ready = 0;
     solver_config_ensure(&puzzle->config);
+    memset(&puzzle->work_model, 0, sizeof(puzzle->work_model));
     return 0;
 }
 
@@ -221,15 +231,16 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
         return 0;
     const sky_buffer buffers[] = {descriptor, progress, b->workspace, b->scratch,
         b->clues, b->givens, b->results, b->grids, b->work, b->micro, b->budgets};
-    if (!buffer_ok(b->budgets, b->count, sizeof(sky_budget), _Alignof(sky_budget), 1))
+    if (!buffer_ok(b->budgets, b->count, sizeof(sky_budget), _Alignof(sky_budget), 1)
+        || !buffer_ok(b->workspace, 1, sizeof(t_solver_state),
+                _Alignof(t_solver_state), 0))
         return 0;
     if (b->budgets.data)
         for (size_t row = 0; row < b->count; ++row)
-            if (!budget_ok(((const sky_budget *)b->budgets.data)[row]))
+            if (!budget_ok(b->workspace.data,
+                    ((const sky_budget *)b->budgets.data)[row]))
                 return 0;
-    return buffer_ok(b->workspace, 1, sizeof(t_solver_state),
-                _Alignof(t_solver_state), 0)
-        && buffer_ok(b->scratch, 1, scratch, _Alignof(t_node_state), 0)
+    return buffer_ok(b->scratch, 1, scratch, _Alignof(t_node_state), 0)
         && buffer_ok(b->clues, b->count, 4 * b->size, 1, 0)
         && buffer_ok(b->givens, b->count, cells, 1, 1)
         && buffer_ok(b->results, b->count, sizeof(sky_result),
@@ -262,7 +273,7 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
             if (givens[i] > n)
                 return 0;
     reset_instance_state(p);
-    work_reset();
+    work_reset(&p->work);
     if (!bind_solution_storage(p, b->max_solutions, b->scratch.data,
             b->scratch.bytes) || !init_puzzle_bound(p, (int)n))
         return 0;
@@ -282,19 +293,19 @@ static void copy_grid(uint8_t *out, const t_node_state *node, int cells)
         out[j] = (uint8_t)get_cell_value(node, j);
 }
 
-static void snapshot(const sky_batch *b, size_t row)
+static void snapshot(const t_solver_state *p, const sky_batch *b, size_t row)
 {
     size_t i;
     if (b->work.data)
         for (i = 0; i < WORK_COUNT; ++i)
-            ((uint64_t *)b->work.data)[row * WORK_COUNT + i] = work_get(i);
+            ((uint64_t *)b->work.data)[row * WORK_COUNT + i] = work_get(&p->work, i);
 #ifdef WORK_MICRO_TIMING
     if (b->micro.data)
         for (i = 0; i < WORK_COUNT; ++i)
         {
             unsigned long long values[4];
             size_t j;
-            work_micro_get(i, values);
+            work_micro_get(&p->work, i, values);
             for (j = 0; j < 4; ++j)
                 ((uint64_t *)b->micro.data)[(row * WORK_COUNT + i) * 4 + j]
                     = values[j];
@@ -312,7 +323,7 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
     budget->main_nodes = copy.main_node_limit;
     budget->cpu_seconds = copy.cpu_seconds;
     budget->work_seconds = copy.work_seconds;
-    return budget_ok(copy);
+    return budget_ok(b->workspace.data, copy);
 }
 
 /* Matches the CLI under its node, CPU and work budgets: a budget trip keeps
@@ -369,7 +380,7 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
         r->solve_ns = solve_end - setup_end;
     }
 #ifdef WORK_MICRO_TIMING
-    if (work_micro_clock_failed())
+    if (work_micro_clock_failed(&p->work))
         r->status = SKY_ERROR;
 #endif
     r->solutions_found = p->run.solutions_found;
@@ -381,7 +392,7 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
         for (i = 0; i < r->stored; ++i)
             copy_grid((uint8_t *)b->grids.data + row * grid_stride
                 + i * p->run.squared_size, &p->run.solutions[i], p->run.squared_size);
-    snapshot(b, row);
+    snapshot(p, b, row);
     p->run.solutions = NULL;
 }
 
