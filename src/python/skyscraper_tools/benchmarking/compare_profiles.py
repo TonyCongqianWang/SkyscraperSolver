@@ -285,7 +285,9 @@ def library_timing(library_dirs, loads, rounds):
                 entry = samples[key].setdefault(name, {"setup_ns": [], "solve_ns": []})
                 entry["setup_ns"].append(setup)
                 entry["solve_ns"].append(solve)
-                entry["signature"] = signature(rows)
+                current = signature(rows)
+                if entry.setdefault("signature", current) != current:
+                    raise RuntimeError(f"{key} changed its results on {name}")
         print(f"library round {round_index + 1}/{rounds} done", file=sys.stderr, flush=True)
     return {key: {name: {"setup_ns": statistics.median(entry["setup_ns"]),
                          "solve_ns": statistics.median(entry["solve_ns"]),

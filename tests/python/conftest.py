@@ -54,6 +54,7 @@ GROUPS = {
         "test_aggregate_runs",
         "test_interface_runner",
         "test_comparison_reader", "test_numpy_free_modules", "test_comparison_timeouts",
+        "test_compare_profiles",
         "test_param_scales", "test_spsa_reporting",
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
         "test_tuning_interface", "test_tuning_work", "test_verification_signature",
