@@ -27,11 +27,11 @@ LEGACY_MEASURES = {"cpu": "elapsed"}
 SGM_SHIFTS = {
     # -s 2, measured (defaults, masked format 3 train sample, 75th percentiles;
     # measure_objective_shifts.py)
-    (5, 2): {"work": 0.0016, "elapsed": 0.000072, "nodes": 88.0},
-    (6, 2): {"work": 0.0024, "elapsed": 0.00015, "nodes": 270.0},
-    (7, 2): {"work": 0.0036, "elapsed": 0.00038, "nodes": 420.0},
-    (8, 2): {"work": 0.0058, "elapsed": 0.0011, "nodes": 760.0},
-    (9, 2): {"work": 0.0091, "elapsed": 0.0027, "nodes": 1200.0},
+    (5, 2): {"work": 0.00018, "elapsed": 0.000074, "nodes": 88.0},
+    (6, 2): {"work": 0.00034, "elapsed": 0.00015, "nodes": 270.0},
+    (7, 2): {"work": 0.00065, "elapsed": 0.00037, "nodes": 420.0},
+    (8, 2): {"work": 0.0016, "elapsed": 0.001, "nodes": 760.0},
+    (9, 2): {"work": 0.0035, "elapsed": 0.0029, "nodes": 1200.0},
 }
 _LEGACY = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.002, 100.0), (0.005, 1000.0)),

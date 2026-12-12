@@ -83,7 +83,7 @@ def main(directory):
 def check_late_stop(solver, workspace, dll, storage):
     """A stop after the search finished must not turn a final-check TIMEOUT
     into CANCELLED. With the default model, this puzzle's search completes
-    within its 0.003 s work budget at every checkpoint, and only the final
+    within its 0.00099 s work budget at every checkpoint, and only the final
     work check reports TIMEOUT. The puzzle is the 18th of the set: the search
     must end just past the budget, so a change to the search (for example how
     givens count toward effective depth) can require another one."""
@@ -92,7 +92,7 @@ def check_late_stop(solver, workspace, dll, storage):
     parts = [bytes(map(int, p.split())) for p in shlex.split(line)]
     solver.set_work_model(ROOT / "calibration" / "work_calibration.model.json")
     kwargs = dict(givens=parts[1] if len(parts) > 1 else None, workspace=workspace,
-                  timing=True, work_seconds=0.003)
+                  timing=True, work_seconds=0.00099)
     assert solver.solve(parts[0], **kwargs).rows[0].status == Status.TIMEOUT
     # The third wall clock read follows the row's search.
     dll.guard_mode(3, storage.data)

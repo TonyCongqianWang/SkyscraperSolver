@@ -52,11 +52,11 @@ SIZE_WEIGHTS = {7: {5: 1 / 7, 6: 2 / 7, 7: 4 / 7}, 8: {8: 1.0}, 9: {9: 1.0}}
 # the shifted geometric means of the defaults on the measured format 3 train sample
 # (with the spsa_metrics shifts), so the loss of the defaults is about zero.
 REFERENCES = {
-    (5, 2): {"work": 0.0015, "elapsed": 0.000062, "nodes": 66.0},
-    (6, 2): {"work": 0.0023, "elapsed": 0.00014, "nodes": 220.0},
-    (7, 2): {"work": 0.0029, "elapsed": 0.00024, "nodes": 160.0},
-    (8, 2): {"work": 0.0048, "elapsed": 0.00074, "nodes": 340.0},
-    (9, 2): {"work": 0.0078, "elapsed": 0.0020, "nodes": 640.0},
+    (5, 2): {"work": 0.00015, "elapsed": 0.000067, "nodes": 66.0},
+    (6, 2): {"work": 0.00031, "elapsed": 0.00014, "nodes": 220.0},
+    (7, 2): {"work": 0.0004, "elapsed": 0.00024, "nodes": 160.0},
+    (8, 2): {"work": 0.0011, "elapsed": 0.00071, "nodes": 340.0},
+    (9, 2): {"work": 0.0025, "elapsed": 0.0021, "nodes": 640.0},
 }
 _LEGACY_REFERENCES = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.005, 350.0), (0.01, 2000.0)),

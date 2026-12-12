@@ -144,14 +144,16 @@ are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.00159 / 0.00154 / 0.00232 | 7.22e-05 / 6.17e-05 / 0.00422 | 88 / 66 / 642 |
-| 6 | 0.00237 / 0.0023 / 0.00384 | 0.000149 / 0.000137 / 0.0042 | 267 / 224 / 3,206 |
-| 7 | 0.0036 / 0.00293 / 0.00543 | 0.000378 / 0.000243 / 0.00375 | 424 / 160 / 5,176 |
-| 8 | 0.00576 / 0.00482 / 0.0102 | 0.00108 / 0.000737 / 0.00584 | 758 / 336 / 7,291 |
-| 9 | 0.00907 / 0.0078 / 0.567 | 0.00267 / 0.00197 / 0.447 | 1,170 / 638 / 16,779 |
+| 5 | 0.000178 / 0.000148 / 0.00175 | 7.45e-05 / 6.71e-05 / 0.00534 | 88 / 66 / 642 |
+| 6 | 0.00034 / 0.000314 / 0.00279 | 0.00015 / 0.000144 / 0.00541 | 267 / 224 / 3,206 |
+| 7 | 0.00065 / 0.000402 / 0.00256 | 0.000366 / 0.000237 / 0.00469 | 424 / 160 / 5,176 |
+| 8 | 0.00161 / 0.00108 / 0.00609 | 0.00103 / 0.000711 / 0.00677 | 758 / 336 / 7,291 |
+| 9 | 0.00348 / 0.00254 / 0.538 | 0.00285 / 0.00209 / 0.385 | 1,170 / 638 / 16,779 |
 
-Predicted work includes the model's 0.5 ms intercept, so it is several times
-the measured elapsed time on these short solves; only ratios matter for the loss.
+The work column uses the five-seed Intel model of the restructured solver
+(intercept 0.01 ms). Its predicted work is in Kaggle Intel seconds, so it runs
+1.2x (size 9) to 2.4x (size 5) the local elapsed p75; only ratios matter
+for the loss.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
@@ -375,19 +377,14 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 ## Known limitations
 
 - **Work model.** The committed `calibration/work_calibration.model.json`
-  was fitted on CLI subprocess timings and the old `.txt` banks, before this
-  interface and data. Its intercept (about 0.5 ms) still contains process
-  start-up, so its SGM is about 40x the measured elapsed time at size 5 and
-  5x at size 9 (table above). The objective uses log ratios against
-  references measured with the same model, so tuning still ranks candidates,
-  but absolute work seconds overstate native time and a work budget is
-  stricter than the same elapsed budget. Recalibration on the interface
-  (`docs/work-calibration.md`) and
-  a new tuning round were deferred until the repository restructuring and
-  compiler configuration had settled; they are now tracked in #121.
+  is the mean of five interface calibrations of the restructured solver on
+  Kaggle Intel Xeon machines (#121); its predicted work is in those machines'
+  seconds, 1.2x (size 9) to 2.4x (size 5) the local elapsed p75 (table above).
+  Calibration samples sizes 7 to 9 only, so sizes 5 and 6 of le7 are
+  predicted with coefficients fitted on larger puzzles.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
-  indicative. Re-measure them together with the recalibration.
+  indicative. Re-measure them after every recalibration.
 - **Clocks.** Nodes-time scores and comparisons use elapsed monotonic time;
   only the `cpu_seconds` budget and the work watchdog use thread CPU time.
   The thread-CPU paths of Windows and macOS are not exercised in CI.
