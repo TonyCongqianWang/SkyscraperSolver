@@ -100,7 +100,7 @@ the range in brackets.
 | pgo-use | `-fprofile-use` after training | -1.2% [-3.3%, +3.5%] | +0.1% [-0.9%, +1.3%] | -0.6% [-0.9%, -0.3%] | -4.1% |
 | inline | `-O3` inlining budgets | +1.0% [-5.0%, +2.1%] | -1.0% [-1.8%, +1.1%] | -0.2% [-0.7%, +0.1%] | -0.3% |
 | ipa-clone | `-fipa-cp-clone` | -1.4% [-3.6%, +3.3%] | +0.1% [-0.4%, +0.5%] | -0.0% [-0.3%, +0.5%] | +0.2% |
-| mutable-params | `-DSKY_MUTABLE_PARAMETERS` | +1.2% [-4.6%, +4.5%] | +0.2% [-0.7%, +1.5%] | +0.5% [+0.1%, +1.0%] | +0.8% |
+| reading the instance's copy | `-DSKY_MUTABLE_PARAMETERS` | +1.2% [-4.6%, +4.5%] | +0.2% [-0.7%, +1.5%] | +0.5% [+0.1%, +1.0%] | +0.8% |
 | x86-64-v3 (with FMA) | `-march=x86-64-v3` | -8.6% [-12.4%, -4.6%] | -14.8% [-16.4%, -13.7%] | -2.2% [-3.0%, -1.7%] | -6.2% |
 | x86-64-v3, no contraction | `-march=x86-64-v3 -ffp-contract=off` | -9.0% [-12.8%, -7.7%] | -13.4% [-15.2%, -12.4%] | -2.0% [-2.5%, -0.1%] | -6.5% |
 
@@ -148,14 +148,22 @@ fused multiply-adds). On baseline x86-64 there is no FMA, and
 - **LTO stays.** Without it, cross-file inlining is lost: 242 functions
   remain instead of 52. The solver then needs 68% more instructions per node
   and up to twice the CPU time.
-- **Parameter representation: no specialisation.**
-  - The CLI and `native_fixed` keep the `static const` defaults, and LTO
-    folds every scalar parameter into an immediate. Only three `lea`s still
-    address `g_default_params`, to pass the object to code that indexes its
-    arrays (`init_puzzle_from_argv`, `run_tree_search`).
-  - Instance-held parameters (`SKY_MUTABLE_PARAMETERS`, the tunable
-    libraries) cost 0.8% more instructions per node and 0.2–0.5% CPU time in
-    the pinned CLI run.
+- **Parameter representation: one data model, one getter shortcut.**
+  - Every instance owns a copy of its parameters, and the solver reads them
+    only through `solver_params(instance)`.
+  - In the CLI and `native_fixed` (no setter compiled) the copy always
+    equals the defaults, so the getter returns the `static const` default
+    object instead. LTO then folds every scalar parameter into an
+    immediate. Only three `lea`s still address `g_default_params`, to pass
+    the object to code that indexes its arrays (`init_puzzle_from_argv`,
+    `run_tree_search`). The robustness harness checks the invariant.
+  - Reading the instance's copy instead (the `SKY_MUTABLE_PARAMETERS`
+    build, as in the tunable libraries) costs 0.8% more instructions per
+    node and 0.2–0.5% CPU time in the pinned CLI run.
+  - A small test program showed why. GCC folds reads only from a `const`
+    object with a static initializer. A `const` member filled once at
+    runtime, or a `const` pointer to the defaults stored in the instance,
+    is still loaded at every use.
   - The unpinned library run showed `native_tunable` 0.4–8% slower with
     default flags but faster in one workload with `x86-64-v3`. This is
     within that run's unpinned noise.
@@ -171,7 +179,8 @@ fused multiply-adds). On baseline x86-64 there is no FMA, and
     makes 9 IPA clones.
   - `-march=x86-64-v2`.
   - `-ffp-contract=off` on its own: identical code on x86-64.
-  - `-fno-lto` and `-DSKY_MUTABLE_PARAMETERS`: diagnostics, answered above.
+  - `-fno-lto` and `-DSKY_MUTABLE_PARAMETERS` (as a CLI profile):
+    diagnostics, answered above.
 - **Kept: `x86-64-v3`.** The gain comes from BMI1/2 bit operations
   (`shlx`, `shrx`, `andn`, `blsr`) and AVX moves. It needs a CPU from 2013
   or later, so it is an opt-in profile, not the default. Its

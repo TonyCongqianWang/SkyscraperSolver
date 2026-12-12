@@ -45,9 +45,10 @@ typedef struct s_depth_tables
 /*
 ** A solver instance's configuration (t_solver_state.config). It is kept
 ** across puzzles: reset_instance_state does not touch it.
-**   params         the instance's parameters. Builds with
-**                  SKY_MUTABLE_PARAMETERS read them; the others read the
-**                  compiled defaults (solver_params, params_config.h).
+**   params         the instance's parameters. Without
+**                  SKY_MUTABLE_PARAMETERS they always equal the compiled
+**                  defaults, which solver_params then returns directly
+**                  (params_config.h).
 **   tables         prepared from the parameters for one board size.
 **   prepared_size  the board size the tables hold; 0 when stale.
 **   ready          0 in a zeroed instance, which solver_config_ensure

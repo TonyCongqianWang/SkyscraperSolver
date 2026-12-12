@@ -44,6 +44,7 @@ const t_solver_params	*solver_params(const t_solver_state *puzzle)
 }
 #else
 
+/* The instance's copy equals the defaults: return the constant object. */
 const t_solver_params	*solver_params(const t_solver_state *puzzle)
 {
 	(void)puzzle;

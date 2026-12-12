@@ -27,9 +27,16 @@ from it and committed.
   and the prepared tables.
 - `solver_params_default()` returns the compiled defaults, a private
   `static const` object in the generated `params_defaults.c`.
-- Without `SKY_MUTABLE_PARAMETERS` (the CLI and the `native_fixed` library),
-  `solver_params()` ignores the instance and returns that default object.
-  Nothing can change it, and with LTO the compiler sees the values.
+- Every instance owns a copy of its parameters (`config.params`), filled
+  with the defaults by `solver_config_ensure`.
+- Without `SKY_MUTABLE_PARAMETERS` (the CLI and the `native_fixed` library)
+  there is no setter, so the copy always equals the defaults.
+  `solver_params()` therefore returns the `static const` default object
+  itself. With LTO the compiler folds its values into the code; a copy in a
+  writable instance is not folded, even if declared `const`. The robustness
+  harness (`tests/c/robustness_harness.c`) checks that the copy matches the
+  defaults member by member and that `solver_params()` returns the default
+  object.
 - With `SKY_MUTABLE_PARAMETERS` (`native_tunable`, `work_tunable`,
   `work_timing_tunable`, and test builds), `solver_params()` returns the
   instance's own copy. `solver_config_set(&instance->config, values)`

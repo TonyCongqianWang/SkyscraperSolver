@@ -6,6 +6,8 @@
 #include "node_selection_score.h"
 #include "node_selection_transition.h"
 #include "solution_storage.h"
+#include "params_config.h"
+#include "params_table.h"
 #include <assert.h>
 #include <limits.h>
 #include <math.h>
@@ -147,6 +149,42 @@ static void test_solver_owned_stop(void)
     assert(!g_puzzle.timeout.active && !g_puzzle.timeout.budget.main_nodes);
 }
 
+/* Member-wise, so the struct's padding bytes do not matter. */
+static int params_equal(const t_solver_params *a, const t_solver_params *b)
+{
+    for (size_t i = 0; i < PARAM_COUNT; ++i)
+    {
+        size_t width = param_table[i].integer ? sizeof(int) : sizeof(double);
+
+        if (memcmp((const char *)a + param_table[i].offset,
+                   (const char *)b + param_table[i].offset, width))
+            return 0;
+    }
+    return 1;
+}
+
+/* Every instance owns its parameters (config.params). A build without
+ * SKY_MUTABLE_PARAMETERS has no setter, so that copy always equals the
+ * compiled defaults, and solver_params returns the constant object itself,
+ * which lets LTO fold the values. */
+static void test_parameter_source(void)
+{
+    static t_solver_state fresh;
+
+    assert(!fresh.config.ready);
+    solver_config_ensure(&fresh.config);
+    assert(fresh.config.ready);
+    assert(params_equal(&fresh.config.params, solver_params_default()));
+#ifdef SKY_MUTABLE_PARAMETERS
+    assert(solver_params(&fresh) == &fresh.config.params);
+#else
+    assert(solver_params(&fresh) == solver_params_default());
+    /* After the solves and resets above, the copy still holds them. */
+    assert(g_puzzle.config.ready);
+    assert(params_equal(&g_puzzle.config.params, solver_params_default()));
+#endif
+}
+
 int main(void)
 {
     test_exact_width_types();
@@ -155,5 +193,6 @@ int main(void)
     test_storage_overflow();
     test_reset_by_lifetime();
     test_solver_owned_stop();
+    test_parameter_source();
     return (0);
 }

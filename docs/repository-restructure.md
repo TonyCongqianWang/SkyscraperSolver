@@ -398,7 +398,11 @@ stacked on Phase 5. Details and full tables: [performance.md](performance.md).
   - `-fno-lto` needs 68% more instructions per node and up to twice the
     time, so LTO stays.
 - Parameter representation:
-  - LTO folds the CLI's `static const` defaults into immediates.
+  - Every instance owns its parameters. In fixed builds the copy always
+    equals the defaults (no setter), so `solver_params()` returns the
+    `static const` default object and LTO folds the values. A `const` copy
+    in the instance would not fold. The robustness harness checks the
+    invariant.
   - Instance-held parameters (tunable builds) cost 0.8% instructions per
     node and 0.2–0.5% time, so no specialisation.
   - Setup is 4–5 µs per puzzle.
