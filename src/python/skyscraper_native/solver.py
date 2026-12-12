@@ -137,7 +137,12 @@ def _aligned_buffer(length, alignment):
 
 
 class Workspace:
-    """Reusable opaque workspace and scratch owned by Python."""
+    """Reusable opaque workspace and scratch owned by Python.
+
+    A workspace is one native solver instance. It serves one batch at a
+    time: concurrent batches on the same workspace wait for each other,
+    while batches on different workspaces run in parallel.
+    """
 
     def __init__(self, library, limit):
         dll = library.dll
@@ -154,6 +159,40 @@ class Workspace:
         # The configuration this workspace holds; a new one starts at the
         # compiled defaults.
         self._applied = library.default_config
+        self._lock = threading.Lock()  # held for a whole batch
+        self._stop_lock = threading.Lock()
+        self._active = None  # identity of the running batch
+
+    def _request_stop(self, identity=None):
+        """Stop the running batch (only batch identity, if given)."""
+        with self._stop_lock:
+            if self._active is None or (identity is not None and identity is not self._active):
+                return False
+            self._library.dll.sky_request_stop(self._address)
+            return True
+
+    def _solve(self, batch, token):
+        """Run one batch; the caller holds self._lock."""
+        dll = self._library.dll
+        processed = C.c_size_t()
+        identity = object()
+        bound = False
+        with self._stop_lock:
+            dll.sky_clear_stop(self._address)
+            self._active = identity
+        try:
+            if token is not None:
+                token._bind(lambda: self._request_stop(identity))
+                bound = True
+            if dll.sky_solve_batch(C.byref(batch), C.byref(processed)):
+                raise ValueError("Invalid buffer size, alignment, or overlap")
+            return processed.value
+        finally:
+            if bound:
+                token._unbind()
+            with self._stop_lock:
+                self._active = None
+                dll.sky_clear_stop(self._address)
 
     def _configure(self, config):
         """Make this workspace hold a Solver's configuration.
@@ -313,9 +352,6 @@ def _work_model(model, names):
 class _Library:
     def __init__(self, dll):
         self.dll = dll
-        self.solve_lock = threading.Lock()
-        self.stop_lock = threading.Lock()
-        self.active = None
         dll.sky_abi_version.argtypes = ()
         dll.sky_abi_version.restype = C.c_uint32
         if dll.sky_abi_version() != ABI_VERSION:
@@ -369,38 +405,6 @@ class _Library:
         # token, so a workspace can tell whether it already holds a Solver's.
         self.default_config = object()
 
-    def request_stop(self, batch=None):
-        with self.stop_lock:
-            if self.active is None:
-                return False
-            identity, workspace = self.active
-            if batch is not None and batch is not identity:
-                return False
-            self.dll.sky_request_stop(workspace)
-            return True
-
-    def solve(self, batch, token):
-        processed = C.c_size_t()
-        identity = object()
-        bound = False
-        workspace = batch.workspace.data
-        with self.stop_lock:
-            self.dll.sky_clear_stop(workspace)
-            self.active = (identity, workspace)
-        try:
-            if token is not None:
-                token._bind(lambda: self.request_stop(identity))
-                bound = True
-            if self.dll.sky_solve_batch(C.byref(batch), C.byref(processed)):
-                raise ValueError("Invalid buffer size, alignment, or overlap")
-            return processed.value
-        finally:
-            if bound:
-                token._unbind()
-            with self.stop_lock:
-                self.active = None
-                self.dll.sky_clear_stop(workspace)
-
 
 _libraries = {}
 _load_lock = threading.Lock()
@@ -421,6 +425,8 @@ class Solver:
         # applied to a workspace before each batch. vector is None for the
         # compiled defaults; model is None or (coefficients, intercept, sha256).
         self._config = (self._library.default_config, None, None)
+        self._lock = threading.Lock()  # guards _workspace and _running
+        self._running = set()  # workspaces of this Solver's running batches
 
     @property
     def work_names(self):
@@ -538,8 +544,15 @@ class Solver:
         return Workspace(self._library, limit)
 
     def request_stop(self):
-        """Request stop for the current batch. Use a Cancellation for deferred requests."""
-        return self._library.request_stop()
+        """Request stop for this Solver's running batches; True if there were any.
+
+        Batches of other Solvers are unaffected. Use a Cancellation for
+        deferred requests or to stop one batch.
+        """
+        with self._lock:
+            running = list(self._running)
+        stopped = [workspace._request_stop() for workspace in running]
+        return any(stopped)
 
     def solve(self, clues, *, givens=None, grids=True, **options):
         """Solve a single puzzle and return a batch result with one row."""
@@ -561,6 +574,11 @@ class Solver:
         budgets: a scalar applied to every row, or one entry per row. Zero
         disables a budget. A row stops with Status.TIMEOUT when the first of
         its budgets expires at a main-node checkpoint.
+
+        The batch runs on workspace, or on this Solver's own workspace, with
+        this Solver's parameters and work model. Batches on different
+        workspaces (of different Solvers, or from make_workspace) run in
+        parallel; batches on one workspace run one at a time.
         """
         lib = self._library
         clues = _input(clues, "clues")
@@ -599,21 +617,28 @@ class Solver:
         work_bytes = _output(out.work, count * work_width * 8, alignment) if work else None
         micro_bytes = _output(out.micro, count * work_width * 32, alignment) if micro else None
         config = self._config
-        with lib.solve_lock:
-            if workspace is None:
+        if work_seconds is not None and config[2] is None:
+            raise ValueError("work_seconds needs a work model; call set_work_model first")
+        if workspace is None:
+            with self._lock:
                 if self._workspace is None or self._workspace._scratch.nbytes < scratch_size:
                     self._workspace = Workspace(lib, limit)
                 workspace = self._workspace
-            if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
-                raise ValueError("Workspace has the wrong library or insufficient scratch")
-            if work_seconds is not None and config[2] is None:
-                raise ValueError("work_seconds needs a work model; call set_work_model first")
+        if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
+            raise ValueError("Workspace has the wrong library or insufficient scratch")
+        with workspace._lock:
             workspace._configure(config)
             batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (
                 workspace._workspace, workspace._scratch, clues, givens,
                 results, grid_bytes, work_bytes, micro_bytes, budgets,
             )))
-            processed = lib.solve(batch, cancellation)
+            with self._lock:
+                self._running.add(workspace)
+            try:
+                processed = workspace._solve(batch, cancellation)
+            finally:
+                with self._lock:
+                    self._running.discard(workspace)
         rows = (Row * count).from_buffer(results) if count else (Row * 0)()
         return BatchResult(rows, processed, size, slots, grid_bytes,
                            None if work_bytes is None else work_bytes.cast("Q"),

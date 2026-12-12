@@ -293,7 +293,7 @@ Phase 3. Details: [parameters.md](parameters.md).
   - The CLI output of all four variants.
   - The library results and parameter handling, the WASM results, the
     `make test` signatures and the SPSA smoke winners.
-- Left for Phase 5:
+- Left for Phase 5 (done there; see Phase 5 status):
   - The configuration is still one per loaded library (or CLI process), set
     between solves.
   - Per-instance configurations and the other mutable statics (work model,
@@ -301,6 +301,75 @@ Phase 3. Details: [parameters.md](parameters.md).
     budget is already per instance (above).
 - Left for Phase 6: whether the representation changes the optimized code
   (const and LTO visibility, IPA) was not measured.
+
+## Phase 5 status (checkpoint)
+
+Instance ownership is complete: everything mutable that a solve reads or
+writes belongs to the solver instance (`t_solver_state`, the native
+workspace), and the library keeps no mutable state of its own.
+
+- Lifetimes (`src/c/core/puzzle_structs.h`):
+
+  | Member | Holds | Reset |
+  |---|---|---|
+  | `run` (`t_puzzle_run`) | per-puzzle state | cleared by `reset_instance_state` |
+  | `order_stack` | reusable order caches (about 4.5 MB) | storage kept, stack metadata cleared |
+  | `line_support` | exact line-support workspace | cleared |
+  | `config` (`t_solver_config`) | parameters, prepared depth tables, prepared size | kept |
+  | `timeout` | search budget and its run state | cleared (no budget) |
+  | `work` (`t_work_state`) | work counters and micro-timing | `work_reset` by the caller before each solve |
+  | `work_model` (`t_work_model`) | runtime work model | kept |
+  | `stop` | pending atomic stop request | kept |
+
+- `reset_instance_state` resets each member by its type; the
+  layout-dependent `offsetof`/`memset` reset and its `_Static_assert` on
+  member order are gone. The robustness harness checks each group.
+- Configuration: a zeroed instance means the compiled defaults
+  (`solver_config_ensure`). Getters take the parameter pointer;
+  `solver_params(instance)` returns the instance's copy in tunable builds and
+  the `static const` defaults otherwise, so the CLI and `native_fixed` still
+  see constant values under LTO. The depth tables are prepared per instance
+  and size and go stale only when a parameter's bytes change.
+- Instrumentation: the work counters, micro-timing samples and clock-failure
+  flag are `t_work_state`; every `work_*` call takes it explicitly (from the
+  node's solver, the puzzle, or a pointer in the line-support workspace and
+  the visibility scan). Work budgets read the counters and model through
+  pointers given to `search_timeout_init`. No thread-local storage.
+- Audit of mutable statics: the library sources have none. What remains is
+  the CLI process (`main.c`, `stdin_mode.c`, `search_timeout_cli.c`) and the
+  single-threaded WASM adapter (`wasm_api.c`). A test checks that the shared
+  libraries' writable sections hold only C runtime objects.
+- ABI v4 (`include/skyscraper/solver_api.h`): `sky_parameter_value`,
+  `sky_set_parameters`, `sky_reset_parameters`, `sky_set_work_model` and
+  `sky_clear_work_model` take a workspace; `sky_check_parameters` validates a
+  vector without applying it; `sky_workspace_init` starts a workspace with
+  the default parameters and no work model. Different workspaces may solve
+  concurrently; one workspace serves one call at a time, apart from the stop
+  calls.
+- Python: each `Solver` owns its parameters and work model and applies them
+  to the workspace of each batch unless it already holds them. The
+  library-wide solve lock is gone: each workspace has its own lock and stop
+  tracking, and `Solver.request_stop()` stops only that Solver's batches.
+  The process runner is unchanged apart from dropping its shared-library
+  parameter comparison.
+- CLI: `cli_configure_instance` (no-op in the normal CLI) lets the tuning
+  overlay set an instance's parameters.
+- Tests (`tests/python/test_concurrency.py`): Solvers on concurrent threads
+  with different parameters, sizes, budgets and work models reproduce their
+  serial results; Solvers with different configurations take turns on one
+  workspace; concurrent batches on one workspace wait for each other; a stop
+  reaches only its own batch; the writable-section check; and
+  `tests/c/concurrency_harness.c`, independent workspaces on pthreads
+  compared with a serial run plus stop isolation, built with
+  `-fsanitize=thread` where the compiler supports it. (Checked: an injected
+  shared counter in `work_add` makes ThreadSanitizer fail the harness.)
+- Unchanged: flags and algorithms; the CLI output of all four variants; the
+  WASM results; the `make test` and deep-lookahead signatures; the library
+  results, counters and parameter handling (interface dump identical apart
+  from the ABI number). Normal-CLI CPU time on 12 size-8 enumerations is
+  within run-to-run noise of Phase 4 (69.6-70.2 s against 68.8-71.3 s).
+- Left for Phase 6: performance work, including whether instance-held
+  configuration costs anything against constants in the tunable builds.
 
 ## References
 

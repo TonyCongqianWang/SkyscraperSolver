@@ -143,6 +143,12 @@ parameters are applied to the workspace of each batch it solves; other
 and value before applying the complete change.
 `get_default_parameters()` returns the defaults compiled into the library
 (`default` in `config/parameters.toml`).
+For threads, give each thread its own `Solver` (or its own workspace from
+`make_workspace`): batches on different workspaces run in parallel, since
+ctypes releases the GIL during a native call and the library keeps no shared
+mutable state. Batches that share a workspace, such as two threads calling
+`solve` on one `Solver` without a `workspace`, run one after the other.
+`Solver.request_stop()` stops only that `Solver`'s running batches.
 For multiprocessing, initialize a solver per worker. Use the spawn start method
 when the parent is running solver threads.
 `src/python/skyscraper_native/runner.py` provides such a pool, with chunked
