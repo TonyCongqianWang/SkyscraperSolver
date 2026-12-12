@@ -171,11 +171,14 @@ class Workspace:
             self._library.dll.sky_request_stop(self._address)
             return True
 
-    def _solve(self, batch, token):
-        """Run one batch; the caller holds self._lock."""
+    def _solve(self, batch, token, identity):
+        """Run one batch as `identity`; the caller holds self._lock.
+
+        A stop request naming another identity (an earlier batch on this
+        workspace) does not reach this one.
+        """
         dll = self._library.dll
         processed = C.c_size_t()
-        identity = object()
         bound = False
         with self._stop_lock:
             dll.sky_clear_stop(self._address)
@@ -426,7 +429,8 @@ class Solver:
         # compiled defaults; model is None or (coefficients, intercept, sha256).
         self._config = (self._library.default_config, None, None)
         self._lock = threading.Lock()  # guards _workspace and _running
-        self._running = set()  # workspaces of this Solver's running batches
+        # workspace -> identity of this Solver's batch running on it
+        self._running = {}
 
     @property
     def work_names(self):
@@ -550,8 +554,10 @@ class Solver:
         deferred requests or to stop one batch.
         """
         with self._lock:
-            running = list(self._running)
-        stopped = [workspace._request_stop() for workspace in running]
+            running = list(self._running.items())
+        # The identity keeps a request from reaching a later batch (of any
+        # Solver) that started on the same workspace after the snapshot.
+        stopped = [workspace._request_stop(identity) for workspace, identity in running]
         return any(stopped)
 
     def solve(self, clues, *, givens=None, grids=True, **options):
@@ -632,13 +638,14 @@ class Solver:
                 workspace._workspace, workspace._scratch, clues, givens,
                 results, grid_bytes, work_bytes, micro_bytes, budgets,
             )))
+            identity = object()
             with self._lock:
-                self._running.add(workspace)
+                self._running[workspace] = identity
             try:
-                processed = workspace._solve(batch, cancellation)
+                processed = workspace._solve(batch, cancellation, identity)
             finally:
                 with self._lock:
-                    self._running.discard(workspace)
+                    del self._running[workspace]
         rows = (Row * count).from_buffer(results) if count else (Row * 0)()
         return BatchResult(rows, processed, size, slots, grid_bytes,
                            None if work_bytes is None else work_bytes.cast("Q"),

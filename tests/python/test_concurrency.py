@@ -170,6 +170,37 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertIn(outcome["victim"].rows[0].status, STOPPED)
         self.assertEqual(self.job(other, 0), expected)
 
+    def test_stale_stop_does_not_reach_a_later_batch_on_the_workspace(self):
+        # Solver A snapshots its running batch on a workspace; that batch
+        # ends and Solver B starts one there before A's request arrives.
+        a, b = self.solver("native_tunable"), self.solver("native_tunable")
+        workspace = b.make_workspace(max_solutions=0)
+        token = Cancellation()
+        outcome = {}
+
+        def long_run():
+            outcome["b"] = b.solve_batch(bytes(36), size=9, max_solutions=0,
+                                         workspace=workspace, cancellation=token)
+
+        thread = threading.Thread(target=long_run)
+        thread.start()
+        try:
+            for _ in range(500):
+                with b._lock:
+                    if workspace in b._running and workspace._active is not None:
+                        break
+                threading.Event().wait(0.01)
+            with a._lock:
+                a._running[workspace] = object()  # A's finished batch
+            self.assertFalse(a.request_stop())
+            with a._lock:
+                del a._running[workspace]
+            self.assertTrue(b.request_stop())
+        finally:
+            token.request_stop()
+            thread.join()
+        self.assertIn(outcome["b"].rows[0].status, STOPPED)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("objdump"),
                          "ELF objdump required")
     def test_libraries_hold_no_writable_solver_objects(self):
