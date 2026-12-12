@@ -428,6 +428,9 @@ class Solver:
         # applied to a workspace before each batch. vector is None for the
         # compiled defaults; model is None or (coefficients, intercept, sha256).
         self._config = (self._library.default_config, None, None)
+        # Serializes read-modify-publish of _config. Readers take the tuple
+        # in one step and need no lock.
+        self._config_lock = threading.Lock()
         self._lock = threading.Lock()  # guards _workspace and _running
         # workspace -> identity of this Solver's batch running on it
         self._running = {}
@@ -455,6 +458,7 @@ class Solver:
         return self._parameters(self._library.defaults)
 
     def _set_config(self, vector, model):
+        """Publish a new configuration; the caller holds _config_lock."""
         lib = self._library
         if vector is not None and bytes(vector) == lib.default_bytes:
             vector = None
@@ -462,6 +466,7 @@ class Solver:
         self._config = (token, vector, model)
 
     def _set_values(self, values):
+        """Validate and publish; the caller holds _config_lock."""
         vector = (C.c_double * len(values))(*values)
         if self._library.dll.sky_check_parameters(vector, len(vector)):
             raise ValueError("Parameter value outside its supported range")
@@ -490,19 +495,23 @@ class Solver:
             if kind is int and value != int(value):
                 raise ValueError(f"{name} requires an integer")
             overrides[i] = numeric
-        current = list(self._values())
-        for i, value in overrides.items():
-            if current[i] != value:
-                current[i] = value
-        self._set_values(current)
+        # Concurrent partial updates of this Solver merge instead of the
+        # last one dropping the other's overrides.
+        with self._config_lock:
+            current = list(self._values())
+            for i, value in overrides.items():
+                if current[i] != value:
+                    current[i] = value
+            self._set_values(current)
 
     def reset_parameters(self):
         """Return this Solver to the compiled defaults."""
         lib = self._library
         if not lib.flags & 1:
             raise ValueError("This solver variant has fixed parameters")
-        self._set_values([value if value == default else default
-                          for value, default in zip(self._values(), lib.defaults)])
+        with self._config_lock:
+            self._set_values([value if value == default else default
+                              for value, default in zip(self._values(), lib.defaults)])
 
     @property
     def work_model_sha256(self):
@@ -522,13 +531,15 @@ class Solver:
             raise ValueError("Work models need a work variant")
         coefficients, intercept, digest = _work_model(model, lib.work_names)
         vector = (C.c_double * len(coefficients))(*coefficients)
-        self._set_config(self._config[1], (vector, intercept, digest))
+        with self._config_lock:
+            self._set_config(self._config[1], (vector, intercept, digest))
         return digest
 
     def clear_work_model(self):
         if not self._library.flags & 2:
             raise ValueError("Work models need a work variant")
-        self._set_config(self._config[1], None)
+        with self._config_lock:
+            self._set_config(self._config[1], None)
 
     def build_info(self):
         """Return the library identity and this Solver's configuration."""

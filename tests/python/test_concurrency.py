@@ -201,6 +201,32 @@ class ConcurrencyTests(unittest.TestCase):
             thread.join()
         self.assertIn(outcome["b"].rows[0].status, STOPPED)
 
+    def test_concurrent_partial_parameter_updates_merge(self):
+        solver = self.solver("native_tunable")
+        dll = solver._library.dll
+        original = dll.sky_check_parameters
+        # Hold the first validation until a second one arrives (or 0.5 s
+        # pass): without per-Solver serialization both calls validate the
+        # same old vector and the later one drops the other's override.
+        barrier = threading.Barrier(2, timeout=0.5)
+
+        def check(vector, count):
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                pass
+            return original(vector, count)
+
+        updates = ({"SEL_PERIOD_SCALE_LE7": 1.5}, {"SEL_PERIOD_SCALE_S8": 2.5})
+        dll.sky_check_parameters = check
+        try:
+            self.run_threads([lambda u=u: solver.set_parameters(u) for u in updates])
+        finally:
+            dll.sky_check_parameters = original
+        parameters = solver.get_parameters()
+        self.assertEqual(parameters["SEL_PERIOD_SCALE_LE7"], 1.5)
+        self.assertEqual(parameters["SEL_PERIOD_SCALE_S8"], 2.5)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("objdump"),
                          "ELF objdump required")
     def test_libraries_hold_no_writable_solver_objects(self):
