@@ -443,8 +443,9 @@ class Solver:
     def micro_ticks_per_second(self):
         return self._library.dll.sky_micro_ticks_per_second() or None
 
-    def _values(self):
-        vector = self._config[1]
+    def _values(self, config=None):
+        """Parameter values of config (default: the current configuration)."""
+        vector = (self._config if config is None else config)[1]
         return self._library.defaults if vector is None else tuple(vector)
 
     def _parameters(self, values):
@@ -545,8 +546,11 @@ class Solver:
         """Return the library identity and this Solver's configuration."""
         lib = self._library
         native = lib.dll.sky_build_info().decode("ascii")
-        parameters = self.get_parameters()
-        sha = self.work_model_sha256
+        # One snapshot, so the parameters and the model digest belong to the
+        # same configuration even while another thread updates it.
+        config = self._config
+        parameters = self._parameters(self._values(config))
+        sha = None if config[2] is None else config[2][2]
         info = dict(entry.split("=", 1) for entry in native.split(";"))
         info["abi"] = int(info["abi"])
         flags = lib.flags

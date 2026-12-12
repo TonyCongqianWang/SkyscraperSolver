@@ -250,6 +250,7 @@ def measure(profiles, work_dir, loads, rounds, copies, use_cachegrind):
 
 
 LIBRARY_VARIANTS = ("native_fixed", "native_tunable")
+LIBRARY_BUILD_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
 def _batches(lines):
@@ -418,10 +419,22 @@ def main(argv=None):
         builds = {"baseline": ""}
         for spec in args.library_build:
             name, _, flags = spec.partition("=")
-            if not name or name in builds:
-                parser.error(f"--library-build needs a new name other than baseline: {spec!r}")
+            # A plain file-name component, so the name selects exactly one
+            # directory (no separators, "..", or other path syntax).
+            if not LIBRARY_BUILD_NAME.fullmatch(name) or name in builds:
+                parser.error("--library-build needs a new NAME of letters, digits, '.', '_', "
+                             f"'+' or '-', other than baseline: {spec!r}")
             builds[name] = flags
         library_dirs = {name: args.work_dir / f"lib_{name}" for name in builds}
+        # Different names could still share a directory on a case-insensitive
+        # file system; never let one set overwrite another.
+        resolved = {}
+        for name, directory in library_dirs.items():
+            key = os.path.normcase(str(directory.resolve()))
+            if key in resolved:
+                parser.error(f"--library-build names {resolved[key]!r} and {name!r} "
+                             "share an output directory")
+            resolved[key] = name
         for name, flags in builds.items():
             if not args.no_build:
                 native_build.build(library_dirs[name], cflags=flags)

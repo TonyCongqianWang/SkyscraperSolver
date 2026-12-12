@@ -1,5 +1,7 @@
 """compare_profiles: result checks and argument handling, without timing runs."""
 import importlib.util
+import io
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -42,6 +44,31 @@ class LibraryTimingTests(unittest.TestCase):
         # early round was reported as the final round's result.
         with self.assertRaisesRegex(RuntimeError, "native_tunable changed its results"):
             self.timing(drift=True, rounds=2)
+
+
+class LibraryBuildNameTests(unittest.TestCase):
+    def rejected(self, *specs):
+        argv = ["--library-only", "--no-build"]
+        for spec in specs:
+            argv += ["--library-build", spec]
+        with tempfile.TemporaryDirectory() as work_dir, \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            with self.assertRaises(SystemExit):
+                compare_profiles.main(argv + ["--work-dir", work_dir])
+        return stderr.getvalue()
+
+    def test_names_that_reach_another_directory_are_rejected(self):
+        for spec in ("baseline=-O3", "baseline/../lib_baseline=-O3", "../v3=-O3",
+                     "a/b=-O3", "=-O3", ".hidden=-O3"):
+            with self.subTest(spec=spec):
+                self.assertIn("--library-build needs a new NAME", self.rejected(spec))
+
+    def test_repeated_names_are_rejected(self):
+        self.assertIn("--library-build needs a new NAME", self.rejected("v3=-O3", "v3=-O2"))
+
+    def test_a_valid_name_gets_its_own_directory(self):
+        # --no-build stops at the missing baseline set, after the name checks.
+        self.assertIn("no baseline libraries", self.rejected("x86-64-v3=-march=x86-64-v3"))
 
 
 class SignatureTests(unittest.TestCase):
