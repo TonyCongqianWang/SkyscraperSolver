@@ -7,6 +7,8 @@ tool records, per profile:
 
 - a correctness signature (solutions and nodes of every instance), checked
   against the first profile, which should be ``baseline``;
+- with ``--control``, the same for ``control``, a byte-identical copy of the
+  first profile's binary: its differences are measurement noise;
 - user CPU time per workload, from interleaved rounds (the profile order
   rotates every round; --pin fixes the CPU), as the median and as per-round
   ratios to the reference;
@@ -24,18 +26,17 @@ copy) libraries on the same workloads, split into setup and solve time
 (timing=True). ``--library-build NAME=FLAGS`` adds library builds with extra
 compiler flags, built into the work directory.
 
-PGO uses separate training and evaluation puzzles. The ``pgo-use`` profile
-is trained on the odd lines of benchmarkSet7 and benchmarkSet8 (max 2
-solutions); the representative workload is their even lines, the held-out
-workload is benchmarkSet9 (a size never trained on), and the enumeration
-workload uses benchmarkSet8_subset30 puzzles from even lines only.
+The workloads use only even lines of benchmarkSet7 and benchmarkSet8 (the
+odd lines stay free for training, for example for profile-guided
+optimisation) and odd lines of benchmarkSet9.
 
     python -m skyscraper_tools.benchmarking.compare_profiles \\
-        --profiles baseline,o3,pgo-use --rounds 3 --cachegrind \\
+        --profiles baseline,x86-64-v3 --control --rounds 5 --pin 1,0,2,3 \\
         --output scratch/profiles.json
 
 Measurement takes roughly 20 seconds per profile and round on a current
-x86-64 machine; cachegrind adds about a minute per profile.
+x86-64 machine, plus a few seconds per profile and round with --parallel;
+cachegrind adds a few seconds per profile.
 """
 import argparse
 import hashlib
@@ -54,7 +55,7 @@ from skyscraper_tools.repository import ROOT
 SETS = ROOT / "benchmark_sets"
 NAME = "skyscraper_solver"
 # Enumeration puzzles: benchmarkSet8_subset30 entries on even lines of
-# benchmarkSet8 (never PGO training data) that each take under 2 s.
+# benchmarkSet8 that each take under 2 s.
 ENUM_LINES = (3004, 7390, 5956, 2388, 2540, 5518, 6574, 7098, 7660, 4906)
 CLONE = re.compile(r"\.(constprop|isra|part|cold|lto_priv)\.")
 
@@ -69,12 +70,11 @@ def _every_other(lines, odd):
 
 
 def workloads():
-    """name -> (max_solutions, lines). 'train' is for PGO only."""
+    """name -> (max_solutions, lines)."""
     set7, set8 = _lines("benchmarkSet7.txt"), _lines("benchmarkSet8.txt")
     easy = (_lines("benchmarkSet7_easy500.txt") * 10 + _lines("benchmarkSetInfeasible7.txt")
             + _lines("benchmarkSetInfeasible8.txt"))
     return {
-        "train": (2, _every_other(set7, True) + _every_other(set8, True)),
         "representative": (2, _every_other(set7, False) + _every_other(set8, False)),
         "heldout9": (2, _every_other(_lines("benchmarkSet9.txt"), True)),
         "enumerate": (0, [set8[i - 1] for i in ENUM_LINES]),
@@ -82,7 +82,13 @@ def workloads():
     }
 
 
+CONTROL = "control"
+_control_path = None  # the --control copy
+
+
 def binary(profile):
+    if profile == CONTROL:
+        return _control_path
     return ROOT / f"{NAME}_{profile}"
 
 
@@ -91,16 +97,8 @@ def make(*args):
                    stdout=subprocess.DEVNULL)
 
 
-def build(profiles, work_dir, train, jobs):
-    """Build every profile; pgo-use first builds and trains pgo-generate."""
+def build(profiles, jobs):
     for profile in profiles:
-        if profile == "pgo-use":
-            make(f"-j{jobs}", "PROFILE=pgo-generate")
-            data = ROOT / "obj_profiles" / "pgo-generate"
-            for stale in data.rglob("*.gcda"):
-                stale.unlink()
-            run(binary("pgo-generate"), work_dir / "train.txt", train[0])
-            make("PROFILE=pgo-use", "clean")
         make(f"-j{jobs}", f"PROFILE={profile}")
 
 
@@ -362,11 +360,13 @@ def report(results, loads, copies, tiny_nodes):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--profiles", default="baseline,o3",
+    parser.add_argument("--profiles", default="baseline,x86-64-v3",
                         help="comma-separated Makefile profiles; the first is the reference")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--parallel", type=int, default=os.cpu_count() or 1,
                         help="copies for the throughput run (1 disables it)")
+    parser.add_argument("--control", action="store_true",
+                        help="also time a byte-identical copy of the first profile")
     parser.add_argument("--cachegrind", action="store_true", help="also run valgrind cachegrind")
     parser.add_argument("--no-build", action="store_true", help="use the existing binaries")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
@@ -382,6 +382,8 @@ def main(argv=None):
     parser.add_argument("--library-only", action="store_true", help="skip the CLI profiles")
     args = parser.parse_args(argv)
     profiles = [p for p in args.profiles.split(",") if p]
+    if CONTROL in profiles:
+        parser.error(f"{CONTROL!r} is reserved for --control")
     global PIN_CPUS
     PIN_CPUS = [int(cpu) for cpu in args.pin.split(",")] if args.pin else None
     if args.cachegrind and not shutil.which("valgrind"):
@@ -392,7 +394,6 @@ def main(argv=None):
         (args.work_dir / f"{name}.txt").write_text("\n".join(lines) + "\n")
     tiny = loads["representative"][1][:400]
     (args.work_dir / "tiny.txt").write_text("\n".join(tiny) + "\n")
-    train = loads.pop("train")
     if args.workloads:
         keep = args.workloads.split(",")
         unknown = set(keep) - set(loads)
@@ -416,7 +417,12 @@ def main(argv=None):
         if args.library_only:
             return
     if not args.no_build:
-        build(profiles, args.work_dir, train, args.jobs)
+        build(profiles, args.jobs)
+    if args.control:
+        global _control_path
+        _control_path = args.work_dir / f"{NAME}_{CONTROL}"
+        shutil.copy2(binary(profiles[0]), _control_path)
+        profiles.insert(1, CONTROL)
     tiny_nodes = sum(n for _, n in run(binary(profiles[0]), args.work_dir / "tiny.txt", 2)[2])
     results = measure(profiles, args.work_dir, loads, args.rounds, args.parallel, args.cachegrind)
     if args.output:
