@@ -15,6 +15,7 @@
 # include "strategy_config.h"
 # include "types.h"
 # include "search_stop.h"
+# include "search_timeout.h"
 
 # define MAX_N_CONSTR_PAIRS 18
 # define MAX_CELL_COUNT 81
@@ -283,6 +284,8 @@ typedef struct s_solver_state
 	short					pending_singles[MAX_PENDING_SINGLES];
 	int						pending_count;
 	t_line_support			line_support;
+	/* Budget and run state of the solve; all zero means no budget. */
+	t_search_timeout		timeout;
 	/* Must stay last: reset_instance_state clears all bytes before it. */
 	t_search_stop			stop;
 }		t_solver_state;

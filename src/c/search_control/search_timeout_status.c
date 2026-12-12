@@ -10,13 +10,14 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "search_timeout_state.h"
+#include "search_timeout.h"
 #include "search_timeout_backend.h"
 
-void	search_timeout_set_budget(const t_search_budget *budget)
+void	search_timeout_set_budget(t_search_timeout *timeout,
+			const t_search_budget *budget)
 {
-	g_search_timeout.budget = *budget;
-	g_search_timeout.active = budget->main_nodes || budget->cpu_seconds > 0
+	timeout->budget = *budget;
+	timeout->active = budget->main_nodes || budget->cpu_seconds > 0
 		|| budget->work_seconds > 0;
 }
 
@@ -24,25 +25,24 @@ void	search_timeout_set_budget(const t_search_budget *budget)
 ** A work budget also counts as expired when the finished search used it
 ** up after the last checkpoint, matching the CLI's work-model status.
 */
-int	search_timeout_expired(void)
+int	search_timeout_expired(const t_search_timeout *timeout)
 {
-	return (g_search_timeout.tripped
-		|| (g_search_timeout.budget.work_seconds > 0
-			&& search_timeout_work_now()
-			>= g_search_timeout.budget.work_seconds));
+	return (timeout->tripped
+		|| (timeout->budget.work_seconds > 0
+			&& search_timeout_work_now() >= timeout->budget.work_seconds));
 }
 
-int	search_timeout_cancelled(void)
+int	search_timeout_cancelled(const t_search_timeout *timeout)
 {
-	return (g_search_timeout.cancelled);
+	return (timeout->cancelled);
 }
 
-int	search_timeout_stopped(void)
+int	search_timeout_stopped(const t_search_timeout *timeout)
 {
-	return (g_search_timeout.cancelled || search_timeout_expired());
+	return (timeout->cancelled || search_timeout_expired(timeout));
 }
 
-int	search_timeout_failed(void)
+int	search_timeout_failed(const t_search_timeout *timeout)
 {
-	return (g_search_timeout.error);
+	return (timeout->error);
 }

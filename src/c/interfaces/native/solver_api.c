@@ -133,12 +133,6 @@ static int budget_ok(sky_budget budget)
         && (budget.work_seconds == 0 || work_model_set());
 }
 
-static void clear_budget(void)
-{
-    const t_search_budget none = {0, 0, 0};
-    search_timeout_set_budget(&none);
-}
-
 void sky_request_stop(void *workspace)
 {
     t_solver_state *puzzle = workspace;
@@ -331,11 +325,12 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
  * a stop arriving after the search finished leaves the status alone. */
 static uint32_t row_status(const t_solver_state *p)
 {
-    int expired = search_timeout_expired();
-    if (search_timeout_failed() || p->search_failed)
+    int expired = search_timeout_expired(&p->timeout);
+    if (search_timeout_failed(&p->timeout) || p->search_failed)
         return SKY_ERROR;
-    if (search_timeout_cancelled()
-        || (search_timeout_tripped() && search_stop_requested(&p->stop)))
+    if (search_timeout_cancelled(&p->timeout)
+        || (search_timeout_tripped(&p->timeout)
+            && search_stop_requested(&p->stop)))
         return SKY_CANCELLED;
     if (expired)
         return SKY_TIMEOUT;
@@ -358,12 +353,11 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
         p->solutions = NULL;
         return;
     }
-    search_timeout_set_budget(&budget);
+    search_timeout_set_budget(&p->timeout, &budget);
     setup_end = b->timing ? now_ns() : 0;
     solve_puzzle(p, -1);
     solve_end = b->timing ? now_ns() : 0;
     r->status = row_status(p);
-    clear_budget();
     /* A provisional final solution may satisfy a positive limit under
      * existing search semantics. Do not expose it after an interrupted run. */
     if (r->status == SKY_CANCELLED || r->status == SKY_ERROR)
@@ -410,6 +404,5 @@ int sky_solve_batch(const sky_batch *b, size_t *processed)
         solve_row(b, row, grid_stride);
         *processed = row + 1;
     }
-    clear_budget();
     return 0;
 }

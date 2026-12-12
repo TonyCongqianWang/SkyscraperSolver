@@ -12,7 +12,7 @@ from it and committed.
 | Structural compile-time constants | `#define`s and `const` tables such as `MAX_SIZE`, `DEPTH_STRIDE` and the probe depths (`g_probe_depths`, `src/c/parameters/lookahead_depth.c`; alternative tables in `tests/c/config`) | Only by recompiling. Not in the registry. |
 | Raw algorithm parameters | `t_solver_params` (`src/c/parameters/params_struct.h`), one member per registry entry | Compiled defaults; tunable builds can replace them between solves. |
 | Prepared tables | `t_depth_tables` (`src/c/parameters/params_depth_arrays.h`): schedules interpolated per (depth, assigned cells) bucket | Derived from the parameters for one board size. |
-| Execution options | Budgets, solution limits, stop requests and work models: `sky_batch`, `sky_budget`, `sky_set_work_model`, the CLI flags and `SOLVER_*` environment | Per call or per row. Not parameters. |
+| Execution options | Budgets, solution limits, stop requests and work models: `sky_batch`, `sky_budget`, `sky_set_work_model`, the CLI flags and `SOLVER_*` environment | Per call or per row; the budget is held by the solver instance (`t_search_timeout`, disabled by default). Not parameters. |
 
 ## The configuration in C
 

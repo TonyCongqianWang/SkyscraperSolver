@@ -17,7 +17,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static int	g_report;
+static int				g_report;
+static t_search_budget	g_budget;
 
 static double	parse_seconds(const char *text)
 {
@@ -43,21 +44,6 @@ static t_node_count	parse_node_limit(const char *text)
 	return (value);
 }
 
-/* The CLI has one seconds budget, measured in work units by WORK_TIMEOUT. */
-static void	configure_budget(double seconds, t_node_count nodes)
-{
-	t_search_budget	budget;
-
-	budget.main_nodes = nodes;
-	budget.cpu_seconds = 0;
-	budget.work_seconds = 0;
-	if (SEARCH_TIMEOUT_CLI_WORK)
-		budget.work_seconds = seconds;
-	else
-		budget.cpu_seconds = seconds;
-	search_timeout_set_budget(&budget);
-}
-
 int	search_timeout_configure_cli(const t_cli_env *env)
 {
 	double			seconds;
@@ -74,13 +60,23 @@ int	search_timeout_configure_cli(const t_cli_env *env)
 		nodes = parse_node_limit(env->node_limit);
 	if ((env->timeout && !seconds) || (env->node_limit && !nodes))
 		return (0);
-	configure_budget(seconds, nodes);
+	g_budget.main_nodes = nodes;
+	if (SEARCH_TIMEOUT_CLI_WORK)
+		g_budget.work_seconds = seconds;
+	else
+		g_budget.cpu_seconds = seconds;
 	return (1);
 }
 
-void	search_timeout_report(void)
+/* The CLI has one seconds budget, measured in work units by WORK_TIMEOUT. */
+void	search_timeout_apply_cli(t_search_timeout *timeout)
 {
-	if (search_timeout_failed())
+	search_timeout_set_budget(timeout, &g_budget);
+}
+
+void	search_timeout_report(const t_search_timeout *timeout)
+{
+	if (search_timeout_failed(timeout))
 	{
 		fprintf(stderr,
 			"Invalid search timeout configuration or clock failure\n");
@@ -88,7 +84,7 @@ void	search_timeout_report(void)
 	}
 	if (!g_report)
 		return ;
-	if (search_timeout_stopped())
+	if (search_timeout_stopped(timeout))
 		printf("SEARCH_STATUS timeout\n");
 	else
 		printf("SEARCH_STATUS complete\n");

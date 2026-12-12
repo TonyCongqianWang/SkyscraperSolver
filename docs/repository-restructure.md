@@ -262,6 +262,20 @@ Phase 3. Details: [parameters.md](parameters.md).
     pointers to globals.
   - Structural constants (`g_probe_depths`, the sizes) stay compile-time
     constants.
+- Search budgets (brought forward from Phase 5): the solver instance owns
+  its budget and the state of its solve.
+  - `t_search_timeout` (`search_control/search_timeout.h`) is a member of
+    `t_solver_state`. It replaces the process-wide timeout state
+    (`search_timeout_state.h`, removed).
+  - All zero, as after `reset_instance_state`, means no budget. A caller
+    sets one between solves with `search_timeout_set_budget` and reads the
+    outcome from the same instance.
+  - The CLI parses its environment once and applies the budget to the
+    instance before each solve (`cli/search_timeout_cli.h`). The native ABI
+    sets each row's `sky_budget` on the workspace. The library does not read
+    the CLI's configuration.
+  - The CLI output, the `--stdin` budgets, the library statuses and the
+    WASM results are unchanged.
 - Python:
   - `param_metadata` reads the generated registry. Its API and every value
     are unchanged: `PARAM_METADATA`, the scales, frozen set, constraints,
@@ -282,8 +296,9 @@ Phase 3. Details: [parameters.md](parameters.md).
 - Left for Phase 5:
   - The configuration is still one per loaded library (or CLI process), set
     between solves.
-  - Per-instance configurations and the other mutable statics (timeout
-    state, work model, counters) belong to instance ownership.
+  - Per-instance configurations and the other mutable statics (work model,
+    work counters, micro-timing) belong to instance ownership. The search
+    budget is already per instance (above).
 - Left for Phase 6: whether the representation changes the optimized code
   (const and LTO visibility, IPA) was not measured.
 

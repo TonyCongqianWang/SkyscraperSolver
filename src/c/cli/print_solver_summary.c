@@ -29,7 +29,7 @@ static void	print_solver_summary(t_solver_state *puzzle)
 	print_value("Nodes visited", puzzle->nodes_visited);
 	print_value("Main nodes visited", puzzle->main_nodes_visited);
 	print_value("Pruning runs", puzzle->prune_runs_count);
-	search_timeout_report();
+	search_timeout_report(&puzzle->timeout);
 	print_work_counters(puzzle->solutions_found, puzzle->nodes_visited);
 	fflush(stdout);
 }
@@ -44,8 +44,8 @@ void	print_solver_result(t_solver_state *puzzle)
 
 	if (puzzle->search_failed)
 		exit(EXIT_FAILURE);
-	if (search_timeout_failed())
-		search_timeout_report();
+	if (search_timeout_failed(&puzzle->timeout))
+		search_timeout_report(&puzzle->timeout);
 	print_solver_summary(puzzle);
 	if (!puzzle->solutions)
 		return ;

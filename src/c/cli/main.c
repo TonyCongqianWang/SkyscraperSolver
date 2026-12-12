@@ -44,11 +44,28 @@ static int	work_model_query(int argc, char **argv)
 }
 #endif
 
-int	main(int argc, char **argv)
+static int	run_single_puzzle(int argc, char **argv)
 {
 	static t_solver_state	puzzle;
-	t_cli_env				env;
 	int						parsing_retcode;
+
+	work_reset();
+	parsing_retcode = init_puzzle_from_argv(&puzzle, argc, argv);
+	if (parsing_retcode != 0)
+	{
+		free_solution_storage(&puzzle);
+		return (parsing_retcode);
+	}
+	search_timeout_apply_cli(&puzzle.timeout);
+	solve_puzzle(&puzzle, -1);
+	print_solver_result(&puzzle);
+	free_solution_storage(&puzzle);
+	return (0);
+}
+
+int	main(int argc, char **argv)
+{
+	t_cli_env	env;
 
 	if (work_model_query(argc, argv))
 		return (0);
@@ -60,15 +77,5 @@ int	main(int argc, char **argv)
 	}
 	if (has_stdin_flag(argc, argv))
 		return (run_stdin_mode(argc, argv));
-	work_reset();
-	parsing_retcode = init_puzzle_from_argv(&puzzle, argc, argv);
-	if (parsing_retcode != 0)
-	{
-		free_solution_storage(&puzzle);
-		return (parsing_retcode);
-	}
-	solve_puzzle(&puzzle, -1);
-	print_solver_result(&puzzle);
-	free_solution_storage(&puzzle);
-	return (0);
+	return (run_single_puzzle(argc, argv));
 }
