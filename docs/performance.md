@@ -79,6 +79,8 @@ The tool reports:
   time separate. The reference set (`baseline`, default flags) and each
   `--library-build NAME=FLAGS` set are built into their own directories
   under the work directory, never the package's shared build directory.
+  NAME must be a plain file-name component (letters, digits, `.`, `_`, `+`,
+  `-`), so each set gets a distinct directory.
 
 ## Measurements
 
