@@ -1,0 +1,76 @@
+"""Batch (--stdin) instances must not see state left by earlier instances.
+
+stdin mode reuses one solver state for every instance and does not clear
+the order cache slots between them, so each instance's output must equal
+a fresh process solving the same puzzle alone.
+"""
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from native_build import link_harness, source_path
+
+ROOT = Path(__file__).resolve().parents[2]
+SETS = ROOT / "benchmark_sets"
+END = "--- END_OF_INSTANCE ---"
+
+
+def first_lines(path, count):
+    with open(path) as handle:
+        return [line.strip() for line, _ in zip(handle, range(count))]
+
+
+@unittest.skipUnless(shutil.which("gcc"), "Requires the solver compiler")
+class StdinModeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT / "scratch").mkdir(exist_ok=True)
+        cls.tmp = tempfile.TemporaryDirectory(dir=ROOT / "scratch")
+        cls.binary = Path(cls.tmp.name) / "solver"
+        result = link_harness(source_path("main.c"), cls.binary)
+        if result.returncode != 0:
+            raise AssertionError(result.stderr)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def solve_alone(self, options, line):
+        result = subprocess.run(
+            [str(self.binary), *options, *shlex.split(line)],
+            capture_output=True, text=True, timeout=60)
+        return result.stdout
+
+    def test_batch_matches_separate_processes(self):
+        # Mixed sizes and givens, a malformed line, then the same puzzles in
+        # reverse so every instance follows a different predecessor.
+        puzzles = (
+            first_lines(SETS / "calibrated_single_solution/size9_lvl1.txt", 2)
+            + first_lines(ROOT / "puzzle_bank/puzzle_bank7.txt", 3)
+            + first_lines(SETS / "benchmarkSet9_minimal20.txt", 2)
+            + ['"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"', '"1 2 x"']
+            + first_lines(SETS / "calibrated_all_solutions/benchmarkSet8_hard.txt", 2)
+            + first_lines(SETS / "benchmarkSet7_python20.txt", 2))
+        batch = puzzles + puzzles[::-1]
+        for options in (["-s", "1"], ["-s", "2"]):
+            with self.subTest(options=options):
+                result = subprocess.run(
+                    [str(self.binary), *options, "--stdin"],
+                    input="\n".join(batch) + "\n", capture_output=True,
+                    text=True, timeout=120)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                blocks = result.stdout.split(END + "\n")
+                self.assertEqual(blocks[-1], "")
+                self.assertEqual(len(blocks) - 1, len(batch))
+                for line, block in zip(batch, blocks):
+                    if line == '"1 2 x"':
+                        continue
+                    self.assertEqual(block, self.solve_alone(options, line),
+                                     line)
+
+
+if __name__ == "__main__":
+    unittest.main()

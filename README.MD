@@ -26,14 +26,21 @@ Build with `make`:
 make
 ```
 
-Or compile directly:
+Or compile directly (the CLI is every C file in these five directories; the
+component lists are in [src/c/components.mk](src/c/components.mk)):
 
 ```sh
-cc -Wall -Wextra -Werror -O2 -o skyscraper_solver src/*.c
+dirs="core parameters search_control instrumentation cli"
+cc -Wall -Wextra -Werror -O2 -Iinclude $(for d in $dirs; do printf ' -Isrc/c/%s' "$d"; done) \
+  -o skyscraper_solver $(for d in $dirs; do printf ' src/c/%s/*.c' "$d"; done)
 ```
 
+Building the C solver needs only a C compiler and `make`, not Python.
+`make norm` runs Norminette on the CLI's sources, and `make wasm` builds the
+browser solver with Emscripten.
+
 Lookahead probe depths are defined per nesting level and lookahead method
-(D1, D3) in `src/lookahead_depth.c`, using the extern array declared in
+(D1, D3) in `src/c/parameters/lookahead_depth.c`, using the extern array declared in
 `lookahead_depth.h`. Visibility propagation does not probe and has no column.
 D1 probes one assignment deep on both sides at every nesting level, and D3 is
 disabled.
@@ -43,7 +50,7 @@ unchanged, by replacing that definition before building the normal solver.
 To reproduce in a separate checkout:
 
 ```sh
-cp python_scripts/tests/config/lookahead_depth_ci.c src/lookahead_depth.c
+cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
 make re
 for dataset in benchmark_sets/benchmarkSet7_python20.txt \
                benchmark_sets/benchmarkSet8_python20.txt \
@@ -71,14 +78,15 @@ The optional `-s <n_solutions>` flag controls solution enumeration. By default, 
 
 ## Python cross-checking solver
 
-[python_solver/](python_solver/) provides an independent reference solver using Z3 or OR-Tools CP-SAT to cross-check solution counts and cell assignments.
+[src/python/skyscraper_reference/](src/python/skyscraper_reference/) provides an independent reference solver using Z3 or OR-Tools CP-SAT to cross-check solution counts and cell assignments.
 
 ```sh
-pip install -r python_solver/requirements.txt
+pip install -r src/python/skyscraper_reference/requirements.txt
+PYTHONPATH=src/python python -m skyscraper_reference.verify --backend z3
 ```
 
 ## Auxiliary tools and benchmarking
 
-[python_scripts/](python_scripts/) contains tools for puzzle generation, benchmarking, verification, and parameter tuning (including SPSA). [benchmark_sets/](benchmark_sets/) and [puzzle_bank/](puzzle_bank/) hold test and evaluation instances. The binary tuning and calibration puzzle databases are described in [python_scripts/puzzle_data/README.md](python_scripts/puzzle_data/README.md). These tools are not required to build or run the C solver.
+[src/python/skyscraper_tools/](src/python/skyscraper_tools/) contains tools for puzzle generation, benchmarking, verification, and parameter tuning (including SPSA; see [docs/spsa-workflow.md](docs/spsa-workflow.md)). The native Python interface is [src/python/skyscraper_native/](src/python/skyscraper_native/). The Python packages live under `src/python`: install them with `pip install -e .` (add extras such as `.[tools]` as needed) or put `src/python` on `PYTHONPATH`. Shell entry points are in [scripts/](scripts/); `./setup_and_tune.sh` remains as a wrapper for `scripts/setup_and_tune.sh`. [benchmark_sets/](benchmark_sets/) and [puzzle_bank/](puzzle_bank/) hold test and evaluation instances. The binary tuning and calibration puzzle databases are described in [src/python/skyscraper_tools/puzzle_data/README.md](src/python/skyscraper_tools/puzzle_data/README.md). These tools are not required to build or run the C solver.
 
 For release highlights and earlier development notes, see [Version History](HISTORY.md).

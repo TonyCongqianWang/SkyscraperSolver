@@ -1,0 +1,73 @@
+import unittest
+
+from skyscraper_tools.calibration.benchmark_work_calibration import resolve_seed, training_overlap
+from unittest.mock import patch
+
+
+def puzzle(square, mask=0):
+    return {"database": "s9", "square": square, "mask": mask, "size": 9}
+
+
+class BenchmarkSeedTests(unittest.TestCase):
+    def test_saved_seed_is_exact(self):
+        self.assertEqual(resolve_seed({"calibration_seed": "18446744073709551615"}),
+                         18446744073709551615)
+
+    def test_cli_overrides_saved_seed(self):
+        self.assertEqual(resolve_seed({"calibration_seed": "123"}, 0), 0)
+
+    def test_legacy_model_requires_seed(self):
+        with self.assertRaisesRegex(ValueError, "--seed"):
+            resolve_seed({})
+
+    def test_legacy_model_accepts_cli(self):
+        self.assertEqual(resolve_seed({}, 42), 42)
+
+    def test_training_overlap_is_model_specific(self):
+        model = {"calibration_seed": "123"}
+        selected = [puzzle(s) for s in (1, 2, 3)]
+        with patch("skyscraper_tools.calibration.benchmark_work_calibration.reconstruct_calibration",
+                   return_value={"train": [puzzle(1), puzzle(1, mask=1)]}) as rebuild:
+            overlap, independent = training_overlap(model, selected, {})
+        rebuild.assert_called_once_with(model, {}, "123")
+        self.assertEqual(overlap["status"], "overlap")
+        self.assertEqual(overlap["training_puzzles"], 1)
+        self.assertEqual(overlap["training_puzzle_ids"], ["s9:1:0"])
+        self.assertEqual(independent, {("s9", 2, 0), ("s9", 3, 0)})
+
+    def test_overlap_needs_square_and_mask(self):
+        with patch("skyscraper_tools.calibration.benchmark_work_calibration.reconstruct_calibration",
+                   return_value={"train": [puzzle(1, mask=1)]}):
+            overlap, independent = training_overlap(
+                {"calibration_seed": "1"}, [puzzle(1)], {})
+        self.assertEqual(overlap["status"], "disjoint")
+        self.assertEqual(independent, {("s9", 1, 0)})
+
+    def test_averaged_model_overlap_uses_every_seed(self):
+        model = {"calibration_seed": "1", "averaged_calibration_seeds": ["1", "2"]}
+        trains = {"1": [puzzle(1)], "2": [puzzle(2)]}
+        selected = [puzzle(s) for s in (1, 2, 3)]
+        with patch("skyscraper_tools.calibration.benchmark_work_calibration.reconstruct_calibration",
+                   side_effect=lambda model, databases, seed: {"train": trains[seed]}):
+            overlap, independent = training_overlap(model, selected, {})
+        self.assertEqual(overlap["training_puzzles"], 2)
+        self.assertEqual(independent, {("s9", 3, 0)})
+
+    def test_legacy_or_changed_database_overlap_is_unknown(self):
+        overlap, independent = training_overlap({}, [], {})
+        self.assertEqual(overlap["status"], "unknown")
+        self.assertIsNone(independent)
+        legacy = {"calibration_seed": "1", "calibration_puzzles_per_size": 2,
+                  "calibration_validation_fraction": .5, "dataset_sha256": {"bank": "abc"}}
+        overlap, independent = training_overlap(legacy, [], {})
+        self.assertEqual(overlap["status"], "unknown")
+        self.assertIn("puzzle_databases", overlap["reason"])
+        with patch("skyscraper_tools.calibration.benchmark_work_calibration.reconstruct_calibration",
+                   side_effect=ValueError("Database s9.sqlite differs")):
+            overlap, independent = training_overlap({"calibration_seed": "1"}, [], {})
+        self.assertEqual(overlap["status"], "unknown")
+        self.assertIsNone(independent)
+
+
+if __name__ == "__main__":
+    unittest.main()

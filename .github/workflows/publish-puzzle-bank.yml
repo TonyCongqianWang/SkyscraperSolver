@@ -7,9 +7,10 @@ on:
       - 'puzzle_bank/curated/v1/**'
       - 'puzzle_bank/curated/v2/linear-quotas.json'
       - 'web/**'
-      - 'python_scripts/puzzle_bank/curate.py'
-      - 'python_scripts/puzzle_bank/export_api_metadata.py'
-      - 'python_scripts/puzzle_bank/release_assets.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/curate.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/export_api_metadata.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/release_assets.py'
+      - 'scripts/build_wasm.sh'
       - '.github/workflows/publish-puzzle-bank.yml'
   release:
     types: [published]
@@ -89,19 +90,10 @@ jobs:
                [[ "$channel" == "prerelease" && -z "$PRERELEASE_TAG" ]]; then
               continue
             fi
-            (
-              cd "scratch/$channel-solver"
-              # The CLI entry point and its environment reader (src/cli_env.c) are
-              # never linked into the browser solver.
-              emcc -O3 -flto -Isrc $(ls src/*.c | grep -v -x -e src/main.c -e src/cli_env.c) web/wasm_api.c \
-                -s INVOKE_RUN=0 -s MODULARIZE=1 \
-                -s EXPORT_NAME=createSkyscraperSolver \
-                -s EXPORTED_FUNCTIONS='["_solve_web"]' \
-                -s EXPORTED_RUNTIME_METHODS='["ccall"]' \
-                -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864 \
-                -o web/solver.js
-              node web/smoke_test.cjs
-            )
+            # main's build script picks the source selection matching the
+            # tag's layout (flat src/ for releases before the restructure).
+            bash scripts/build_wasm.sh "scratch/$channel-solver"
+            (cd "scratch/$channel-solver" && node web/smoke_test.cjs)
             mkdir -p "public/assets/solver/$channel"
             cp "scratch/$channel-solver/web/solver.js" "scratch/$channel-solver/web/solver.wasm" "public/assets/solver/$channel/"
           done
@@ -110,7 +102,7 @@ jobs:
         env:
           BANK_ROOT: ${{ steps.banks.outputs.bank_root }}
         run: |
-          python3 web/build_site.py --output public --bank-root "$BANK_ROOT"
+          PYTHONPATH=src/python python3 web/build_site.py --output public --bank-root "$BANK_ROOT"
           test -s public/assets/index.json
           test -s public/assets/puzzles/puzzles.js
           test -s public/assets/puzzles/curated/v1/7/extreme_plus.json

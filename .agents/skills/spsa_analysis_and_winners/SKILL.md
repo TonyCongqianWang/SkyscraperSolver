@@ -6,7 +6,7 @@ description: Analyze SPSA winner files and run provenance, interpret tuning and 
 # SPSA tuning, analysis and winners
 
 Run commands from the repository root. Keep downloads, proposed winners, analysis
-scripts and reports under `scratch/`. Read [SPSA_WORKFLOW.md](../../../python_scripts/SPSA_WORKFLOW.md)
+scripts and reports under `scratch/`. Read [SPSA_WORKFLOW.md](../../../docs/spsa-workflow.md)
 for detailed CLI options and SGM shifts; follow [repository rules](../../AGENTS.md)
 for phase boundaries and verification. For remote artifacts, use the
 [Kaggle run skill](../kaggle_kernel_runs/SKILL.md).
@@ -38,13 +38,13 @@ for phase boundaries and verification. For remote artifacts, use the
 ## Analyze directional evidence
 
 ```bash
-python3 python_scripts/analyze_spsa_runs.py 'scratch/kaggle/v*/spsa_winners*.txt' \
+python3 -m skyscraper_tools.tuning.analyze_spsa_runs 'scratch/kaggle/v*/spsa_winners*.txt' \
   --alpha 0.05 --json scratch/analysis.json
 # Add --size 8 or --size 9 when that restriction is part of the requested analysis.
 ```
 
 The analyzer keeps strict size/mode/provenance/optimizer cohorts, including
-`directions`. Its statistical helpers are in `python_scripts/spsa_statistics.py`.
+`directions`. Its statistical helpers are in `src/python/skyscraper_tools/tuning/spsa_statistics.py`.
 
 - Use an **exact two-sided binomial sign test** against a 50/50 up/down null.
   Exclude numerical ties from the trial count and report up/down/tie counts and
@@ -138,14 +138,14 @@ winner dump. Respect the user's current scope and standing authorization; an
 analysis task does not itself launch a new SPSA sweep or benchmark experiment.
 
 ```bash
-python3 python_scripts/apply_winners.py scratch/selected_winners.txt
-norminette src/
+python3 -m skyscraper_tools.tuning.apply_winners scratch/selected_winners.txt
+make norm
 make re
 micromamba run -n solver make test
 micromamba run -n solver bash setup_and_tune.sh
 ```
 
-The apply script updates mapped C parameters and `python_scripts/param_metadata.py`
+The apply script updates mapped C parameters and `src/python/skyscraper_native/param_metadata.py`
 by default. It skips parameters in `FROZEN_PARAMS` (issue #110) with a warning,
 so older winner files cannot move them. Inspect the diff for only selected entries and effective formatting
 precision. Require **zero Norminette errors** and report notices separately.
@@ -154,8 +154,8 @@ without launching tuning. If mamba's cache lock is inaccessible, a workspace-loc
 `XDG_CACHE_HOME="$PWD/scratch/mamba_cache"` can be used. Report verification and
 any limitations before starting broader experiments.
 
-The tuning databases are built with `python -m python_scripts.puzzle_data
-generate` (see [puzzle_data/README.md](../../../python_scripts/puzzle_data/README.md));
+The tuning databases are built with `python -m skyscraper_tools.puzzle_data
+generate` (see [puzzle_data/README.md](../../../src/python/skyscraper_tools/puzzle_data/README.md));
 their identity is in each sidecar. The older text banks come from
-[dataset_generation/README.md](../../../python_scripts/dataset_generation/README.md)
+[dataset_generation/README.md](../../../src/python/skyscraper_tools/generation/README.md)
 and are no longer read by the tuners.

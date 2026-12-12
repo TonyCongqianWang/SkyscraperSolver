@@ -4,8 +4,8 @@
 
 The single supported solver counter schema is `WORK_COUNTERS v1`, with
 48 fixed-count / variable-volume event counters. The counter names in
-`src/work_instrumentation.h`, `src/work_instrumentation_report.c`, and
-`python_scripts/calibrate_work.py` must agree exactly; the interface's
+`src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_report.c`, and
+`src/python/skyscraper_tools/calibration/calibrate_work.py` must agree exactly; the interface's
 `work_names` follow the same order, and calibration checks it. The native
 variants do not count work. Only `work_timing_tunable` (the CLI's
 `WORK_MICRO_TIMING` build) has section timers.
@@ -30,18 +30,20 @@ The measured **time + nodes** objective remains separately available.
 
 ## Run calibration
 
-Calibration runs on the Python interface (`python_interface/`, driven by
-`python_scripts/interface_runner.py`): no solver subprocesses, no CLI text
+Calibration runs on the Python interface (`src/python/skyscraper_native/`, driven by
+`src/python/skyscraper_native/runner.py`): no solver subprocesses, no CLI text
 and no environment variables. Build the interface libraries and get the
-puzzle databases first (see `python_scripts/puzzle_data/README.md`):
+puzzle databases first (see `src/python/skyscraper_tools/puzzle_data/README.md`).
+The commands here need the `src/python` packages importable: install them
+with `pip install -e .` or set `PYTHONPATH=src/python`:
 
 ```sh
-python python_interface/build.py
-python3 python_scripts/calibrate_work.py
+python -m skyscraper_native.build
+python3 -m skyscraper_tools.calibration.calibrate_work
 # Reproduce the puzzle sample, holdout and perturbations:
-python3 python_scripts/calibrate_work.py --seed 123456
+python3 -m skyscraper_tools.calibration.calibrate_work --seed 123456
 # Databases elsewhere:
-python3 python_scripts/calibrate_work.py --data-dir /path/to/tuning_data
+python3 -m skyscraper_tools.calibration.calibrate_work --data-dir /path/to/tuning_data
 ```
 
 When `--seed` is omitted, the script draws a fresh 64-bit seed and prints
@@ -90,7 +92,7 @@ parameters of that size; other-size and frozen parameters
 (`FROZEN_PARAMS`) keep the library defaults. The direction is drawn from an
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
 the log-scaled `PERIOD_COEF_SCALE_*` move multiplicatively, see
-`python_scripts/SPSA_WORKFLOW.md`) and scaled by each parameter's
+`docs/spsa-workflow.md`) and scaled by each parameter's
 perturbation scale. Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
 individual changes from collapsing as the number of active parameters
@@ -232,7 +234,7 @@ protected from accidental overwriting. If calibration stops, keep the
 journal and resume with the **original seed and options**:
 
 ```sh
-python3 python_scripts/calibrate_work.py --seed 123456 --resume
+python3 -m skyscraper_tools.calibration.calibrate_work --seed 123456 --resume
 ```
 
 Resume rejects a different manifest, and any journal row outside the
@@ -295,7 +297,7 @@ states, not calibration-fatal errors.
 
 The controlled microbenchmark uses actual C operations, repeated under
 `-O2 -flto` to amortize timer overhead. It is a separate C harness
-(`python_scripts/work_micro_controlled.c`, compiled with `--cc`, default
+(`src/python/skyscraper_tools/calibration/work_micro_controlled.c`, compiled with `--cc`, default
 `gcc`), not the solver CLI, so it stays as it is. The independent
 section-timing check uses `val`-split puzzles and never changes
 coefficients.
@@ -352,14 +354,14 @@ without deleting the calibration outputs. Explicit
 To export the compact files again from the detailed report:
 
 ```sh
-python3 python_scripts/work_model_export.py \
+python3 -m skyscraper_tools.calibration.work_model_export \
     --input scratch/work_calibration.json
 ```
 
 For a cheap pipeline check without reliable statistical conclusions:
 
 ```sh
-nice python3 python_scripts/calibrate_work.py --seed 42 \
+nice python3 -m skyscraper_tools.calibration.calibrate_work --seed 42 \
     --puzzles-per-size 40 --no-micro-verify \
     --micro-repeats 1000 --micro-max-repeats 1000 --micro-rounds 3 \
     --output scratch/smoke/work_calibration.json
@@ -368,7 +370,7 @@ nice python3 python_scripts/calibrate_work.py --seed 42 \
 The standalone microcheck can be invoked with:
 
 ```sh
-python3 python_scripts/work_micro_probe.py \
+python3 -m skyscraper_tools.calibration.work_micro_probe \
     --model scratch/work_calibration.model.json \
     --collinearity scratch/work_calibration.collinearity.json \
     [--data-dir DIR] [--puzzles-per-size 32] [--max-solutions 2]
@@ -389,7 +391,7 @@ enumeration, are out of distribution until separately calibrated with
 on size-7 enumeration and size-8/9 first-solution CLI runs; refitting it on
 the interface and the format 3 databases is deferred until the planned
 repository restructuring (see "Known limitations" in
-`python_scripts/SPSA_WORKFLOW.md`).
+`docs/spsa-workflow.md`).
 
 ## Work-counter terminology and constraint-checking coverage
 
@@ -496,9 +498,9 @@ A zero merged coefficient is allocated exactly to all-zero member weights, witho
 
 ### Validate or refresh a fixed regression
 
-`python3 python_scripts/benchmark_work_calibration.py --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs with the same primer and warm-up solves, the same timeout exclusion, the first model's recorded CPU budgets unless `--cpu-seconds-sizeN` overrides them (older models: the calibration defaults), `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, which also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the CPU budgets, the benchmark puzzles and the timeout exclusions.
+`python3 -m skyscraper_tools.calibration.benchmark_work_calibration --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs with the same primer and warm-up solves, the same timeout exclusion, the first model's recorded CPU budgets unless `--cpu-seconds-sizeN` overrides them (older models: the calibration defaults), `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, which also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the CPU budgets, the benchmark puzzles and the timeout exclusions.
 
-`python3 python_scripts/calibrate_work.py --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from a compact model by rebuilding its training sample and configurations from the model metadata (`--data-dir`) and regenerating their counters with `work_tunable` (no native timing or regression; with the model's recorded CPU budgets unless overridden; a puzzle that times out in any configuration is excluded from all of them and counted, as in calibration). Counters are deterministic, but a refresh cannot claim the original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
+`python3 -m skyscraper_tools.calibration.calibrate_work --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from a compact model by rebuilding its training sample and configurations from the model metadata (`--data-dir`) and regenerating their counters with `work_tunable` (no native timing or regression; with the model's recorded CPU budgets unless overridden; a puzzle that times out in any configuration is excluded from all of them and counted, as in calibration). Counters are deterministic, but a refresh cannot claim the original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
 
 Both validation and compact-model refresh use the saved calibration seed unless `--seed` is explicitly supplied; older models without seed metadata require that option. New compact exports preserve the original seed as decimal text.
 
@@ -518,7 +520,7 @@ PAR-4), and is counted. A 10 s thread-CPU watchdog (`--work-watchdog`)
 stops runaway rows of the work objective; a watchdog trip before the work
 budget is a measurement failure that stops the run, never a score.
 Predicted seconds are not an upper bound on the time a row actually takes.
-See `python_scripts/SPSA_WORKFLOW.md`, "Budgets, timeouts and failures",
+See `docs/spsa-workflow.md`, "Budgets, timeouts and failures",
 for the details.
 
 The calibration workload need not include every tuning solve mode: diverse

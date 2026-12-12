@@ -2,26 +2,39 @@ NAME = skyscraper_solver
 
 CC = gcc
 CFLAGS = -Wall -Wextra -Werror -O2 -flto
+PYTHON ?= python
 
-SRC_DIR = src
+# Source membership of every build component (CLI, library, WASM, Python
+# adapter) is defined once, in src/c/components.mk.
+SRC_DIR = src/c
+include $(SRC_DIR)/components.mk
+
 OBJ_DIR = obj
 
-SRCS = $(wildcard $(SRC_DIR)/*.c)
+SRCS = $(SKY_CLI_SRCS)
+INCLUDES = $(addprefix -I,$(SKY_INCLUDE_DIRS))
 
+# Objects keep their path relative to src/c (obj/core/bit_ops.o, ...) inside
+# the variant's own object directory.
 OBJS = $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
 
+# Python tooling invoked by make (test, the WORK_TIMEOUT header) is imported
+# from src/python; building the CLI itself never runs Python.
 ifeq ($(OS),Windows_NT)
 	BINARY = $(NAME).exe
 	CLEAN_CMD = if exist $(OBJ_DIR) rmdir /S /Q $(OBJ_DIR)
 	FCLEAN_CMD = if exist $(BINARY) del /Q /F $(BINARY)
-	MKDIR_CMD = if not exist $(OBJ_DIR) mkdir $(OBJ_DIR)
+	MKDIR_CMD = if not exist $(subst /,\,$(@D)) mkdir $(subst /,\,$(@D))
+	PATH_SEP = ;
 else
 	BINARY = $(NAME)
 	CLEAN_CMD = rm -rf $(OBJ_DIR)
 	FCLEAN_CMD = rm -f $(BINARY)
-	MKDIR_CMD = mkdir -p $(OBJ_DIR)
+	MKDIR_CMD = mkdir -p $(@D)
+	PATH_SEP = :
 endif
+TOOLS_PYTHONPATH = $(CURDIR)/src/python$(if $(PYTHONPATH),$(PATH_SEP)$(PYTHONPATH))
 
 ifeq ($(INSTRUMENT),1)
 	OBJ_DIR = obj_instrumented
@@ -58,7 +71,7 @@ endif
 	endif
 	WORK_MODEL ?= calibration/work_calibration.model.json
 	WORK_HEADER = generated/work_calibration_coefficients.h
-	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated -I$(SRC_DIR)
+	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off -Igenerated
 endif
 
 ifeq ($(DEBUG),1)
@@ -71,20 +84,19 @@ ifeq ($(WORK_TIMEOUT),1)
 # Force the generator to check the selected model even when the path changes.
 # It preserves the header timestamp if the contents are unchanged.
 .PHONY: FORCE_WORK_HEADER
+$(WORK_HEADER): export PYTHONPATH := $(TOOLS_PYTHONPATH)
 $(WORK_HEADER): FORCE_WORK_HEADER
-	python python_scripts/generate_work_calibration_header.py --model "$(WORK_MODEL)" --output "$@"
+	$(PYTHON) -m skyscraper_tools.calibration.generate_work_calibration_header --model "$(WORK_MODEL)" --output "$@"
 
-$(OBJ_DIR)/search_timeout_work.o: $(WORK_HEADER)
+$(OBJ_DIR)/search_control/search_timeout_work.o: $(WORK_HEADER)
 endif
 
 $(BINARY): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) -o $(BINARY)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
-
-$(OBJ_DIR):
-	$(MKDIR_CMD)
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
+	@$(MKDIR_CMD)
+	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
 
 clean:
 	$(CLEAN_CMD)
@@ -109,14 +121,31 @@ instrumented:
 	$(MAKE) INSTRUMENT=1 all
 
 # VERIFY_ARGS optionally limits verification samples; the default runs all.
+test: export PYTHONPATH := $(TOOLS_PYTHONPATH)
 test: $(BINARY)
-	python python_scripts/verify_consistency.py -c $(BINARY) $(VERIFY_ARGS)
+	$(PYTHON) -m skyscraper_tools.verification.verify_consistency -c $(BINARY) $(VERIFY_ARGS)
+
+# Norminette over the CLI dependency closure (SKY_NORM_DIRS). Fails on
+# style errors and also when the checker crashes or reports unreadable output.
+norm:
+	$(PYTHON) scripts/check_norminette.py $(SKY_NORM_DIRS)
+
+# Browser solver with Emscripten (not part of the normal CLI build).
+EMCC ?= emcc
+WASM_OUTPUT ?= web/solver.js
+WASM_FLAGS = -O3 -flto
+wasm:
+	$(EMCC) $(WASM_FLAGS) $(INCLUDES) $(SKY_WASM_SRCS) \
+		-s INVOKE_RUN=0 -s MODULARIZE=1 \
+		-s EXPORT_NAME=createSkyscraperSolver \
+		-s EXPORTED_FUNCTIONS='["_solve_web"]' \
+		-s EXPORTED_RUNTIME_METHODS='["ccall"]' \
+		-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864 \
+		-o $(WASM_OUTPUT)
 
 # Skip including dependency files if we are cleaning/rebuilding
-ifeq ($(filter clean fclean re debug instrumented,$(MAKECMDGOALS)),)
+ifeq ($(filter clean fclean re debug instrumented norm wasm,$(MAKECMDGOALS)),)
 -include $(DEPS)
 endif
 
-.PHONY: all clean fclean re debug test instrumented
-
-
+.PHONY: all clean fclean re debug test instrumented norm wasm

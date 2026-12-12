@@ -19,10 +19,10 @@ variants that were too expensive for Z3.
 
 The set is included in default `make test`, which checks exhaustive counts,
 a limit of 10, and each puzzle's exact count. Python CI checks exhaustive counts
-with hard time limits; see [Python verification](../python_solver/README.md).
+with hard time limits; see [Python verification](../src/python/skyscraper_reference/README.md).
 
 ```sh
-python python_scripts/verify_consistency.py \
+python -m skyscraper_tools.verification.verify_consistency \
   benchmark_sets/benchmarkSet9_minimal20.txt \
   -e benchmark_sets/_num_solutions_benchmarkSet9_minimal20.txt
 ```

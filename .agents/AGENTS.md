@@ -52,13 +52,13 @@ To prevent cluttering the repository and to avoid accidentally staging or commit
 
 ## 📐 5. Code Standard & Verification Requirements
 
-* **Norminette Compliance**: All C files in `src/` must adhere strictly to 42 Norminette rules (`norminette src/`) with **0 errors**.
+* **Norminette Compliance**: All C files of the CLI closure (`src/c/core`, `src/c/parameters`, `src/c/search_control`, `src/c/instrumentation`, `src/c/cli`; listed as `SKY_NORM_DIRS` in `src/c/components.mk`) must adhere strictly to 42 Norminette rules (`make norm`) with **0 errors**.
   - Max 5 functions per `.c` file.
   - Max 25 lines per function body.
   - No consecutive blank lines.
-* **Zero External Math Dependencies**: Solver C code (`src/`) must not import `<math.h>` or use external C math functions.
+* **Zero External Math Dependencies**: Solver C code (`src/c/`) must not import `<math.h>` or use external C math functions.
 * **Mandatory Verification Routine**: After making C code changes, always verify with:
-  1. `norminette src/`
+  1. `make norm`
   2. `make re`
   3. `micromamba run -n solver make test`
   4. `micromamba run -n solver bash setup_and_tune.sh`

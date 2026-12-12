@@ -1,17 +1,20 @@
 # Interface runner
 
-`python_scripts/interface_runner.py` runs batches of puzzles on the Python
-interface (`python_interface/`, see its README) across worker processes. It
+`src/python/skyscraper_native/runner.py` runs batches of puzzles on the Python
+interface (`src/python/skyscraper_native/`, see its README) across worker processes. It
 is the shared execution layer for tuning and calibration: no per-puzzle
 subprocesses, no CLI text parsing, no environment variables. It needs the
 standard library and NumPy.
+
+The commands below need the `src/python` packages importable: install them
+with `pip install -e .` or set `PYTHONPATH=src/python`.
 
 Build the libraries first. The runner never builds them, and raises
 `LibraryMissingError` naming this command when one is missing:
 
 ```sh
-python python_interface/build.py
-python python_scripts/interface_runner.py --check   # load each variant, solve a few puzzles
+python -m skyscraper_native.build
+python -m skyscraper_native.runner --check   # load each variant, solve a few puzzles
 ```
 
 `--check` prints each variant's `build_info`, compares in-process and
@@ -21,7 +24,7 @@ mismatch. `--variant` and `--workers` narrow it.
 ## API
 
 ```python
-from python_scripts.interface_runner import InterfaceRunner, RunResult, available_cpus
+from skyscraper_native.runner import InterfaceRunner, RunResult, available_cpus
 
 available_cpus()                 # CPUs this process may use (affinity mask)
 with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
@@ -89,7 +92,7 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
 
 | Field | Shape and type | Notes |
 | --- | --- | --- |
-| `status` | (N,) uint32 | `python_interface.Status` values |
+| `status` | (N,) uint32 | `skyscraper_native.Status` values |
 | `solutions_found`, `nodes`, `main_nodes`, `stored` | (N,) uint64 | |
 | `setup_ns`, `solve_ns` | (N,) uint64 | zero unless `timing=True` |
 | `worker` | (N,) int32 | worker that ran the row; -1 if it never started |
@@ -160,7 +163,7 @@ shares; the runner always compares with the live values.
 ## Timing and warm-up
 
 Any parameter change invalidates the solver's depth-schedule tables
-(`invalidate_depth_arrays` in `python_interface/parameters.c`), and the
+(`invalidate_depth_arrays` in `src/c/interfaces/python/parameters.c`), and the
 tables also hold one puzzle size at a time. The next solve rebuilds them
 inside its setup, which adds about 250–800 µs to `setup_ns`, tens to
 hundreds of times a normal setup. Left alone, the first timed row on each worker after a parameter
@@ -185,7 +188,7 @@ penalty instead of filtering hard instances:
 ```python
 import json
 import numpy as np
-from python_scripts.interface_runner import InterfaceRunner
+from skyscraper_native.runner import InterfaceRunner
 
 MODEL = "calibration/work_calibration.model.json"
 
@@ -214,7 +217,7 @@ Pair native timings with work counters for the same rows. Timing runs pin
 each worker to a CPU, and `worker` allows per-worker analysis:
 
 ```python
-from python_scripts.interface_runner import InterfaceRunner
+from skyscraper_native.runner import InterfaceRunner
 
 
 def main():

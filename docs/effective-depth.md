@@ -135,7 +135,7 @@ C evaluation harness runs with undefined-behavior sanitization.
 
 Validation for this draft:
 
-- `norminette src/`: zero errors.
+- `make norm`: zero errors.
 - `make re`: successful with repository warning/error and optimization flags.
 - `make test` with six scratch fixtures: correct enumeration, `-s 10`, and exact
   counts; includes the known two-solution regression, 576 empty order-4 Latin
