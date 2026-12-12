@@ -369,7 +369,38 @@ workspace), and the library keeps no mutable state of its own.
   from the ABI number). Normal-CLI CPU time on 12 size-8 enumerations is
   within run-to-run noise of Phase 4 (69.6-70.2 s against 68.8-71.3 s).
 - Left for Phase 6: performance work, including whether instance-held
-  configuration costs anything against constants in the tunable builds.
+  configuration costs anything against constants in the tunable builds. (Measured in Phase 6: about 0.8%
+  more instructions per node.)
+
+## Phase 6 status (checkpoint)
+
+Phase 6 (performance and numerical semantics) is measured on a branch
+stacked on Phase 5. Details and full tables: [performance.md](performance.md).
+
+- Build profiles: `make PROFILE=<name>` adds flags in its own object
+  directory and binary; without `PROFILE` the build and its flags are
+  unchanged (the `baseline` profile's code is byte-identical). Profiles:
+  `baseline`, `no-lto`, `o3`, `ipa-clone`, `inline`, `fp-contract-off`,
+  `mutable-params`, `pgo-generate`/`pgo-use`, and the x86-64-only
+  `x86-64-v3`/`x86-64-v3-fp-contract-off`.
+- Tool: `skyscraper_tools.benchmarking.compare_profiles` checks results
+  against the baseline and measures CPU time, time and instructions per node,
+  cache misses (cachegrind), parallel throughput, binary size and IPA clones;
+  PGO trains on puzzles that are not evaluated.
+- First run (10 profiles, 3 rounds, about 15 minutes): identical solution
+  and node counts everywhere. LTO is essential (without it +68% instructions
+  per node, -44% parallel throughput). The defaults are folded by LTO; the
+  instance-held parameters of tunable builds cost about 0.8% instructions.
+  `-O3` and PGO cut instructions by 5.6% and 4.1% but show no time gain
+  beyond noise and grow the code by 26% and 19%. `-ffp-contract=off`
+  changes nothing on baseline x86-64 (identical binary); with FMA
+  (`-march=x86-64-v3`) the counts are also unchanged. Only
+  `-march=x86-64-v3` gains clearly (-6.2% instructions, +10.5% throughput),
+  and it is not portable.
+- Timing noise on the measurement VM is up to about 12% between identical
+  binaries, so single-process differences of a few percent are unresolved.
+- Default flags are unchanged. A longer paired run, the library setup/solve
+  timing and any flag change are left for approval.
 
 ## References
 

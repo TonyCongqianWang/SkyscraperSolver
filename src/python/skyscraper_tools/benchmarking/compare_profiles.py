@@ -324,6 +324,7 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--work-dir", type=Path, default=ROOT / "scratch" / "profiles")
     parser.add_argument("--output", type=Path, help="write the raw results as JSON")
+    parser.add_argument("--workloads", help="comma-separated subset of the workloads to time")
     parser.add_argument("--library", action="store_true",
                         help="time the Python interface's fixed and tunable libraries")
     parser.add_argument("--library-build", action="append", default=[], metavar="NAME=FLAGS",
@@ -340,6 +341,12 @@ def main(argv=None):
     tiny = loads["representative"][1][:400]
     (args.work_dir / "tiny.txt").write_text("\n".join(tiny) + "\n")
     train = loads.pop("train")
+    if args.workloads:
+        keep = args.workloads.split(",")
+        unknown = set(keep) - set(loads)
+        if unknown or "representative" not in keep:
+            parser.error(f"--workloads must include representative; unknown: {sorted(unknown)}")
+        loads = {name: loads[name] for name in keep}
     if args.library or args.library_build or args.library_only:
         from skyscraper_native import build as native_build
         library_dirs = {"default": native_build.HERE / "build"}
