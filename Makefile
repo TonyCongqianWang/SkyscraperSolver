@@ -81,6 +81,45 @@ endif
 	endif
 endif
 
+# Opt-in compiler profiles for performance comparison (docs/performance.md).
+# `make PROFILE=o3` builds skyscraper_solver_o3 from obj_profiles/o3/obj; the
+# variants above combine with a profile (INSTRUMENT=1 PROFILE=o3 builds
+# skyscraper_solver_work_o3). Without PROFILE nothing changes. Profile-guided
+# optimisation takes two builds: PROFILE=pgo-generate, a training run of that
+# binary, then PROFILE=pgo-use, which reads each object's counts from the
+# pgo-generate object directory.
+SKY_PROFILES = baseline no-lto o3 ipa-clone inline fp-contract-off \
+	mutable-params pgo-generate pgo-use x86-64-v3 x86-64-v3-fp-contract-off
+PROFILE_CFLAGS_baseline =
+PROFILE_CFLAGS_no-lto = -fno-lto
+PROFILE_CFLAGS_o3 = -O3
+PROFILE_CFLAGS_ipa-clone = -fipa-cp-clone
+PROFILE_CFLAGS_inline = -finline-functions --param max-inline-insns-single=200 \
+	--param max-inline-insns-auto=30
+PROFILE_CFLAGS_fp-contract-off = -ffp-contract=off
+PROFILE_CFLAGS_mutable-params = -DSKY_MUTABLE_PARAMETERS
+PROFILE_CFLAGS_pgo-generate = -fprofile-generate -fprofile-update=single
+PROFILE_CFLAGS_pgo-use = -fprofile-use -fprofile-partial-training \
+	-Wno-missing-profile
+# x86-64 only: the baseline ISA has no fused multiply-add, so contraction
+# changes nothing there. These two show its effect where FMA exists.
+PROFILE_CFLAGS_x86-64-v3 = -march=x86-64-v3
+PROFILE_CFLAGS_x86-64-v3-fp-contract-off = -march=x86-64-v3 -ffp-contract=off
+
+ifdef PROFILE
+ifeq ($(filter $(PROFILE),$(SKY_PROFILES)),)
+$(error Unknown PROFILE=$(PROFILE); known profiles: $(SKY_PROFILES))
+endif
+	PROFILE_BASE_OBJ_DIR := $(OBJ_DIR)
+	OBJ_DIR := obj_profiles/$(PROFILE)/$(OBJ_DIR)
+	BINARY := $(patsubst %.exe,%,$(BINARY))_$(PROFILE)$(suffix $(BINARY))
+	CFLAGS += $(PROFILE_CFLAGS_$(PROFILE))
+ifeq ($(PROFILE),pgo-use)
+	PGO_DATA_DIR = obj_profiles/pgo-generate/$(PROFILE_BASE_OBJ_DIR)
+	OBJ_PROFILE_FLAGS = -fprofile-use=$(PGO_DATA_DIR)/$*.gcda
+endif
+endif
+
 ifeq ($(DEBUG),1)
 	CFLAGS += -fsanitize=address,undefined -g
 endif
@@ -103,7 +142,7 @@ $(BINARY): $(OBJS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@$(MKDIR_CMD)
-	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS) $(OBJ_PROFILE_FLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
 
 clean:
 	$(CLEAN_CMD)

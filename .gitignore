@@ -19,6 +19,7 @@ scratch/
 
 /generated/
 /obj_work_tuning/
+/obj_profiles/
 
 /src/python/skyscraper_native/build/
 *.egg-info/
