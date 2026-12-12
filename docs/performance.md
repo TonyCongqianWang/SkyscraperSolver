@@ -76,8 +76,9 @@ The tool reports:
   `.cold`) and the instructions that address `g_default_params`.
 - `--library`: the Python interface's `native_fixed` and `native_tunable`
   libraries, timed through `solve_batch(timing=True)` with setup and solve
-  time separate. `--library-build NAME=FLAGS` adds library builds with
-  extra flags.
+  time separate. The reference set (`baseline`, default flags) and each
+  `--library-build NAME=FLAGS` set are built into their own directories
+  under the work directory, never the package's shared build directory.
 
 ## Measurements
 

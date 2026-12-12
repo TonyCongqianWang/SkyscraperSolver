@@ -23,8 +23,9 @@ tool records, per profile:
 With ``--library``, it also times the Python interface's native_fixed
 (compiled default parameters) and native_tunable (instance-owned parameter
 copy) libraries on the same workloads, split into setup and solve time
-(timing=True). ``--library-build NAME=FLAGS`` adds library builds with extra
-compiler flags, built into the work directory.
+(timing=True). The reference set ("baseline", default flags) and each
+``--library-build NAME=FLAGS`` set (extra compiler flags) are built into
+their own directories under the work directory.
 
 The workloads use only even lines of benchmarkSet7 and benchmarkSet8 (the
 odd lines stay free for training, for example for profile-guided
@@ -409,12 +410,22 @@ def main(argv=None):
         loads = {name: loads[name] for name in keep}
     if args.library or args.library_build or args.library_only:
         from skyscraper_native import build as native_build
-        library_dirs = {"default": native_build.HERE / "build"}
+        # Every library set, the baseline included, is built into its own
+        # directory under the work directory: the package's shared build
+        # directory may be missing or hold libraries built with other flags.
+        builds = {"baseline": ""}
         for spec in args.library_build:
             name, _, flags = spec.partition("=")
-            library_dirs[name] = args.work_dir / f"lib_{name}"
+            if not name or name in builds:
+                parser.error(f"--library-build needs a new name other than baseline: {spec!r}")
+            builds[name] = flags
+        library_dirs = {name: args.work_dir / f"lib_{name}" for name in builds}
+        for name, flags in builds.items():
             if not args.no_build:
                 native_build.build(library_dirs[name], cflags=flags)
+            elif not all((library_dirs[name] / (variant + native_build.SUFFIX)).exists()
+                         for variant in LIBRARY_VARIANTS):
+                parser.error(f"--no-build: no {name} libraries in {library_dirs[name]}")
         timings = library_timing(library_dirs, loads, args.rounds)
         if args.output:
             library_output = args.output.with_name(args.output.stem + "_library.json")
