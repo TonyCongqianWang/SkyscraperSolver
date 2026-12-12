@@ -60,7 +60,8 @@ def identify(args, root):
     for pattern in ('src/python/skyscraper_tools/generation/*.py',
                     'src/python/skyscraper_tools/symmetry.py',
                     'src/python/skyscraper_tools/benchmarking/comparison_measurements.py',
-                    'src/python/skyscraper_native/param_metadata.py'):
+                    'src/python/skyscraper_native/param_metadata.py',
+                    'src/python/skyscraper_native/param_registry.py'):
         for path in sorted(root.glob(pattern)):
             sources[path.relative_to(root).as_posix()] = sha256(path)
     identity = {'schema_version': 1, 'settings': settings,

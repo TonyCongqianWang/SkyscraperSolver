@@ -167,12 +167,12 @@ class CalibrationModelTests(unittest.TestCase):
 
     def test_runtime_overlay_covers_every_spsa_parameter(self):
         from skyscraper_tools.benchmarking.cli_overrides import runtime_override_source
-        from skyscraper_native.param_metadata import PARAM_METADATA, PARAMETER_MAPPING
+        from skyscraper_native.param_metadata import PARAM_MEMBERS, PARAM_METADATA
         code = runtime_override_source()
         self.assertEqual(code.count(" = getenv("), len(PARAM_METADATA))
         for name, *_ in PARAM_METADATA:
             self.assertIn(f'getenv("{name}")', code)
-            self.assertIn(PARAMETER_MAPPING[name][1], code)
+            self.assertIn(f"params.{PARAM_MEMBERS[name]} = ", code)
 
     def test_millisecond_optimizer_retains_second_unit_outputs(self):
         samples = [{"counters": {"setup_cell": i},

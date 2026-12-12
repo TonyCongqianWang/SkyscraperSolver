@@ -15,23 +15,26 @@
 
 double	get_num_set_warp(int size, int idx)
 {
+	const t_solver_params	*p;
+
+	p = solver_params();
 	if (size <= 7 && idx == 0)
-		return (g_num_set_warp_0_le7);
+		return (p->num_set_warp_0_le7);
 	if (size <= 7 && idx == 1)
-		return (g_num_set_warp_1_le7);
+		return (p->num_set_warp_1_le7);
 	if (size <= 7)
-		return (g_num_set_warp_2_le7);
+		return (p->num_set_warp_2_le7);
 	if (size == 8 && idx == 0)
-		return (g_num_set_warp_0_s8);
+		return (p->num_set_warp_0_s8);
 	if (size == 8 && idx == 1)
-		return (g_num_set_warp_1_s8);
+		return (p->num_set_warp_1_s8);
 	if (size == 8)
-		return (g_num_set_warp_2_s8);
+		return (p->num_set_warp_2_s8);
 	if (idx == 0)
-		return (g_num_set_warp_0_s9);
+		return (p->num_set_warp_0_s9);
 	if (idx == 1)
-		return (g_num_set_warp_1_s9);
-	return (g_num_set_warp_2_s9);
+		return (p->num_set_warp_1_s9);
+	return (p->num_set_warp_2_s9);
 }
 
 static double	warp_progress(double u, double w0, double w1, double w2)
@@ -63,11 +66,13 @@ int	effective_depth_bucket(const t_solver_state *puzzle)
 
 double	effective_depth(int size, int depth, int num_unset, int given_count)
 {
-	double	d;
-	double	s;
-	double	alpha;
-	int		area;
+	const t_solver_params	*p;
+	double					d;
+	double					s;
+	double					alpha;
+	int						area;
 
+	p = solver_params();
 	area = size * size;
 	d = warp_progress((double)depth / area,
 			get_depth_warp(size, 0), get_depth_warp(size, 1),
@@ -76,8 +81,8 @@ double	effective_depth(int size, int depth, int num_unset, int given_count)
 				given_count) / area,
 			get_num_set_warp(size, 0), get_num_set_warp(size, 1),
 			get_num_set_warp(size, 2));
-	alpha = g_effective_depth_c0 + g_effective_depth_cd * d
-		+ g_effective_depth_cs * s + g_effective_depth_cdd * d * d
-		+ g_effective_depth_cds * d * s + g_effective_depth_css * s * s;
+	alpha = p->effective_depth_c0 + p->effective_depth_cd * d
+		+ p->effective_depth_cs * s + p->effective_depth_cdd * d * d
+		+ p->effective_depth_cds * d * s + p->effective_depth_css * s * s;
 	return ((1.0 - alpha) * d + alpha * s);
 }

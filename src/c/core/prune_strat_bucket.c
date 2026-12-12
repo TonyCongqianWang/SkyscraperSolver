@@ -21,15 +21,17 @@
 
 static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
 {
-	double	raw;
-	int		rem;
+	const t_depth_tables	*t;
+	double					raw;
+	int						rem;
 
+	t = depth_tables();
 	rem = node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
 	raw = (double)(puzzle->max_entropy - rem) / rem;
-	return (g_depth_period_coef_scale[b] * dpow075_approx(raw)
-		+ g_depth_period_coef_unset[b]
+	return (t->period_coef_scale[b] * dpow075_approx(raw)
+		+ t->period_coef_unset[b]
 		* (puzzle->squared_size - node->domain.num_unset));
 }
 
@@ -62,7 +64,7 @@ static int	is_prunable(const t_node_state *node, int b)
 	while (++method < PRUNE_METHOD_COUNT)
 	{
 		if (node->domain.remaining_entropy
-			>= g_depth_prune_min_entropy[method][b]
+			>= depth_tables()->prune_min_entropy[method][b]
 			&& can_run(method, node->tree.lookahead_depth))
 			return (1);
 	}

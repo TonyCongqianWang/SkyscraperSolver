@@ -32,9 +32,12 @@ t_probe_depth	get_probe_depth(int method, int nesting)
 void	init_prune_cfg(t_prune_routine_cfg *cfg, int method, int nesting,
 		int b)
 {
-	cfg->min_entropy = g_depth_prune_min_entropy[method][b];
-	cfg->constr.min_entropy = g_depth_constr_local_min_entropy[b];
-	cfg->constr.max_entropy = g_depth_constr_local_max_entropy[b];
+	const t_depth_tables	*t;
+
+	t = depth_tables();
+	cfg->min_entropy = t->prune_min_entropy[method][b];
+	cfg->constr.min_entropy = t->constr_local_min_entropy[b];
+	cfg->constr.max_entropy = t->constr_local_max_entropy[b];
 	cfg->constr.global_min_entropy = cfg->min_entropy;
 	cfg->lookahead.depth = get_probe_depth(method, nesting);
 	cfg->lookahead.passes = LOOKAHEAD_BOTH;
@@ -47,29 +50,33 @@ void	init_prune_cfg(t_prune_routine_cfg *cfg, int method, int nesting,
 */
 t_check_mode	lookahead_check_mode(int b)
 {
-	t_check_mode	mode;
+	const t_depth_tables	*t;
+	t_check_mode			mode;
 
+	t = depth_tables();
 	mode.run_constr = 1;
 	mode.run_prop = 1;
-	mode.continue_min_entropy = g_depth_lookahead_continue_min_entropy[b];
-	mode.continue_slope = g_depth_lookahead_continue_slope[b];
-	mode.constr.min_entropy = g_depth_lookahead_constr_local_min_entropy[b];
-	mode.constr.max_entropy = g_depth_lookahead_constr_local_max_entropy[b];
+	mode.continue_min_entropy = t->lookahead_continue_min_entropy[b];
+	mode.continue_slope = t->lookahead_continue_slope[b];
+	mode.constr.min_entropy = t->lookahead_constr_local_min_entropy[b];
+	mode.constr.max_entropy = t->lookahead_constr_local_max_entropy[b];
 	mode.constr.global_min_entropy
-		= g_depth_lookahead_constr_global_min_entropy[b];
+		= t->lookahead_constr_global_min_entropy[b];
 	return (mode);
 }
 
 t_check_mode	main_check_mode(int b)
 {
-	t_check_mode	mode;
+	const t_depth_tables	*t;
+	t_check_mode			mode;
 
+	t = depth_tables();
 	mode.run_constr = 1;
 	mode.run_prop = 1;
-	mode.continue_min_entropy = g_depth_main_continue_min_entropy[b];
-	mode.continue_slope = g_depth_main_continue_slope[b];
-	mode.constr.min_entropy = g_depth_main_constr_local_min_entropy[b];
-	mode.constr.max_entropy = g_depth_main_constr_local_max_entropy[b];
-	mode.constr.global_min_entropy = g_depth_main_constr_global_min_entropy[b];
+	mode.continue_min_entropy = t->main_continue_min_entropy[b];
+	mode.continue_slope = t->main_continue_slope[b];
+	mode.constr.min_entropy = t->main_constr_local_min_entropy[b];
+	mode.constr.max_entropy = t->main_constr_local_max_entropy[b];
+	mode.constr.global_min_entropy = t->main_constr_global_min_entropy[b];
 	return (mode);
 }

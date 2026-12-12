@@ -6,11 +6,11 @@ import json
 import math
 from pathlib import Path
 import random
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -240,23 +240,34 @@ class FrozenTests(unittest.TestCase):
 
     def test_apply_winners_keeps_frozen_defaults(self):
         frozen, tuned = 'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'WEIGHT_CELL_CONSTR_RATIO_S9'
-        path = meta.PARAMETER_MAPPING[frozen][0]
-        self.assertEqual(path, meta.PARAMETER_MAPPING[tuned][0])
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / path).parent.mkdir(parents=True)
-            shutil.copy(ROOT / path, Path(folder) / path)
+            registry = Path(folder) / 'parameters.toml'
+            shutil.copy(ROOT / 'config' / 'parameters.toml', registry)
             winners = Path(folder) / 'winners.txt'
             winners.write_text(f'#define {frozen} 0.5\n#define {tuned} 0.6\n')
             result = subprocess.run([sys.executable, '-m', 'skyscraper_tools.tuning.apply_winners',
-                                     str(winners), '--no-update-tune'],
+                                     str(winners), '--no-update-tune', '--registry', str(registry),
+                                     '--no-generate'],
                                     cwd=folder, capture_output=True, text=True, check=True)
-            source = (Path(folder) / path).read_text()
+            entries = {e['name']: e for e in tomllib.loads(registry.read_text())['parameter']}
         self.assertIn(f'skipping frozen parameters: {frozen}', result.stdout)
-        original = (ROOT / path).read_text()
-        symbol = meta.PARAMETER_MAPPING[frozen][1]
-        line = next(l for l in original.splitlines() if re.search(rf'\b{symbol} =', l))
-        self.assertIn(line, source)
-        self.assertRegex(source, rf'\b{meta.PARAMETER_MAPPING[tuned][1]} = 0.6;')
+        self.assertEqual(entries[frozen]['default'], meta.COMPILED_DEFAULTS[frozen])
+        self.assertEqual(entries[tuned]['default'], 0.6)
+        # --no-update-tune keeps the previous tuning starting point.
+        start = next(row[3] for row in meta.PARAM_METADATA if row[0] == tuned)
+        self.assertEqual(entries[tuned]['tuning_default'], start)
+
+    def test_apply_winners_updates_tuning_start(self):
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        name = 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50'
+        self.assertIn('tuning_default', next(e for e in tomllib.loads(text)['parameter']
+                                             if e['name'] == name))
+        text, changes = apply(text, {name: '0.5', 'UNKNOWN': '1'})
+        entry = next(e for e in tomllib.loads(text)['parameter'] if e['name'] == name)
+        self.assertEqual(changes, [(name, 0.94363516, '0.5')])
+        self.assertEqual(entry['default'], 0.5)
+        self.assertNotIn('tuning_default', entry)
 
 
 if __name__ == '__main__':

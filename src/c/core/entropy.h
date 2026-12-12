@@ -12,7 +12,6 @@
 
 #ifndef ENTROPY_H
 # define ENTROPY_H
-# include "params_int.h"
 # include "puzzle_structs.h"
 # include "math_log.h"
 

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from native_build import link_harness, source_path
+from native_build import MUTABLE, link_harness, source_path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,7 +24,7 @@ class LookaheadDepthTests(unittest.TestCase):
                     defines = ([] if name == "production"
                                else [f"-D{name.upper()}_LOOKAHEAD_DEPTH"])
                     compiled = link_harness(
-                        harness, binary, harness_flags=defines,
+                        harness, binary, flags=MUTABLE, harness_flags=defines,
                         exclude=("main.c", "lookahead_depth.c"),
                         extra_sources=[config],
                         link_flags=["-Wl,--wrap=probe_assumption",

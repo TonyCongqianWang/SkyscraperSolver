@@ -14,18 +14,24 @@
 
 double	get_weight_cell_constr_ratio(int size)
 {
+	const t_solver_params	*p;
+
+	p = solver_params();
 	if (size <= 7)
-		return (g_weight_cell_constr_ratio_le7);
+		return (p->weight_cell_constr_ratio_le7);
 	if (size == 8)
-		return (g_weight_cell_constr_ratio_s8);
-	return (g_weight_cell_constr_ratio_s9);
+		return (p->weight_cell_constr_ratio_s8);
+	return (p->weight_cell_constr_ratio_s9);
 }
 
 double	get_weight_total_scale(int size)
 {
+	const t_solver_params	*p;
+
+	p = solver_params();
 	if (size <= 7)
-		return (g_weight_total_scale_le7);
+		return (p->weight_total_scale_le7);
 	if (size == 8)
-		return (g_weight_total_scale_s8);
-	return (g_weight_total_scale_s9);
+		return (p->weight_total_scale_s8);
+	return (p->weight_total_scale_s9);
 }

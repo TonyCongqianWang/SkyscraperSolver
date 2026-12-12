@@ -47,7 +47,7 @@ const char *sky_build_info(void)
 uint32_t sky_capabilities(void)
 {
     uint32_t flags = 0;
-#ifdef PYTHON_TUNABLE
+#ifdef SKY_MUTABLE_PARAMETERS
     flags |= SKY_TUNABLE;
 #endif
 #ifdef WORK_INSTRUMENTED

@@ -1,14 +1,13 @@
 """Bounded evaluation, routing, migration, and SPSA integration checks."""
-import importlib.util
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import unittest
 
-from native_build import INCLUDES, source_path
-from skyscraper_native.param_metadata import (PARAM_METADATA, PARAMETER_MAPPING, PARAM_CONSTRAINTS, from_unit,
-                            get_active_param_names, to_unit)
+from native_build import INCLUDES, MUTABLE, source_path
+from skyscraper_native.param_metadata import (COMPILED_DEFAULTS, PARAM_CONSTRAINTS, PARAM_MEMBERS,
+                                              PARAM_METADATA, from_unit, get_active_param_names,
+                                              to_unit)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -38,27 +37,22 @@ class EffectiveDepthTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as directory:
             binary = Path(directory) / 'checks'
             sources = [
-                'params_math', 'params_math_getters', 'params_math_getters_lookahead',
-                'params_effective_depth', 'params_int', 'params_double',
+                'params_math_getters', 'params_math_getters_lookahead',
+                'params_effective_depth', 'params_defaults',
                 'params_depth_arrays', 'params_depth_cubic', 'params_depth_bounds',
                 'params_depth_schedules', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
                 'pruning_configs', 'lookahead_depth', 'prune_strat_routing',
             ]
             subprocess.run(['gcc', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=undefined', '-fno-sanitize-recover=all',
-                            *INCLUDES, str(ROOT / 'tests' / 'c' / 'effective_depth_checks.c'),
+                            *MUTABLE, *INCLUDES, str(ROOT / 'tests' / 'c' / 'effective_depth_checks.c'),
                             *[str(source_path(f'{s}.c')) for s in sources],
                             '-o', str(binary)], check=True, text=True)
             result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
             self.assertIn('checks passed', result.stdout)
 
     def test_joint_tuning_and_export(self):
-        spec = importlib.util.spec_from_file_location(
-            'overrides', ROOT / 'examples' / 'apply_env_overrides.py')
-        overrides = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(overrides)
-        generated = {env: (var, kind) for _, variables, _ in overrides.FILES_CONFIGS
-                     for var, env, kind in variables}
+        struct = (ROOT / 'src' / 'c' / 'parameters' / 'params_struct.h').read_text()
         self.assertEqual(len(PARAM_METADATA), len({p[0] for p in PARAM_METADATA}))
         theta = get_default_theta()
         physical = get_physical_params(theta)
@@ -72,18 +66,18 @@ class EffectiveDepthTests(unittest.TestCase):
             self.assertTrue(expected <= active)
             self.assertIn('PRUNE_MIN_ENTROPY_D1_P00', active)
         self.assertFalse(any('WARP' in name for row in PARAM_CONSTRAINTS for name in row[:2]))
-        self.assertFalse(any('UNSET_BIAS' in name for name in PARAMETER_MAPPING))
-        self.assertFalse(any(name.startswith('ROOT_') for name in PARAMETER_MAPPING))
+        self.assertFalse(any('UNSET_BIAS' in name for name in PARAM_MEMBERS))
+        self.assertFalse(any(name.startswith('ROOT_') for name in PARAM_MEMBERS))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
         self.assertEqual(len(schedule_names), 17 * 5)
         grid_thresholds = {name for name in physical
                            if name.startswith('PRUNE_MIN_ENTROPY_') and '_GRID' in name}
+        kinds = {row[0]: row[4] for row in PARAM_METADATA}
         for name in model_names | schedule_names | grid_thresholds:
-            filepath, var, kind = PARAMETER_MAPPING[name]
-            self.assertEqual(generated[name], (var, kind))
-            match = re.search(rf'\b{var}\s*=\s*([^;]+)', (ROOT / filepath).read_text())
-            self.assertAlmostEqual(float(match[1]), physical[name])
+            kind = 'int' if kinds[name] is int else 'double'
+            self.assertRegex(struct, rf'\b{kind}\s+{PARAM_MEMBERS[name]};')
+            self.assertAlmostEqual(COMPILED_DEFAULTS[name], physical[name])
             self.assertAlmostEqual(float(env[name]), physical[name])
         for name, low, high, default, kind, scale in PARAM_METADATA:
             if name in grid_thresholds:

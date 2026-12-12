@@ -12,7 +12,6 @@
 
 #include "work_instrumentation.h"
 #include "node_selection_score.h"
-#include "params_double.h"
 #include "params_math.h"
 
 static void	get_clamped_splits(t_node_state *node, double *s0, double *s1)

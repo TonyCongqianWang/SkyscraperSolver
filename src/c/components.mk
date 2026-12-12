@@ -115,16 +115,13 @@ SKY_CORE_SRCS = \
 # configuration.
 SKY_PARAMETERS_SRCS = \
 	src/c/parameters/lookahead_depth.c \
-	src/c/parameters/params_cache_period.c \
 	src/c/parameters/params_cache_period_get.c \
+	src/c/parameters/params_defaults.c \
 	src/c/parameters/params_depth_arrays.c \
 	src/c/parameters/params_depth_bounds.c \
 	src/c/parameters/params_depth_cubic.c \
 	src/c/parameters/params_depth_schedules.c \
-	src/c/parameters/params_double.c \
 	src/c/parameters/params_effective_depth.c \
-	src/c/parameters/params_int.c \
-	src/c/parameters/params_math.c \
 	src/c/parameters/params_math_getters.c \
 	src/c/parameters/params_math_getters_lookahead.c \
 	src/c/parameters/params_math_getters_sel.c \
@@ -179,7 +176,7 @@ SKY_NATIVE_API_SRCS = \
 	src/c/interfaces/native/solver_api.c
 
 # Python-only part of the ABI: the runtime parameter registry (sky_parameter_*),
-# compiled with the parameters.inc that skyscraper_native.build generates.
+# indexed by the generated params_table.h beside it.
 SKY_PYTHON_ADAPTER_SRCS = \
 	src/c/interfaces/python/parameters.c
 

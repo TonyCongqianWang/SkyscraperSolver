@@ -62,6 +62,12 @@ def test_headers_live_in_the_include_directories():
     assert C_ROOT / "cli" not in library_dirs
     assert components.include_dirs("CLI") == [*library_dirs, C_ROOT / "cli"]
     for header in C_ROOT.rglob("*.h"):
+        if header.parent.parent == C_ROOT / "interfaces":
+            # Adapter-private headers (e.g. the generated params_table.h)
+            # sit beside the adapter source that includes them.
+            assert any(f'#include "{header.name}"' in source.read_text(encoding="utf-8")
+                       for source in header.parent.glob("*.c")), header
+            continue
         assert header.parent in components.include_dirs("CLI"), header
     assert sorted(path.relative_to(ROOT).as_posix()
                   for path in (ROOT / "include").rglob("*.h")) == ["include/skyscraper/solver_api.h"]
@@ -84,10 +90,9 @@ def _reusable_files():
 
 def test_library_and_adapters_include_no_cli_header():
     # Quoted includes resolve next to the file or in the library include
-    # directories, except generated files: parameters.inc
-    # (skyscraper_native.build) and the WORK_TIMEOUT build's work model
-    # (generated/, from the Makefile).
-    generated = {"parameters.inc", "work_calibration_coefficients.h"}
+    # directories, except the WORK_TIMEOUT build's work model (generated/,
+    # from the Makefile).
+    generated = {"work_calibration_coefficients.h"}
     library_dirs = components.include_dirs("LIBRARY")
     include = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
     for path in _reusable_files():
