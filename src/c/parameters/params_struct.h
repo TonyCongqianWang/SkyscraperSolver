@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 160
+# define PARAM_COUNT 166
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -186,6 +186,12 @@ typedef struct s_solver_params
 	double	main_constr_local_max_entropy_p25;
 	double	main_constr_local_max_entropy_p50;
 	double	main_constr_local_max_entropy_p100;
+	double	weight_total_scale_lin_le7;
+	double	weight_total_scale_quad_le7;
+	double	min_entropy_scale_le7;
+	double	min_entropy_scale_lin_le7;
+	double	min_entropy_scale_quad_le7;
+	double	min_entropy_scale_s8;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

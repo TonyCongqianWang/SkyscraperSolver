@@ -172,5 +172,11 @@ static const struct param_entry {
     {"MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25", 0, 0.0, 1.0, offsetof(t_solver_params, main_constr_local_max_entropy_p25)},
     {"MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50", 0, 0.0, 1.0, offsetof(t_solver_params, main_constr_local_max_entropy_p50)},
     {"MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100", 0, 0.0, 1.0, offsetof(t_solver_params, main_constr_local_max_entropy_p100)},
+    {"WEIGHT_TOTAL_SCALE_LIN_LE7", 0, -4000, 4000, offsetof(t_solver_params, weight_total_scale_lin_le7)},
+    {"WEIGHT_TOTAL_SCALE_QUAD_LE7", 0, -2000, 2000, offsetof(t_solver_params, weight_total_scale_quad_le7)},
+    {"MIN_ENTROPY_SCALE_LE7", 0, 0.1, 4.0, offsetof(t_solver_params, min_entropy_scale_le7)},
+    {"MIN_ENTROPY_SCALE_LIN_LE7", 0, -1.0, 1.0, offsetof(t_solver_params, min_entropy_scale_lin_le7)},
+    {"MIN_ENTROPY_SCALE_QUAD_LE7", 0, -0.5, 0.5, offsetof(t_solver_params, min_entropy_scale_quad_le7)},
+    {"MIN_ENTROPY_SCALE_S8", 0, 0.1, 4.0, offsetof(t_solver_params, min_entropy_scale_s8)},
 };
 #endif

@@ -27,6 +27,8 @@ void	init_depth_arrays(t_solver_state *puzzle)
 
 	p = solver_params(puzzle);
 	area = puzzle->run.squared_size;
+	puzzle->config.tables.min_entropy_scale
+		= get_min_entropy_scale(p, puzzle->run.size);
 	d = -1;
 	while (++d <= area)
 	{

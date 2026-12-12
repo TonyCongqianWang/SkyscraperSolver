@@ -176,6 +176,12 @@ static const t_solver_params	g_default_params = {
 	.main_constr_local_max_entropy_p25 = 0.989068024598509,
 	.main_constr_local_max_entropy_p50 = 0.943635158077881,
 	.main_constr_local_max_entropy_p100 = 0.771890712726711,
+	.weight_total_scale_lin_le7 = 0,
+	.weight_total_scale_quad_le7 = 0,
+	.min_entropy_scale_le7 = 1.0,
+	.min_entropy_scale_lin_le7 = 0,
+	.min_entropy_scale_quad_le7 = 0,
+	.min_entropy_scale_s8 = 1.0,
 };
 
 const t_solver_params	*solver_params_default(void)

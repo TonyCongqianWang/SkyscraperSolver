@@ -1736,3 +1736,67 @@ eps = 0.05
 low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
 high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
 eps = 0.05
+
+# Size dependence of the entropy weight and thresholds (recalibration, 2026-12).
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_LIN_LE7"
+member = "weight_total_scale_lin_le7"
+type = "double"
+default = 0
+min = -4000
+max = 4000
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_QUAD_LE7"
+member = "weight_total_scale_quad_le7"
+type = "double"
+default = 0
+min = -2000
+max = 2000
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_LE7"
+member = "min_entropy_scale_le7"
+type = "double"
+default = 1.0
+min = 0.1
+max = 4.0
+scale = "log"
+perturb = 0.5
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_LIN_LE7"
+member = "min_entropy_scale_lin_le7"
+type = "double"
+default = 0
+min = -1.0
+max = 1.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_QUAD_LE7"
+member = "min_entropy_scale_quad_le7"
+type = "double"
+default = 0
+min = -0.5
+max = 0.5
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_S8"
+member = "min_entropy_scale_s8"
+type = "double"
+default = 1.0
+min = 0.1
+max = 4.0
+scale = "log"
+perturb = 0.5
+group = "math:8"

@@ -124,6 +124,7 @@ SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_depth_schedules.c \
 	src/c/parameters/params_effective_depth.c \
 	src/c/parameters/params_math_getters.c \
+	src/c/parameters/params_size_poly.c \
 	src/c/parameters/params_math_getters_lookahead.c \
 	src/c/parameters/params_math_getters_sel.c \
 	src/c/parameters/params_period_matrix.c

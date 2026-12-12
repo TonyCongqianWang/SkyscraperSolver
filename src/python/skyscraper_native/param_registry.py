@@ -167,6 +167,12 @@ PARAMETERS = (
     ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'main_constr_local_max_entropy_p25', 'double', 0.989068024598509, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:check-main'),
     ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50', 'main_constr_local_max_entropy_p50', 'double', 0.943635158077881, None, 0.0, 1.0, 'linear', 0.2, False, 'strategy:check-main'),
     ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100', 'main_constr_local_max_entropy_p100', 'double', 0.771890712726711, None, 0.0, 1.0, 'linear', 0.2, False, 'strategy:check-main'),
+    ('WEIGHT_TOTAL_SCALE_LIN_LE7', 'weight_total_scale_lin_le7', 'double', 0, None, -4000, 4000, 'linear', 1.0, False, 'math:7'),
+    ('WEIGHT_TOTAL_SCALE_QUAD_LE7', 'weight_total_scale_quad_le7', 'double', 0, None, -2000, 2000, 'linear', 1.0, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_LE7', 'min_entropy_scale_le7', 'double', 1.0, None, 0.1, 4.0, 'log', 0.5, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_LIN_LE7', 'min_entropy_scale_lin_le7', 'double', 0, None, -1.0, 1.0, 'linear', 1.0, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_QUAD_LE7', 'min_entropy_scale_quad_le7', 'double', 0, None, -0.5, 0.5, 'linear', 1.0, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_S8', 'min_entropy_scale_s8', 'double', 1.0, None, 0.1, 4.0, 'log', 0.5, False, 'math:8'),
 )
 
 CONSTRAINTS = (

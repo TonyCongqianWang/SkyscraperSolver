@@ -452,10 +452,13 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the size-specific math parameters: 19 per size (14 existing math
-parameters plus five cache-period controls), less the frozen ones (see
+`math7`, `math8` and `math9` each tune only the size-specific math parameters: 19 per size (14 math
+parameters plus five cache-period controls), plus the size dependence of the entropy weight and thresholds
+(`math7`: the linear and quadratic terms of `WEIGHT_TOTAL_SCALE_*_LE7` and the threshold multiplier
+`MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
+[docs/recalibration-tuning.md](recalibration-tuning.md)), less the frozen ones (see
 [Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 18 for `math7` and `math9` and 17 for `math8`.
+so 23 for `math7`, 18 for `math8` and 18 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
