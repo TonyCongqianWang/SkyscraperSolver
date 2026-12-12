@@ -369,7 +369,54 @@ workspace), and the library keeps no mutable state of its own.
   from the ABI number). Normal-CLI CPU time on 12 size-8 enumerations is
   within run-to-run noise of Phase 4 (69.6-70.2 s against 68.8-71.3 s).
 - Left for Phase 6: performance work, including whether instance-held
-  configuration costs anything against constants in the tunable builds.
+  configuration costs anything against constants in the tunable builds. (Measured in Phase 6: about 0.8%
+  more instructions per node.)
+
+## Phase 6 status (checkpoint)
+
+Phase 6 (performance and numerical semantics) is implemented on a branch
+stacked on Phase 5. Details and full tables: [performance.md](performance.md).
+
+- Default flags and numerical behaviour are unchanged (`-O2 -flto`).
+- Profiles: `make PROFILE=<name>` builds in its own object directory and
+  binary. Two remain: `baseline` (byte-identical code, the reference) and
+  `x86-64-v3` (`-march=x86-64-v3 -ffp-contract=off`, opt-in and not
+  portable).
+- Tool: `skyscraper_tools.benchmarking.compare_profiles`.
+  - Checks every instance's results against the reference.
+  - Measures pinned, interleaved CPU time with per-round ratios, and times a
+    byte-identical control binary to show the noise.
+  - Also reports parallel throughput in separate rounds, cachegrind counts
+    with a fixed cache geometry, binary size and IPA clones.
+  - Optionally times the Python libraries' setup and solve time.
+- Measured and removed:
+  - `-O3`, PGO (trained on puzzles that are never evaluated),
+    `-fipa-cp-clone`, the `-O3` inlining budgets and `-march=x86-64-v2` gave
+    no gain beyond the control's noise (about ±1.5% on the long workloads).
+  - `-O3` and PGO grew the code by 26% and 19%.
+  - `-ffp-contract=off` alone produces identical code on x86-64.
+  - `-fno-lto` needs 68% more instructions per node and up to twice the
+    time, so LTO stays.
+- Parameter representation:
+  - Every instance owns its parameters. In fixed builds the copy always
+    equals the defaults (no setter), so `solver_params()` returns the
+    `static const` default object and LTO folds the values. A `const` copy
+    in the instance would not fold. The robustness harness checks the
+    invariant.
+  - Instance-held parameters (tunable builds) cost 0.8% instructions per
+    node and 0.2–0.5% time, so no specialisation.
+  - Setup is 4–5 µs per puzzle.
+- Kept: `x86-64-v3`.
+  - It is 2–15% faster per workload, with +9.7% parallel throughput.
+  - It gives identical results, including with FMA allowed. Contraction
+    stays off because allowing FMA gave no extra speed.
+  - Python libraries get the same flags through `skyscraper_native.build
+    --cflags`.
+- Measurement lessons:
+  - A parallel run slowed the single-process run after it by up to 13%.
+  - Valgrind's default cache model and the VM's processor both changed
+    during the session.
+  - The tool now guards against both.
 
 ## References
 

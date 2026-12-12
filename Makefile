@@ -81,6 +81,30 @@ endif
 	endif
 endif
 
+# Opt-in compiler profiles (docs/performance.md). `make PROFILE=x86-64-v3`
+# builds skyscraper_solver_x86-64-v3 from obj_profiles/x86-64-v3/obj; the
+# variants above combine with a profile (INSTRUMENT=1 PROFILE=x86-64-v3 builds
+# skyscraper_solver_work_x86-64-v3). Without PROFILE nothing changes. The
+# profile's flags are passed separately (PROFILE_FLAGS), so a CFLAGS given on
+# the command line cannot drop them from objects named after the profile.
+# baseline: the default flags in a profile directory, the reference for
+#   comparisons.
+# x86-64-v3: code for x86-64 CPUs with AVX2, BMI1/2 and FMA (2013 onwards);
+#   measured 2-15% faster. -ffp-contract=off keeps the default build's
+#   floating-point rounding (no fused multiply-add). Not portable.
+SKY_PROFILES = baseline x86-64-v3
+PROFILE_CFLAGS_baseline =
+PROFILE_CFLAGS_x86-64-v3 = -march=x86-64-v3 -ffp-contract=off
+
+ifdef PROFILE
+ifeq ($(filter $(PROFILE),$(SKY_PROFILES)),)
+$(error Unknown PROFILE=$(PROFILE); known profiles: $(SKY_PROFILES))
+endif
+	OBJ_DIR := obj_profiles/$(PROFILE)/$(OBJ_DIR)
+	BINARY := $(patsubst %.exe,%,$(BINARY))_$(PROFILE)$(suffix $(BINARY))
+	PROFILE_FLAGS = $(PROFILE_CFLAGS_$(PROFILE))
+endif
+
 ifeq ($(DEBUG),1)
 	CFLAGS += -fsanitize=address,undefined -g
 endif
@@ -99,11 +123,11 @@ $(OBJ_DIR)/search_control/search_timeout_work.o: $(WORK_HEADER)
 endif
 
 $(BINARY): $(OBJS)
-	$(CC) $(CFLAGS) $(OBJS) -o $(BINARY)
+	$(CC) $(CFLAGS) $(PROFILE_FLAGS) $(OBJS) -o $(BINARY)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@$(MKDIR_CMD)
-	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS) $(PROFILE_FLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
 
 clean:
 	$(CLEAN_CMD)

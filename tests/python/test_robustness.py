@@ -23,9 +23,12 @@ class RobustnessTests(unittest.TestCase):
         flags = ["-funsigned-char"]
         cls.check_build(link_harness(source_path("main.c"), cls.binary,
                                      flags=flags))
+        # The harness compares parameters member-wise through the ABI
+        # adapter's generated table (params_table.h).
         cls.check_build(link_harness(
             ROOT / "tests/c/robustness_harness.c", harness,
-            flags=flags))
+            flags=flags,
+            harness_flags=("-I", str(ROOT / "src/c/interfaces/python"))))
         result = subprocess.run([str(harness)], capture_output=True,
                                 text=True, timeout=30)
         if result.returncode != 0:

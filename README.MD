@@ -38,6 +38,9 @@ cc -Wall -Wextra -Werror -O2 -Iinclude $(for d in $dirs; do printf ' -Isrc/c/%s'
 Building the C solver needs only a C compiler and `make`, not Python.
 `make norm` runs Norminette on the CLI's sources, and `make wasm` builds the
 browser solver with Emscripten.
+`make PROFILE=x86-64-v3` builds a faster, non-portable CLI for x86-64 CPUs
+with AVX2 and BMI2 (2013 onwards) into its own object directory and binary;
+the default flags are unchanged. See [docs/performance.md](docs/performance.md).
 
 Lookahead probe depths are defined per nesting level and lookahead method
 (D1, D3) in `src/c/parameters/lookahead_depth.c`, using the extern array declared in
