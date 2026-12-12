@@ -16,7 +16,7 @@ tool records, per profile:
 - parallel throughput: ``--parallel`` copies of the representative workload
   at once, in separate rounds after the single-process ones;
 - with ``--cachegrind``, simulated instruction counts and cache misses on a
-  small workload (valgrind);
+  small workload (valgrind, with a fixed cache geometry);
 - binary size and an IPA summary: clone symbols and the instructions that
   still read the static default parameter object.
 
@@ -169,10 +169,17 @@ CACHEGRIND = {
 }
 
 
+# A fixed simulated cache (32 KiB 8-way L1s, 8 MiB 16-way last level):
+# valgrind otherwise copies the host's caches, which change with the machine
+# a cloud VM runs on, and with them the miss counts.
+CACHE_GEOMETRY = ("--I1=32768,8,64", "--D1=32768,8,64", "--LL=8388608,16,64")
+
+
 def cachegrind(path, stdin_path, max_solutions):
     with open(stdin_path, "rb") as stdin:
         proc = subprocess.run(["valgrind", "--tool=cachegrind", "--cache-sim=yes",
-                               "--cachegrind-out-file=/dev/null", str(path), "--stdin",
+                               *CACHE_GEOMETRY, "--cachegrind-out-file=/dev/null", str(path),
+                               "--stdin",
                                "-s", str(max_solutions)], stdin=stdin,
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
     result = {}

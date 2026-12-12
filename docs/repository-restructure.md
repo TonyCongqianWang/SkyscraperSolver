@@ -374,33 +374,45 @@ workspace), and the library keeps no mutable state of its own.
 
 ## Phase 6 status (checkpoint)
 
-Phase 6 (performance and numerical semantics) is measured on a branch
+Phase 6 (performance and numerical semantics) is implemented on a branch
 stacked on Phase 5. Details and full tables: [performance.md](performance.md).
 
-- Build profiles: `make PROFILE=<name>` adds flags in its own object
-  directory and binary; without `PROFILE` the build and its flags are
-  unchanged (the `baseline` profile's code is byte-identical). Profiles:
-  `baseline`, `no-lto`, `o3`, `ipa-clone`, `inline`, `fp-contract-off`,
-  `mutable-params`, `pgo-generate`/`pgo-use`, and the x86-64-only
-  `x86-64-v3`/`x86-64-v3-fp-contract-off`.
-- Tool: `skyscraper_tools.benchmarking.compare_profiles` checks results
-  against the baseline and measures CPU time, time and instructions per node,
-  cache misses (cachegrind), parallel throughput, binary size and IPA clones;
-  PGO trains on puzzles that are not evaluated.
-- First run (10 profiles, 3 rounds, about 15 minutes): identical solution
-  and node counts everywhere. LTO is essential (without it +68% instructions
-  per node, -44% parallel throughput). The defaults are folded by LTO; the
-  instance-held parameters of tunable builds cost about 0.8% instructions.
-  `-O3` and PGO cut instructions by 5.6% and 4.1% but show no time gain
-  beyond noise and grow the code by 26% and 19%. `-ffp-contract=off`
-  changes nothing on baseline x86-64 (identical binary); with FMA
-  (`-march=x86-64-v3`) the counts are also unchanged. Only
-  `-march=x86-64-v3` gains clearly (-6.2% instructions, +10.5% throughput),
-  and it is not portable.
-- Timing noise on the measurement VM is up to about 12% between identical
-  binaries, so single-process differences of a few percent are unresolved.
-- Default flags are unchanged. A longer paired run, the library setup/solve
-  timing and any flag change are left for approval.
+- Default flags and numerical behaviour are unchanged (`-O2 -flto`).
+- Profiles: `make PROFILE=<name>` builds in its own object directory and
+  binary. Two remain: `baseline` (byte-identical code, the reference) and
+  `x86-64-v3` (`-march=x86-64-v3 -ffp-contract=off`, opt-in and not
+  portable).
+- Tool: `skyscraper_tools.benchmarking.compare_profiles`.
+  - Checks every instance's results against the reference.
+  - Measures pinned, interleaved CPU time with per-round ratios, and times a
+    byte-identical control binary to show the noise.
+  - Also reports parallel throughput in separate rounds, cachegrind counts
+    with a fixed cache geometry, binary size and IPA clones.
+  - Optionally times the Python libraries' setup and solve time.
+- Measured and removed:
+  - `-O3`, PGO (trained on puzzles that are never evaluated),
+    `-fipa-cp-clone`, the `-O3` inlining budgets and `-march=x86-64-v2` gave
+    no gain beyond the control's noise (about ±1.5% on the long workloads).
+  - `-O3` and PGO grew the code by 26% and 19%.
+  - `-ffp-contract=off` alone produces identical code on x86-64.
+  - `-fno-lto` needs 68% more instructions per node and up to twice the
+    time, so LTO stays.
+- Parameter representation:
+  - LTO folds the CLI's `static const` defaults into immediates.
+  - Instance-held parameters (tunable builds) cost 0.8% instructions per
+    node and 0.2–0.5% time, so no specialisation.
+  - Setup is 4–5 µs per puzzle.
+- Kept: `x86-64-v3`.
+  - It is 2–15% faster per workload, with +9.7% parallel throughput.
+  - It gives identical results, including with FMA allowed. Contraction
+    stays off because allowing FMA gave no extra speed.
+  - Python libraries get the same flags through `skyscraper_native.build
+    --cflags`.
+- Measurement lessons:
+  - A parallel run slowed the single-process run after it by up to 13%.
+  - Valgrind's default cache model and the VM's processor both changed
+    during the session.
+  - The tool now guards against both.
 
 ## References
 

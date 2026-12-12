@@ -1,8 +1,9 @@
 # Compiler profiles and performance
 
-The default CLI build is `-Wall -Wextra -Werror -O2 -flto`. It has not
-changed. This page describes the opt-in profiles for comparing other flags,
-the measurement tool, and the first measurements (Phase 6 of
+The default build is unchanged: `-Wall -Wextra -Werror -O2 -flto` for the
+CLI and the same optimisation flags for the Python libraries. This page
+covers the opt-in compiler profiles, the measurement tool, and the Phase 6
+measurements that decided which profiles to keep (see
 [repository-restructure.md](repository-restructure.md)).
 
 ## Profiles
@@ -10,167 +11,176 @@ the measurement tool, and the first measurements (Phase 6 of
 `make PROFILE=<name>` adds the profile's flags to the default ones. It builds
 into `obj_profiles/<name>/<variant object directory>` and produces
 `skyscraper_solver_<name>`. Profiles combine with the instrumented variants:
-for example, `INSTRUMENT=1 PROFILE=o3` builds `skyscraper_solver_work_o3`.
+for example, `INSTRUMENT=1 PROFILE=x86-64-v3` builds
+`skyscraper_solver_work_x86-64-v3`.
 
-| Profile | Extra flags | Purpose |
+| Profile | Extra flags | Use |
 |---|---|---|
-| `baseline` | none | the default build in a profile directory; its `.text` is byte-identical to `make` |
-| `no-lto` | `-fno-lto` | how much link-time optimisation contributes |
-| `o3` | `-O3` | |
-| `ipa-clone` | `-fipa-cp-clone` | IPA constant-propagation cloning (part of `-O3`) |
-| `inline` | `-finline-functions --param max-inline-insns-single=200 --param max-inline-insns-auto=30` | the `-O3` inlining budgets alone |
-| `fp-contract-off` | `-ffp-contract=off` | floating-point contraction disabled |
-| `mutable-params` | `-DSKY_MUTABLE_PARAMETERS` | instance-held parameters (as in `native_tunable`) against the `static const` defaults |
-| `x86-64-v3`, `x86-64-v3-fp-contract-off` | `-march=x86-64-v3` (and `-ffp-contract=off`) | x86-64 only; a target with fused multiply-add, where contraction can change rounding |
-| `pgo-generate`, `pgo-use` | `-fprofile-generate -fprofile-update=single`; `-fprofile-use -fprofile-partial-training` | profile-guided optimisation |
+| `baseline` | none | The reference for comparisons. Its code is byte-identical to the default build. |
+| `x86-64-v3` | `-march=x86-64-v3 -ffp-contract=off` | For x86-64 CPUs with AVX2, BMI1/2 and FMA (Intel Haswell and AMD Excavator, 2013–2015, onwards). It solved 2–15% faster with identical results. It is not portable: the binary stops with an illegal instruction on older CPUs. |
 
-PGO takes three steps: build `pgo-generate`, run it on training puzzles, then
-build `pgo-use`. Each `pgo-use` object reads its counts from the matching
-`.gcda` file in the `pgo-generate` object directory. `make PROFILE=pgo-use
-clean` forces a rebuild after retraining. The comparison tool does all three
-steps.
+`-ffp-contract=off` stops GCC from fusing multiplies and adds into FMA
+instructions. The profile therefore keeps the default build's floating-point
+rounding, and the measurements found no speed cost.
 
-No profile uses `-Ofast`, `-ffast-math` or other value-changing
-reassociation.
+The Python libraries take the same flags at build time:
+
+```sh
+PYTHONPATH=src/python python -m skyscraper_native.build \
+    --cflags "-march=x86-64-v3 -ffp-contract=off"
+```
+
+The other candidates were measured and then removed. Their results are below.
+No profile ever used `-Ofast`, `-ffast-math` or value-changing reassociation.
 
 ## Measurement tool
 
 ```sh
 PYTHONPATH=src/python python -m skyscraper_tools.benchmarking.compare_profiles \
-    --profiles baseline,o3,pgo-use --rounds 3 --cachegrind \
-    --output scratch/profiles.json
+    --profiles baseline,x86-64-v3 --control --rounds 5 --pin 1,0,2,3 \
+    --cachegrind --output scratch/profiles.json
 ```
 
 The tool builds the listed profiles, then runs every binary in `--stdin`
-mode on fixed workloads. The rounds are interleaved, and the profile order
-rotates in each round. The first profile is the reference.
+mode on the workloads below. The first profile is the reference.
 
 | Workload | Puzzles | Max solutions |
 |---|---|---|
 | `representative` | even lines of benchmarkSet7 and benchmarkSet8 (8000; sizes 7 and 8) | 2 |
-| `heldout9` | odd lines of benchmarkSet9 (4400; size 9, never used for PGO training) | 2 |
+| `heldout9` | odd lines of benchmarkSet9 (4400; size 9) | 2 |
 | `enumerate` | 10 benchmarkSet8_subset30 puzzles on even lines of benchmarkSet8 | all |
 | `easy` | benchmarkSet7_easy500 ten times, plus both infeasible sets (5316); setup-dominated | 2 |
-| `train` (PGO only) | odd lines of benchmarkSet7 and benchmarkSet8 | 2 |
 
-For each profile the tool reports:
+The odd lines of benchmarkSet7 and benchmarkSet8 are never measured. They
+trained the PGO candidate.
 
-- a signature of every instance's solution and node counts, compared with
-  the reference;
-- the median user CPU time over the rounds, and CPU time per node;
-- puzzles per second with `--parallel` copies of `representative` running at
-  once;
-- with `--cachegrind`, valgrind's simulated instructions and cache misses per
-  node, on the first 400 `representative` puzzles (all of size 7);
-- binary size, the number of functions and IPA clones (`.constprop`, `.isra`,
-  `.part`, `.cold`), and the instructions that still address
-  `g_default_params`.
+The tool reports:
 
-`--library` additionally times the Python interface's `native_fixed` and
-`native_tunable` libraries, with setup and solve time reported separately.
-`--library-build NAME=FLAGS` adds library builds with extra flags.
+- every instance's solution and node counts, which must not change between
+  rounds and are compared with the reference;
+- the median user CPU time and the CPU time per node;
+- per-round ratios against the reference. Every round runs all profiles in
+  a rotated order, single-process runs are pinned with `--pin`, and the
+  report gives the median and range of these ratios.
+- `--control`: a byte-identical copy of the reference binary, timed like a
+  profile. Its ratios show the measurement noise.
+- puzzles per second with `--parallel` copies of `representative`. These
+  run in separate rounds after the single-process ones. When parallel runs
+  were mixed in, the single-process run that followed each one was slowed by
+  up to 13%.
+- `--cachegrind`: simulated instructions and cache misses per node on the
+  first 400 `representative` puzzles (all of size 7). The tool fixes the
+  simulated caches (32 KiB 8-way L1s, 8 MiB 16-way last level); valgrind
+  otherwise copies the host's caches.
+- binary size, functions, IPA clones (`.constprop`, `.isra`, `.part`,
+  `.cold`) and the instructions that address `g_default_params`.
+- `--library`: the Python interface's `native_fixed` and `native_tunable`
+  libraries, timed through `solve_batch(timing=True)` with setup and solve
+  time separate. `--library-build NAME=FLAGS` adds library builds with
+  extra flags.
 
-## Results (first run)
+## Measurements
 
-The setup was GCC 13.3 on a shared 4-core Intel Xeon (2.1 GHz) cloud VM,
-with 10 profiles and 3 rounds (about 15 minutes). The raw numbers are in the
-tool's JSON output.
+All measurements used GCC 13.3 on a shared 4-core Intel Xeon cloud VM.
+
+Across the session the VM reported different processors (2.1 GHz with a
+32 KiB L1i, later 2.3 GHz with a 64 KiB L1i). Absolute times are therefore
+only comparable within one run. Every comparison below pairs profiles within
+the same rounds.
+
+### Candidates: pinned, paired run (9 profiles, 5 rounds)
+
+The table gives the median per-round CPU-time ratio against `baseline`, with
+the range in brackets.
+
+| Profile | Flags | representative | heldout9 | enumerate | instructions/node |
+|---|---|---|---|---|---|
+| control (identical binary) | | +2.4% [-6.7%, +3.2%] | +0.7% [-0.6%, +1.4%] | +0.3% [-0.6%, +0.4%] | ±0 |
+| o3 | `-O3` | -0.0% [-6.2%, +4.5%] | -1.4% [-2.2%, +0.2%] | -0.1% [-0.7%, +0.2%] | -5.6% |
+| pgo-use | `-fprofile-use` after training | -1.2% [-3.3%, +3.5%] | +0.1% [-0.9%, +1.3%] | -0.6% [-0.9%, -0.3%] | -4.1% |
+| inline | `-O3` inlining budgets | +1.0% [-5.0%, +2.1%] | -1.0% [-1.8%, +1.1%] | -0.2% [-0.7%, +0.1%] | -0.3% |
+| ipa-clone | `-fipa-cp-clone` | -1.4% [-3.6%, +3.3%] | +0.1% [-0.4%, +0.5%] | -0.0% [-0.3%, +0.5%] | +0.2% |
+| mutable-params | `-DSKY_MUTABLE_PARAMETERS` | +1.2% [-4.6%, +4.5%] | +0.2% [-0.7%, +1.5%] | +0.5% [+0.1%, +1.0%] | +0.8% |
+| x86-64-v3 (with FMA) | `-march=x86-64-v3` | -8.6% [-12.4%, -4.6%] | -14.8% [-16.4%, -13.7%] | -2.2% [-3.0%, -1.7%] | -6.2% |
+| x86-64-v3, no contraction | `-march=x86-64-v3 -ffp-contract=off` | -9.0% [-12.8%, -7.7%] | -13.4% [-15.2%, -12.4%] | -2.0% [-2.5%, -0.1%] | -6.5% |
+
+In a separate 5-round run, `-march=x86-64-v2` measured -0.3%, +1.5% and
++0.3% against a control at +0.3%, -0.1% and -0.3%.
+
+An earlier run of 3 unpinned rounds measured `-fno-lto` at +70% to +108% CPU
+time, -44% parallel throughput and +68% instructions per node. That effect
+is far outside any noise.
+
+### Final run (kept profiles, 3 rounds)
+
+| Profile | representative | heldout9 | enumerate | easy | 4x parallel | instructions/node | I1 / D1 misses per node |
+|---|---|---|---|---|---|---|---|
+| baseline | 3.628 s | 6.476 s | 5.555 s | 0.915 s | 5690 puzzles/s | 6799 | 0.23 / 7.98 |
+| control | +2.6% | +0.8% | -0.2% | -5.8% | +0.3% | 6799 | 0.23 / 7.99 |
+| x86-64-v3 | **-10.0%** | **-13.6%** | **-2.0%** | -2.1% | **+9.7%** | 6356 (-6.5%) | 0.29 / 7.99 |
+
+The time columns are median per-round ratios. On `easy` (0.9 s) the control
+ranges from -6.6% to +5.2%, so that workload resolves only large effects.
+
+Python libraries (unpinned, 3 rounds; total setup / solve time, solve change
+against default `native_fixed`):
+
+| Library build | representative | heldout9 | enumerate | easy |
+|---|---|---|---|---|
+| default `native_fixed` | 33 ms / 3416 ms | 23 ms / 6377 ms | 0.5 ms / 5677 ms | 20 ms / 765 ms |
+| default `native_tunable` | 34 ms / +0.4% | 27 ms / +6.6% | 0.5 ms / +1.8% | 22 ms / +8.0% |
+| x86-64-v3 `native_fixed` | 35 ms / -5.8% | 25 ms / -15.4% | 0.5 ms / -3.5% | 19 ms / -5.9% |
+| x86-64-v3 `native_tunable` | 32 ms / -8.8% | 23 ms / -14.4% | 0.6 ms / -2.1% | 20 ms / -3.7% |
 
 ### Correctness
 
-Every profile produced the same solution and node counts as the baseline on
-every instance of all four workloads, including both `x86-64-v3` builds.
+Every profile and library build produced the same solution and node counts
+on every instance of every workload: 17,726 puzzles per profile.
 
-### Timing noise
+That includes the `-march=x86-64-v3` build that uses FMA (GCC emitted 17
+fused multiply-adds). On baseline x86-64 there is no FMA, and
+`-ffp-contract=off` produced a byte-identical binary.
 
-`fp-contract-off` and `baseline` are byte-identical files: on x86-64's
-baseline instruction set there is no fused multiply-add to contract.
+## Decisions
 
-Even so, their median CPU times differed by +12.2%, +4.4%, +1.6% and +4.3%
-on the four workloads. A single profile also varied by up to 10% between
-rounds. Single-process CPU differences below about 12% are therefore not
-resolved by this run.
+- **Default flags: unchanged.** No portable option beat `-O2 -flto` by more
+  than the noise.
+- **LTO stays.** Without it, cross-file inlining is lost: 242 functions
+  remain instead of 52. The solver then needs 68% more instructions per node
+  and up to twice the CPU time.
+- **Parameter representation: no specialisation.**
+  - The CLI and `native_fixed` keep the `static const` defaults, and LTO
+    folds every scalar parameter into an immediate. Only three `lea`s still
+    address `g_default_params`, to pass the object to code that indexes its
+    arrays (`init_puzzle_from_argv`, `run_tree_search`).
+  - Instance-held parameters (`SKY_MUTABLE_PARAMETERS`, the tunable
+    libraries) cost 0.8% more instructions per node and 0.2–0.5% CPU time in
+    the pinned CLI run.
+  - The unpinned library run showed `native_tunable` 0.4–8% slower with
+    default flags but faster in one workload with `x86-64-v3`. This is
+    within that run's unpinned noise.
+- **Setup time is small**: 4–5 µs per puzzle, about 1% of the solve time
+  on `representative` and under 3% on the setup-dominated `easy` workload.
+  It is the same for fixed and tunable libraries and for both flag sets.
+- **Removed profiles** (none gained beyond the noise):
+  - `-O3`: 26% larger code; it executes 5.6% fewer instructions but gives no
+    time gain.
+  - PGO: 19% larger code and a three-step build; 4.1% fewer instructions, no
+    time gain.
+  - `-fipa-cp-clone` and the `-O3` inlining budgets. LTO at `-O2` already
+    makes 9 IPA clones.
+  - `-march=x86-64-v2`.
+  - `-ffp-contract=off` on its own: identical code on x86-64.
+  - `-fno-lto` and `-DSKY_MUTABLE_PARAMETERS`: diagnostics, answered above.
+- **Kept: `x86-64-v3`.** The gain comes from BMI1/2 bit operations
+  (`shlx`, `shrx`, `andn`, `blsr`) and AVX moves. It needs a CPU from 2013
+  or later, so it is an opt-in profile, not the default. Its
+  `-ffp-contract=off` keeps results bit-compatible with the default build;
+  allowing FMA gave no additional speed.
+- **Data cache: unaffected.** D1 misses per node are the same for every
+  candidate: the data layout decides them, not code generation.
 
-The 4-copy throughput is much steadier: 7634 against 7620 puzzles/s for the
-identical pair.
+## Not measured
 
-### Single-process CPU time
-
-Medians of 3 rounds. Percentages are against `baseline`.
-
-| Profile | representative | heldout9 | enumerate | easy | ns/node (representative) |
-|---|---|---|---|---|---|
-| baseline | 3.650 s | 6.832 s | 5.805 s | 0.929 s | 725 |
-| fp-contract-off (identical binary) | +12.2% | +4.4% | +1.6% | +4.3% | 814 |
-| no-lto | **+90.2%** | **+70.4%** | **+108.4%** | **+81.8%** | 1379 |
-| o3 | +11.6% | +6.1% | +10.1% | +3.4% | 809 |
-| ipa-clone | +7.1% | +1.1% | +5.2% | +6.0% | 777 |
-| inline | +9.4% | +6.8% | -1.6% | +13.2% | 793 |
-| mutable-params | +6.9% | +3.0% | +1.8% | -6.3% | 775 |
-| x86-64-v3 | +0.4% | -14.1% | +1.4% | +9.7% | 728 |
-| x86-64-v3-fp-contract-off | -3.9% | -12.1% | +3.8% | -0.6% | 697 |
-| pgo-use | +3.1% | +0.3% | +2.9% | +1.1% | 748 |
-
-### Deterministic and static measures
-
-| Profile | text bytes | functions | IPA clones | 4x parallel puzzles/s | instructions/node | D1 misses/node | I1 misses/node |
-|---|---|---|---|---|---|---|---|
-| baseline | 41453 | 52 | 9 | 7634 | 6799 | 7.3 | 0.2 |
-| fp-contract-off | 41453 | 52 | 9 | 7620 | 6799 | 7.3 | 0.2 |
-| no-lto | 58062 | 242 | 2 | 4312 (-44%) | 11422 (+68%) | 7.3 | 0.7 |
-| o3 | 52348 | 39 | 8 | 7678 (+0.6%) | 6420 (-5.6%) | 7.3 | 0.6 |
-| ipa-clone | 41153 | 51 | 9 | 7613 (-0.3%) | 6816 (+0.2%) | 7.3 | 0.3 |
-| inline | 42865 | 41 | 9 | 7698 (+0.8%) | 6781 (-0.3%) | 7.3 | 0.3 |
-| mutable-params | 41589 | 52 | 9 | 7857 (+2.9%) | 6852 (+0.8%) | 7.4 | 0.2 |
-| x86-64-v3 | 41225 | 52 | 9 | 8438 (+10.5%) | 6377 (-6.2%) | 7.3 | 0.3 |
-| x86-64-v3-fp-contract-off | 41273 | 52 | 9 | 8371 (+9.7%) | 6356 (-6.5%) | 7.3 | 0.3 |
-| pgo-use | 49417 | 50 | 8 | 7924 (+3.8%) | 6521 (-4.1%) | 7.3 | 0.4 |
-
-### Findings
-
-- **LTO is essential.** Without it the solver needs 68% more instructions
-  per node, 70–108% more CPU time and 44% more time in the parallel run.
-  Cross-file inlining is the reason: 242 functions remain without LTO,
-  against 52 with it.
-- **The parameter defaults are visible to LTO.** In the default CLI every
-  scalar parameter is folded into an immediate. Only three instructions
-  still address `g_default_params`, all `lea`s that pass the object to code
-  indexing its arrays (`init_puzzle_from_argv`, `run_tree_search`).
-  Instance-held parameters (`mutable-params`) cost about 0.8% more
-  instructions per node. Their timing difference is inside the noise band.
-  This cost applies only to the tunable builds; the CLI and `native_fixed`
-  keep the constant defaults. No explicit specialisation is warranted.
-- **`-O3`, PGO, `-fipa-cp-clone` and the larger inlining budgets give no
-  measured benefit.**
-  - `-O3` executes 5.6% fewer instructions and PGO 4.1% fewer, but their
-    code is 26% and 19% larger.
-  - `-O3` triples the instruction-cache misses per node. Neither profile
-    was faster in single-process CPU time, and their parallel throughput
-    (+0.6%, +3.8%) is within a few percent of baseline.
-  - `-fipa-cp-clone` and the `-O3` inlining budgets do not change the
-    instruction count. LTO at `-O2` already makes 9 IPA clones.
-- **`-ffp-contract=off` makes no difference on x86-64.** With
-  `-march=x86-64-v3`, GCC emits 17 fused multiply-adds, which
-  `-ffp-contract=off` removes. Every solution and node count is unchanged
-  either way on these workloads. Contraction can still change rounding, and
-  so search decisions, on FMA targets (aarch64, or `-march` builds) for
-  other inputs. The work-model build keeps `-ffp-contract=off` for its
-  model sum, as before.
-- **`-march=x86-64-v3` is the only clear gain.** It runs 6.2% fewer
-  instructions per node and gives 10.5% more parallel throughput, but the
-  binary then runs only on CPUs with AVX2, BMI2 and FMA. It is not a
-  portable default.
-- **Data-cache behaviour does not depend on code generation.** Every
-  profile has the same D1 misses per node (7.3).
-
-### Not yet measured
-
-- A longer paired comparison (`--workloads representative`, more rounds,
-  `fp-contract-off` as the identical-binary control) would resolve the
-  few-percent differences between `baseline`, `o3`, `pgo-use` and
-  `x86-64-v3`.
-- The Python libraries' setup and solve times (`--library`): `native_fixed`
-  against `native_tunable`, with matched flags.
-- An FMA target other than x86-64 (none available here).
-
-Each of these needs approval before it runs.
+- FMA targets other than x86-64, such as aarch64 (none available).
+- Larger datasets than these workloads (minutes per profile and round).
