@@ -227,6 +227,33 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertEqual(parameters["SEL_PERIOD_SCALE_LE7"], 1.5)
         self.assertEqual(parameters["SEL_PERIOD_SCALE_S8"], 2.5)
 
+    def test_build_info_reports_one_configuration(self):
+        solver = self.solver("work_tunable")
+        defaults = solver.get_parameters()
+        original = solver._parameters
+        updated = []
+
+        def update_midway(values):
+            # Another thread changes the parameters and the model while
+            # build_info is between reading the two.
+            if not updated:
+                updated.append(True)
+                solver.set_parameters(CHANGE)
+                solver.set_work_model(MODEL)
+            return original(values)
+
+        solver._parameters = update_midway
+        try:
+            info = solver.build_info()
+        finally:
+            del solver._parameters
+        self.assertTrue(updated)
+        self.assertEqual(info["parameters"], defaults)
+        self.assertIsNone(info["work_model_sha256"])
+        info = solver.build_info()
+        self.assertNotEqual(info["parameters"], defaults)
+        self.assertEqual(info["work_model_sha256"], solver.work_model_sha256)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("objdump"),
                          "ELF objdump required")
     def test_libraries_hold_no_writable_solver_objects(self):
