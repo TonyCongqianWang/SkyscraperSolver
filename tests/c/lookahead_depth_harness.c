@@ -126,6 +126,73 @@ static void set_matrix(double diagonal, double cross)
             *cells[t][s] = (t == s) ? diagonal : cross;
 }
 
+static t_level_query level_query(int method, int level)
+{
+    t_level_query q = {method, 0, level};
+
+    return (q);
+}
+
+/*
+ * Priority cascade on line 1 of D1 (matrix: diagonal 2, D1 after CONSTR 0.5,
+ * period 10, so the level-0 own wait is 20). Level L waits (1 + P1 [+ P2])
+ * times as long on a progress that mixes the global and the line drop.
+ */
+static void check_priority_levels(t_node_state *node, t_line_sched *sched)
+{
+    t_solver_params *p = params(&puzzle);
+
+    p->prune_priority_p1_d1 = 1.0;  /* level 1: own wait 40, cross 10 */
+    p->prune_priority_p2_d1 = 2.0;  /* level 2: own wait 80, cross 20 */
+    /* Defaults (level weights 0): only level 0 is reachable, as today. */
+    node->sched_marks.total[PRUNE_D1][1] = sched->total + 1000;
+    node->sched_marks.total[PRUNE_CONSTR][1] = sched->total + 1000;
+    p->sched_total_weight_l1 = p->sched_total_weight_l2 = 0.0;
+    p->sched_local_weight_l1 = p->sched_local_weight_l2 = 0.0;
+    compute_line_sched(node, sched);
+    sched->period = 10.0;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 0)) == 2u);
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 1)) == 0);
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
+    /* Global weight 1: the global drop decides the levels. */
+    p->sched_total_weight_l1 = p->sched_total_weight_l2 = 1.0;
+    compute_line_sched(node, sched);
+    sched->period = 10.0;
+    node->sched_marks.total[PRUNE_D1][1] = sched->total + 41;
+    node->sched_marks.total[PRUNE_CONSTR][1] = sched->total + 41;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 1)) == 2u);
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
+    node->sched_marks.total[PRUNE_D1][1] = sched->total + 80;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
+    node->sched_marks.total[PRUNE_D1][1] = sched->total + 81;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 2u);
+    /* The cross term scales too: CONSTR ran 15 ago, below the level-2 20. */
+    node->sched_marks.total[PRUNE_CONSTR][1] = sched->total + 15;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 1)) == 2u);
+    /* Line-only level: global weight 0, the line drop alone counts. */
+    node->sched_marks.total[PRUNE_CONSTR][1] = sched->total + 1000;
+    p->sched_total_weight_l2 = 0.0;
+    compute_line_sched(node, sched);  /* the step reads the weights once */
+    sched->period = 10.0;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
+    p->sched_local_weight_l2 = 1.0;
+    compute_line_sched(node, sched);
+    sched->period = 10.0;
+    node->sched_marks.line[PRUNE_D1][1] = sched->entropy[1] + 11;
+    node->sched_marks.line[PRUNE_CONSTR][1] = sched->entropy[1] + 11;
+    /* 2N * 1 * 11 = 88 > 80 for a size-4 board. */
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 2u);
+    /* A line where D1 never ran is level 0 at most. */
+    node->sched_marks.total[PRUNE_D1][1] = SCHED_MARK_UNSET;
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
+    assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 0)) == 2u);
+    p->prune_priority_p1_d1 = solver_params_default()->prune_priority_p1_d1;
+    p->prune_priority_p2_d1 = solver_params_default()->prune_priority_p2_d1;
+    p->sched_total_weight_l1 = p->sched_total_weight_l2 = 0.0;
+    p->sched_local_weight_l1 = p->sched_local_weight_l2 = 0.0;
+}
+
 static void check_line_schedule(void)
 {
     t_node_state *node;
@@ -165,9 +232,9 @@ static void check_line_schedule(void)
     for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
         checkpoint_lines(node, &sched, method, ALL_LINES);
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
-    node->sched_marks[PRUNE_D1][1] = sched.potential[1] + 20;
+    node->sched_marks.total[PRUNE_D1][1] = sched.total + 20;
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
-    node->sched_marks[PRUNE_D1][1] = sched.potential[1] + 21;
+    node->sched_marks.total[PRUNE_D1][1] = sched.total + 21;
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 2u);
     /* Clocks are independent per method and line, and gates are honoured. */
     assert(due_lines(node, &sched, PRUNE_CONSTR, ALL_LINES) == 0);
@@ -175,12 +242,14 @@ static void check_line_schedule(void)
     /* Cross term: D1 also waits period * M[D1][CONSTR] after CONSTR ran. */
     params(&puzzle)->period_matrix_d1_constr = 0.5;
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
-    node->sched_marks[PRUNE_CONSTR][1] = sched.potential[1] + 5;
+    node->sched_marks.total[PRUNE_CONSTR][1] = sched.total + 5;
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 2u);
     /* Checkpoints touch only the given lines of the given method. */
     checkpoint_lines(node, &sched, PRUNE_D1, 2u);
-    assert(node->sched_marks[PRUNE_D1][1] == sched.potential[1]);
-    assert(node->sched_marks[PRUNE_CONSTR][1] == sched.potential[1] + 5);
+    assert(node->sched_marks.total[PRUNE_D1][1] == sched.total);
+    assert(node->sched_marks.line[PRUNE_D1][1] == sched.entropy[1]);
+    assert(node->sched_marks.total[PRUNE_CONSTR][1] == sched.total + 5);
+    check_priority_levels(node, &sched);
     /* Back to a plain matrix; later checks set a period of 0. */
     params(&puzzle)->sched_local_weight = saved_weight;
     set_matrix(3.0, 0.25);
@@ -213,20 +282,23 @@ static void restore_min_entropy(int b, const int *saved)
 static void check_dp_run_resets_clock(void)
 {
     t_constr_limits limits = {0.0, 1.0, 0};
-    int before;
+    int before, before_total, before_line;
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     puzzle.run.constraint_pairs[1].fwd_val = 4;
     before = line_potential(puzzle.run.cur_node, 1);
+    before_total = puzzle.run.cur_node->domain.remaining_entropy;
+    before_line = line_entropy(puzzle.run.cur_node, 1);
     limits.global_min_entropy = INT_MAX;
     process_constraint(&puzzle, 1, 4, &limits);
-    assert(puzzle.run.cur_node->sched_marks[PRUNE_CONSTR][1] == SCHED_MARK_UNSET);
+    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_CONSTR][1] == SCHED_MARK_UNSET);
     limits.global_min_entropy = 0;
     process_constraint(&puzzle, 1, 4, &limits);
-    assert(puzzle.run.cur_node->sched_marks[PRUNE_CONSTR][1] == before);
+    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_CONSTR][1] == before_total);
+    assert(puzzle.run.cur_node->sched_marks.line[PRUNE_CONSTR][1] == before_line);
     assert(line_potential(puzzle.run.cur_node, 1) < before);
-    assert(puzzle.run.cur_node->sched_marks[PRUNE_D1][1] == SCHED_MARK_UNSET);
+    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_D1][1] == SCHED_MARK_UNSET);
     free_solution_storage(&puzzle);
 }
 
@@ -272,13 +344,13 @@ static void check_pruning_before_branch(int depth)
         assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
         assert(dispatch_count == i + 1 && dispatched[i] == expected[i]);
         assert(dispatched_lines[i] == ALL_LINES);
-        assert(puzzle.run.cur_node->sched_marks[expected[i]][0]
+        assert(puzzle.run.cur_node->sched_marks.total[expected[i]][0]
                < SCHED_MARK_UNSET);
     }
     /* A no-op run consumed its own clock; nothing else is due. */
     assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_PROCEED_TO_BRANCH);
     assert(dispatch_count == count);
-    assert(puzzle.run.cur_node->sched_marks[PRUNE_CONSTR][0] == SCHED_MARK_UNSET);
+    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_CONSTR][0] == SCHED_MARK_UNSET);
     assert(puzzle.run.nodes_visited == visited);
     checking_schedule = 0;
     restore_min_entropy(b, saved_depth_min);
@@ -319,8 +391,8 @@ static void check_extra_dispatch(void)
     assert(!puzzle.run.cur_node->domain.is_invalid);
     assert(puzzle.run.cur_node->lookahead_ctx == NULL);
     for (line = 0; line < 8; ++line)
-        assert(puzzle.run.cur_node->sched_marks[PRUNE_D3][line]
-               == sched.potential[line]);
+        assert(puzzle.run.cur_node->sched_marks.total[PRUNE_D3][line] == sched.total
+               && puzzle.run.cur_node->sched_marks.line[PRUNE_D3][line] == sched.entropy[line]);
     free_solution_storage(&puzzle);
 #endif
 }

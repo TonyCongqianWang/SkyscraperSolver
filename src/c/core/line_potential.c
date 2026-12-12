@@ -31,8 +31,8 @@ int	line_entropy(const t_node_state *node, int line)
 /*
 ** Line potential: global entropy plus the line's own entropy, weighted by
 ** the number of lines so that a line carrying its share of the reduction
-** counts about as much as the global term. Marks and the potentials they
-** are compared with both come from here.
+** counts about as much as the global term. The level-0 progress of the
+** scheduler compares potentials built this way (prune_priority.c).
 */
 int	entropy_potential(const t_node_state *node, int entropy)
 {
@@ -50,9 +50,10 @@ int	line_potential(const t_node_state *node, int line)
 
 /*
 ** Records that a method just ran on a line, wherever it was called from:
-** its clock on the line restarts at the current potential.
+** its clock on the line restarts at the current global and line entropy.
 */
 void	mark_line_run(t_node_state *node, int method, int line)
 {
-	node->sched_marks[method][line] = line_potential(node, line);
+	node->sched_marks.total[method][line] = node->domain.remaining_entropy;
+	node->sched_marks.line[method][line] = line_entropy(node, line);
 }

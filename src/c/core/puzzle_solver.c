@@ -33,7 +33,6 @@ static int	insert_initial_grid(t_solver_state *puzzle)
 			updates[count++].val = puzzle->run.given_grid[idx];
 		}
 	}
-	puzzle->run.given_count = count;
 	if (count > 0 && !update_grid(puzzle, GRID_ASSIGN, updates, count))
 		return (0);
 	return (1);

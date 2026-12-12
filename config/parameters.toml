@@ -1736,3 +1736,171 @@ eps = 0.05
 low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
 high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
 eps = 0.05
+
+# Size dependence of the entropy weight and thresholds (recalibration, 2026-12).
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_LIN_LE7"
+member = "weight_total_scale_lin_le7"
+type = "double"
+default = 0
+min = -4000
+max = 4000
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_QUAD_LE7"
+member = "weight_total_scale_quad_le7"
+type = "double"
+default = 0
+min = -2000
+max = 2000
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_LE7"
+member = "min_entropy_scale_le7"
+type = "double"
+default = 1.0
+min = 0.1
+max = 4.0
+scale = "log"
+perturb = 0.5
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_LIN_LE7"
+member = "min_entropy_scale_lin_le7"
+type = "double"
+default = 0
+min = -1.0
+max = 1.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_QUAD_LE7"
+member = "min_entropy_scale_quad_le7"
+type = "double"
+default = 0
+min = -0.5
+max = 0.5
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_S8"
+member = "min_entropy_scale_s8"
+type = "double"
+default = 1.0
+min = 0.1
+max = 4.0
+scale = "log"
+perturb = 0.5
+group = "math:8"
+
+# Pruning-method priority levels (recalibration, 2026-12): level-L waits are
+# (1 + P1 [+ P2]) times the level-0 wait; level progress mixes the global and
+# line entropy drops with the level's weights.
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P1_CONSTR"
+member = "prune_priority_p1_constr"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P2_CONSTR"
+member = "prune_priority_p2_constr"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P1_D1"
+member = "prune_priority_p1_d1"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P2_D1"
+member = "prune_priority_p2_d1"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P1_D3"
+member = "prune_priority_p1_d3"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P2_D3"
+member = "prune_priority_p2_d3"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "d3"
+
+[[parameter]]
+name = "SCHED_TOTAL_WEIGHT_L1"
+member = "sched_total_weight_l1"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "SCHED_LOCAL_WEIGHT_L1"
+member = "sched_local_weight_l1"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "SCHED_TOTAL_WEIGHT_L2"
+member = "sched_total_weight_l2"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "SCHED_LOCAL_WEIGHT_L2"
+member = "sched_local_weight_l2"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"

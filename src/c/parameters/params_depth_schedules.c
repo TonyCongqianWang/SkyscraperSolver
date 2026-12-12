@@ -160,9 +160,10 @@ static double	knot_value_double(const t_depth_schedule *schedule,
 }
 
 /*
-** Clamps every interpolated schedule at zero; integer schedules round to
-** the nearest entropy unit. The tables are sized by their entries, so no
-** count can disagree with them.
+** Clamps every interpolated schedule at zero; integer schedules, which are
+** entropy thresholds, are scaled by the size's multiplier and round to the
+** nearest entropy unit. The tables are sized by their entries, so no count
+** can disagree with them.
 */
 void	init_depth_schedules_at(const t_solver_params *p, t_depth_tables *t,
 			int d, const double *w)
@@ -175,7 +176,8 @@ void	init_depth_schedules_at(const t_solver_params *p, t_depth_tables *t,
 	{
 		s = &g_int_schedules[i++];
 		((int *)((char *)t + s->table))[d]
-			= schedule_int(knot_value_int(s, p, w) + 0.5);
+			= schedule_int(knot_value_int(s, p, w) * t->min_entropy_scale
+				+ 0.5);
 	}
 	i = 0;
 	while (i < sizeof(g_double_schedules) / sizeof(*g_double_schedules))

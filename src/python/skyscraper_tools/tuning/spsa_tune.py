@@ -27,8 +27,10 @@ from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             to_unit, from_unit, require_tunable)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,  # noqa: E402
-                              DEFAULT_BATCH_SIZES, GROUPS, GROUP_SIZES, MAX_SOLUTIONS_CHOICES,
-                              OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, get_references,
+                              DEFAULT_BATCH_SIZES, DEFAULT_DIRECTIONS, DEFAULT_VALIDATION_COUNT,
+                              GROUPS, GROUP_SIZES, MAX_SOLUTIONS_CHOICES,
+                              OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, VALIDATION_SUBSET_SEED,
+                              get_references,
                               group_losses, spsa_components)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,  # noqa: E402
                                  DEFAULT_WORK_WATCHDOG, TuningEvaluator, _available_cpus,
@@ -37,8 +39,8 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAU
 from skyscraper_tools.tuning.spsa_run_metadata import build_run_metadata, save_run_metadata  # noqa: E402
 
 COMPARISON_TRAIN_FRACTION = 0.10
-DEFAULT_COMPARISON_COUNT = 2000
-DEFAULT_COMPARISON_SEED = 0
+DEFAULT_COMPARISON_COUNT = DEFAULT_VALIDATION_COUNT
+DEFAULT_COMPARISON_SEED = VALIDATION_SUBSET_SEED
 
 # Globals
 LOG_FILE_HANDLE = None
@@ -127,7 +129,7 @@ def swa_average(swa_sum, count, start, active_indices):
 # --- Training data ---
 
 def sample_training_panel(database, count, rng):
-    """{size: PuzzleBatch} of count train puzzles, sizes in puzzle-count ratio."""
+    """{size: PuzzleBatch} of count train puzzles, sizes in loss-weight ratio."""
     return sample_panel(database, "train", count, generator(rng))
 
 
@@ -311,10 +313,10 @@ def comparison_paths(args, suffix):
 def run_post_tuning_comparison(args, database, identity, train_refs, parameters):
     """Tuned vs default parameters on one native_tunable library.
 
-    Compares the first 10% of the training panel (train_refs, {size: refs})
-    and a val subset of args.comparison_count puzzles drawn with
-    args.comparison_seed. Returns the summary paths; raises if a comparison
-    is invalid.
+    Compares a val subset of args.comparison_count puzzles drawn with
+    args.comparison_seed and, if train_refs ({size: refs}, the first 10% of
+    the training panel; --compare-train) holds any, those too. Returns the
+    summary paths; raises if a comparison is invalid.
     """
     from contextlib import ExitStack
     from skyscraper_native.runner import InterfaceRunner
@@ -345,6 +347,8 @@ def run_post_tuning_comparison(args, database, identity, train_refs, parameters)
         for name, title, tasks in (
                 ('train', 'TRAINING PANEL PERFORMANCE COMPARISON (first 10%)', train_tasks),
                 ('val', 'VALIDATION SET PERFORMANCE COMPARISON', val_tasks)):
+            if not tasks:
+                continue
             log_path, records_path = comparison_paths(args, name)
             reports += compare_performance.run_comparison(
                 runner, tasks, parameters, title=title, log_path=log_path,
@@ -360,7 +364,7 @@ def run_post_tuning_comparison(args, database, identity, train_refs, parameters)
 @dataclass
 class SpsaResult:
     theta: list            # final (SWA) tuning coordinates
-    train_refs: dict       # {size: refs}: first 10% of the training panel
+    train_refs: dict       # {size: refs}: first 10% of the training panel (--compare-train)
     winners: str           # winners file path
     active_names: set
 
@@ -401,7 +405,8 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
 
     swa_start = max(1, iterations - 9)
     head = PanelHead(min(math.ceil(COMPARISON_TRAIN_FRACTION * iterations * batch_size),
-                         getattr(args, 'comparison_count', DEFAULT_COMPARISON_COUNT)))
+                         getattr(args, 'comparison_count', DEFAULT_COMPARISON_COUNT))
+                     if getattr(args, 'compare_train', False) else 0)
 
     winners_filename = resolve_winners_filename(args.size)
     log_print(f"SPSA winners file resolved to: {winners_filename}")
@@ -634,7 +639,8 @@ def parse_args(argv=None):
     parser.add_argument("--batch-size", type=int, default=None,
                         help="Puzzles per iteration (default: " +
                              ", ".join(f"{size}: {n}" for size, n in DEFAULT_BATCH_SIZES.items()) + ")")
-    parser.add_argument("--directions", type=int, default=4, help="Perturbation pairs per iteration (1 uses a single direction)")
+    parser.add_argument("--directions", type=int, default=DEFAULT_DIRECTIONS,
+                        help=f"Perturbation pairs per iteration (1 uses a single direction; default: {DEFAULT_DIRECTIONS})")
     parser.add_argument("--grad-clip", type=float, default=2.5, help="Relative gradient norm clipping threshold (multiple of running gradient norm)")
     parser.add_argument("--mom-clip", type=float, default=1.5, help="Momentum buffer norm ceiling factor")
     parser.add_argument("--beta", type=float, default=0.90, help="Momentum decay coefficient (beta)")
@@ -645,7 +651,10 @@ def parse_args(argv=None):
                         help='Val puzzles in the post-tuning comparison, and the cap on the '
                              f'first-10%% training panel (default: {DEFAULT_COMPARISON_COUNT})')
     parser.add_argument('--comparison-seed', type=int, default=DEFAULT_COMPARISON_SEED,
-                        help=f'Seed of the val comparison subset (default: {DEFAULT_COMPARISON_SEED})')
+                        help=f'Seed of the val comparison subset (default: {DEFAULT_COMPARISON_SEED}); '
+                             'must differ from --seed')
+    parser.add_argument('--compare-train', action='store_true',
+                        help='Also compare on the first 10%% of the training panel (default: val only)')
     parser.add_argument('--comparison-repeats', type=int, default=2, help='Even number of AB/BA comparison rounds')
     parser.add_argument('--comparison-warmup', type=int, default=1, help='Unmeasured puzzles per comparison worker')
     parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-puzzle thread-CPU limit in the comparison (default: 10)')
@@ -673,7 +682,17 @@ def parse_args(argv=None):
     if args.comparison_repeats < 2 or args.comparison_repeats % 2 or args.comparison_warmup < 0 \
             or args.comparison_count < 1:
         parser.error('comparison repeats must be positive and even; warmup nonnegative; count positive')
+    if args.seed is not None and args.seed == args.comparison_seed:
+        parser.error(f'--seed must differ from the comparison seed ({args.comparison_seed})')
     return args
+
+
+def training_seed(comparison_seed):
+    """A fresh random training seed, never the comparison (validation) seed."""
+    while True:
+        seed = random.SystemRandom().getrandbits(64)
+        if seed != comparison_seed:
+            return seed
 
 
 def open_evaluator(args, workers, library_dir=None, groups=None):
@@ -688,7 +707,7 @@ def open_evaluator(args, workers, library_dir=None, groups=None):
 def _main_impl(argv=None):
     args = parse_args(argv)
     if args.seed is None:
-        args.seed = random.SystemRandom().getrandbits(64)
+        args.seed = training_seed(args.comparison_seed)
     random.seed(args.seed)
     max_workers = min(_available_cpus(), args.max_workers)
 

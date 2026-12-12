@@ -167,6 +167,22 @@ PARAMETERS = (
     ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'main_constr_local_max_entropy_p25', 'double', 0.989068024598509, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:check-main'),
     ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50', 'main_constr_local_max_entropy_p50', 'double', 0.943635158077881, None, 0.0, 1.0, 'linear', 0.2, False, 'strategy:check-main'),
     ('MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100', 'main_constr_local_max_entropy_p100', 'double', 0.771890712726711, None, 0.0, 1.0, 'linear', 0.2, False, 'strategy:check-main'),
+    ('WEIGHT_TOTAL_SCALE_LIN_LE7', 'weight_total_scale_lin_le7', 'double', 0, None, -4000, 4000, 'linear', 1.0, False, 'math:7'),
+    ('WEIGHT_TOTAL_SCALE_QUAD_LE7', 'weight_total_scale_quad_le7', 'double', 0, None, -2000, 2000, 'linear', 1.0, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_LE7', 'min_entropy_scale_le7', 'double', 1.0, None, 0.1, 4.0, 'log', 0.5, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_LIN_LE7', 'min_entropy_scale_lin_le7', 'double', 0, None, -1.0, 1.0, 'linear', 1.0, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_QUAD_LE7', 'min_entropy_scale_quad_le7', 'double', 0, None, -0.5, 0.5, 'linear', 1.0, False, 'math:7'),
+    ('MIN_ENTROPY_SCALE_S8', 'min_entropy_scale_s8', 'double', 1.0, None, 0.1, 4.0, 'log', 0.5, False, 'math:8'),
+    ('PRUNE_PRIORITY_P1_CONSTR', 'prune_priority_p1_constr', 'double', 1.0, None, 0.0, 16.0, 'linear', 0.5, False, 'strategy:prune-priority'),
+    ('PRUNE_PRIORITY_P2_CONSTR', 'prune_priority_p2_constr', 'double', 1.0, None, 0.0, 16.0, 'linear', 0.5, False, 'strategy:prune-priority'),
+    ('PRUNE_PRIORITY_P1_D1', 'prune_priority_p1_d1', 'double', 1.0, None, 0.0, 16.0, 'linear', 0.5, False, 'strategy:prune-priority'),
+    ('PRUNE_PRIORITY_P2_D1', 'prune_priority_p2_d1', 'double', 1.0, None, 0.0, 16.0, 'linear', 0.5, False, 'strategy:prune-priority'),
+    ('PRUNE_PRIORITY_P1_D3', 'prune_priority_p1_d3', 'double', 1.0, None, 0.0, 16.0, 'linear', 0.5, False, 'd3'),
+    ('PRUNE_PRIORITY_P2_D3', 'prune_priority_p2_d3', 'double', 1.0, None, 0.0, 16.0, 'linear', 0.5, False, 'd3'),
+    ('SCHED_TOTAL_WEIGHT_L1', 'sched_total_weight_l1', 'double', 0.0, None, 0.0, 2.0, 'linear', 1.0, False, 'strategy:prune-priority'),
+    ('SCHED_LOCAL_WEIGHT_L1', 'sched_local_weight_l1', 'double', 0.0, None, 0.0, 2.0, 'linear', 1.0, False, 'strategy:prune-priority'),
+    ('SCHED_TOTAL_WEIGHT_L2', 'sched_total_weight_l2', 'double', 0.0, None, 0.0, 2.0, 'linear', 1.0, False, 'strategy:prune-priority'),
+    ('SCHED_LOCAL_WEIGHT_L2', 'sched_local_weight_l2', 'double', 0.0, None, 0.0, 2.0, 'linear', 1.0, False, 'strategy:prune-priority'),
 )
 
 CONSTRAINTS = (

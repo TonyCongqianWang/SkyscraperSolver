@@ -82,8 +82,10 @@ SKY_CORE_SRCS = \
 	src/c/core/prune_check_constr_propagate.c \
 	src/c/core/prune_lookahead_loop.c \
 	src/c/core/prune_method_lines.c \
+	src/c/core/prune_priority.c \
 	src/c/core/prune_strat_bucket.c \
 	src/c/core/prune_strat_routing.c \
+	src/c/core/prune_strat_select.c \
 	src/c/core/pruning_configs.c \
 	src/c/core/pruning_routines.c \
 	src/c/core/pruning_schedule.c \
@@ -124,6 +126,7 @@ SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_depth_schedules.c \
 	src/c/parameters/params_effective_depth.c \
 	src/c/parameters/params_math_getters.c \
+	src/c/parameters/params_size_poly.c \
 	src/c/parameters/params_math_getters_lookahead.c \
 	src/c/parameters/params_math_getters_sel.c \
 	src/c/parameters/params_period_matrix.c

@@ -189,10 +189,8 @@ static void check_node_schedules(void)
 	assert(prune_current_step(p) == 0);
 	node.domain.num_unset = 62;
 	assert(prune_current_step(p) == 2);
-	p->run.given_count = 2;
-	assert(prune_current_step(p) == 0);
-	node.domain.num_unset = 60;
-	assert(prune_current_step(p) == 2);
+	node.domain.num_unset = 60; /* givens count like solver assignments */
+	assert(prune_current_step(p) == 4);
 	assert(tables(&g_state)->prune_min_entropy[PRUNE_D1][0] != tables(&g_state)->prune_min_entropy[PRUNE_D1][2]);
 }
 
@@ -293,6 +291,52 @@ static void check_grid_schedule_knots(void)
 				== *grids[g][knot]);
 }
 
+/* le7 polynomials in (size - 7), the s8 multiplier and the scaled tables. */
+static void check_size_polynomials(void)
+{
+	t_solver_params *p = params(&g_state);
+	int base, scaled;
+
+	solver_config_ensure(&g_state.config);
+	p->weight_total_scale_le7 = 4000;
+	p->weight_total_scale_lin_le7 = 300;
+	p->weight_total_scale_quad_le7 = 50;
+	near(get_weight_total_scale(p, 7), 4000);
+	near(get_weight_total_scale(p, 6), 4000 - 300 + 50);
+	near(get_weight_total_scale(p, 5), 4000 - 600 + 200);
+	near(get_weight_total_scale(p, 8), p->weight_total_scale_s8);
+	p->weight_total_scale_lin_le7 = 4000;
+	near(get_weight_total_scale(p, 4), WEIGHT_TOTAL_SCALE_MIN);
+	p->weight_total_scale_lin_le7 = -6000; /* 4000 + 18000 + 450 */
+	near(get_weight_total_scale(p, 4), WEIGHT_TOTAL_SCALE_MAX);
+	p->min_entropy_scale_le7 = 1.5;
+	p->min_entropy_scale_lin_le7 = .25;
+	p->min_entropy_scale_quad_le7 = .125;
+	near(get_min_entropy_scale(p, 7), 1.5);
+	near(get_min_entropy_scale(p, 5), 1.5 - .5 + .5);
+	p->min_entropy_scale_lin_le7 = 1;
+	near(get_min_entropy_scale(p, 4), MIN_ENTROPY_SCALE_FLOOR);
+	p->min_entropy_scale_s8 = 2;
+	near(get_min_entropy_scale(p, 8), 2);
+	near(get_min_entropy_scale(p, 9), 1);
+	/* Integer (entropy-unit) schedules scale, ratio schedules do not. */
+	p->prune_min_entropy_d1_p00 = p->prune_min_entropy_d1_p1_64 = 1000;
+	p->prune_min_entropy_d1_p25 = p->prune_min_entropy_d1_p50 = 1000;
+	p->prune_min_entropy_d1_p100 = 1000;
+	p->min_entropy_scale_s8 = 1;
+	prepare();
+	base = tables(&g_state)->prune_min_entropy[PRUNE_D1][5 * DEPTH_STRIDE + 7];
+	double ratio = tables(&g_state)->constr_local_max_entropy[5 * DEPTH_STRIDE + 7];
+	p->min_entropy_scale_s8 = 2.5;
+	prepare();
+	scaled = tables(&g_state)->prune_min_entropy[PRUNE_D1][5 * DEPTH_STRIDE + 7];
+	assert(base == 1000 && scaled == 2500);
+	near(tables(&g_state)->min_entropy_scale, 2.5);
+	near(tables(&g_state)->constr_local_max_entropy[5 * DEPTH_STRIDE + 7], ratio);
+	*p = *solver_params_default();
+	prepare();
+}
+
 int main(void)
 {
 	check_model();
@@ -301,6 +345,7 @@ int main(void)
 	check_node_schedules();
 	check_prune_configs();
 	check_grid_schedule_knots();
+	check_size_polynomials();
 	puts("effective-depth checks passed");
 	return (0);
 }

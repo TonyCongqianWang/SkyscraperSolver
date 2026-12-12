@@ -33,8 +33,8 @@ from skyscraper_tools.repository import ROOT
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 MULTIPLIERS = (-4, -2, -1, -0.5, 0, 0.5, 1, 2, 4)
 TIME_WEIGHTS = SWEEP_TIME_WEIGHTS
-# Fixed panel sizes per size group; le7 spreads its panel 1:5:20 over 5, 6, 7.
-PANEL_SIZES = {7: 2048, 8: 1024, 9: 2048}
+# Fixed panel sizes per size group; le7 spreads its panel 1:2:4 over 5, 6, 7.
+PANEL_SIZES = {7: 16384, 8: 8192, 9: 4096}
 
 
 SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', 'd3-lookahead',
@@ -282,14 +282,19 @@ def parse_args(argv=None):
                              '(default: -4,-2,-1,-0.5,0,0.5,1,2,4). '
                              'Use --sweep-grid=... for negative offsets; zero is automatic.')
     parser.add_argument('--s7-panel', type=int, default=PANEL_SIZES[7],
-                        help=f'le7 panel size, spread 1:5:20 over sizes 5-7 (default: {PANEL_SIZES[7]})')
+                        help=f'le7 panel size, spread 1:2:4 over sizes 5-7 (default: {PANEL_SIZES[7]})')
     parser.add_argument('--s8-panel', type=int, default=PANEL_SIZES[8],
                         help=f'Size 8 panel size (default: {PANEL_SIZES[8]})')
     parser.add_argument('--s9-panel', type=int, default=PANEL_SIZES[9],
                         help=f'Size 9 panel size (default: {PANEL_SIZES[9]})')
     parser.add_argument('--comparison-count', type=int, default=spsa.DEFAULT_COMPARISON_COUNT,
-                        help='Val puzzles per size group in the post-sweep comparison')
-    parser.add_argument('--comparison-seed', type=int, default=spsa.DEFAULT_COMPARISON_SEED)
+                        help='Val puzzles per size group in the post-sweep comparison '
+                             f'(default: {spsa.DEFAULT_COMPARISON_COUNT})')
+    parser.add_argument('--comparison-seed', type=int, default=spsa.DEFAULT_COMPARISON_SEED,
+                        help=f'Seed of the val comparison subset (default: {spsa.DEFAULT_COMPARISON_SEED}); '
+                             'must differ from --seed')
+    parser.add_argument('--compare-train', action='store_true',
+                        help='Also compare on the first 10%% of each training panel (default: val only)')
     parser.add_argument('--comparison-repeats', type=int, default=2)
     parser.add_argument('--comparison-warmup', type=int, default=1)
     parser.add_argument('--comparison-timeout', type=float, default=10.0)
@@ -336,7 +341,9 @@ def parse_args(argv=None):
     if args.comparison_repeats < 2 or args.comparison_repeats % 2 or args.comparison_warmup < 0:
         parser.error('Comparison repeats must be positive and even; warmup nonnegative')
     if args.seed is None:
-        args.seed = random.SystemRandom().getrandbits(64)
+        args.seed = spsa.training_seed(args.comparison_seed)
+    elif args.seed == args.comparison_seed:
+        parser.error(f'--seed must differ from the comparison seed ({args.comparison_seed})')
     return args
 
 
@@ -420,7 +427,8 @@ def _main_impl(argv=None, library_dir=None):
                     if len(sizes) > 1:
                         comparison_args.log = str(log_path.with_name(
                             f'{log_path.stem}_s{group}{log_path.suffix}'))
-                    train_refs = comparison_train_refs(panels[group], args.comparison_count)
+                    train_refs = (comparison_train_refs(panels[group], args.comparison_count)
+                                  if args.compare_train else {})
                     summaries[GROUPS[group]] = spsa.run_post_tuning_comparison(
                         comparison_args, databases[group], identities[group], train_refs, tuned)
             except Exception:

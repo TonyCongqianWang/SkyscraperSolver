@@ -52,6 +52,7 @@ class SweepTests(unittest.TestCase):
             'period-base': 12,
             'period-matrix': 5,
             'effective-depth': 6,
+            'prune-priority': 8,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -65,7 +66,7 @@ class SweepTests(unittest.TestCase):
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
         self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
-        self.assertEqual(len(D3_PARAM_NAMES), 10)
+        self.assertEqual(len(D3_PARAM_NAMES), 12)
         self.assertFalse(D3_PARAM_NAMES & seen)
         self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
 
@@ -96,10 +97,12 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            # 19 math parameters per size, minus the frozen ones (issue #110).
-            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), 19)
+            # 19 math parameters per size, minus the frozen ones (issue #110),
+            # plus the size dependence of the recalibration: le7 has the
+            # weight and threshold polynomials (5), s8 its threshold multiplier.
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 24, 8: 20, 9: 19}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
-            self.assertEqual(len(names), {7: 18, 8: 17, 9: 18}[size])
+            self.assertEqual(len(names), {7: 23, 8: 18, 9: 18}[size])
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))
@@ -109,7 +112,7 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES)
         self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES <= set(sweep.active_parameters('strategy')))
         args = sweep.parse_args(['--mode', 'math9'])
-        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (2048, 1024, 2048))
+        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (16384, 8192, 4096))
         self.assertEqual(args.max_solutions, 2)
         self.assertEqual(sweep.mode_sizes('math7'), [7])
         for mode in ('strategy', 'effective-depth'):
@@ -187,16 +190,16 @@ class SweepTests(unittest.TestCase):
             grid = sweep.candidate_values(name, values, .03)
             self.assertEqual(min(grid), 1500)
 
-    def test_le7_panels_spread_sizes_1_5_20_and_weight_them(self):
-        panels = sweep.sample_panels(self.databases({7: 'le7'}), [7], {7: 52}, random.Random(42))
+    def test_le7_panels_spread_sizes_1_2_4_and_weight_them(self):
+        panels = sweep.sample_panels(self.databases({7: 'le7'}), [7], {7: 56}, random.Random(42))
         self.assertEqual({size: len(batch) for size, batch in panels[7].items()},
-                         {5: 2, 6: 10, 7: 40})
+                         {5: 8, 6: 16, 7: 32})
         times = {5: .001, 6: .002, 7: .004}
         evaluator = FakeEvaluator(lambda batch, _: (times[batch.size], 100 * batch.size))
         result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[])(
             sweep.default_values(), [7])[7]
         time_loss = sum(w * size_losses(s, 2, [times[s]], [100 * s], 'elapsed')[0]
-                        for s, w in ((5, 1 / 26), (6, 5 / 26), (7, 20 / 26)))
+                        for s, w in ((5, 1 / 7), (6, 2 / 7), (7, 4 / 7)))
         self.assertAlmostEqual(result['time'], time_loss)
         self.assertAlmostEqual(result['score'], .7 * time_loss + .3 * result['nodes'])
         self.assertEqual(sorted(call[0] for call in evaluator.calls), [5, 6, 7])
@@ -224,11 +227,13 @@ class SweepTests(unittest.TestCase):
     def test_math7_main_loads_only_le7_and_dispatches_its_comparison(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:
             path = Path(folder) / 'le7_winner.txt'
-            for skip in (True, False):
+            for skip, train in ((True, False), (False, False), (False, True)):
                 argv = ['--mode', 'math7', '--nodes-time', '--seed', '42', '--s7-panel', '26',
                         '--data-dir', self.data.name]
                 if skip:
                     argv.append('--no-compare')
+                if train:
+                    argv.append('--compare-train')
                 evaluator = FakeEvaluator()
                 with patch.object(sweep, 'output_path', return_value=path), \
                      patch.object(sweep, 'active_parameters', return_value=['WEIGHT_CELL_CONSTR_RATIO_LE7']), \
@@ -245,7 +250,7 @@ class SweepTests(unittest.TestCase):
                 self.assertEqual(metadata['sizes'], [7])
                 self.assertEqual(metadata['max_solutions'], 2)
                 self.assertEqual(set(metadata['panels']), {'le7'})
-                self.assertEqual(metadata['panels']['le7']['sizes'], {'5': 1, '6': 5, '7': 20})
+                self.assertEqual(metadata['panels']['le7']['sizes'], {'5': 4, '6': 7, '7': 15})
                 self.assertEqual(set(metadata['datasets']), {'le7'})
                 self.assertEqual(metadata['datasets']['le7']['seed'], 11)
                 self.assertEqual(len(metadata['datasets']['le7']['sha256']), 64)
@@ -255,8 +260,10 @@ class SweepTests(unittest.TestCase):
                     comparison_args, db, identity, train_refs, tuned = compare.call_args.args
                     self.assertEqual(comparison_args.size, 7)
                     self.assertEqual(db.group, 'le7')
-                    # First 10% of each size of the fixed panel.
-                    self.assertEqual({s: len(r) for s, r in train_refs.items()}, {5: 1, 6: 1, 7: 2})
+                    # Val only by default; --compare-train adds the first 10% of
+                    # each size of the fixed panel.
+                    self.assertEqual({s: len(r) for s, r in train_refs.items()},
+                                     {5: 1, 6: 1, 7: 2} if train else {})
                     self.assertEqual(set(tuned), {'WEIGHT_CELL_CONSTR_RATIO_LE7'})
                     self.assertEqual(metadata['comparison_summaries'], {'le7': {'train': 't', 'val': 'v'}})
 

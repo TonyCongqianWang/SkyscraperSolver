@@ -38,16 +38,16 @@ from skyscraper_tools.repository import ROOT
 from skyscraper_tools.calibration.work_model import DEFAULT_MODEL, load_model  # noqa: E402,F401  (re-exported)
 from skyscraper_tools.tuning.spsa_metrics import size_group  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import (DEFAULT_MAX_SOLUTIONS, GROUPS, MAX_SOLUTIONS_CHOICES,  # noqa: E402
-                              TIME_NODES, WORK)
+                              SIZE_WEIGHTS, TIME_NODES, WORK)
 
 DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
-# defaults under max_solutions=2 the slowest of 26,000 le7, 20,000 s8 and
-# 15,000 s9 format 3 train puzzles predicted 0.0052, 0.010 and 0.32 s of work
-# and took 0.0067, 0.019 and 0.25 s of elapsed native time (see
+# defaults under max_solutions=2 the slowest of 40,000 le7, 20,000 s8 and
+# 15,000 s9 masked format 3 train puzzles predicted 0.0054, 0.010 and 0.57 s
+# of work and took 0.0042, 0.0058 and 0.45 s of elapsed native time (see
 # SPSA_WORKFLOW.md), so none timed out: a timeout marks a candidate that made a
-# puzzle about 3x (s9) to 5-10x (le7, s8) slower than the worst default solve.
+# puzzle about 2x (s9) to 10x (le7, s8) slower than the worst default solve.
 WORK_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}  # predicted work seconds
 CPU_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # thread CPU seconds (nodes-time budget)
 DEFAULT_WORK_WATCHDOG = 10.0               # thread CPU seconds per row (work)
@@ -153,10 +153,11 @@ def apportion(total, weights):
 
 
 def size_shares(db, split, count, sizes=None):
-    """{size: n}: count puzzles of split spread over sizes by puzzle count."""
+    """{size: n}: count puzzles of split spread over sizes by their loss
+    weights (tuning_objective.SIZE_WEIGHTS: 1:2:4 in le7)."""
     sizes = list(db.sizes if sizes is None else sizes)
-    counts = [db.puzzle_count(split, size) for size in sizes]
-    return dict(zip(sizes, apportion(count, counts)))
+    weights = [SIZE_WEIGHTS[size_group(size)][size] for size in sizes]
+    return dict(zip(sizes, apportion(count, weights)))
 
 
 def generator(rng):
@@ -166,8 +167,8 @@ def generator(rng):
 
 def sample_panel(db, split, count, rng, sizes=None):
     """{size: PuzzleBatch}: count puzzles drawn uniformly per size, sizes in
-    proportion to their puzzle counts (1:5:20 in le7). rng is a NumPy
-    Generator. Sizes that get no puzzle are left out."""
+    proportion to their loss weights (1:2:4 in le7, see size_shares). rng is
+    a NumPy Generator. Sizes that get no puzzle are left out."""
     shares = size_shares(db, split, count, sizes)
     return {size: db.materialize(db.sample(split, size, n, rng))
             for size, n in shares.items() if n > 0}

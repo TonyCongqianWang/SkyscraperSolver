@@ -23,15 +23,21 @@ import skyscraper_tools.tuning.spsa_tune as tuning
 import skyscraper_tools.tuning.sweep_tune as sweep
 
 ROWS = {row[0]: row for row in PARAM_METADATA}
-LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
+ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
+# The period-coefficient scales share one range and group; the transform and
+# optimizer tests use them. The threshold multipliers are log too.
+LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PERIOD_COEF_SCALE_')]
+THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
 INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
 
 
 class TransformTests(unittest.TestCase):
     def test_declared_scales(self):
-        self.assertEqual(LOG_NAMES, sorted(n for n in ROWS if n.startswith('PERIOD_COEF_SCALE_')))
+        self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + THRESHOLD_SCALE_NAMES))
         self.assertEqual(len(LOG_NAMES), 5)
+        for name in THRESHOLD_SCALE_NAMES:
+            self.assertEqual(ROWS[name][1:4], (0.1, 4.0, 1.0))
         self.assertEqual(set(PARAM_SCALES.values()), {LOG})
         self.assertEqual(param_scale(LINEAR_FLOAT), LINEAR)
         self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
@@ -162,7 +168,7 @@ class OptimizerTests(unittest.TestCase):
             self.assertAlmostEqual(to_unit(name, winners[name]), final[ROW_INDEX[name]])
         sidecar = json.loads(path.with_suffix('.json').read_text())
         recorded = {row['name']: row['scale'] for row in sidecar['parameter_metadata']}
-        self.assertEqual({n for n, s in recorded.items() if s == LOG}, set(LOG_NAMES))
+        self.assertEqual({n for n, s in recorded.items() if s == LOG}, set(ALL_LOG_NAMES))
         self.assertEqual(sidecar['frozen_parameters'], sorted(FROZEN_PARAMS))
         self.assertFalse(FROZEN_PARAMS & set(sidecar['active_parameters']))
         self.assertFalse(FROZEN_PARAMS & set(winners))
