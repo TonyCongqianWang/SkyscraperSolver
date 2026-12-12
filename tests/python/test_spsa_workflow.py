@@ -318,7 +318,8 @@ class WorkflowTests(unittest.TestCase):
             comparison.parse_args([])
         args = comparison.parse_args(['--size', '6', '--data-dir', str(self.directory)])
         self.assertEqual(args.database, self.directory / 'le7.sqlite')
-        self.assertEqual((args.split, args.max_solutions, args.seed), ('val', 2, 0))
+        self.assertEqual((args.split, args.max_solutions, args.seed, args.count),
+                         ('val', 2, 271828, 10000))
         args = comparison.parse_args(['--database', 'x.sqlite', '--split', 'benchmark',
                                       '--max-solutions', '0'])
         self.assertEqual((args.database, args.size, args.split, args.max_solutions),

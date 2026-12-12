@@ -26,27 +26,37 @@ MAX_SOLUTIONS_CHOICES = (0, 1, 2)
 
 # SPSA puzzles per iteration. max_solutions=2 solves take a median of about
 # 0.26 ms (size 7), 0.75 ms (size 8) and 1.6 ms (size 9) elapsed with the
-# defaults, so s8 no longer needs the small batch (32) that -s 0 forced.
-DEFAULT_BATCH_SIZES = {7: 128, 8: 128, 9: 256}
+# defaults; the masked tuning databases are large enough that larger batches
+# cut gradient noise and cover more of the train split.
+DEFAULT_BATCH_SIZES = {7: 1024, 8: 512, 9: 256}
+# SPSA perturbation pairs per iteration.
+DEFAULT_DIRECTIONS = 8
+
+# Default comparisons run on a fixed val subset: DEFAULT_VALIDATION_COUNT
+# puzzles per size group, drawn with VALIDATION_SUBSET_SEED, so every run
+# compares on the same puzzles. Training seeds must differ from it.
+DEFAULT_VALIDATION_COUNT = 10000
+VALIDATION_SUBSET_SEED = 271828
 
 # Tuning size argument -> puzzle database group and its puzzle sizes.
 GROUPS = {7: "le7", 8: "s8", 9: "s9"}
 GROUP_SIZES = {7: (5, 6, 7), 8: (8,), 9: (9,)}
 
-# Loss weight of each puzzle size within its group. le7 uses the 1:5:20 ratio
-# in which its database (and the CLI-era le7 panels) hold sizes 5, 6 and 7, so
-# the group loss is the mean per-puzzle loss of a proportionally drawn panel.
-SIZE_WEIGHTS = {7: {5: 1 / 26, 6: 5 / 26, 7: 20 / 26}, 8: {8: 1.0}, 9: {9: 1.0}}
+# Loss weight of each puzzle size within its group. le7 weighs sizes 5, 6
+# and 7 1:2:4 (its database holds them 1:5:20), and panels are drawn in the
+# same ratio (tuning_work_runtime.size_shares), so the group loss is the mean
+# per-puzzle loss of the panel and size 7 no longer drowns out sizes 5 and 6.
+SIZE_WEIGHTS = {7: {5: 1 / 7, 6: 2 / 7, 7: 4 / 7}, 8: {8: 1.0}, 9: {9: 1.0}}
 
 # (size, max_solutions): {"work": s, "elapsed": s, "nodes": n}. For -s 2 these are
 # the shifted geometric means of the defaults on the measured format 3 train sample
 # (with the spsa_metrics shifts), so the loss of the defaults is about zero.
 REFERENCES = {
-    (5, 2): {"work": 0.0015, "elapsed": 0.000038, "nodes": 58.0},
-    (6, 2): {"work": 0.0023, "elapsed": 0.00015, "nodes": 220.0},
-    (7, 2): {"work": 0.0031, "elapsed": 0.00027, "nodes": 190.0},
-    (8, 2): {"work": 0.0050, "elapsed": 0.00073, "nodes": 440.0},
-    (9, 2): {"work": 0.0081, "elapsed": 0.0016, "nodes": 880.0},
+    (5, 2): {"work": 0.0015, "elapsed": 0.000062, "nodes": 66.0},
+    (6, 2): {"work": 0.0023, "elapsed": 0.00014, "nodes": 220.0},
+    (7, 2): {"work": 0.0029, "elapsed": 0.00024, "nodes": 160.0},
+    (8, 2): {"work": 0.0048, "elapsed": 0.00074, "nodes": 340.0},
+    (9, 2): {"work": 0.0078, "elapsed": 0.0020, "nodes": 640.0},
 }
 _LEGACY_REFERENCES = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.005, 350.0), (0.01, 2000.0)),

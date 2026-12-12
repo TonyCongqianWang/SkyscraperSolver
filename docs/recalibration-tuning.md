@@ -1,9 +1,11 @@
 # Recalibration and retuning after the restructure: change preview
 
-Status: **preview, not implemented**. Base: `main` at `fee5095` (#122).
-This document describes the planned changes and the Kaggle campaign.
-All design questions are decided (last section). Implementation (Phase A)
-can start.
+Status: **Phase A implemented** (S1–S3 and T1–T3 in this PR); the Kaggle
+waves (Phase B) have not started. Base: `main` at `fee5095` (#122).
+This document describes the changes and the Kaggle campaign. All design
+questions are decided (last section). Parameter names follow the registry's
+size-suffix convention (`_LIN_LE7`, not `_LE7_LIN`), which the sweep's size
+mapping relies on.
 
 ## Summary
 
@@ -97,8 +99,8 @@ v(n) = c0 + c1·(n − 7) + c2·(n − 7)²          n ≤ 7
 | Parameter | Role | Default | Range | Group |
 |---|---|---|---|---|
 | `WEIGHT_TOTAL_SCALE_LE7` (existing) | c0, the value at n = 7 | unchanged | 1500 – 20000 | math:7 |
-| `WEIGHT_TOTAL_SCALE_LE7_LIN` (new) | c1 | 0 | −4000 – 4000 | math:7 |
-| `WEIGHT_TOTAL_SCALE_LE7_QUAD` (new) | c2 | 0 | −2000 – 2000 | math:7 |
+| `WEIGHT_TOTAL_SCALE_LIN_LE7` (new) | c1 | 0 | −4000 – 4000 | math:7 |
+| `WEIGHT_TOTAL_SCALE_QUAD_LE7` (new) | c2 | 0 | −2000 – 2000 | math:7 |
 
 **Threshold multiplier** (decided: le7 polynomial + s8; s9 is the reference
 at 1, because the shared thresholds were converted on the size-9 scale.
@@ -107,8 +109,8 @@ A third multiplier for s9 would be redundant with the thresholds themselves).
 | Parameter | Role | Default | Range | Group |
 |---|---|---|---|---|
 | `MIN_ENTROPY_SCALE_LE7` (new) | c0 | 1.0 | 0.1 – 4.0, log | math:7 |
-| `MIN_ENTROPY_SCALE_LE7_LIN` (new) | c1 | 0 | −1.0 – 1.0 | math:7 |
-| `MIN_ENTROPY_SCALE_LE7_QUAD` (new) | c2 | 0 | −0.5 – 0.5 | math:7 |
+| `MIN_ENTROPY_SCALE_LIN_LE7` (new) | c1 | 0 | −1.0 – 1.0 | math:7 |
+| `MIN_ENTROPY_SCALE_QUAD_LE7` (new) | c2 | 0 | −0.5 – 0.5 | math:7 |
 | `MIN_ENTROPY_SCALE_S8` (new) | multiplier | 1.0 | 0.1 – 4.0, log | math:8 |
 
 - `m(n) = max(0.05, v(n))` for le7, `MIN_ENTROPY_SCALE_S8` for 8, 1 for 9.
@@ -182,17 +184,17 @@ static int	line_level(node, sched, method, line)
 - Lines where a method has never run (marks at `SCHED_MARK_UNSET`, 2^29) are level 0.
   Marks are reset only at the root, and children inherit them.
 
-**Split marks.** `sched_marks` becomes two arrays, set together by
-`checkpoint_lines` and `mark_line_run`:
+**Split marks.** `sched_marks` becomes a struct of two arrays
+(`t_sched_marks`), set together by `checkpoint_lines` and `mark_line_run`:
 
-- `sched_marks_total[m][line]`: `remaining_entropy` at the last run;
-- `sched_marks_line[m][line]`: `line_entropy(line)` at the last run.
+- `sched_marks.total[m][line]`: `remaining_entropy` at the last run;
+- `sched_marks.line[m][line]`: `line_entropy(line)` at the last run.
 
 Each level gets its own progress measure:
 
 ```
-Δtotal     = sched_marks_total[since][line] − remaining_entropy
-Δline      = sched_marks_line[since][line]  − line_entropy(line)
+Δtotal     = sched_marks.total[since][line] − remaining_entropy
+Δline      = sched_marks.line[since][line]  − line_entropy(line)
 progress_0 = today's potential difference, recomputed from the two marks
              with today's integer rounding (bit-identical)
 progress_L = α_L · Δtotal + 2·size·w_L · Δline           (L = 1, 2)
@@ -284,14 +286,17 @@ the bound.
 work, elapsed time and nodes. A larger shift flattens `log(x + shift)` for
 `x ≪ shift`, so easy instances weigh less and the hard tail weighs more.
 References (`tuning_objective.REFERENCES`) are re-measured as the SGMs of the
-defaults with the new shifts, so the loss at the defaults stays about 0. Both are
-measured after S1–S3 (wave 0). The measurement script is committed, so the
-numbers can be reproduced.
+defaults with the new shifts, so the loss at the defaults stays about 0.
+`python -m skyscraper_tools.tuning.measure_objective_shifts` measures both; the
+committed values come from a local run on the Phase A code (see the table in
+`docs/spsa-workflow.md`). Predicted work and nodes do not depend on the
+machine, so a local run suffices for them; elapsed times are indicative. The
+work columns must be measured again after the wave-1 recalibration.
 
 **le7 weights 1:2:4.** `SIZE_WEIGHTS[7]` becomes 1/7, 2/7, 4/7 (was 1/26,
 5/26, 20/26). The training panels, sweep panels and the val comparison subset are
-drawn in the same ratio: `size_shares` gets a `weights` argument instead of
-always using puzzle counts. An SPSA batch of 1024 becomes 146 / 293 / 585.
+drawn in the same ratio: `size_shares` apportions by `SIZE_WEIGHTS` instead of
+puzzle counts. An SPSA batch of 1024 becomes 146 / 293 / 585.
 
 ---
 
@@ -317,8 +322,8 @@ approval before the next one starts.
 
 | Wave | Notebooks | Content | Output |
 |---|---|---|---|
-| 0: probe | 2 | (a) timing: 5 SPSA iterations per group at the T2 sizes, plus one sweep pass per group; (b) p75 shifts and references per size, then an A/A of the 10k val comparison (defaults vs defaults) | s/iteration → iteration counts; new `SGM_SHIFTS`/`REFERENCES` (committed); noise floor of the comparison |
-| 1: recalibration | 4 (+1) | work-model calibration, 4 seeds, on the Phase A code; optional 5th: S1 alone (old vs new coordinate) on val | averaged `calibration/work_calibration.model.json` |
+| 0: probe | 2 | (a) timing: 5 SPSA iterations per group at the T2 sizes, plus one sweep pass per group; (b) an A/A of the 10k val comparison (defaults vs defaults) | s/iteration → iteration counts; noise floor of the comparison |
+| 1: recalibration | 4 (+1) | work-model calibration, 4 seeds, on the Phase A code; optional 5th: S1 alone (old vs new coordinate) on val | averaged `calibration/work_calibration.model.json`; then the work shifts and references re-measured locally |
 | 2: sweeps | 5 | `math7` (polynomials, multiplier), `math8` (multiplier), `math9`, `effective-depth`, `prune-method` + `prune-priority` | sweep winners, applied after analysis |
 | 3: SPSA | 5 | `--size 7/8/9` from the wave-2 defaults; second seeds for s8 and s9 | SPSA winners, analysed with `analyze_spsa_runs` |
 | 4: confirmation | 1–3 | final defaults vs `main` on the 10k val subset **and** the untouched `benchmark` split | merge decision |
