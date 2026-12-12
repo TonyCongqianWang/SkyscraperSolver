@@ -4,7 +4,8 @@
 
 The single supported solver counter schema is `WORK_COUNTERS v1`, with
 48 fixed-count / variable-volume event counters. The counter names in
-`src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_report.c`, and
+`src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_names.c`
+(printed by the CLI's `src/c/cli/print_work.c`), and
 `src/python/skyscraper_tools/calibration/calibrate_work.py` must agree exactly; the interface's
 `work_names` follow the same order, and calibration checks it. The native
 variants do not count work. Only `work_timing_tunable` (the CLI's

@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "lookahead_dive.h"
 #include "prune_lookahead.h"
 #include "solution_storage.h"

@@ -351,7 +351,7 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
             self.assertNotIn(cli_env, components.sources(component))
 
     @unittest.skipUnless(shutil.which("nm"), "nm required")
-    def test_libraries_import_no_allocator_exit_or_environment(self):
+    def test_libraries_import_no_allocator_exit_environment_or_output(self):
         # Static evidence covering every code path: under -flto the runtime
         # guard below cannot see allocator calls (see allocator_guard.c).
         forbidden = {"malloc", "calloc", "realloc", "free", "aligned_alloc",
@@ -360,7 +360,12 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
                      "quick_exit", "abort",
                      # Nothing in the libraries may consult the environment.
                      "getenv", "secure_getenv", "__secure_getenv", "environ",
-                     "__environ", "_environ"}
+                     "__environ", "_environ",
+                     # ... or print: console output belongs to the CLI.
+                     "printf", "__printf_chk", "fprintf", "__fprintf_chk",
+                     "vprintf", "vfprintf", "puts", "fputs", "putchar", "fputc",
+                     "putc", "fwrite", "fflush", "perror", "write", "stdout",
+                     "stderr"}
         for variant in VARIANTS:
             with self.subTest(variant=variant):
                 library = LIBRARIES / (variant + SUFFIX)

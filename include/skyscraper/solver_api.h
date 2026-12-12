@@ -1,5 +1,5 @@
-#ifndef PYTHON_SOLVER_API_H
-#define PYTHON_SOLVER_API_H
+#ifndef SKYSCRAPER_SOLVER_API_H
+#define SKYSCRAPER_SOLVER_API_H
 #include <stddef.h>
 #include <stdint.h>
 #if defined(_WIN32)
@@ -8,7 +8,13 @@
 # define SKY_API __attribute__((visibility("default")))
 #endif
 
-/* ABI v3. All buffers are caller-owned, aligned and nonoverlapping.
+/* Native C ABI of the solver library, implemented in
+ * src/c/interfaces/native/solver_api.c (sky_parameter_* and
+ * sky_set_parameters in src/c/interfaces/python/parameters.c, Python
+ * libraries only). Consumers: the Python bindings (ctypes) and the WASM
+ * adapter. No variables are exported.
+ *
+ * ABI v3. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length.
  * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {

@@ -142,7 +142,8 @@ def build(output=HERE / "build", *, cc="gcc", cflags=(), extra_cflags=(), extra_
         link += ["-Wl,--exclude-all-symbols"]
     elif sys.platform.startswith("linux"):
         link += ["-Wl,-z,defs", "-Wl,-Bsymbolic-functions"]
-    interface_sources = [str(path) for path in components.sources("PYTHON_ADAPTER")]
+    interface_sources = [str(path) for component in ("NATIVE_API", "PYTHON_ADAPTER")
+                         for path in components.sources(component)]
     with TemporaryDirectory(dir=output, prefix="solver_build_") as temporary:
         staging = Path(temporary)
         (staging / "parameters.inc").write_text(registry_source, encoding="utf-8")

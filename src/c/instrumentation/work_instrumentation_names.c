@@ -1,7 +1,7 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   work_instrumentation_report.c                      :+:      :+:    :+:   */
+/*   work_instrumentation_names.c                       :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
@@ -13,7 +13,7 @@
 #include "work_instrumentation.h"
 
 #ifdef WORK_INSTRUMENTED
-# include <stdio.h>
+# include <stddef.h>
 
 /* Frozen v1 counter names, in the order defined by the public enum. */
 static const char	*g_names[WORK_COUNT] = {
@@ -45,26 +45,4 @@ const char	*work_counter_name(t_work_counter counter)
 	return (g_names[counter]);
 }
 
-void	work_report(unsigned long long solutions, unsigned long long nodes)
-{
-	int	i;
-
-	printf("WORK_COUNTERS v1 solutions=%llu nodes=%llu", solutions, nodes);
-	i = 0;
-	while (i < WORK_COUNT)
-	{
-		printf(" %s=%llu", g_names[i], work_get(i));
-		i++;
-	}
-	printf("\n");
-	work_micro_report();
-}
-
-#else
-
-void	work_report(unsigned long long solutions, unsigned long long nodes)
-{
-	(void)solutions;
-	(void)nodes;
-}
 #endif

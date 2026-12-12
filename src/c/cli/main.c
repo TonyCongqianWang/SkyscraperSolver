@@ -15,12 +15,34 @@
 #include "puzzle_structs.h"
 #include "puzzle_solver.h"
 #include "solution_storage.h"
+#include "solution_storage_owned.h"
 #include "argument_parsing.h"
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
-#include "search_timeout_backend.h"
-#include "search_timeout.h"
-#include "cli_env.h"
+#include "search_timeout_cli.h"
+
+#ifdef WORK_TIMEOUT
+# include "search_timeout_work.h"
+# include <stdio.h>
+# include <string.h>
+
+/* The WORK_TIMEOUT build reports its compiled work model's hash. */
+static int	work_model_query(int argc, char **argv)
+{
+	if (argc != 2 || strcmp(argv[1], "--work-model-sha256"))
+		return (0);
+	puts(search_timeout_work_model_sha256());
+	return (1);
+}
+#else
+
+static int	work_model_query(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	return (0);
+}
+#endif
 
 int	main(int argc, char **argv)
 {
@@ -28,7 +50,7 @@ int	main(int argc, char **argv)
 	t_cli_env				env;
 	int						parsing_retcode;
 
-	if (search_timeout_model_query(argc, argv))
+	if (work_model_query(argc, argv))
 		return (0);
 	cli_env_read(&env);
 	if (!search_timeout_configure_cli(&env))

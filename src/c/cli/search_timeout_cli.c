@@ -11,7 +11,7 @@
 /* ************************************************************************** */
 
 #include "search_timeout.h"
-#include "search_timeout_backend.h"
+#include "search_timeout_cli.h"
 #include <errno.h>
 #include <float.h>
 #include <stdio.h>

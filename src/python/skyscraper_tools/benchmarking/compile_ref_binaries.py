@@ -19,7 +19,9 @@ def ref_sources(ref):
     if os.path.exists(COMPONENTS_FILE):
         with open(COMPONENTS_FILE, encoding="utf-8") as handle:
             variables = parse_components(handle.read())
-        includes = [f"-I{directory}" for directory in variables["SKY_INCLUDE_DIRS"]]
+        # SKY_INCLUDE_DIRS until the library/CLI include split.
+        directories = variables.get("SKY_CLI_INCLUDE_DIRS", variables.get("SKY_INCLUDE_DIRS"))
+        includes = [f"-I{directory}" for directory in directories]
         return variables["SKY_CLI_SRCS"], includes
     src_dir = "src"
     if not os.path.exists(src_dir):

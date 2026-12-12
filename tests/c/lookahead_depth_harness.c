@@ -6,6 +6,7 @@
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "pruning_configs.h"
 #include "pruning_schedule.h"
 #include "params_period_matrix.h"

@@ -12,7 +12,8 @@ include $(SRC_DIR)/components.mk
 OBJ_DIR = obj
 
 SRCS = $(SKY_CLI_SRCS)
-INCLUDES = $(addprefix -I,$(SKY_INCLUDE_DIRS))
+INCLUDES = $(addprefix -I,$(SKY_CLI_INCLUDE_DIRS))
+LIBRARY_INCLUDES = $(addprefix -I,$(SKY_LIBRARY_INCLUDE_DIRS))
 
 # Objects keep their path relative to src/c (obj/core/bit_ops.o, ...) inside
 # the variant's own object directory.
@@ -135,7 +136,7 @@ EMCC ?= emcc
 WASM_OUTPUT ?= web/solver.js
 WASM_FLAGS = -O3 -flto
 wasm:
-	$(EMCC) $(WASM_FLAGS) $(INCLUDES) $(SKY_WASM_SRCS) \
+	$(EMCC) $(WASM_FLAGS) $(LIBRARY_INCLUDES) $(SKY_WASM_SRCS) \
 		-s INVOKE_RUN=0 -s MODULARIZE=1 \
 		-s EXPORT_NAME=createSkyscraperSolver \
 		-s EXPORTED_FUNCTIONS='["_solve_web"]' \

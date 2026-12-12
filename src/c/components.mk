@@ -9,15 +9,18 @@
 # and tests/python/test_build_components.py checks that every C source under
 # src/c belongs to exactly one component.
 
-# Directories searched for "header.h" includes by every component. The CLI
-# directory is listed because search_control/search_timeout.h still includes
-# cli/cli_env.h (a library-to-CLI boundary to be removed separately).
-SKY_INCLUDE_DIRS = \
+# Directories searched for "header.h" includes. The library and its adapters
+# see only the library's headers; the CLI (and the C test harnesses built on
+# it) also see the CLI's own headers.
+SKY_LIBRARY_INCLUDE_DIRS = \
 	include \
 	src/c/core \
 	src/c/parameters \
 	src/c/search_control \
-	src/c/instrumentation \
+	src/c/instrumentation
+
+SKY_CLI_INCLUDE_DIRS = \
+	$(SKY_LIBRARY_INCLUDE_DIRS) \
 	src/c/cli
 
 # Directories whose sources and headers form the CLI dependency closure,
@@ -88,6 +91,7 @@ SKY_CORE_SRCS = \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \
 	src/c/core/puzzle_solver.c \
+	src/c/core/puzzle_text.c \
 	src/c/core/rule_checking.c \
 	src/c/core/search_context.c \
 	src/c/core/search_leaf.c \
@@ -146,17 +150,17 @@ SKY_INSTRUMENTATION_SRCS = \
 	src/c/instrumentation/work_instrumentation_micro_clock.c \
 	src/c/instrumentation/work_instrumentation_micro_disabled.c \
 	src/c/instrumentation/work_instrumentation_micro_enabled.c \
-	src/c/instrumentation/work_instrumentation_micro_report.c \
-	src/c/instrumentation/work_instrumentation_report.c
+	src/c/instrumentation/work_instrumentation_names.c
 
-# CLI front end: argument and stdin parsing, printing, the CLI timeout
-# backend and owned solution storage. The WASM adapter still drives the
-# solver through this front end.
+# CLI front end: argument and stdin parsing, printing (results, work
+# counters, search status), the CLI's search budget and owned (malloc)
+# solution storage. Only the CLI and the C test harnesses use it.
 SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/argument_parsing.c \
 	src/c/cli/print_grid.c \
 	src/c/cli/print_io.c \
 	src/c/cli/print_solver_summary.c \
+	src/c/cli/print_work.c \
 	src/c/cli/search_timeout_cli.c \
 	src/c/cli/solution_storage_owned.c \
 	src/c/cli/stdin_mode.c \
@@ -168,12 +172,18 @@ SKY_CLI_ENTRY_SRCS = \
 	src/c/cli/cli_env.c \
 	src/c/cli/main.c
 
-# Native Python library adapter (ABI in include/skyscraper/solver_api.h).
+# Native C ABI (include/skyscraper/solver_api.h): caller-owned batch solving,
+# budgets, stop requests and work counters. Used by the Python libraries and
+# the WASM adapter.
+SKY_NATIVE_API_SRCS = \
+	src/c/interfaces/native/solver_api.c
+
+# Python-only part of the ABI: the runtime parameter registry (sky_parameter_*),
+# compiled with the parameters.inc that skyscraper_native.build generates.
 SKY_PYTHON_ADAPTER_SRCS = \
-	src/c/interfaces/python/solver_api.c \
 	src/c/interfaces/python/parameters.c
 
-# Browser (Emscripten) adapter.
+# Browser (Emscripten) adapter: text input on top of the native C ABI.
 SKY_WASM_ADAPTER_SRCS = \
 	src/c/interfaces/wasm/wasm_api.c
 
@@ -194,10 +204,11 @@ SKY_CLI_SRCS = \
 # Native Python libraries (skyscraper_native.build).
 SKY_PYTHON_SRCS = \
 	$(SKY_LIBRARY_SRCS) \
+	$(SKY_NATIVE_API_SRCS) \
 	$(SKY_PYTHON_ADAPTER_SRCS)
 
 # Browser solver (make wasm).
 SKY_WASM_SRCS = \
 	$(SKY_LIBRARY_SRCS) \
-	$(SKY_CLI_FRONTEND_SRCS) \
+	$(SKY_NATIVE_API_SRCS) \
 	$(SKY_WASM_ADAPTER_SRCS)

@@ -111,7 +111,8 @@ tests/{c,python}/
 scripts/  examples/  docs/
 ```
 
-Decisions and known boundaries, deferred where noted:
+Decisions and known boundaries at the Phase 1 checkpoint (Phase 2 below
+resolves the first two):
 
 - Components: CORE, PARAMETERS, SEARCH_CONTROL, INSTRUMENTATION,
   CLI_FRONTEND, CLI_ENTRY (main.c, cli_env.c), PYTHON_ADAPTER, WASM_ADAPTER.
@@ -134,6 +135,49 @@ Decisions and known boundaries, deferred where noted:
   committed databases keep their recorded provenance, and
   puzzle_bank/tuning_data_generator_relocation.json records the reverse
   edits that reproduce the historical hash (checked by test_puzzle_data).
+
+## Phase 2 status (checkpoint)
+
+Phase 2 (library boundaries) is implemented on a branch stacked on #112.
+Layout changes: `src/c/interfaces/native/solver_api.c` (moved from
+`interfaces/python`), `src/c/core/puzzle_text.[ch]`, and the CLI-only headers
+and printing in `src/c/cli` (`search_timeout_cli.h`,
+`solution_storage_owned.h`, `print_work.[ch]`).
+
+- Components: NATIVE_API (the native C ABI, `include/skyscraper/solver_api.h`)
+  is split from PYTHON_ADAPTER, which keeps only the runtime parameter
+  registry (`parameters.c`, built with the generated `parameters.inc`).
+  PYTHON = LIBRARY + NATIVE_API + PYTHON_ADAPTER; WASM = LIBRARY + NATIVE_API
+  + WASM_ADAPTER; CLI unchanged.
+- The library and the adapters see only SKY_LIBRARY_INCLUDE_DIRS; `src/c/cli`
+  is on SKY_CLI_INCLUDE_DIRS only. `search_timeout.h` no longer includes
+  `cli_env.h`; the CLI's budget configuration, SEARCH_STATUS line and timeout
+  environment names are in `cli/search_timeout_cli.h`.
+- No argv, environment, console output, exits or allocation in the library or
+  adapters (checked in tests/python/test_build_components.py and, on the
+  built Python libraries, by `nm` in test_interface.py):
+  - `--work-model-sha256` is handled in `cli/main.c`; the library only
+    provides `search_timeout_work_model_sha256()`.
+  - WORK_COUNTERS / WORK_MICRO printing moved to `cli/print_work.c`;
+    instrumentation keeps the counters and their names
+    (`work_instrumentation_names.c`).
+  - The malloc-based `init_puzzle`, `init_solution_storage` and
+    `free_solution_storage` are declared in `cli/solution_storage_owned.h`
+    (CLI and C harnesses); the library binds caller-owned storage only.
+- WASM no longer builds an argv or uses the CLI front end: `wasm_api.c`
+  parses the text with `core/puzzle_text` (shared with the CLI) and solves
+  one row through `sky_solve_batch` with static, caller-owned buffers. Its
+  `solve_web` contract and results are unchanged; it no longer prints the
+  CLI's parse errors to the browser console.
+- Exported globals: the native ABI exports functions only (the Python
+  libraries build with `-fvisibility=hidden`; `nm -D` shows no data
+  symbols). The internal parameter globals declared `extern` in
+  `src/c/parameters` remain until the Phase 4 parameter struct and static
+  const defaults; PYTHON_ADAPTER still reads and writes them through
+  `parameters.inc`.
+- The generated WORK_TIMEOUT header stays outside `make norm` until Phase 4
+  makes generated C deterministic and Norminette-compliant.
+- No ABI change (`sky_abi_version()` is 3).
 
 ## References
 

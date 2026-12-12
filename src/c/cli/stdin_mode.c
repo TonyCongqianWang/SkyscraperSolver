@@ -18,6 +18,7 @@
 #include "puzzle_solver.h"
 #include "puzzle_init.h"
 #include "solution_storage.h"
+#include "solution_storage_owned.h"
 #include "argument_parsing.h"
 
 #include <string.h>

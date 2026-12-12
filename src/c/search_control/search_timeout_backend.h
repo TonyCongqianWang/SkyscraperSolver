@@ -12,16 +12,6 @@
 
 #ifndef SEARCH_TIMEOUT_BACKEND_H
 # define SEARCH_TIMEOUT_BACKEND_H
-# ifdef WORK_TIMEOUT
-#  define SEARCH_TIMEOUT_ENV "SOLVER_WORK_TIMEOUT"
-#  define SEARCH_TIMEOUT_OTHER_ENV "SOLVER_CPU_TIMEOUT"
-#  define SEARCH_TIMEOUT_CLI_WORK 1
-# else
-#  define SEARCH_TIMEOUT_ENV "SOLVER_CPU_TIMEOUT"
-#  define SEARCH_TIMEOUT_OTHER_ENV "SOLVER_WORK_TIMEOUT"
-#  define SEARCH_TIMEOUT_CLI_WORK 0
-# endif
-
 /*
 ** Budget clocks in seconds; negative on failure or when unavailable.
 ** CPU time is per process, or per thread with SEARCH_TIMEOUT_THREAD_CPU.
@@ -30,6 +20,5 @@
 */
 double	search_timeout_cpu_now(void);
 double	search_timeout_work_now(void);
-int		search_timeout_model_query(int argc, char **argv);
 
 #endif

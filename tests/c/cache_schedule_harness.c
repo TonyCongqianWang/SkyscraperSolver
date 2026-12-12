@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <string.h>
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "solution_storage.h"
 #include "node_selection_cache.h"
 #include "node_selection_transition.h"

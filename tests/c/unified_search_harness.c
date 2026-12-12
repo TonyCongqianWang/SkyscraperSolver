@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
+#include "solution_storage_owned.h"
 #include "tree_search.h"
 #include "search_context.h"
 #include "solution_info.h"

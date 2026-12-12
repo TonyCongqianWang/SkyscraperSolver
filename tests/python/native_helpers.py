@@ -58,4 +58,4 @@ def cli_sources():
 
 
 def cli_include_flags():
-    return components.include_flags()
+    return components.include_flags("CLI")

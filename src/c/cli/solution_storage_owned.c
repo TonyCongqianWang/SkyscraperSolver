@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+#include "solution_storage_owned.h"
 #include "puzzle_init.h"
 #include "solution_storage.h"
 #include <stdlib.h>

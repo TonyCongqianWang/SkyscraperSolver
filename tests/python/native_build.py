@@ -20,7 +20,7 @@ from skyscraper_native import components
 ROOT = Path(__file__).resolve().parents[2]
 # The CLI component (src/c/components.mk); harnesses replace its main.c.
 SOURCES = components.sources("CLI")
-INCLUDES = tuple(components.include_flags())
+INCLUDES = tuple(components.include_flags("CLI"))
 CC = os.environ.get("CC", "gcc")
 BASE_FLAGS = ("-Wall", "-Wextra", "-Werror", "-O2")
 

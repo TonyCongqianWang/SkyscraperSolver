@@ -22,17 +22,6 @@ double	search_timeout_cpu_now(void)
 
 #endif
 
-#ifndef WORK_TIMEOUT
-
-int	search_timeout_model_query(int argc, char **argv)
-{
-	(void)argc;
-	(void)argv;
-	return (0);
-}
-
-#endif
-
 #if !defined(WORK_TIMEOUT) && !defined(SEARCH_TIMEOUT_RUNTIME_MODEL)
 
 double	search_timeout_work_now(void)
