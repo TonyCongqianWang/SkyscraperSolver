@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 166
+# define PARAM_COUNT 176
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -192,6 +192,16 @@ typedef struct s_solver_params
 	double	min_entropy_scale_lin_le7;
 	double	min_entropy_scale_quad_le7;
 	double	min_entropy_scale_s8;
+	double	prune_priority_p1_constr;
+	double	prune_priority_p2_constr;
+	double	prune_priority_p1_d1;
+	double	prune_priority_p2_d1;
+	double	prune_priority_p1_d3;
+	double	prune_priority_p2_d3;
+	double	sched_total_weight_l1;
+	double	sched_local_weight_l1;
+	double	sched_total_weight_l2;
+	double	sched_local_weight_l2;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

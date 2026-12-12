@@ -15,8 +15,27 @@
 #include "params_config.h"
 
 /*
-** Potentials of every line (see line_potential); lines with entropy left
-** are open.
+** Per level, the weights of the global and the line entropy drop. Level 0
+** is the potential of line_potential, with the same rounding.
+*/
+static void	init_level_weights(const t_node_state *node, t_line_sched *sched)
+{
+	const t_solver_params	*p;
+	int						level;
+
+	p = solver_params(node->solver);
+	level = -1;
+	while (++level < PRIORITY_LEVELS)
+	{
+		sched->total_weight[level] = get_sched_level_weight(p, level, 0);
+		sched->line_weight[level] = 2.0 * node->size
+			* get_sched_level_weight(p, level, 1);
+	}
+}
+
+/*
+** Entropies and potentials of every line (see line_potential); lines with
+** entropy left are open.
 */
 void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 {
@@ -24,59 +43,17 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 	int	entropy;
 
 	sched->open = 0;
+	sched->total = node->domain.remaining_entropy;
+	init_level_weights(node, sched);
 	line = -1;
 	while (++line < 2 * node->size)
 	{
 		entropy = line_entropy(node, line);
 		if (entropy > 0)
 			sched->open |= 1u << line;
+		sched->entropy[line] = entropy;
 		sched->potential[line] = entropy_potential(node, entropy);
 	}
-}
-
-/*
-** A method is due on a line when the potential fell by more than its own
-** period since it last ran there, and by at least the matrix multiple of
-** the period since every other method last ran there.
-*/
-static int	is_line_due(const t_node_state *node, const t_line_sched *sched,
-				int method, int line)
-{
-	const t_solver_params	*p;
-	int						since;
-	double					progress;
-	double					wait;
-
-	p = solver_params(node->solver);
-	since = -1;
-	while (++since < PRUNE_METHOD_COUNT)
-	{
-		progress = (double)node->sched_marks[since][line]
-			- sched->potential[line];
-		wait = sched->period * get_period_multiplier(p, method, since);
-		if (since == method && progress <= wait)
-			return (0);
-		if (since != method && progress < wait)
-			return (0);
-	}
-	return (1);
-}
-
-unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
-					int method, unsigned int candidates)
-{
-	unsigned int	lines;
-	int				line;
-
-	lines = 0;
-	line = -1;
-	while (++line < 2 * node->size)
-	{
-		if ((candidates & (1u << line))
-			&& is_line_due(node, sched, method, line))
-			lines |= 1u << line;
-	}
-	return (lines);
 }
 
 /*
@@ -96,6 +73,9 @@ void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 	while (++line < 2 * node->size)
 	{
 		if (lines & (1u << line))
-			node->sched_marks[method][line] = sched->potential[line];
+		{
+			node->sched_marks.total[method][line] = sched->total;
+			node->sched_marks.line[method][line] = sched->entropy[line];
+		}
 	}
 }

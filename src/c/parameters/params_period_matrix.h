@@ -17,5 +17,7 @@
 
 double	get_period_multiplier(const t_solver_params *p, int method, int since);
 double	get_sched_local_weight(const t_solver_params *p);
+double	get_priority_factor(const t_solver_params *p, int method, int level);
+double	get_sched_level_weight(const t_solver_params *p, int level, int local);
 
 #endif

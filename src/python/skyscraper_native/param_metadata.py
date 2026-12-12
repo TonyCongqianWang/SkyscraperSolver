@@ -144,6 +144,7 @@ STRATEGY_PARAM_GROUPS = {
     "main-continue": set(),
     "period-base": set(),
     "period-matrix": set(),
+    "prune-priority": set(),
 }
 MATH_PARAM_GROUPS = {
     "all": set(),

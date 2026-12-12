@@ -164,12 +164,23 @@ typedef struct s_tree_context
 	int		neg_lookahead_depth;
 }		t_tree_context;
 
+/*
+** Per pruning method and line, the global entropy (total) and the line
+** entropy (line) when the method last ran there. A total of
+** SCHED_MARK_UNSET means that it never ran there.
+*/
+typedef struct s_sched_marks
+{
+	int	total[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+	int	line[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+}	t_sched_marks;
+
 typedef struct s_node_state
 {
 	int						size;
 	t_node_order			*order_cache;
 	t_lookahead_ctx			*lookahead_ctx;
-	int						sched_marks[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+	t_sched_marks			sched_marks;
 	t_tree_context			tree;
 	t_search_policy			search_policy;
 	t_domain_state			domain;

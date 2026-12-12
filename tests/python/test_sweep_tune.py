@@ -52,6 +52,7 @@ class SweepTests(unittest.TestCase):
             'period-base': 12,
             'period-matrix': 5,
             'effective-depth': 6,
+            'prune-priority': 8,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -65,7 +66,7 @@ class SweepTests(unittest.TestCase):
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
         self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
-        self.assertEqual(len(D3_PARAM_NAMES), 10)
+        self.assertEqual(len(D3_PARAM_NAMES), 12)
         self.assertFalse(D3_PARAM_NAMES & seen)
         self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
 

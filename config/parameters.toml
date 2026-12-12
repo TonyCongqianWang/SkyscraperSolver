@@ -1800,3 +1800,107 @@ max = 4.0
 scale = "log"
 perturb = 0.5
 group = "math:8"
+
+# Pruning-method priority levels (recalibration, 2026-12): level-L waits are
+# (1 + P1 [+ P2]) times the level-0 wait; level progress mixes the global and
+# line entropy drops with the level's weights.
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P1_CONSTR"
+member = "prune_priority_p1_constr"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P2_CONSTR"
+member = "prune_priority_p2_constr"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P1_D1"
+member = "prune_priority_p1_d1"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P2_D1"
+member = "prune_priority_p2_d1"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P1_D3"
+member = "prune_priority_p1_d3"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "d3"
+
+[[parameter]]
+name = "PRUNE_PRIORITY_P2_D3"
+member = "prune_priority_p2_d3"
+type = "double"
+default = 1.0
+min = 0.0
+max = 16.0
+perturb = 0.5
+group = "d3"
+
+[[parameter]]
+name = "SCHED_TOTAL_WEIGHT_L1"
+member = "sched_total_weight_l1"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "SCHED_LOCAL_WEIGHT_L1"
+member = "sched_local_weight_l1"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "SCHED_TOTAL_WEIGHT_L2"
+member = "sched_total_weight_l2"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"
+
+[[parameter]]
+name = "SCHED_LOCAL_WEIGHT_L2"
+member = "sched_local_weight_l2"
+type = "double"
+default = 0.0
+min = 0.0
+max = 2.0
+perturb = 1.0
+group = "strategy:prune-priority"

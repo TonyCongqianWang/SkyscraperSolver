@@ -45,7 +45,8 @@ static void	init_root_search_state(t_node_state *node, int size)
 
 /*
 ** Every method is due on every line at the root: no line has a checkpoint
-** yet, so the marks start far above any line potential.
+** yet, so the global marks start far above any potential. A global mark of
+** SCHED_MARK_UNSET also means that the method never ran on the line.
 */
 static void	init_root_pruning_state(t_node_state *node)
 {
@@ -57,7 +58,10 @@ static void	init_root_pruning_state(t_node_state *node)
 	{
 		line = -1;
 		while (++line < MAX_N_CONSTR_PAIRS)
-			node->sched_marks[method][line] = SCHED_MARK_UNSET;
+		{
+			node->sched_marks.total[method][line] = SCHED_MARK_UNSET;
+			node->sched_marks.line[method][line] = 0;
+		}
 	}
 	node->dirty_lines = 0;
 }

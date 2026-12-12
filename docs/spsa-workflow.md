@@ -462,7 +462,7 @@ so 23 for `math7`, 18 for `math8` and 18 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 93, of which 3 are frozen, so 90
+`strategy` still tunes all shared parameters: 101, of which 3 are frozen, so 98
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
@@ -477,8 +477,9 @@ with `--mode` (counts are of swept parameters, frozen ones excluded):
 | `period-base` | 12 | Selection and depth-dependent period coefficients |
 | `period-matrix` | 5 | Line-scheduling local weight and the propagation/D1 period matrix |
 | `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
+| `prune-priority` | 8 | Priority-level wait steps of propagation and D1, and the level-1/2 progress weights ([recalibration](recalibration-tuning.md#s3-pruning-method-priority)) |
 
-The nine subsections are the `strategy:<subgroup>` groups of
+The ten subsections are the `strategy:<subgroup>` groups of
 [`config/parameters.toml`](../config/parameters.toml) (read through
 `param_metadata.py`), alongside the existing `effective-depth` group, and
 cover every strategy parameter exactly once. A subsection
