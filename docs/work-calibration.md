@@ -74,8 +74,8 @@ when the first calibration with sizes 5 and 6 scored a held-out R² of only
 0.56 on size 5: the smaller sizes cost a fraction of a size-9 puzzle to
 measure, and their timings sit close to the per-solve overheads that only
 many rows pin down. The report is streamed to disk: `json.dumps`
-with `indent` joins every chunk of a multi-gigabyte report in memory, the
-likely reason one Kaggle run of that size died without output.
+with `indent` would join every chunk of the multi-gigabyte report in
+memory.
 
 The holdout is at **square level**: a seeded, size-stratified 25%
 (`--validation-fraction`) of the sampled squares, computed on the whole
