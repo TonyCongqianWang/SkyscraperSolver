@@ -44,14 +44,15 @@ from skyscraper_tools.calibration.work_section_plausibility import (  # noqa: E4
 from skyscraper_tools.calibration.work_counters import COUNTER_NAMES, SCHEMA  # noqa: E402,F401  (re-exported)
 CALIBRATION_PERTURB = 0.03
 CALIBRATION_RADIUS = 4.0
-# Sizes and the database group that holds each (le7 also holds sizes 5
-# and 6, which calibration never used).
-SIZE_GROUPS = {7: "le7", 8: "s8", 9: "s9"}
-DEFAULT_SIZES = (7, 8, 9)
+# Sizes and the database group that holds each. Sizes 5 and 6 (in le7)
+# joined in December 2026: tuning moved their searches to a few nodes each,
+# where fixed per-solve costs that sizes 7 to 9 cannot pin down dominate.
+SIZE_GROUPS = {5: "le7", 6: "le7", 7: "le7", 8: "s8", 9: "s9"}
+DEFAULT_SIZES = (5, 6, 7, 8, 9)
 DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # Per-row thread-CPU budgets (seconds) of every solve; a row that runs out
 # reports TIMEOUT and its puzzle is excluded from the fit.
-DEFAULT_CPU_LIMITS = {7: 2.0, 8: 2.0, 9: 5.0}
+DEFAULT_CPU_LIMITS = {5: 2.0, 6: 2.0, 7: 2.0, 8: 2.0, 9: 5.0}
 DEFAULT_MAX_SOLUTIONS = 2
 # Native rows of puzzles whose counter runs needed at most this many nodes
 # get a discarded warm-up solve of the same row first (cold caches and
@@ -1173,10 +1174,10 @@ def fit_four_models(train, validation, correlation_threshold,
                     dependency_tolerance, ridge_grid=(0.0, 1e-6, 1e-4, 1e-2),
                     contrast_grid=(0.0, 1.0, 4.0, 16.0),
                     seed=72, noise_z=2.0, min_delta_seconds=5e-5):
-    """Fit size 7/8/9 independently and a pooled model; compare predictions."""
+    """Fit each size independently and a pooled model; compare predictions."""
     fits = {}
-    for name, size in (("size7", 7), ("size8", 8), ("size9", 9),
-                       ("all", None)):
+    sizes = sorted({r["size"] for r in train} | {r["size"] for r in validation})
+    for name, size in [("size" + str(n), n) for n in sizes] + [("all", None)]:
         training = [r for r in train if size is None or r["size"] == size]
         holdout = [r for r in validation if size is None or r["size"] == size]
         if not training:
@@ -1204,7 +1205,7 @@ def fit_four_models(train, validation, correlation_threshold,
     pooled = fits["all"]
     comparisons = {}
     if pooled["status"] == "fitted":
-        for size in (7, 8, 9):
+        for size in sizes:
             name = "size" + str(size)
             if fits[name]["status"] == "fitted":
                 relevant = [r for r in validation if r["size"] == size]
@@ -1232,7 +1233,7 @@ def build_parser():
                       help="Folder with le7.sqlite, s8.sqlite and s9.sqlite "
                            "(default: puzzle_bank/tuning_data)")
     data.add_argument("--sizes", type=int, nargs="+", choices=DEFAULT_SIZES,
-                      default=list(DEFAULT_SIZES), help="Puzzle sizes (default: 7 8 9)")
+                      default=list(DEFAULT_SIZES), help="Puzzle sizes (default: 5 6 7 8 9)")
     data.add_argument("--puzzles-per-size", type=int, default=6000,
                       help="Train-split puzzles sampled per size (default 6000)")
     data.add_argument("--validation-fraction", type=float, default=0.25,
@@ -1518,7 +1519,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
             and (name == "all" or name == "size" + str(row["size"]))
         }
     pooled_metrics = {}
-    for size in (7, 8, 9):
+    for size in DEFAULT_SIZES:
         pooled_metrics["size" + str(size)] = diagnostics(
             [row for row in heldout if row["size"] == size],
             fits["all"]["coefficients"],
@@ -1536,7 +1537,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
                 "size" + str(n): summarize_plausibility(
                     [row for row in timed_heldout if row["size"] == n],
                     fits["all"]["coefficients"], COUNTER_NAMES)
-                for n in (7, 8, 9)
+                for n in DEFAULT_SIZES
             },
         }
     # The pooled regression is complete; uncertain timing is not fatal.
@@ -1585,7 +1586,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
             str(n): diagnostics(
                 [row for row in heldout if row["size"] == n], allocated_model,
                 args.ranking_noise_z, args.ranking_min_delta_seconds)
-            for n in (7, 8, 9)}
+            for n in DEFAULT_SIZES}
         for row in rows:
             row["predictions_seconds"]["pooled_allocated"] = (
                 pooled_model["intercept_seconds"] + sum(
@@ -1613,9 +1614,9 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
             "excluded_timeouts": summarize_exclusions(
                 exclusions, sizes, configurations_per_puzzle),
             "train_by_size": {str(n): sum(r["size"] == n for r in train)
-                              for n in (7, 8, 9)},
+                              for n in DEFAULT_SIZES},
             "validation_by_size": {str(n): sum(r["size"] == n for r in heldout)
-                                   for n in (7, 8, 9)},
+                                   for n in DEFAULT_SIZES},
         },
         "excluded_puzzles": exclusions,
         "raw_jsonl": str(raw_path),

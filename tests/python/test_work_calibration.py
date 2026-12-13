@@ -408,7 +408,7 @@ class BudgetDefaultTests(unittest.TestCase):
     def test_model_budgets_are_the_default_and_options_override_them(self):
         model = {"calibration_cpu_seconds_by_size": {"7": 0.5, "9": 3.0}}
         self.assertEqual(calibration.cpu_limits(self.namespace(), model),
-                         {7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
+                         {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
         self.assertEqual(calibration.cpu_limits(self.namespace({9: 1.25}), model)[9], 1.25)
         # Models exported before the budgets were recorded.
         self.assertEqual(calibration.cpu_limits(self.namespace(), {}),
@@ -460,9 +460,9 @@ class BudgetDefaultTests(unittest.TestCase):
                     with self.assertRaises(Captured) as caught:
                         bench.main(argv)
                 limits[name] = caught.exception.args[0]
-        self.assertEqual(limits["recorded"], {7: 0.25, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["recorded"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.25, 8: 0.5, 9: 0.75})
         self.assertEqual(limits["old"], calibration.DEFAULT_CPU_LIMITS)
-        self.assertEqual(limits["override"], {7: 2.5, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["override"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 2.5, 8: 0.5, 9: 0.75})
 
 
 class CounterRefreshExclusionTests(unittest.TestCase):

@@ -381,8 +381,9 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
   Kaggle Intel Xeon machines (#121); its predicted work is in those machines'
   seconds, about 0.9x (size 9) to 2.7x (size 5) the local elapsed p75 (table
   above).
-  Calibration samples sizes 7 to 9 only, so sizes 5 and 6 of le7 are
-  predicted with coefficients fitted on larger puzzles.
+  This model sampled sizes 7 to 9 only, so sizes 5 and 6 of le7 are
+  predicted with coefficients fitted on larger puzzles; calibration samples
+  sizes 5 to 9 since December 2026.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
   indicative. Re-measure them after every recalibration.

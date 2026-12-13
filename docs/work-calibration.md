@@ -57,10 +57,12 @@ load.
 ### Data
 
 Puzzles come from the **train split** of the binary puzzle databases in
-`puzzle_bank/tuning_data/` (`--data-dir`): `le7.sqlite` for size 7,
-`s8.sqlite` and `s9.sqlite`. Sizes 5 and 6 of `le7` are not used, as before.
+`puzzle_bank/tuning_data/` (`--data-dir`): `le7.sqlite` for sizes 5 to 7,
+`s8.sqlite` and `s9.sqlite`. Sizes 5 and 6 joined in December 2026: tuning
+cut their searches to a few nodes, where per-solve costs that larger
+puzzles cannot pin down dominate.
 `--puzzles-per-size` (default **6000**) puzzles of each size in `--sizes`
-(default `7 8 9`) are drawn uniformly over the split's (square, mask)
+(default `5 6 7 8 9`) are drawn uniformly over the split's (square, mask)
 puzzles with `PuzzleDatabase.sample`, from a NumPy generator seeded with
 `[seed, size, 72]`. The data is **not filtered** by difficulty: hard
 instances are bounded by per-row budgets and excluded on timeout (below).
@@ -166,8 +168,8 @@ are gone.
 ### Budgets and timeouts
 
 Every solve has a per-row **thread-CPU** budget, `cpu_seconds` of the
-interface: `--cpu-seconds-size7` 2 s, `--cpu-seconds-size8` 2 s and
-`--cpu-seconds-size9` 5 s by default (the old `--cpu-timeout-sizeN` names
+interface: 2 s for sizes 5 to 8 (`--cpu-seconds-size5` .. `--cpu-seconds-size8`)
+and 5 s for size 9 (`--cpu-seconds-size9`) by default (the old `--cpu-timeout-sizeN` names
 still work). Budgets are checked at main-node checkpoints, so a row can
 overshoot by one main node. A row that runs out reports `TIMEOUT`. A
 puzzle with a TIMEOUT in **any** of its runs, counter or native, in any
@@ -386,7 +388,7 @@ is pooled; size-specific fits are diagnostics.
 
 **Scope:** calibration is trained on `max_solutions=2` searches (a
 solution plus the uniqueness proof) of unfiltered train-split puzzles of
-sizes 7, 8 and 9 that finish within the budgets. Other modes, such as full
+sizes 5 to 9 (7 to 9 before December 2026) that finish within the budgets. Other modes, such as full
 enumeration, are out of distribution until separately calibrated with
 `--max-solutions`. The committed model below predates this and was fitted
 on size-7 enumeration and size-8/9 first-solution CLI runs; refitting it on
