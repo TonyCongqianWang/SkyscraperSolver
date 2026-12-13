@@ -458,6 +458,18 @@ weights), no timeouts.
   removes them, at a worse node SGM.
 - The largest s8 train case fell from 12,060 to 3,069 nodes. Node SGMs are
   now 3.3 (s5), 7.8, 17, 30 and 29 (s9).
+
+**Wave 3: recalibration.** Calibration now samples sizes 5 and 6 and doubles
+the sample per smaller size (6,000 size-9 puzzles up to 96,000 of size 5).
+With the absolute-error fit, larger samples left size-5 R² at 0.36 to 0.73 and
+misranked 1 to 3% of the noise-clear pairs of sizes 7 to 9; the fit is now
+weighted by 1/runtime² (`--fit-weighting relative`). Five seeds (7331 to
+7335, all Intel) were averaged: on the pooled held-out rows clear-ranking
+accuracy rose to 0.995 to 0.998 on sizes 7 to 9, and median relative error
+fell to 0.04 to 0.08 per size, from 0.06 to 0.43 (docs/work-calibration.md).
+The re-measured work shifts fell 39% (s5), 32%, 20% and 8% (s8) and rose 4%
+(s9); predicted work is now about 1.6x the local elapsed p75 on every size.
+Nodes are unchanged.
 - Bounds still reached: `WEIGHT_CELL_CONSTR_RATIO_*` (`0.99`, now `0.998`:
   at 1 the constraint weight and its line-entropy denominator are zero), the
   selection exponents `SEL_POWER_*` (`-1.6–0.5`, now `-3–2`), the selection
