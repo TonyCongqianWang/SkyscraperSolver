@@ -43,6 +43,12 @@ from skyscraper_tools.calibration.work_section_plausibility import (  # noqa: E4
 
 from skyscraper_tools.calibration.work_counters import COUNTER_NAMES, SCHEMA  # noqa: E402,F401  (re-exported)
 CALIBRATION_PERTURB = 0.03
+# Rows are weighted by 1/runtime (floored here, in seconds) so the fit
+# minimizes relative error: an absolute-error fit is dominated by the
+# longest solves and misranked about 2% of the clearly separated
+# configuration pairs on sizes 7 to 9 (December 2026), against 0.1-0.6%.
+FIT_WEIGHTINGS = ("relative", "absolute")
+RELATIVE_WEIGHT_FLOOR_SECONDS = 1e-6
 CALIBRATION_RADIUS = 4.0
 # Sizes and the database group that holds each. Sizes 5 and 6 (in le7)
 # joined in December 2026: tuning moved their searches to a few nodes each,
@@ -935,13 +941,19 @@ def measure_counters(blocks, configurations, arrays, runners, options):
 # --- fitting (unchanged by the interface move) --------------------------------
 
 def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
-                    contrast_weight=0.0):
+                    contrast_weight=0.0, weighting="relative"):
     """Nonnegative ridge regression on RMS-scaled counters.
 
-    Minimize MSE + contrast_weight * within-puzzle centered MSE
-    + ridge_alpha * sum(scaled_weight**2). The intercept is nonnegative
-    and unregularized. All scaling is learned on the fit rows only.
+    Minimize the weighted MSE + contrast_weight * weighted within-puzzle
+    centered MSE + ridge_alpha * sum(scaled_weight**2). With weighting
+    "relative" a row's squared error is weighted by 1/runtime**2 and a
+    puzzle's centered errors by 1/mean_runtime**2 (relative errors),
+    normalized to a mean squared row weight of 1; "absolute" weights every
+    row equally. The intercept is nonnegative and unregularized. All
+    scaling is learned on the fit rows only.
     """
+    if weighting not in FIT_WEIGHTINGS:
+        raise ValueError(f"weighting must be one of {FIT_WEIGHTINGS}")
     if not samples:
         raise ValueError("Cannot fit empty training rows")
     if not math.isfinite(ridge_alpha) or ridge_alpha < 0:
@@ -955,6 +967,14 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
     targets = [target_scale * float(s["runtime_median_seconds"])
                for s in samples]
     count = len(samples)
+    if weighting == "relative":
+        floor = RELATIVE_WEIGHT_FLOOR_SECONDS * target_scale
+        squared = [1.0 / max(t, floor) ** 2 for t in targets]
+        norm = sum(squared) / count
+        row_weights = [w / norm for w in squared]
+    else:
+        floor = norm = None
+        row_weights = [1.0] * count
     scales = [
         math.sqrt(sum(float(s["counters"][n]) ** 2
                       for s in samples) / count) or 1.0
@@ -966,11 +986,11 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
     dimension = len(names) + 1
     gram = [[0.0] * dimension for _ in range(dimension)]
     rhs = [0.0] * dimension
-    for row, target in zip(x, targets):
+    for row, target, weight in zip(x, targets, row_weights):
         for j, value in enumerate(row):
-            rhs[j] += value * target
+            rhs[j] += weight * value * target
             for k in range(j + 1):
-                gram[j][k] += value * row[k]
+                gram[j][k] += weight * value * row[k]
     if contrast_weight:
         # Mean-center observations within each puzzle identity to make
         # small configuration-to-configuration differences matter.
@@ -987,12 +1007,14 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
             center_x = [sum(entry[0][j] for entry in group) / length
                         for j in range(dimension)]
             center_y = sum(entry[1] for entry in group) / length
+            weight = contrast_weight * (1.0 / (max(center_y, floor) ** 2 * norm)
+                                        if weighting == "relative" else 1.0)
             for entry, target in group:
                 centered = [entry[j] - center_x[j] for j in range(dimension)]
                 for j, value in enumerate(centered):
-                    rhs[j] += contrast_weight * value * (target - center_y)
+                    rhs[j] += weight * value * (target - center_y)
                     for k in range(j + 1):
-                        gram[j][k] += contrast_weight * value * centered[k]
+                        gram[j][k] += weight * value * centered[k]
     for j in range(dimension):
         for k in range(j):
             gram[k][j] = gram[j][k]
@@ -1019,14 +1041,18 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
                 for j, name in enumerate(names)},
             "ridge_alpha": ridge_alpha,
             "contrast_weight": contrast_weight,
+            "weighting": weighting,
             "feature_scale": "root_mean_square_of_training_count",
             "optimizer_target_unit": "milliseconds",
-            "objective": "MSE + contrast_weight * centered_puzzle_MSE + ridge_alpha * sum(scaled_coefficients^2)",
+            "objective": ("weighted MSE + contrast_weight * weighted centered_puzzle_MSE"
+                          " + ridge_alpha * sum(scaled_coefficients^2)"),
+            "row_weight": ("1/max(runtime, %g s)^2, mean 1" % RELATIVE_WEIGHT_FLOOR_SECONDS
+                           if weighting == "relative" else "1"),
             "iterations": iteration + 1}
 
 
 def fit_with_merging(train, correlation_threshold, dependency_tolerance,
-                     ridge_alpha=0.0, contrast_weight=0.0):
+                     ridge_alpha=0.0, contrast_weight=0.0, weighting="relative"):
     """Determine feature groups using training data only, then NNLS fit."""
     analysis = analyze_and_merge(
         train, COUNTER_NAMES, correlation_threshold, dependency_tolerance)
@@ -1036,7 +1062,8 @@ def fit_with_merging(train, correlation_threshold, dependency_tolerance,
                  for row in train]
     result = fit_nonnegative(collapsed, [g["name"] for g in groups],
                              ridge_alpha=ridge_alpha,
-                             contrast_weight=contrast_weight)
+                             contrast_weight=contrast_weight,
+                             weighting=weighting)
     result["collinearity"] = analysis
     return result
 
@@ -1115,7 +1142,8 @@ def split(rows, validation_fraction, seed):
 
 def choose_regularization(train, correlation_threshold,
                           dependency_tolerance, ridge_grid, contrast_grid,
-                          seed=72, noise_z=2.0, min_delta_seconds=5e-5):
+                          seed=72, noise_z=2.0, min_delta_seconds=5e-5,
+                          weighting="relative"):
     """Select hyperparameters on an inner puzzle-level holdout ONLY.
 
     Feature collinearity groups are learned on inner-training observations.
@@ -1140,7 +1168,7 @@ def choose_regularization(train, correlation_threshold,
         for contrast_weight in contrast_grid:
             model = fit_nonnegative(
                 reduced, names, ridge_alpha=ridge_alpha,
-                contrast_weight=contrast_weight)
+                contrast_weight=contrast_weight, weighting=weighting)
             model["collinearity"] = analysis
             metrics = diagnostics(
                 inner_val, model, noise_z, min_delta_seconds)
@@ -1181,7 +1209,8 @@ def choose_regularization(train, correlation_threshold,
 def fit_four_models(train, validation, correlation_threshold,
                     dependency_tolerance, ridge_grid=(0.0, 1e-6, 1e-4, 1e-2),
                     contrast_grid=(0.0, 1.0, 4.0, 16.0),
-                    seed=72, noise_z=2.0, min_delta_seconds=5e-5):
+                    seed=72, noise_z=2.0, min_delta_seconds=5e-5,
+                    weighting="relative"):
     """Fit each size independently and a pooled model; compare predictions."""
     fits = {}
     sizes = sorted({r["size"] for r in train} | {r["size"] for r in validation})
@@ -1193,15 +1222,16 @@ def fit_four_models(train, validation, correlation_threshold,
             continue
         chosen = choose_regularization(
             training, correlation_threshold, dependency_tolerance,
-            ridge_grid, contrast_grid, seed, noise_z, min_delta_seconds)
+            ridge_grid, contrast_grid, seed, noise_z, min_delta_seconds,
+            weighting)
         model = fit_with_merging(
             training, correlation_threshold, dependency_tolerance,
             ridge_alpha=chosen["ridge_alpha"],
-            contrast_weight=chosen["contrast_weight"])
+            contrast_weight=chosen["contrast_weight"], weighting=weighting)
         baseline = (model if not chosen["ridge_alpha"]
                     and not chosen["contrast_weight"] else
                     fit_with_merging(training, correlation_threshold,
-                                     dependency_tolerance))
+                                     dependency_tolerance, weighting=weighting))
         fits[name] = {"status": "fitted", "coefficients": model,
                       "hyperparameter_selection": chosen,
                       "unregularized_validation":
@@ -1299,6 +1329,9 @@ def build_parser():
                      help="Comma-separated nonnegative ridge penalties")
     fit.add_argument("--contrast-grid", default="0,1,4,16",
                      help="Comma-separated within-puzzle contrast weights")
+    fit.add_argument("--fit-weighting", choices=FIT_WEIGHTINGS, default="relative",
+                     help="Weight rows by 1/runtime (relative error, default) or "
+                          "equally (absolute error, the fit before December 2026)")
     fit.add_argument("--ranking-noise-z", type=float, default=2.0)
     fit.add_argument("--ranking-min-delta-seconds", type=float, default=5e-5)
     fit.add_argument("--correlation-threshold", type=float, default=0.995)
@@ -1515,6 +1548,7 @@ def main(argv=None):
         "contrast_grid": args.contrast_values,
         "ranking_noise_z": args.ranking_noise_z,
         "ranking_min_delta_seconds": args.ranking_min_delta_seconds,
+        "fit_weighting": args.fit_weighting,
         "max_solutions": args.max_solutions,
         "max_solutions_by_size": {str(size): args.max_solutions for size in sizes},
         "sizes": list(sizes),
@@ -1547,7 +1581,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
     fits, agreement_metrics = fit_four_models(
         train, heldout, args.correlation_threshold, args.dependency_tolerance,
         args.ridge_values, args.contrast_values, args.seed, args.ranking_noise_z,
-        args.ranking_min_delta_seconds)
+        args.ranking_min_delta_seconds, args.fit_weighting)
     if fits["all"]["status"] != "fitted":
         raise ValueError("The pooled fit has no training observations")
     for row in rows:

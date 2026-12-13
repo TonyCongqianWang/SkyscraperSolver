@@ -106,6 +106,21 @@ class CalibrationModelTests(unittest.TestCase):
             contrasted["seconds_per_count"]["setup_cell"],
             plain["seconds_per_count"]["setup_cell"])
 
+    def test_relative_weighting_fits_the_many_short_solves(self):
+        # Ten short solves at 1 us per count and one long solve at 2 us per
+        # count: the absolute fit follows the long solve, the relative fit
+        # the short ones.
+        rows = [{"counters": {"setup_cell": n}, "runtime_median_seconds": 1e-6 * n}
+                for n in range(10, 20)]
+        rows.append({"counters": {"setup_cell": 1000}, "runtime_median_seconds": 2e-3})
+        absolute = calibration.fit_nonnegative(rows, ["setup_cell"], weighting="absolute")
+        relative = calibration.fit_nonnegative(rows, ["setup_cell"])
+        self.assertEqual(relative["weighting"], "relative")
+        self.assertGreater(absolute["seconds_per_count"]["setup_cell"], 1.8e-6)
+        self.assertLess(relative["seconds_per_count"]["setup_cell"], 1.2e-6)
+        with self.assertRaisesRegex(ValueError, "weighting"):
+            calibration.fit_nonnegative(rows, ["setup_cell"], weighting="log")
+
     def test_confident_ranking_filters_small_noisy_deltas(self):
         from skyscraper_tools.calibration.work_ranking import ranking_diagnostics
         rows = []

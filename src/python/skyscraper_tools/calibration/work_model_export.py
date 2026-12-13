@@ -126,6 +126,8 @@ def make_compact_model(report, source_file=None, created_at=None):
         "hyperparameters": {
             "ridge_alpha": model["ridge_alpha"],
             "contrast_weight": model["contrast_weight"],
+            # Fits before December 2026 had no weighting field: absolute.
+            "weighting": model.get("weighting", "absolute"),
         },
         "held_out_score": score,
         "held_out_score_basis": ("allocated_model" if allocated_validation is not None

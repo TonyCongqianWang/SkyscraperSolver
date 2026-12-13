@@ -267,6 +267,17 @@ starts over; never use it to recover an interrupted run.
 Work features with near-duplicate counter patterns are merged before
 regression. Nonnegative RMS-scaled ridge regression with optional
 within-puzzle contrast weighting fits the merged feature coefficients.
+Since December 2026 the fit minimizes **relative** error
+(`--fit-weighting relative`, the default): each row's squared error is
+weighted by 1/runtime² (runtime floored at 1 µs) and each puzzle's centered
+errors by 1/mean runtime², normalized to a mean row weight of 1. The tuning
+objective is a geometric mean per size, so relative error is what it needs.
+On the first 48k-per-size calibrations, the absolute-error fit
+(`--fit-weighting absolute`, used before) followed the longest solves: it
+misranked 2.4-2.8% of the clearly separated configuration pairs of sizes 7
+to 9 and had a held-out R² of 0.58 on size 5. The relative fit misranked
+0.1-0.3% and reached 0.91 on size 5, at the price of a lower absolute R²
+on sizes 7 to 9 (0.97-0.98 instead of 0.995-0.997).
 The target runtimes are converted from seconds to **milliseconds inside
 the numerical optimizer**, improving the scale of its absolute convergence
 threshold. The resulting intercept, per-count coefficients, predictions
