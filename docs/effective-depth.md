@@ -120,8 +120,9 @@ serialization, and override generator include the full model. Default
 `tune-mode=all` jointly exposes both warps, all six shared coefficients and
 every schedule for the chosen size except the D3-lookahead ones, which stay
 out while D3 is off. No separate campaigns are needed.
-Warp bounds are `.05–.95`, without ordering constraints; coefficient bounds are
-`-2–2`, including zero and negative interactions; entropy thresholds range over
+Warp bounds are `0–1`, without ordering constraints; coefficient bounds are
+`-4–4`, including zero and negative interactions (both widened in the
+December 2026 sweeps, whose winners reached the old `.05–.95` and `-2–2`); entropy thresholds range over
 `0–2,567,700`, which allows thresholds above empty entropy. With default SPSA
 `c=.03`, warp perturbations are `.0054` and coefficient perturbations `.012` in
 physical units.

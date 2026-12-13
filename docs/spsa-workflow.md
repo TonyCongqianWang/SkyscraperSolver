@@ -137,20 +137,20 @@ shifted geometric mean (SGM) at that shift, both rounded to two significant
 figures, so each loss starts near zero. A shift at p75 rather than the
 median flattens the log below the harder quarter of the puzzles, so they
 weigh more in the loss than the many trivial solves (the size-7 and size-8
-node medians are only 16 and 72). Each size has its own shift, so no size
+node medians are only 12 and 22). Each size has its own shift, so no size
 of le7 dominates the group loss through its scale. Predicted work and nodes
 do not depend on the machine; elapsed times come from a shared machine and
 are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 9.82e-05 / 6.74e-05 / 0.00045 | 3.56e-05 / 2.88e-05 / 0.00721 | 29 / 12 / 912 |
-| 6 | 0.000275 / 0.000161 / 0.00115 | 0.000124 / 8.11e-05 / 0.00459 | 186 / 61 / 1,249 |
-| 7 | 0.000548 / 0.00034 / 0.00454 | 0.00031 / 0.000202 / 0.00443 | 406 / 132 / 3,226 |
-| 8 | 0.00129 / 0.000857 / 0.0261 | 0.000866 / 0.000583 / 0.0128 | 743 / 277 / 8,302 |
-| 9 | 0.00339 / 0.00243 / 0.165 | 0.00326 / 0.00234 / 0.109 | 1,178 / 546 / 39,388 |
+| 5 | 0.000106 / 6.76e-05 / 0.000491 | 3.73e-05 / 2.94e-05 / 0.00419 | 19 / 9.34 / 671 |
+| 6 | 0.000145 / 0.000119 / 0.00112 | 7.01e-05 / 6.19e-05 / 0.00734 | 9 / 7.06 / 832 |
+| 7 | 0.000352 / 0.000276 / 0.0129 | 0.000205 / 0.000159 / 0.00834 | 18 / 16 / 1,945 |
+| 8 | 0.00086 / 0.000698 / 0.118 | 0.000532 / 0.000431 / 0.0659 | 32 / 27.5 / 12,060 |
+| 9 | 0.00288 / 0.00214 / 0.0981 | 0.00283 / 0.00209 / 0.0859 | 123 / 131 / 24,036 |
 
-Measured with the wave-2b defaults and the five-seed Intel work model
+Measured with the wave-2c defaults and the five-seed Intel work model
 (intercept 0.01 ms). Predicted work is in Kaggle Intel seconds, about 1.0x
 (size 9) to 2.8x (size 5) the local elapsed p75; only ratios matter for the
 loss.

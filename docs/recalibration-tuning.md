@@ -417,3 +417,25 @@ s5 −3%, s6 −10%, s7 −14%, s8 −10% and s9 −4% PAR-4 SGM time, no timeou
   widths are about 0.6% of a range, too fine for a coordinate sweep; the
   next pass offers ±0.5 to ±256 widths (powers of two and their midpoints),
   which spans every range.
+
+**Wave 2c.** A third pass with offsets of ±0.5 to ±256 widths (powers of two
+and their midpoints). Applied: `math7` seed 3371 without
+`MIN_ENTROPY_SCALE_QUAD_LE7`, `math9` seed 3391, `effective-depth` seed 3402
+and `prune-method` seed 3412. Against the wave 2b defaults on val: s5 +6%,
+s6 −19%, s7 −10%, s8 −17% and s9 −15% PAR-4 SGM time (le7 −10% at its 1:2:4
+weights), with 57 to 88% fewer nodes per size and no timeouts.
+
+- The `prune-method` thresholds moved by up to 256 widths and act on every
+  size: at its own seed it cut s8 time by 19% and nodes by 85%. The `math8`
+  winner, swept at the old thresholds, cost 11 points of that s8 gain in
+  combination and was left out.
+- The largest train case is 12,060 nodes (s8, 0.12 s predicted work, just
+  over the 0.1 s training budget) and 24,036 (s9, 0.10 s).
+- Winners still reached the bounds of the warps (`.05–.95`), the
+  effective-depth coefficients (`-2–2`) and `WEIGHT_CELL_CONSTR_RATIO_*`
+  (`0.95`); these became `0–1`, `-4–4` and `0.99`, with perturb scales cut so
+  the physical SPSA widths stay the same. The prune thresholds and
+  `SEL_POWER_CONSTR_S9`, whose widths are under 0.15% of their ranges,
+  still stopped at ±256 widths; the next pass adds offsets up to ±2048.
+  Lower bounds of zero for weights and thresholds, and the split's upper
+  bound of 1, are the parameters' own limits.

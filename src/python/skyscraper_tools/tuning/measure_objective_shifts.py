@@ -75,7 +75,9 @@ def measure_size(db, size, count, seed, evaluators):
 def format_cell(stats, measure, keys):
     def fmt(value):
         if measure == 'nodes':
-            return f'{value:,.0f}'
+            # Under 100, integers would hide the two significant figures of
+            # the reference SGM.
+            return f'{value:,.0f}' if value >= 100 else f'{value:.3g}'
         return f'{value:.3g}'
     return ' / '.join(fmt(stats[measure][key]) for key in keys)
 
