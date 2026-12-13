@@ -137,22 +137,22 @@ shifted geometric mean (SGM) at that shift, both rounded to two significant
 figures, so each loss starts near zero. A shift at p75 rather than the
 median flattens the log below the harder quarter of the puzzles, so they
 weigh more in the loss than the many trivial solves (the size-7 and size-8
-node medians are only 12 and 22). Each size has its own shift, so no size
+node medians are only 13 and 26). Each size has its own shift, so no size
 of le7 dominates the group loss through its scale. Predicted work and nodes
 do not depend on the machine; elapsed times come from a shared machine and
 are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.000106 / 6.76e-05 / 0.000491 | 3.73e-05 / 2.94e-05 / 0.00419 | 19 / 9.34 / 671 |
-| 6 | 0.000145 / 0.000119 / 0.00112 | 7.01e-05 / 6.19e-05 / 0.00734 | 9 / 7.06 / 832 |
-| 7 | 0.000352 / 0.000276 / 0.0129 | 0.000205 / 0.000159 / 0.00834 | 18 / 16 / 1,945 |
-| 8 | 0.00086 / 0.000698 / 0.118 | 0.000532 / 0.000431 / 0.0659 | 32 / 27.5 / 12,060 |
-| 9 | 0.00288 / 0.00214 / 0.0981 | 0.00283 / 0.00209 / 0.0859 | 123 / 131 / 24,036 |
+| 5 | 7.03e-05 / 5.47e-05 / 0.000234 | 2.65e-05 / 2.37e-05 / 0.00377 | 5 / 3.31 / 55 |
+| 6 | 0.000138 / 0.000116 / 0.00304 | 6.24e-05 / 5.89e-05 / 0.00386 | 10 / 7.8 / 653 |
+| 7 | 0.0003 / 0.00026 / 0.05 | 0.000163 / 0.000141 / 0.0308 | 20 / 17.2 / 8,915 |
+| 8 | 0.000886 / 0.00066 / 0.0135 | 0.000571 / 0.000418 / 0.0107 | 34 / 30.1 / 3,069 |
+| 9 | 0.0026 / 0.00181 / 0.106 | 0.00278 / 0.00193 / 0.1 | 31 / 28.8 / 11,767 |
 
-Measured with the wave-2c defaults and the five-seed Intel work model
-(intercept 0.01 ms). Predicted work is in Kaggle Intel seconds, about 1.0x
-(size 9) to 2.8x (size 5) the local elapsed p75; only ratios matter for the
+Measured with the wave-2d defaults and the five-seed Intel work model
+(intercept 0.01 ms). Predicted work is in Kaggle Intel seconds, about 0.9x
+(size 9) to 2.7x (size 5) the local elapsed p75; only ratios matter for the
 loss.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
@@ -640,7 +640,8 @@ four operation-specific factors:
 - `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 
-These factors default to 1, have bounds 0–16, and belong to the corresponding
+These factors default to 1, have bounds 0–32 (0–16 before the December 2026
+sweeps reached 16), and belong to the corresponding
 math tuning group, including math7. A larger factor allows more reuse. The
 existing shared `SEL_PERIOD_COEF_SQRT` and `SEL_PERIOD_COEF_INV` determine the
 progress-dependent base period. Each operation uses that period multiplied by

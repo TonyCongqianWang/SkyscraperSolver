@@ -13,6 +13,8 @@ from skyscraper_native.build import VARIANTS
 from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
+D1_THRESHOLDS = [f"PRUNE_MIN_ENTROPY_D1_{bucket}"
+                 for bucket in ("P00", "P1_64", "P25", "P50", "P100")]
 
 
 def main(directory):
@@ -64,10 +66,14 @@ def main(directory):
             assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
             # Signal during an instrumented nested probe. The work done after
             # the signal must reach the next existing outer DFS checkpoint.
+            # D1 lookahead runs at every entropy, whatever the tuned
+            # thresholds, and a node limit ends the enumeration should no
+            # probe run (a TIMEOUT instead of a hang).
+            solver.set_parameters({name: 0 for name in D1_THRESHOLDS})
             dll.guard_mode(-1, storage.data)
             hard = solver.solve(bytes(36), max_solutions=0, micro=True, work=True,
-                                workspace=workspace)
-            assert hard.rows[0].status == Status.CANCELLED
+                                main_node_limit=100000, workspace=workspace)
+            assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
             assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
@@ -75,33 +81,36 @@ def main(directory):
             raced = solver.solve(bytes(36), max_solutions=0, main_node_limit=2,
                                  workspace=workspace)
             assert raced.rows[0].status == Status.CANCELLED
+            solver.reset_parameters()
         if variant.startswith("work"):
             check_late_stop(solver, workspace, dll, storage)
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT
 
 
 def final_check_budget(solver, clues, kwargs):
-    """A work budget 0.05% below the smallest one the search completes within.
+    """The largest work budget the search times out under, within 1e-12 s of
+    the smallest one it completes within.
 
     The final work check then reports TIMEOUT while every earlier checkpoint
-    is still within budget (the last checkpoint stays at least 0.2% below the
-    total on this puzzle). Bisection keeps the fixture independent of the
-    defaults and the work model."""
+    is still within budget: the work after the last checkpoint is far above
+    1e-12 s, though it can be under 0.05% of the total (wave 2d defaults).
+    Bisection keeps the fixture independent of the defaults and the work
+    model."""
     low, high = 1e-6, 1.0
     for _ in range(40):
         budget = (low + high) / 2
         status = solver.solve(clues, work_seconds=budget, **kwargs).rows[0].status
         low, high = (budget, high) if status == Status.TIMEOUT else (low, budget)
-    return high * 0.9995
+    return low
 
 
 def check_late_stop(solver, workspace, dll, storage):
     """A stop after the search finished must not turn a final-check TIMEOUT
-    into CANCELLED. The 18th puzzle of the set runs with a budget just below
-    its total work (final_check_budget), so only the final work check
-    reports TIMEOUT."""
+    into CANCELLED. The fifth puzzle of the set (a search of about 150 nodes,
+    cheap to bisect) runs with a budget just below its total work
+    (final_check_budget), so only the final work check reports TIMEOUT."""
     line = [l for l in (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt")
-            .read_text().splitlines() if l.strip()][17]
+            .read_text().splitlines() if l.strip()][4]
     parts = [bytes(map(int, p.split())) for p in shlex.split(line)]
     solver.set_work_model(ROOT / "calibration" / "work_calibration.model.json")
     kwargs = dict(givens=parts[1] if len(parts) > 1 else None, workspace=workspace,

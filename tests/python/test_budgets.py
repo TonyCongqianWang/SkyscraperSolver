@@ -162,7 +162,10 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(summary(both, 0), summary(nodes, 0))
         self.assertEqual(list(both.work), list(nodes.work))
         work = solver.solve(clues, givens=givens, work_seconds=0.001)
-        both = solver.solve(clues, givens=givens, work_seconds=0.001, main_node_limit=60)
+        self.assertEqual(work.rows[0].status, Status.TIMEOUT)
+        # A node limit well past where the work budget stops, whatever the defaults.
+        limit = 10 * work.rows[0].main_nodes
+        both = solver.solve(clues, givens=givens, work_seconds=0.001, main_node_limit=limit)
         self.assertEqual(summary(both, 0), summary(work, 0))
 
     def test_budgets_do_not_leak_between_rows_or_batches(self):

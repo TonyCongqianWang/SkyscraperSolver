@@ -439,3 +439,29 @@ weights), with 57 to 88% fewer nodes per size and no timeouts.
   still stopped at ±256 widths; the next pass adds offsets up to ±2048.
   Lower bounds of zero for weights and thresholds, and the split's upper
   bound of 1, are the parameters' own limits.
+
+**Wave 2d.** A fourth pass with offsets up to ±2048 widths; no winner
+stopped at the grid edge. Applied: `math7` seed 3472, `math8` seed 3483,
+`math9` seed 3492 without `NUM_SET_WARP_0_S9`, `effective-depth` seed 3503
+and `prune-method` seed 3513. Against the wave 2c defaults on val: s5 −19%,
+s6 −8%, s7 −19%, s8 −9% and s9 −14% PAR-4 SGM time (le7 −16% at its 1:2:4
+weights), no timeouts.
+
+- `math8` now combines well: it was swept at the wave 2c prune thresholds.
+  Of the three `prune-method` seeds, 3513 (which raises `D1_P100` to the
+  never-run bound) did best in combination; the seed with the best s9 alone
+  (3511) lost 6 points at le7.
+- `NUM_SET_WARP_0_S9` at 0.43 (from 0.95) makes rare s9 train puzzles of
+  about 30 nodes take up to 2.8 million; reverting it alone removes them
+  (largest case 11,767 nodes, 0.11 s predicted work) and costs 3% val time.
+  Reverting `SEL_CACHE_SORT_PERIOD_S9` or `WEIGHT_TOTAL_SCALE_S9` instead also
+  removes them, at a worse node SGM.
+- The largest s8 train case fell from 12,060 to 3,069 nodes. Node SGMs are
+  now 3.3 (s5), 7.8, 17, 30 and 29 (s9).
+- Bounds still reached: `WEIGHT_CELL_CONSTR_RATIO_*` (`0.99`, now `0.998`:
+  at 1 the constraint weight and its line-entropy denominator are zero), the
+  selection exponents `SEL_POWER_*` (`-1.6–0.5`, now `-3–2`), the selection
+  periods (`16`, now `32`) and `EFFECTIVE_DEPTH_CDD` (`4`, coefficients now
+  `-8–8`), with perturb scales cut so the physical SPSA widths stay the
+  same. Warps at 0 or 1, a lookahead weight at 0 and a prune threshold at
+  the never-run bound are the parameters' own limits.
