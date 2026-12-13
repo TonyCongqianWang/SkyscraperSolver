@@ -53,10 +53,10 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # Per-row thread-CPU budgets (seconds) of every solve; a row that runs out
 # reports TIMEOUT and its puzzle is excluded from the fit.
 DEFAULT_CPU_LIMITS = {5: 2.0, 6: 2.0, 7: 2.0, 8: 2.0, 9: 5.0}
-# Train-split puzzles sampled per size. Sizes 5-7 cost about a tenth of a
-# size-9 puzzle each and size 8 about a third, so the cheap sizes get eight
-# and two times the size-9 count for the same measurement cost per size.
-DEFAULT_PUZZLE_COUNTS = {5: 48000, 6: 48000, 7: 48000, 8: 12000, 9: 6000}
+# Train-split puzzles sampled per size: 6000 of size 9, doubled for every
+# smaller size, which costs a fraction of a size-9 puzzle to measure and has
+# timings close to the per-solve overheads the extra rows pin down.
+DEFAULT_PUZZLE_COUNTS = {5: 96000, 6: 48000, 7: 24000, 8: 12000, 9: 6000}
 DEFAULT_MAX_SOLUTIONS = 2
 # Native rows of puzzles whose counter runs needed at most this many nodes
 # get a discarded warm-up solve of the same row first (cold caches and
@@ -1365,6 +1365,17 @@ def check_arguments(parser, args):
     args.sizes = tuple(sorted(set(args.sizes)))
 
 
+def write_json_report(path, payload):
+    """Stream indented JSON to path. json.dumps with indent runs the pure-Python
+    encoder and joins every chunk in memory, several times the size of a
+    multi-gigabyte report; json.dump writes the chunks as they come."""
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(temporary, path)
+
+
 def puzzle_counts(args):
     """Per-size sample counts: --puzzles-sizeN, else --puzzles-per-size,
     else DEFAULT_PUZZLE_COUNTS."""
@@ -1651,8 +1662,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
         "samples": rows,
         "objective": "predicted_seconds",
     }
-    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
-                           encoding="utf-8")
+    write_json_report(args.output, payload)
     model_path = args.model_output or args.output.with_suffix(".model.json")
     collinearity_path = (args.collinearity_output
                          or args.output.with_suffix(".collinearity.json"))
@@ -1710,8 +1720,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
     payload["micro_verification_status"] = micro_report.get("status", "complete")
     payload["status"] = "partial" if warning_list else "complete"
     payload["warnings"] = warning_list
-    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
-                           encoding="utf-8")
+    write_json_report(args.output, payload)
     _print(f"Saved micro verification report to {micro_path}")
     _print(f"Saved {len(rows)} samples to {args.output}")
     _print(f"Saved each raw solver row to {raw_path}")

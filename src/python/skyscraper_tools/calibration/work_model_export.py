@@ -150,7 +150,7 @@ def make_compact_model(report, source_file=None, created_at=None):
     if len(set(counts.values())) == 1:
         result["calibration_puzzles_per_size"] = next(iter(counts.values()))
     elif counts:
-        # Unequal counts per size: {"5": 48000, ..., "9": 6000}.
+        # Unequal counts per size: {"5": 96000, ..., "9": 6000}.
         result["calibration_puzzles_per_size"] = counts
     if provenance.get("validation_fraction") is not None:
         result["calibration_validation_fraction"] = provenance["validation_fraction"]

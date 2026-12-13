@@ -61,8 +61,8 @@ Puzzles come from the **train split** of the binary puzzle databases in
 `s8.sqlite` and `s9.sqlite`. Sizes 5 and 6 joined in December 2026: tuning
 cut their searches to a few nodes, where per-solve costs that larger
 puzzles cannot pin down dominate.
-**48,000** puzzles of each of sizes 5 to 7, **12,000** of size 8 and
-**6000** of size 9 (`--puzzles-sizeN` per size, `--puzzles-per-size` for
+**6000** puzzles of size 9, doubled for every smaller size (**12,000**
+of size 8, **24,000** of size 7, **48,000** of size 6, **96,000** of size 5) (`--puzzles-sizeN` per size, `--puzzles-per-size` for
 every size at once) are drawn for the sizes in `--sizes` (default
 `5 6 7 8 9`) uniformly over the split's (square, mask)
 puzzles with `PuzzleDatabase.sample`, from a NumPy generator seeded with
@@ -71,9 +71,11 @@ instances are bounded by per-row budgets and excluded on timeout (below).
 A database too small for the request is an error; coverage is never
 silently reduced. The counts were 6000 for every size until December 2026,
 when the first calibration with sizes 5 and 6 scored a held-out R² of only
-0.56 on size 5: the small sizes cost a tenth of a size-9 puzzle each and
-size 8 about a third, so eight and two times the samples cost about as much
-measurement time per size as size 9.
+0.56 on size 5: the smaller sizes cost a fraction of a size-9 puzzle to
+measure, and their timings sit close to the per-solve overheads that only
+many rows pin down. The report is streamed to disk: `json.dumps`
+with `indent` joins every chunk of a multi-gigabyte report in memory, the
+likely reason one Kaggle run of that size died without output.
 
 The holdout is at **square level**: a seeded, size-stratified 25%
 (`--validation-fraction`) of the sampled squares, computed on the whole
