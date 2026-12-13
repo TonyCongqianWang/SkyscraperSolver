@@ -397,3 +397,23 @@ s5 −55%, s6 −41%, s7 −9%, s8 −17% and s9 −3% median SGM time, no timeo
 - Nearly every moved parameter stopped at the ±4-width edge of the grid. The
   second pass uses `--sweep-grid=-16,-8,-4,-2,-1,-0.5,0.5,1,2,4,8,16`, and
   `WEIGHT_CELL_CONSTR_RATIO_*` may now reach 0.95 (was 0.85).
+
+**Wave 2b.** A second pass with offsets up to ±16 widths, three seeds per
+mode (six for `math9`). Applied: `math7` seed 3271 without
+`MIN_ENTROPY_SCALE_QUAD_LE7` and `WEIGHT_TOTAL_SCALE_QUAD_LE7`, `math8` seed
+3282 and `math9` seed 3295, both without `SEL_PERIOD_SCALE_*`, `effective-depth`
+seed 3302 and `prune-method` seed 3311. Against the wave 2 defaults on val:
+s5 −3%, s6 −10%, s7 −14%, s8 −10% and s9 −4% PAR-4 SGM time, no timeouts.
+
+- The two le7 quadratic terms cut size-5 nodes by about half, but drive its
+  pruning threshold toward zero; the model prices that pruning at −2% work
+  while measured time rises 9%. Size 5 and 6 are outside the calibration
+  sample (Wave 1).
+- Raising `SEL_PERIOD_SCALE_S8` (2.4 to 6.2) or `SEL_PERIOD_SCALE_S9`
+  (2.2 to 2.7) makes rare train puzzles of about 1,000 nodes take 72,000
+  (s9) or 328,000 (s8). Together with the `SEL_CACHE_RESCORE_PERIOD_S9` tail
+  of wave 2, longer selection periods are the main heavy-tail risk.
+- Most moved parameters again stopped at the grid edge. The SPSA perturbation
+  widths are about 0.6% of a range, too fine for a coordinate sweep; the
+  next pass offers ±0.5 to ±256 widths (powers of two and their midpoints),
+  which spans every range.

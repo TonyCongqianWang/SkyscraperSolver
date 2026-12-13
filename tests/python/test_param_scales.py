@@ -53,6 +53,9 @@ class TransformTests(unittest.TestCase):
                 self.assertLessEqual(default, high)
                 self.assertEqual(from_unit(name, 0.0), kind(low))
                 self.assertEqual(from_unit(name, 1.0), kind(high))
+                # The solver rejects an int for a double (bounds like 1500).
+                self.assertIs(type(from_unit(name, -1.0)), kind)
+                self.assertIs(type(from_unit(name, 2.0)), kind)
                 self.assertEqual(to_unit(name, low), 0.0)
                 self.assertEqual(to_unit(name, high), 1.0)
                 u = to_unit(name, default)

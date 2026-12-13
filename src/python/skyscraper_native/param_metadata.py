@@ -100,7 +100,8 @@ def to_unit(param, value, scale=None):
 def from_unit(param, u, scale=None, rounded=True):
     """Tuning coordinate -> physical value; u is clipped to [0, 1].
 
-    Integer parameters are rounded unless rounded=False.
+    Integer parameters are rounded unless rounded=False; a double clipped to
+    a bound written as an integer in parameters.toml is still a float.
     """
     _, low, high, _, kind, _ = _row(param)
     u = min(1.0, max(0.0, u))
@@ -112,7 +113,9 @@ def from_unit(param, u, scale=None, rounded=True):
         value = min(high, max(low, low * math.exp(u * math.log(high / low))))
     else:
         value = low + u * (high - low)
-    return int(round(value)) if kind is int and rounded else value
+    if kind is int:
+        return int(round(value)) if rounded else value
+    return float(value)
 
 
 def offset_value(param, value, offset, scale=None, rounded=True):

@@ -11,7 +11,11 @@ from skyscraper_native.build import HERE, ROOT
 
 SCRATCH = ROOT / "scratch"
 LIBRARIES = Path(os.environ.get("SKY_TEST_LIBRARIES", HERE / "build"))
-CHANGE = {"PERIOD_COEF_SCALE_P00": 12000.0, "PERIOD_COEF_SCALE_P25": 12000.0}
+# A runtime change that alters the search on the size-9 interface fixture
+# and the size-7 runner puzzles whatever the tuned defaults: every value is
+# a bound of its range.
+CHANGE = {"NUM_SET_WARP_0_LE7": 0.95, "NUM_SET_WARP_0_S9": 0.95,
+          "WEIGHT_TOTAL_SCALE_S9": 1500.0}
 
 
 def native_environment():

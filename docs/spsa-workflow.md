@@ -144,15 +144,15 @@ are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 9.49e-05 / 6.71e-05 / 0.000526 | 3.55e-05 / 3.02e-05 / 0.00499 | 36 / 14 / 1,006 |
-| 6 | 0.00029 / 0.000169 / 0.00165 | 0.000132 / 8.77e-05 / 0.00425 | 196 / 65 / 1,871 |
-| 7 | 0.000604 / 0.000374 / 0.0028 | 0.000357 / 0.000232 / 0.00525 | 419 / 153 / 4,209 |
-| 8 | 0.00139 / 0.00094 / 0.0129 | 0.000949 / 0.000653 / 0.00748 | 752 / 318 / 6,747 |
-| 9 | 0.00345 / 0.0025 / 0.538 | 0.00395 / 0.00285 / 0.693 | 1,175 / 612 / 23,614 |
+| 5 | 9.82e-05 / 6.74e-05 / 0.00045 | 3.56e-05 / 2.88e-05 / 0.00721 | 29 / 12 / 912 |
+| 6 | 0.000275 / 0.000161 / 0.00115 | 0.000124 / 8.11e-05 / 0.00459 | 186 / 61 / 1,249 |
+| 7 | 0.000548 / 0.00034 / 0.00454 | 0.00031 / 0.000202 / 0.00443 | 406 / 132 / 3,226 |
+| 8 | 0.00129 / 0.000857 / 0.0261 | 0.000866 / 0.000583 / 0.0128 | 743 / 277 / 8,302 |
+| 9 | 0.00339 / 0.00243 / 0.165 | 0.00326 / 0.00234 / 0.109 | 1,178 / 546 / 39,388 |
 
-Measured with the wave-2 defaults and the five-seed Intel work model
-(intercept 0.01 ms). Predicted work is in Kaggle Intel seconds, about 0.9x
-(size 9) to 2.7x (size 5) the local elapsed p75; only ratios matter for the
+Measured with the wave-2b defaults and the five-seed Intel work model
+(intercept 0.01 ms). Predicted work is in Kaggle Intel seconds, about 1.0x
+(size 9) to 2.8x (size 5) the local elapsed p75; only ratios matter for the
 loss.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
