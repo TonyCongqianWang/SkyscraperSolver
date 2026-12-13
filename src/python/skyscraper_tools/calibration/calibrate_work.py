@@ -53,6 +53,10 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # Per-row thread-CPU budgets (seconds) of every solve; a row that runs out
 # reports TIMEOUT and its puzzle is excluded from the fit.
 DEFAULT_CPU_LIMITS = {5: 2.0, 6: 2.0, 7: 2.0, 8: 2.0, 9: 5.0}
+# Train-split puzzles sampled per size. Sizes 5-7 cost about a tenth of a
+# size-9 puzzle each and size 8 about a third, so the cheap sizes get eight
+# and two times the size-9 count for the same measurement cost per size.
+DEFAULT_PUZZLE_COUNTS = {5: 48000, 6: 48000, 7: 48000, 8: 12000, 9: 6000}
 DEFAULT_MAX_SOLUTIONS = 2
 # Native rows of puzzles whose counter runs needed at most this many nodes
 # get a discarded warm-up solve of the same row first (cold caches and
@@ -141,15 +145,19 @@ def _row_text(values):
 def sample_puzzles(databases, sizes, per_size, seed, split_name="train"):
     """A seeded uniform sample of per_size puzzles of each size from one split.
 
+    per_size is one count for every size or a {size: count} mapping.
+
     A puzzle is a (square, mask) of a database; several masks of one square
     may be drawn. Its "square_key" is what holdouts split on. Returns
     (puzzles, arrays) where arrays[size] = (clues, givens) holds the puzzles
     of that size in order and puzzle["index"] is the row within them.
     """
-    if per_size < 1:
+    counts = per_size if isinstance(per_size, dict) else dict.fromkeys(sizes, per_size)
+    if any(int(counts[size]) < 1 for size in sizes):
         raise ValueError("puzzles per size must be positive")
     puzzles, arrays = [], {}
     for size in sizes:
+        per_size = int(counts[size])
         db = databases[SIZE_GROUPS[size]]
         available = db.puzzle_count(split_name, size)
         if available < per_size:
@@ -349,7 +357,7 @@ def calibration_run_plan(args, sizes, timed_count):
         "journal_version": JOURNAL_VERSION,
         "seed": str(args.seed),
         "sizes": list(sizes),
-        "puzzles_per_size": args.puzzles_per_size,
+        "puzzles_per_size": {str(size): args.puzzle_counts[size] for size in sizes},
         "puzzles_per_pair": args.puzzles_per_pair,
         "perturbations": not args.no_perturb,
         "perturbation_c": args.perturb,
@@ -1234,8 +1242,14 @@ def build_parser():
                            "(default: puzzle_bank/tuning_data)")
     data.add_argument("--sizes", type=int, nargs="+", choices=DEFAULT_SIZES,
                       default=list(DEFAULT_SIZES), help="Puzzle sizes (default: 5 6 7 8 9)")
-    data.add_argument("--puzzles-per-size", type=int, default=6000,
-                      help="Train-split puzzles sampled per size (default 6000)")
+    data.add_argument("--puzzles-per-size", type=int, default=None,
+                      help="Train-split puzzles sampled of every size (default: "
+                           "the per-size counts below)")
+    for size, count in DEFAULT_PUZZLE_COUNTS.items():
+        data.add_argument(f"--puzzles-size{size}", dest=f"puzzles_size{size}",
+                          type=int, default=None,
+                          help=f"Train-split size-{size} puzzles (default "
+                               f"--puzzles-per-size, else {count})")
     data.add_argument("--validation-fraction", type=float, default=0.25,
                       help="Seeded square-level holdout per size (default 0.25)")
     data.add_argument("--seed", type=int, default=None,
@@ -1327,8 +1341,10 @@ def check_arguments(parser, args):
     if (not 1000 <= args.micro_repeats <= args.micro_max_repeats <= 4000000
             or args.micro_rounds < 3):
         parser.error("1000 <= micro-repeats <= micro-max-repeats <= 4000000 and micro-rounds >= 3 required")
-    if args.puzzles_per_size < 1 or args.native_repeats < 2 or args.puzzles_per_pair < 1:
-        parser.error("puzzles-per-size and puzzles-per-pair must be >= 1, native-repeats >= 2")
+    args.puzzle_counts = puzzle_counts(args)
+    if (min(args.puzzle_counts.values()) < 1 or args.native_repeats < 2
+            or args.puzzles_per_pair < 1):
+        parser.error("puzzle counts and puzzles-per-pair must be >= 1, native-repeats >= 2")
     if args.workers < 0:
         parser.error("--workers cannot be negative")
     if (not math.isfinite(args.ranking_noise_z) or args.ranking_noise_z < 0
@@ -1347,6 +1363,18 @@ def check_arguments(parser, args):
     if not 0 < args.validation_fraction < 1:
         parser.error("validation-fraction must be between zero and one")
     args.sizes = tuple(sorted(set(args.sizes)))
+
+
+def puzzle_counts(args):
+    """Per-size sample counts: --puzzles-sizeN, else --puzzles-per-size,
+    else DEFAULT_PUZZLE_COUNTS."""
+    counts = {}
+    for size, default in DEFAULT_PUZZLE_COUNTS.items():
+        value = getattr(args, f"puzzles_size{size}", None)
+        if value is None:
+            value = getattr(args, "puzzles_per_size", None)
+        counts[size] = int(default if value is None else value)
+    return counts
 
 
 def cpu_limits(args, model=None):
@@ -1385,7 +1413,7 @@ def main(argv=None):
     databases = open_databases(args.data_dir, sizes)
     try:
         identities = {group: database_identity(db) for group, db in databases.items()}
-        puzzles, arrays = sample_puzzles(databases, sizes, args.puzzles_per_size, args.seed)
+        puzzles, arrays = sample_puzzles(databases, sizes, args.puzzle_counts, args.seed)
     finally:
         close_databases(databases)
     counts = {size: sum(p["size"] == size for p in puzzles) for size in sizes}

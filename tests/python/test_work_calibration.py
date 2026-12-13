@@ -427,6 +427,17 @@ class BudgetDefaultTests(unittest.TestCase):
         calibration.check_arguments(parser, args)
         self.assertEqual(args.cpu_limits[8], 0.75)
 
+    def test_puzzle_counts_default_per_size_and_options_override_them(self):
+        parser = calibration.build_parser()
+        args = parser.parse_args([])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.puzzle_counts, calibration.DEFAULT_PUZZLE_COUNTS)
+        args = parser.parse_args(["--puzzles-per-size", "40", "--puzzles-size9", "7"])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.puzzle_counts, {5: 40, 6: 40, 7: 40, 8: 40, 9: 7})
+        with self.assertRaises(SystemExit):
+            calibration.check_arguments(parser, parser.parse_args(["--puzzles-size6", "0"]))
+
     def test_benchmark_uses_the_reference_model_budgets(self):
         import skyscraper_tools.calibration.benchmark_work_calibration as bench
 

@@ -61,13 +61,19 @@ Puzzles come from the **train split** of the binary puzzle databases in
 `s8.sqlite` and `s9.sqlite`. Sizes 5 and 6 joined in December 2026: tuning
 cut their searches to a few nodes, where per-solve costs that larger
 puzzles cannot pin down dominate.
-`--puzzles-per-size` (default **6000**) puzzles of each size in `--sizes`
-(default `5 6 7 8 9`) are drawn uniformly over the split's (square, mask)
+**48,000** puzzles of each of sizes 5 to 7, **12,000** of size 8 and
+**6000** of size 9 (`--puzzles-sizeN` per size, `--puzzles-per-size` for
+every size at once) are drawn for the sizes in `--sizes` (default
+`5 6 7 8 9`) uniformly over the split's (square, mask)
 puzzles with `PuzzleDatabase.sample`, from a NumPy generator seeded with
 `[seed, size, 72]`. The data is **not filtered** by difficulty: hard
 instances are bounded by per-row budgets and excluded on timeout (below).
 A database too small for the request is an error; coverage is never
-silently reduced.
+silently reduced. The counts were 6000 for every size until December 2026,
+when the first calibration with sizes 5 and 6 scored a held-out R² of only
+0.56 on size 5: the small sizes cost a tenth of a size-9 puzzle each and
+size 8 about a third, so eight and two times the samples cost about as much
+measurement time per size as size 9.
 
 The holdout is at **square level**: a seeded, size-stratified 25%
 (`--validation-fraction`) of the sampled squares, computed on the whole
@@ -209,7 +215,8 @@ Rough wall times on a 4-core machine (serial defaults, measured on 150-400
 puzzle samples of the published databases and extrapolated): about 13 ms
 per size-7 puzzle, 35 ms per size-8 puzzle and 110-170 ms per size-9
 puzzle, so 15-20 minutes of measurement for 6000 puzzles per size, most
-of it on size 9. No single row dominates: on the format 3 databases the
+of it on size 9 (wall times from before the December 2026 restructure and
+per-size counts). No single row dominates: on the format 3 databases the
 slowest default-parameter size-9 solve takes about 0.25 s, far below the
 5 s budget. The pure-Python fit of 36,000 rows adds about 5 minutes and the
 controlled microbenchmark about a minute (more if adaptive retries kick
@@ -336,7 +343,8 @@ provenance: seed, database identities, `build_info` of every variant,
 `max_solutions`, budgets, run plan and configurations. The compact model
 contains the deployable pooled per-counter coefficients, intercept, holdout
 scores and hyperparameters, and the training provenance needed to rebuild
-the sample: `calibration_seed`, `calibration_puzzles_per_size`,
+the sample: `calibration_seed`, `calibration_puzzles_per_size` (one count,
+or a `{"size": count}` mapping when the sizes differ),
 `calibration_validation_fraction`, `calibration_sizes`,
 `calibration_puzzles_per_pair`, the perturbation settings,
 `puzzle_databases`, `max_solutions`, `build_info`, `runtime_measure` and
