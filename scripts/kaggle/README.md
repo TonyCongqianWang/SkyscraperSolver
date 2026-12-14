@@ -15,7 +15,7 @@ also needs the `kaggle` package.
 
 | Script | Purpose |
 | --- | --- |
-| `make_notebook.py [--intel] [--kernel OWNER/SLUG] [--repo-url URL] OUT COMMIT LABEL CMD...` | Write a push directory that checks out `COMMIT` and runs the commands within an 11.5 h budget. `--intel` stops on a non-Intel CPU. |
+| `make_notebook.py [--intel] [--kernel OWNER/SLUG] [--repo-url URL] OUT COMMIT LABEL CMD...` | Write a push directory that checks out `COMMIT` and runs the commands within an 11.5 h budget. Each command runs as `bash -c CMD` under `timeout`, so it may set variables (`VAR=value python3 ...`) or chain steps with `&&`. `--intel` stops on a non-Intel CPU. |
 | `status.py [--kernel OWNER/SLUG] VERSION... [--fetch DIR]` | Print each version's state. With `--fetch`, download its logs, summaries, winners and calibration files into `DIR/v<version>/`. |
 | `sweep_report.py DIR/v<version>` | Val gains per seed (any PAR-k penalty), plus every parameter a sweep moved. |
 | `edge_report.py [--perturb F] GRID_MAX DIR/v<version>...` | Flag moves that chose the largest grid offset (`EDGE`) or landed on a bound or constraint (`BOUND`). Grid widths use each sweep's recorded `--perturb` unless `--perturb` is given. |
@@ -54,7 +54,10 @@ Push a directory with `kaggle kernels push -p OUT`.
   command only (the paths are Kaggle's working directory), the shim
   provides `tomllib`:
   `pip install -q tomli && mkdir -p /kaggle/working/shim && echo 'from tomli import *' > /kaggle/working/shim/tomllib.py`,
-  then prefix the command with `PYTHONPATH=/kaggle/working/shim:src/python`.
+  then prefix the command with `PYTHONPATH=/kaggle/working/shim:src/python`
+  (each command runs through `bash -c`, so the prefix applies to it), for
+  example `'PYTHONPATH=/kaggle/working/shim:src/python python3 -m
+  skyscraper_tools.tuning.sweep_tune ...'` as one `CMD` argument.
 - Never time `benchmarkSet9_minimal20`: it is an easy verification set.
 - Fit nothing across sweep winners by least squares. Averaging thresholds
   between runs can switch a method off entirely.

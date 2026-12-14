@@ -1,7 +1,9 @@
 """Write a Kaggle push directory for a notebook (--kernel OWNER/SLUG, or the
 KAGGLE_KERNEL environment variable) that clones the repository, checks out
 COMMIT and runs COMMANDS in order within an 11.5 h budget, prefixing every
-output line with the elapsed time. --intel stops the run unless the machine
+output line with the elapsed time. Each command runs as `bash -c CMD` under
+`timeout`, so it may start with variable assignments (`VAR=value python3
+...`) or chain steps with `&&`. --intel stops the run unless the machine
 has an Intel CPU (calibrations). --repo-url (or SKYSCRAPER_REPO_URL) selects
 the repository to clone, for example a fork.
 
@@ -16,7 +18,7 @@ from pathlib import Path
 
 DEFAULT_REPO_URL = "https://github.com/TonyCongqianWang/SkyscraperSolver.git"
 
-SETUP = r'''import os, subprocess, sys, time
+SETUP = r'''import os, shlex, subprocess, sys, time
 T0 = time.time()
 
 def sh(cmd):
@@ -58,7 +60,9 @@ for cmd in COMMANDS:
         continue
     print('=== RUN', f'{{time.time() - T0:.1f}}s', cmd, flush=True)
     try:
-        sh(f'timeout {{int(left)}} {{cmd}}')
+        # Through a shell, so a command may set variables (VAR=... python3 ...)
+        # or chain steps; timeout alone would take VAR=... for the program.
+        sh(f'timeout {{int(left)}} bash -c {{shlex.quote(cmd)}}')
         print('=== OK', f'{{time.time() - T0:.1f}}s', cmd, flush=True)
     except subprocess.CalledProcessError as error:
         print('FAILED', error.returncode, cmd, flush=True)

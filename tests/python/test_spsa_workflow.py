@@ -417,6 +417,32 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(len(set(paths)), 4)
         self.assertEqual(sum(path.endswith('.json') for path in paths), 2)
 
+    def test_kaggle_notebook_runs_commands_through_a_shell(self):
+        # The README's Kaggle shim prefixes commands with PYTHONPATH=...; a
+        # bare `timeout N VAR=... prog` would exit 127.
+        spec = importlib.util.spec_from_file_location(
+            'make_notebook_test', ROOT / 'scripts' / 'kaggle' / 'make_notebook.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        commands = ['GREETING=hi sh -c \'echo "$GREETING there"\'',
+                    'echo one && echo two', 'exit 3']
+        module.main(['--kernel', 'owner/test-kernel', str(self.directory), 'abc123',
+                     'label', *commands])
+        notebook = json.loads((self.directory / 'test-kernel.ipynb').read_text())
+        setup, _, run = (''.join(cell['source']) for cell in notebook['cells'])
+        # The setup cell without its clone and chdir (sh and imports only).
+        namespace = {}
+        exec('\n'.join(line for line in setup.splitlines()
+                       if not line.startswith(('sh(', 'os.chdir('))), namespace)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            exec(run, namespace)
+        lines = [line.split('] ', 1)[-1] for line in output.getvalue().splitlines()]
+        self.assertIn('hi there', lines)
+        self.assertLess(lines.index('one'), lines.index('two'))
+        self.assertEqual(sum(line.startswith('=== OK') for line in lines), 2)
+        self.assertIn('FAILED 3 exit 3', lines)
+
 
 if __name__ == '__main__':
     unittest.main()
