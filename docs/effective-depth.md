@@ -109,7 +109,7 @@ For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`
 (coordinate 1/64). The `.25`, `.50`, and `1` parameters retain their names and
 values. Apply this mapping simultaneously, so a former root value is not moved
-twice. All 16 schedules have these five knots. The former root
+twice. All 18 schedules have these five knots. The former root
 parameters are now ordinary zero-knot ordinates; the root-specific routine and
 metadata names are removed. The migration preserves the remaining parameter
 count, and every knot remains available in the existing joint tuning mode. The ordinate values are

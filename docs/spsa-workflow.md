@@ -621,18 +621,22 @@ three operation-specific factors:
   including their line-entropy term (`SEL_LINE_ENTROPY_WEIGHT_*`).
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 
-These factors default to 1, have bounds 0–32 (0–16 before the December 2026
-sweeps reached 16), and belong to the corresponding
-math tuning group, including math7. A larger factor allows more reuse. The
+These factors were seeded at 1; the tuned defaults differ per size (see
+`config/parameters.toml`). They, and `SEL_PERIOD_SCALE_*`, have bounds 0–128
+(raised from 0–16, which the December 2026 sweeps reached), and belong to the
+corresponding math tuning group, including math7. A larger factor allows more reuse. The
 existing shared `SEL_PERIOD_COEF_SQRT` and `SEL_PERIOD_COEF_INV` determine the
 progress-dependent base period. Each operation uses that period multiplied by
 its size's overall scale and its own factor (integer entropy units). Each has
 its own last-refresh entropy stamp. Zero is eager maintenance on each eligible
 cache access. Initial cache construction still populates all scores/orders.
 
-Transitions with equal scores are ordered by the entropy left in their row
-and column, least first; a rescore refreshes that sum with the score. The
-lookahead records nothing for branching: its probes only prune. Sorting retains an independent schedule even after score updates.
+There is no tie-break: the sort is stable, so transitions with equal scores
+keep their current order. The entropy left in a transition's row and column
+enters the score itself, as an additive term weighted by
+`SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
+recomputes. The lookahead records nothing for branching: its probes only
+prune. Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.
 
