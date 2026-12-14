@@ -75,8 +75,10 @@ static int	dp_step(t_solver_state *puzzle, int b)
 
 /*
 ** Lookahead on the values where it is due (see due_values), with the period
-** of LA_PERIOD_COEF_SCALE and LA_PERIOD_COEF_UNSET. The probes' own
-** prunings do not count towards the next run: the clocks restart after it.
+** of LA_PERIOD_COEF_SCALE and LA_PERIOD_COEF_UNSET. The clocks restart
+** before the run, so its own prunings count towards the next one: unlike
+** propagation on an unchanged line, probing the same values again after a
+** productive run can prune more. A run that pruned nothing is not due again.
 */
 static int	lookahead_step(t_solver_state *puzzle, int b)
 {
@@ -97,9 +99,8 @@ static int	lookahead_step(t_solver_state *puzzle, int b)
 				t->la_period_coef_scale[b], t->la_period_coef_unset[b]));
 	if (values == 0)
 		return (0);
+	mark_values(node, values);
 	run_pruning_routine(puzzle, &cfg, PRUNE_D1, values);
-	if (!node->domain.is_invalid)
-		mark_values(node, values);
 	return (1);
 }
 
