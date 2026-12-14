@@ -229,17 +229,22 @@ def project_theta(theta, movable=None):
 
     movable is a set of indices. Only the constrained coordinates are
     converted and projected; every other coordinate is returned unchanged.
+    A movable coordinate whose physical value moved is converted back; one
+    outside [0, 1] whose clipped value already holds is clipped; the others
+    are returned bit-identical, without a round trip through to_unit.
     """
     index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
     names = {name for row in PARAM_CONSTRAINTS for name in row[:2] if name in index}
     values = {name: from_unit(name, theta[index[name]], rounded=False) for name in names}
     start = dict(values)
-    allowed = None if movable is None else {
+    allowed = names if movable is None else {
         name for name in names if index[name] in movable}
     projected = list(theta)
     for name, value in project_onto_constraints(values, allowed).items():
         if value != start[name]:
             projected[index[name]] = to_unit(name, value)
+        elif name in allowed:
+            projected[index[name]] = min(1.0, max(0.0, projected[index[name]]))
     return projected
 
 

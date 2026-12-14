@@ -141,6 +141,23 @@ class ReportingTests(unittest.TestCase):
         self.assertAlmostEqual(tuning.get_physical_params(only_low)[low], 0.55)
         self.assertEqual(tuning.project_constraints(theta, set()), theta)
 
+    def test_projection_clips_out_of_range_constrained_coordinates(self):
+        """Out-of-range constrained coordinates whose clipped values already
+        hold come back clipped; every other coordinate stays bit-identical."""
+        from skyscraper_native.param_metadata import PARAM_METADATA
+        index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+        low, high = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50', 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        i, j = index[low], index[high]
+        theta = tuning.get_default_theta()
+        theta[i], theta[j] = -0.25, 1.5
+        for movable, clipped in ((None, {i: 0.0, j: 1.0}), ({i}, {i: 0.0}),
+                                 ({i, j}, {i: 0.0, j: 1.0}), (set(), {})):
+            with self.subTest(movable=movable):
+                projected = tuning.project_constraints(theta, movable)
+                for k, (before, after) in enumerate(zip(theta, projected)):
+                    self.assertEqual(after.hex(), float(clipped.get(k, before)).hex(),
+                                     PARAM_METADATA[k][0])
+
     def test_projection_keeps_full_warp_gaps(self):
         """Five pairwise passes left gaps of about .0194 instead of .02."""
         from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
