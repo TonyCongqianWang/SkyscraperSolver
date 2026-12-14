@@ -37,7 +37,8 @@ TIME_WEIGHTS = SWEEP_TIME_WEIGHTS
 PANEL_SIZES = {7: 16384, 8: 8192, 9: 4096}
 
 
-SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', *STRATEGY_PARAM_GROUPS)
+SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', 'd3-lookahead',
+               *STRATEGY_PARAM_GROUPS)
 
 
 def mode_names(mode):
