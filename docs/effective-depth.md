@@ -31,7 +31,10 @@ categories remain `<=7`, `8`, `9`. Both initialize to identity in every category
 The shared coefficients initialize to `(.5, .1, -.1, 0, 0, 0)` in the order above.
 The warps are strictly increasing: their ordinates lie in `[.02, .98]` and
 registry constraints keep each at least `.02` above the previous one, in
-SPSA, sweeps and run aggregation alike. Alpha is clamped to `[0, 1]`, so
+SPSA, sweeps and run aggregation alike: SPSA and run aggregation project onto
+the bounds and every constraint at once
+(`param_metadata.project_onto_constraints`), a sweep limits each candidate's
+interval by its partners. Alpha is clamped to `[0, 1]`, so
 effective depth stays a blend between the warped depth and the warped
 number of set cells. Unordered warps let effective depth fall as the search
 went deeper, which sent the schedules back towards their root values.
