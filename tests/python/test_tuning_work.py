@@ -345,6 +345,47 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
             measure.parse_args(["--quantile", "1"])
 
+    def test_shift_measurement_labels_the_measured_solution_limit(self):
+        """The printed table entries name --max-solutions, not the default."""
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+        from skyscraper_tools.tuning import measure_objective_shifts as measure
+        limits = []
+
+        class FakeEvaluator:
+            build_info = {"variant": "fake"}
+
+            def __init__(self, objective, max_solutions, **options):
+                limits.append(max_solutions)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def evaluate(self, batch):
+                values = np.arange(1.0, 5.0)
+                return SimpleNamespace(timeouts=0, seconds=values / 1000, nodes=values * 10)
+
+        @contextmanager
+        def fake_database(path):
+            yield SimpleNamespace(group=path.stem, sample=lambda *args: None,
+                                  materialize=lambda refs: None)
+
+        with patch.object(measure, "TuningEvaluator", FakeEvaluator), \
+                patch.object(measure, "open_database", fake_database), \
+                patch.object(measure, "database_identity", lambda db: {}), \
+                patch("sys.stdout", io.StringIO()) as stdout, patch("sys.stderr", io.StringIO()):
+            self.assertEqual(measure.main(["--max-solutions", "0"]), 0)
+        self.assertEqual(limits, [0, 0])
+        output = stdout.getvalue()
+        self.assertIn("# SGM_SHIFTS, -s 0 entries", output)
+        self.assertIn("# REFERENCES, -s 0 entries", output)
+        self.assertIn("    (9, 0): {", output)
+        self.assertNotIn("-s 2", output)
+        self.assertNotIn(", 2): {", output)
+
     def test_training_seed_differs_from_the_validation_seed(self):
         for parse, argv in ((spsa_tune.parse_args, ["--size", "8"]),
                             (sweep_tune.parse_args, ["--mode", "math8"])):
