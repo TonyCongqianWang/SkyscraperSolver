@@ -41,7 +41,7 @@ def spsa_args(**overrides):
     values = dict(size=7, tune_mode='math', seed=5, log=None, batch_size=12, iterations=1,
                   alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01, beta=0.9, grad_clip=2.5,
                   mom_clip=1.5, directions=2, objective=WORK, max_solutions=2,
-                  comparison_count=2000)
+                  comparison_count=2000, compare_train=True)
     values.update(overrides)
     return argparse.Namespace(**values)
 
@@ -123,7 +123,7 @@ class TuningInterfaceTests(unittest.TestCase):
         argv = ['--size', '7', '--tune-mode', 'math', '--iterations', '1', '--batch-size', '20',
                 '--directions', '2', '--max-workers', '1', '--data-dir', str(self.data),
                 '--seed', '17', '--comparison-count', '26', '--log', str(log),
-                '--report-work-prediction']
+                '--report-work-prediction', '--compare-train']
         with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
              redirect_stdout(io.StringIO()):
             tuning.main(argv)
@@ -255,9 +255,15 @@ class TuningInterfaceTests(unittest.TestCase):
         val = json.loads(Path(paths['val']).read_text())
         self.assertEqual([r['dataset']['refs']['count'] for r in train], [3])
         self.assertEqual(train[0]['dataset']['split'], 'train')
-        self.assertEqual({r['size']: r['dataset']['refs']['count'] for r in val}, {5: 1, 6: 5, 7: 20})
+        self.assertEqual({r['size']: r['dataset']['refs']['count'] for r in val}, {5: 4, 6: 7, 7: 15})
         self.assertTrue((self.folder / 'run_val.log').is_file())
         self.assertTrue(Path(paths['val']).name.startswith('run_val_instances'))
+        # Without training refs (no --compare-train) only val is compared.
+        args.log = str(self.folder / 'val_only.log')
+        with redirect_stdout(io.StringIO()):
+            paths = tuning.run_post_tuning_comparison(args, db, database_identity(db), {},
+                                                      {PARAMETER: 3000.0})
+        self.assertEqual(set(paths), {'val'})
 
     def test_comparison_cli_on_a_database(self):
         winners = self.folder / 'winners.txt'
@@ -281,7 +287,8 @@ class TuningInterfaceTests(unittest.TestCase):
         first = tuning.sample_training_panel(db, 26, random.Random(7))
         again = tuning.sample_training_panel(db, 26, random.Random(7))
         other = tuning.sample_training_panel(db, 26, random.Random(8))
-        self.assertEqual({s: len(b) for s, b in first.items()}, {5: 1, 6: 5, 7: 20})
+        # Sizes in the 1:2:4 ratio of their loss weights (largest remainder).
+        self.assertEqual({s: len(b) for s, b in first.items()}, {5: 4, 6: 7, 7: 15})
         self.assertEqual(refs_identity({s: b.refs for s, b in first.items()}),
                          refs_identity({s: b.refs for s, b in again.items()}))
         self.assertNotEqual(refs_identity({s: b.refs for s, b in first.items()}),

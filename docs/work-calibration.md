@@ -57,15 +57,25 @@ load.
 ### Data
 
 Puzzles come from the **train split** of the binary puzzle databases in
-`puzzle_bank/tuning_data/` (`--data-dir`): `le7.sqlite` for size 7,
-`s8.sqlite` and `s9.sqlite`. Sizes 5 and 6 of `le7` are not used, as before.
-`--puzzles-per-size` (default **6000**) puzzles of each size in `--sizes`
-(default `7 8 9`) are drawn uniformly over the split's (square, mask)
+`puzzle_bank/tuning_data/` (`--data-dir`): `le7.sqlite` for sizes 5 to 7,
+`s8.sqlite` and `s9.sqlite`. Sizes 5 and 6 joined in December 2026: tuning
+cut their searches to a few nodes, where per-solve costs that larger
+puzzles cannot pin down dominate.
+**6000** puzzles of size 9, doubled for every smaller size (**12,000**
+of size 8, **24,000** of size 7, **48,000** of size 6, **96,000** of size 5) (`--puzzles-sizeN` per size, `--puzzles-per-size` for
+every size at once) are drawn for the sizes in `--sizes` (default
+`5 6 7 8 9`) uniformly over the split's (square, mask)
 puzzles with `PuzzleDatabase.sample`, from a NumPy generator seeded with
 `[seed, size, 72]`. The data is **not filtered** by difficulty: hard
 instances are bounded by per-row budgets and excluded on timeout (below).
 A database too small for the request is an error; coverage is never
-silently reduced.
+silently reduced. The counts were 6000 for every size until December 2026,
+when the first calibration with sizes 5 and 6 scored a held-out R² of only
+0.56 on size 5: the smaller sizes cost a fraction of a size-9 puzzle to
+measure, and their timings sit close to the per-solve overheads that only
+many rows pin down. The report is streamed to disk: `json.dumps`
+with `indent` would join every chunk of the multi-gigabyte report in
+memory.
 
 The holdout is at **square level**: a seeded, size-stratified 25%
 (`--validation-fraction`) of the sampled squares, computed on the whole
@@ -166,8 +176,8 @@ are gone.
 ### Budgets and timeouts
 
 Every solve has a per-row **thread-CPU** budget, `cpu_seconds` of the
-interface: `--cpu-seconds-size7` 2 s, `--cpu-seconds-size8` 2 s and
-`--cpu-seconds-size9` 5 s by default (the old `--cpu-timeout-sizeN` names
+interface: 2 s for sizes 5 to 8 (`--cpu-seconds-size5` .. `--cpu-seconds-size8`)
+and 5 s for size 9 (`--cpu-seconds-size9`) by default (the old `--cpu-timeout-sizeN` names
 still work). Budgets are checked at main-node checkpoints, so a row can
 overshoot by one main node. A row that runs out reports `TIMEOUT`. A
 puzzle with a TIMEOUT in **any** of its runs, counter or native, in any
@@ -207,7 +217,8 @@ Rough wall times on a 4-core machine (serial defaults, measured on 150-400
 puzzle samples of the published databases and extrapolated): about 13 ms
 per size-7 puzzle, 35 ms per size-8 puzzle and 110-170 ms per size-9
 puzzle, so 15-20 minutes of measurement for 6000 puzzles per size, most
-of it on size 9. No single row dominates: on the format 3 databases the
+of it on size 9 (wall times from before the December 2026 restructure and
+per-size counts). No single row dominates: on the format 3 databases the
 slowest default-parameter size-9 solve takes about 0.25 s, far below the
 5 s budget. The pure-Python fit of 36,000 rows adds about 5 minutes and the
 controlled microbenchmark about a minute (more if adaptive retries kick
@@ -256,6 +267,17 @@ starts over; never use it to recover an interrupted run.
 Work features with near-duplicate counter patterns are merged before
 regression. Nonnegative RMS-scaled ridge regression with optional
 within-puzzle contrast weighting fits the merged feature coefficients.
+Since December 2026 the fit minimizes **relative** error
+(`--fit-weighting relative`, the default): each row's squared error is
+weighted by 1/runtime² (runtime floored at 1 µs) and each puzzle's centered
+errors by 1/mean runtime², normalized to a mean row weight of 1. The tuning
+objective is a geometric mean per size, so relative error is what it needs.
+On the first 48k-per-size calibrations, the absolute-error fit
+(`--fit-weighting absolute`, used before) followed the longest solves: it
+misranked 2.4-2.8% of the clearly separated configuration pairs of sizes 7
+to 9 and had a held-out R² of 0.58 on size 5. The relative fit misranked
+0.1-0.3% and reached 0.91 on size 5, at the price of a lower absolute R²
+on sizes 7 to 9 (0.97-0.98 instead of 0.995-0.997).
 The target runtimes are converted from seconds to **milliseconds inside
 the numerical optimizer**, improving the scale of its absolute convergence
 threshold. The resulting intercept, per-count coefficients, predictions
@@ -288,10 +310,12 @@ ranking and prediction drift only if every split is resolved.
 
 The controlled microbenchmark covers the previously merged groups plus
 additional genuine operations including `lookahead_scan`, `resume_scan`,
-`rescore_scan`, `base_score`, `rel_entropy_value`, and representative
-node/solution copies, score blending, provisional rollback, successful
+`base_score`, `rel_entropy_value`, and representative
+node/solution copies, provisional rollback, successful
 domain invalidation, and line scoring. Missing or unidentifiable counters remain visible in
 the 48-counter coverage report instead of being silently assumed timed.
+`lookahead_blend` and `rescore_scan` counted the removed lookahead branching
+scores; they keep their slots in schema v1 but are never incremented.
 The `counter_diagnostics` reason distinguishes `not_benchmarked`,
 `insufficient_timing_evidence`, and `unstable`. These are diagnostic
 states, not calibration-fatal errors.
@@ -334,7 +358,8 @@ provenance: seed, database identities, `build_info` of every variant,
 `max_solutions`, budgets, run plan and configurations. The compact model
 contains the deployable pooled per-counter coefficients, intercept, holdout
 scores and hyperparameters, and the training provenance needed to rebuild
-the sample: `calibration_seed`, `calibration_puzzles_per_size`,
+the sample: `calibration_seed`, `calibration_puzzles_per_size` (one count,
+or a `{"size": count}` mapping when the sizes differ),
 `calibration_validation_fraction`, `calibration_sizes`,
 `calibration_puzzles_per_pair`, the perturbation settings,
 `puzzle_databases`, `max_solutions`, `build_info`, `runtime_measure` and
@@ -386,7 +411,7 @@ is pooled; size-specific fits are diagnostics.
 
 **Scope:** calibration is trained on `max_solutions=2` searches (a
 solution plus the uniqueness proof) of unfiltered train-split puzzles of
-sizes 7, 8 and 9 that finish within the budgets. Other modes, such as full
+sizes 5 to 9 (7 to 9 before December 2026) that finish within the budgets. Other modes, such as full
 enumeration, are out of distribution until separately calibrated with
 `--max-solutions`. The committed model below predates this and was fitted
 on size-7 enumeration and size-8/9 first-solution CLI runs; refitting it on
@@ -431,49 +456,35 @@ than one candidate. Pending singles are drained before a dirty line is
 checked, so these are exactly the unplaced cells; placed and unplaced cells
 take the same path.
 
-The deployed model was recalibrated after the single-read clue check and the
-line-support kernel speedups (commit `5329d68`). It is the mean of four Kaggle
-calibrations with the earlier model's seeds and `--perturb 0.06`. One of the
-four sessions ran on a machine about 1.6× faster than the other three; its
-coefficients were scaled onto the common machine (factor in
-`machine_scale_factors`) before averaging, since only the ratios between
-costs matter for tuning but a plain mean would mix two time scales. On the
-four held-out splits the averaged model scores R² 0.993, MAE 5.5 ms, ranking
-accuracy 0.969 and clear-ranking accuracy 0.986; the previous model scored
-0.983, 11.0 ms, 0.967 and 0.985 on the same rows.
+The deployed model is the mean of five Kaggle calibrations (seeds 7331 to
+7335, commit `7c0277a`, `--perturb 0.06`, relative-error fit, 96,000 /
+48,000 / 24,000 / 12,000 / 6,000 puzzles of sizes 5 to 9), all on Intel Xeon
+@ 2.20GHz machines. Each seed's machine factor, the median actual/predicted
+ratio of the other four seeds' mean model on its held-out rows, was 0.94 to
+1.07, inside the seed-to-seed fit spread, so no seed was rescaled
+(`machine_scale_factors` are all 1). `seconds_per_count` and
+`intercept_seconds` are the plain means; `merged_group_coefficients`,
+`held_out_score_by_size` and `calibration_seed` are the first seed's fit
+metadata (`allocation_note`). The averaging script
+(`scratch/kaggle_wave/average_models.py`) and the per-seed runs are not in
+the repository.
 
-How this model was put together, as far as the repository records it:
+On the five held-out splits pooled (each may share puzzles with other seeds'
+training splits), against the previous, absolute-error model:
 
-- **Machine scaling.** The factor in `machine_scale_factors` (1.603 for
-  `kaggle_v1032`, 1.0 for the others) puts the faster session on the time
-  scale of the other three: its coefficients were multiplied by it before
-  the mean, and its held-out runtimes were scaled the same way for the
-  scores above. `allocation_note` says the factor is the median
-  actual/predicted ratio of the other seeds' models on `kaggle_v1032`'s
-  held-out rows. On a faster machine that ratio, read literally, is below 1
-  (about 1/1.6), so the stored factor is its inverse; the script that
-  computed it is not in the repository to confirm the exact definition.
-  The four source runs (`kaggle_v1031` to `kaggle_v1034`) and the scaling
-  and averaging step are not in the repository either, so the model cannot
-  be rebuilt from the repository alone. The previous model had the same
-  gap.
-- **`coefficient_allocation_method`.** This label is set by hand for an
-  averaged model; no script in the repository writes either value. The
-  previous model (`e3790e5`) averaged seed models that had each been
-  re-allocated with `work_calibration_refresh.py`, because the `accc6dc`
-  runs could not split `dp_candidate_check+propagate_dp_update`
-  (`mean_of_refreshed_seed_models`). That commit added the forward-pass
-  affine microbenchmark, which the `5329d68` runs already include, so the
-  seeds' own allocations were averaged without a refresh
-  (`mean_of_seed_models`). This reading follows from the two commits and
-  the two `allocation_note`s; it is not stated anywhere.
-- **`hyperparameters.ridge_alpha`.** Each seed's calibration picks its own
-  `ridge_alpha` and `contrast_weight` on an inner holdout
-  (`choose_regularization` in `calibrate_work.py`, ridge grid 0, 1e-6,
-  1e-4, 1e-2). A mean of four seed models has no single value, and the
-  repository does not record which seeds chose what or why 0.0 (against
-  1e-4 before) was written here. Nothing reads this field: it is metadata
-  only and does not affect predictions.
+| Size | R² | Median relative error | Clear-ranking accuracy |
+|---|---:|---:|---:|
+| 5 | 0.72 (was −0.17) | 0.07 (0.43) | 0.966 (0.962) |
+| 6 | 0.95 (0.78) | 0.08 (0.40) | 0.994 (0.993) |
+| 7 | 0.985 (0.988) | 0.06 (0.20) | 0.997 (0.992) |
+| 8 | 0.986 (0.990) | 0.04 (0.08) | 0.998 (0.992) |
+| 9 | 0.988 (0.988) | 0.04 (0.06) | 0.995 (0.987) |
+
+Only 1.4% of size-5 and 12% of size-6 pairs are clear of timing noise, so
+their clear-ranking accuracy rests on few pairs. The previous model
+over-predicted size 5 by about 1.5x relative to size 9; the new one is
+within ±5% across sizes, which matters because the loss compares sizes
+through their own shifts and references.
 
 ## Recalibration required after adding work counters
 

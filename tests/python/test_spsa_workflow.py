@@ -312,13 +312,23 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):
             comparison.load_winners(bad)
 
+    def test_winners_file_accepts_assignments_and_rejects_empty_files(self):
+        path = self.directory / 'assign.txt'
+        path.write_text('# selected\nWEIGHT_TOTAL_SCALE_S8 = 1234.5\n')
+        self.assertEqual(comparison.load_winners(path), {'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+        empty = self.directory / 'empty.txt'
+        empty.write_text('# nothing selected\n')
+        with self.assertRaisesRegex(ValueError, 'no parameters'):
+            comparison.load_winners(empty)
+
     def test_comparison_cli_needs_a_database_or_size(self):
         with redirect_stdout(io.StringIO()), patch('sys.stderr', io.StringIO()), \
                 self.assertRaises(SystemExit):
             comparison.parse_args([])
         args = comparison.parse_args(['--size', '6', '--data-dir', str(self.directory)])
         self.assertEqual(args.database, self.directory / 'le7.sqlite')
-        self.assertEqual((args.split, args.max_solutions, args.seed), ('val', 2, 0))
+        self.assertEqual((args.split, args.max_solutions, args.seed, args.count),
+                         ('val', 2, 271828, 10000))
         args = comparison.parse_args(['--database', 'x.sqlite', '--split', 'benchmark',
                                       '--max-solutions', '0'])
         self.assertEqual((args.database, args.size, args.split, args.max_solutions),

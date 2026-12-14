@@ -135,6 +135,13 @@ class CompactExportTests(unittest.TestCase):
         self.assertEqual(model["calibration_cpu_seconds_by_size"], {"7": 0.5, "9": 2.0})
         self.assertEqual(model["calibration_native_repeats"], 3)
 
+    def test_unequal_puzzle_counts_are_recorded_per_size(self):
+        self.assertEqual(make_compact_model(sample_report())["calibration_puzzles_per_size"], 3)
+        report = sample_report()
+        report["provenance"]["puzzles_per_size"] = {"7": 8, "8": 2, "9": 1}
+        self.assertEqual(make_compact_model(report)["calibration_puzzles_per_size"],
+                         {"7": 8, "8": 2, "9": 1})
+
     def test_evaluated_allocation_uses_its_own_score(self):
         report = sample_report()
         report["pooled_unmerging"]["held_out_validation"] = {

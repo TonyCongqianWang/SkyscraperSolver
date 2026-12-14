@@ -56,7 +56,10 @@ def reconstruct_calibration(model, databases, seed=None, per_size=None, fraction
         raise ValueError("model lacks interface calibration metadata: " + ", ".join(missing))
     check_databases(model, databases)
     seed = int(model["calibration_seed"]) if seed is None else int(seed)
-    per_size = int(model["calibration_puzzles_per_size"]) if per_size is None else per_size
+    if per_size is None:
+        recorded = model["calibration_puzzles_per_size"]
+        per_size = ({int(size): int(n) for size, n in recorded.items()}
+                    if isinstance(recorded, dict) else int(recorded))
     fraction = (float(model["calibration_validation_fraction"])
                 if fraction is None else float(fraction))
     if not 0 < fraction < 1:

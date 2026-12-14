@@ -1,6 +1,7 @@
 import unittest
 
-from skyscraper_tools.calibration.benchmark_work_calibration import resolve_seed, training_overlap
+from skyscraper_tools.calibration.benchmark_work_calibration import (
+    reconstruct_calibration, resolve_seed, training_overlap)
 from unittest.mock import patch
 
 
@@ -67,6 +68,16 @@ class BenchmarkSeedTests(unittest.TestCase):
             overlap, independent = training_overlap({"calibration_seed": "1"}, [], {})
         self.assertEqual(overlap["status"], "unknown")
         self.assertIsNone(independent)
+
+    def test_reconstruction_uses_per_size_puzzle_counts(self):
+        model = {"calibration_seed": "5", "calibration_validation_fraction": .25,
+                 "calibration_puzzles_per_size": {"7": 8, "9": 1},
+                 "calibration_sizes": [7, 9], "puzzle_databases": {}}
+        module = "skyscraper_tools.calibration.benchmark_work_calibration"
+        with patch(f"{module}.check_databases"), \
+                patch(f"{module}.cal.sample_puzzles", return_value=([], {})) as sample:
+            reconstruct_calibration(model, {})
+        self.assertEqual(sample.call_args.args[2], {7: 8, 9: 1})
 
 
 if __name__ == "__main__":
