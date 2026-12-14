@@ -73,7 +73,9 @@ WARMUP_MAX_NODES = 20000
 # applied, each worker solves a trivial full-grid puzzle of the call's size
 # and discards it (see prime_native).
 NATIVE_PRIMER = "one_discarded_full_grid_solve_per_worker_after_applying_the_parameters"
-JOURNAL_VERSION = 2
+# 3: the run plan records puzzles_per_size per size ({"7": n7, ...}) instead
+# of one int for every size (2), as the default counts differ by size.
+JOURNAL_VERSION = 3
 # Statuses of a finished search (skyscraper_native.Status names).
 FINISHED = ("COMPLETE", "LIMIT")
 RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: elapsed "
@@ -547,6 +549,13 @@ def bind_journal(raw_path, manifest, resume):
                 "interface calibration (or is not a calibration journal) and cannot "
                 "be resumed. Preserve it and use a new --output path, or --fresh.")
         stored = json.loads(path.read_text(encoding="utf-8"))
+        version = stored.get("journal_version") if isinstance(stored, dict) else None
+        if version != JOURNAL_VERSION:
+            raise ValueError(
+                f"Journal {raw_path} has journal version {version}; this calibration "
+                f"writes and resumes version {JOURNAL_VERSION} only (its run plan "
+                "records the puzzle count per size). Preserve it and use a new "
+                "--output path, or --fresh.")
         if stored != manifest:
             differing = sorted(key for key in set(stored) | set(manifest)
                                if stored.get(key) != manifest.get(key))

@@ -344,7 +344,7 @@ class CalibrationModelTests(unittest.TestCase):
         kind = "micro" if config["name"] in timed else "work"
 
         def event(**changes):
-            base = {"journal_version": 2, "database": puzzle["database"],
+            base = {"journal_version": calibration.JOURNAL_VERSION, "database": puzzle["database"],
                     "square": puzzle["square"], "mask": puzzle["mask"], "size": 7,
                     "identity": puzzle["identity"], "configuration": config["name"],
                     "parameters": config["parameters"], "kind": kind, "repeat": 0,
@@ -377,11 +377,34 @@ class CalibrationModelTests(unittest.TestCase):
                     (event(kind=other, micro_sections=[]), "unscheduled"),
                     (dict(native, repeat=2), "unscheduled native"),
                     (event(counters={"setup_cell": 1}), "counter schema"),
-                    (event(journal_version=1), "journal version")):
+                    (event(journal_version=1), "journal version"),
+                    (event(journal_version=2), "journal version")):
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                     load(bad)
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 load(good, good)
+
+    def test_resume_rejects_an_older_journal_version_by_name(self):
+        manifest = calibration.journal_manifest(
+            {"library": "x"}, {}, {"journal_version": calibration.JOURNAL_VERSION,
+                                   "puzzles_per_size": {"7": 24000, "8": 12000, "9": 6000}})
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder) / "cal.raw.jsonl"
+            calibration.bind_journal(raw, manifest, False)
+            calibration.bind_journal(raw, manifest, True)
+            # A version 2 journal recorded one puzzle count for every size.
+            old = dict(manifest, journal_version=2,
+                       run_plan=dict(manifest["run_plan"], journal_version=2,
+                                     puzzles_per_size=6000))
+            raw.with_suffix(".build.json").write_text(json.dumps(old))
+            with self.assertRaisesRegex(ValueError, "journal version 2.*version 3 only"):
+                calibration.bind_journal(raw, manifest, True)
+            # The same version with other options is still a manifest mismatch.
+            other = dict(manifest, run_plan=dict(manifest["run_plan"],
+                                                 puzzles_per_size={"7": 1}))
+            raw.with_suffix(".build.json").write_text(json.dumps(other))
+            with self.assertRaisesRegex(ValueError, "manifest mismatch \\(run_plan\\)"):
+                calibration.bind_journal(raw, manifest, True)
 
     def test_split_uses_squares_when_rows_have_them(self):
         rows = [{"size": 8, "identity": f"s:{square}:{mask}", "square_key": f"s:{square}",
