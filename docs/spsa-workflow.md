@@ -70,7 +70,11 @@ for s8, 256 for s9) from the database's `train` split with
 square; s8 and s9 hold 10 million train puzzles each). For le7 the batch is
 split over sizes 5, 6 and 7 in the 1:2:4 ratio of their loss weights
 (`tuning_objective.SIZE_WEIGHTS`, largest remainder; the database holds them
-1:5:20), and each size runs in its own `runner.run` call.
+1:5:20), and each size runs in its own `runner.run` call. A size whose split
+holds fewer puzzles than its share (never the case on the committed
+databases) contributes all of them and the rest is spread over the other
+sizes by weight; a size outside 5 to 9, or a request above the split's
+puzzles, is an error.
 The sweep draws one fixed panel per group at the start of the pass
 (`--s7-panel 16384`, `--s8-panel 8192`, `--s9-panel 4096`) and records the
 references (square id, mask index) of every panel in its sidecar. The draw

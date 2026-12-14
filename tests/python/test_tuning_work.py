@@ -25,7 +25,7 @@ from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_
                               size_losses, spsa_components, sweep_score)
 from skyscraper_tools.tuning.tuning_work_runtime import (CPU_TIMEOUTS, DEFAULT_MODEL, WORK_TIMEOUTS, Evaluation,
                                  _available_cpus, apportion, effective_work_budget, load_model,
-                                 model_coefficients, predict_rows, resolve_budget)
+                                 model_coefficients, predict_rows, resolve_budget, size_shares)
 from skyscraper_tools.calibration.calibrate_work import COUNTER_NAMES, SCHEMA
 from skyscraper_tools.tuning.spsa_run_metadata import ROOT_DIR, build_run_metadata, save_run_metadata
 from skyscraper_native.param_metadata import PARAM_METADATA
@@ -207,6 +207,35 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual(sum(apportion(32, [100, 500, 2000])), 32)
         self.assertEqual(apportion(32, [100, 500, 2000]), [1, 6, 25])
         self.assertEqual(apportion(0, [1, 1]), [0, 0])
+
+    def test_size_shares_follow_weights_and_availability(self):
+        class Database:
+            def __init__(self, counts):
+                self.counts = counts
+                self.sizes = sorted(counts)
+
+            def puzzle_count(self, split, size):
+                return self.counts[size]
+
+        plenty = Database({5: 10**6, 6: 10**6, 7: 10**6})
+        # Unchanged 1:2:4 split whenever every size has enough puzzles.
+        self.assertEqual(size_shares(plenty, "train", 1024), {5: 146, 6: 293, 7: 585})
+        self.assertEqual(size_shares(plenty, "val", 10000, [6]), {6: 10000})
+        self.assertEqual(size_shares(plenty, "train", 0), {5: 0, 6: 0, 7: 0})
+        # A short size gives all it has; the rest goes 2:4 to sizes 6 and 7.
+        self.assertEqual(size_shares(Database({5: 50, 6: 10**6, 7: 10**6}), "train", 1400),
+                         {5: 50, 6: 450, 7: 900})
+        # Redistribution can make another size short in turn.
+        self.assertEqual(size_shares(Database({5: 50, 6: 60, 7: 10**6}), "train", 700),
+                         {5: 50, 6: 60, 7: 590})
+        self.assertEqual(size_shares(Database({5: 0, 6: 10, 7: 10}), "train", 20),
+                         {5: 0, 6: 10, 7: 10})
+        with self.assertRaisesRegex(ValueError, "cannot sample 21 train puzzles"):
+            size_shares(Database({5: 0, 6: 10, 7: 10}), "train", 21)
+        with self.assertRaisesRegex(ValueError, r"no loss weight for puzzle size\(s\) \[4\]"):
+            size_shares(Database({4: 100, 5: 100}), "train", 10)
+        with self.assertRaisesRegex(ValueError, r"\[10\]"):
+            size_shares(plenty, "train", 10, [10])
 
     def test_spsa_and_sweep_share_the_group_loss(self):
         class Fake:
