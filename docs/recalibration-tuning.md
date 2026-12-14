@@ -1,7 +1,10 @@
 # Recalibration and retuning, December 2026
 
-This change updates two things: the work model, and the parameter defaults
-tuned against it. It changes no code. The solver structure comes from the
+This change updates the work model, the parameter defaults tuned against
+it, and the `-s 2` SGM shifts and references of the tuning objective
+(`spsa_metrics.SGM_SHIFTS`, `tuning_objective.REFERENCES`), re-measured with
+both ([spsa-workflow.md](spsa-workflow.md), "Objective"). It changes no
+solver code. The solver structure comes from the
 [pruning-schedule change](pruning-schedule.md) and the tools from the
 tuning-tools change. The workflow is in [spsa-workflow.md](spsa-workflow.md)
 and [scripts/kaggle](../scripts/kaggle/README.md).
@@ -28,15 +31,25 @@ previous model:
   no seed was rescaled.
 
 `src/c/instrumentation/work_calibration_coefficients.h` is generated from
-the model (`make generate`).
+the model (`make generate`). [work-calibration.md](work-calibration.md)
+describes the model and how it was averaged
+(`scripts/kaggle/average_models.py`).
 
 ## Parameter values
 
 The values come from six coordinate-sweep passes (waves 2 to 2f). Each pass
 ran three seeds per mode. Winners were picked on the 10k val comparison,
 with checks on the train and val tails. Between passes the grid widened from
-±4 to ±2048 perturbation widths. The last two passes found no winner at the
-grid edge.
+±4 to ±2048 perturbation widths. The last three passes (2d to 2f) found no
+winner at the grid edge. Several shipped values do sit on a registry bound or
+on the minimum warp gap:
+
+- `WEIGHT_CELL_CONSTR_RATIO_*` = 0.998, the maximum (see below).
+- `DEPTH_WARP_0_*` and `NUM_SET_WARP_0_S9` = 0.02, the minimum.
+- `NUM_SET_WARP_2_S8` and `DEPTH_WARP_2_S8` = 0.98, the maximum.
+- `DEPTH_WARP_1_S9` = 0.04, the minimum gap of 0.02 above `DEPTH_WARP_0_S9`.
+
+The warp values are not tuned points; see [Warps](#warps).
 
 | Wave | Applied | Gain on val vs the previous defaults (s5, s6, s7, s8, s9) |
 | --- | --- | --- |
@@ -49,14 +62,44 @@ grid edge.
 
 Some winners were left out because they hurt the heavy tails:
 
-- Longer selection periods (`SEL_PERIOD_SCALE_*`, `SEL_CACHE_RESCORE_PERIOD_S9`)
-  turn rare 1,000-node puzzles into 70,000 to 1.8M nodes.
-- `NUM_SET_WARP_0_S9` stays at 0.95. At 1.0 it doubled the largest s9 train
-  case; at 0.43 a few 30-node puzzles took millions of nodes.
-- `WEIGHT_TOTAL_SCALE_S9` (2,468) sits above a cliff. At 2,000 some hard
-  puzzles take 130,000 nodes, and at the lower bound millions.
+- Much longer selection periods turn rare puzzles of about 1,000 nodes into
+  70,000 to 1.8M nodes. Left out were `SEL_PERIOD_SCALE_S8` raised from 2.4
+  to 6.2 and `SEL_PERIOD_SCALE_S9` from 2.2 to 2.7 (wave 2b; 328,000 and
+  72,000 nodes), and two wave 2 `math9` winners that raised
+  `SEL_CACHE_RESCORE_PERIOD_S9` from 3.64 (1.8M nodes on one val puzzle;
+  the raised value is not recorded). Later passes did lengthen some periods
+  by less: the shipped `SEL_PERIOD_SCALE_S8` is 0.94 (base 0.46, wave 2e
+  0.70) and `SEL_PERIOD_SCALE_S9` 0.51 (base 2.19), both far below the
+  rejected values. `SEL_CACHE_RESCORE_PERIOD_S9` is 3.88 (base and wave 2e
+  3.64); since the rejected wave 2 value is not recorded, whether 3.88 is
+  below it is unknown.
+- The first s9 `NUM_SET` ordinate (at a quarter of the progress) was kept at
+  0.95 from wave 2d on: moving it to 0.43 (wave 2d) made a few s9 train
+  puzzles of about 30 nodes take up to 2.8M nodes, and 1.0 (wave 2e) doubled
+  the largest s9 train case. Both experiments ran on the unsorted curve. In
+  this change the ordinates are sorted ([Warps](#warps)), so that 0.95 is now
+  `NUM_SET_WARP_2_S9`, and `NUM_SET_WARP_0_S9` is 0.02.
+- `WEIGHT_TOTAL_SCALE_S9` sits above a cliff. All three wave 2 `math9`
+  winners lowered it from 2,600 to 2,337, which turned two train puzzles of
+  about 1,000 and 2,000 nodes into about 150,000; it was left out then
+  (wave 2d later applied 2,337 together with other values). At the wave 2e
+  value, 2,468, lowering it to 2,000 made `minimal20` puzzles take up to
+  130,000 nodes, and the lower bound 1,500 millions, while at 20,000 none
+  needed more than about 800. The shipped value, 2,204.85, is the wave 2f
+  `math9` winner, 10% above 2,000. With all wave 2f values `minimal20`
+  took 22,293 nodes in total (226,323 at the wave 2e values), and on this
+  change's solver its largest puzzle takes 696 nodes (`-s 0`), so 2,204.85
+  is not past the cliff on that set. Where between 2,000 and 2,204.85 the
+  cliff starts, and so the margin, was not measured, and `minimal20` is a
+  verification set (2 to 4 solutions per puzzle), not a sample of hard
+  instances.
 - `WEIGHT_CELL_CONSTR_RATIO_*` stays at most 0.998. At 1.0 the constraint
   weight is zero, and some le7 solves ran for minutes.
+
+The le7 threshold multiplier `MIN_ENTROPY_SCALE_*_LE7` is a quadratic in
+n − 7, floored at 0.05: the shipped values give 0.758 at n = 7, 0.548 at
+n = 6 and 0.278 at n = 5, and reach the 0.05 floor below n = 5. Sizes under
+5 were never sampled.
 
 ## Carried into the new pruning schedule
 
@@ -64,7 +107,7 @@ The sweeps ran on the old scheduler (a shared period, a period matrix and
 priority levels). The new structure reuses these values as follows:
 
 - All math, selection, effective-depth and check parameters keep their tuned
-  values.
+  values, except the warps ([Warps](#warps)).
 - `PERIOD_COEF_*` absorb the old propagation self-wait
   `PERIOD_MATRIX_CONSTR_CONSTR` (1.72).
 - The lookahead's own period starts at 1000× the old base period
@@ -77,11 +120,41 @@ priority levels). The new structure reuses these values as follows:
   (`PRUNE_MIN_ENTROPY_LA_PROP_*`, `LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*`).
   Running it at every probe cost 3 to 6× in total time and worsened p99 on
   every set.
-- The warps are the tuned ordinates sorted into increasing order, at least
-  0.02 apart. The registry now enforces this order.
+- The warps were reordered and moved into the new bounds
+  ([Warps](#warps)).
+
+## Warps
+
+`warp_progress` (`src/c/parameters/params_effective_depth.c`) maps a
+progress u in [0, 1] through the points (0, 0), (0.25, w0), (0.5, w1),
+(0.75, w2) and (1, 1): each ordinate belongs to a fixed abscissa. The
+sweeps tuned the three ordinates independently in [0, 1], and five of the
+six triples came out non-monotone. The registry now requires
+0.02 ≤ w0, w0 + 0.02 ≤ w1, w1 + 0.02 ≤ w2 and w2 ≤ 0.98, and the
+shipped triples are the tuned ordinates sorted into increasing order and
+moved into these limits. Sorting changes the curve, so for those five
+triples the shipped curve is a point the sweeps never evaluated:
+
+| Warp | Tuned (w0, w1, w2) | Shipped (w0, w1, w2) |
+| --- | --- | --- |
+| `NUM_SET` le7 | 0.251, 0.332, 0.140 | 0.140, 0.251, 0.332 |
+| `NUM_SET` s8 | 1.0, 0.311, 0.482 | 0.311, 0.482, 0.98 |
+| `NUM_SET` s9 | 0.95, 0.0, 0.491 | 0.02, 0.491, 0.95 |
+| `DEPTH` le7 | 0.0, 0.073, 0.772 | 0.02, 0.073, 0.772 |
+| `DEPTH` s8 | 0.0, 1.0, 0.879 | 0.02, 0.879, 0.98 |
+| `DEPTH` s9 | 0.017, 0.003, 0.761 | 0.02, 0.04, 0.761 |
+
+Only `DEPTH` le7 was monotone; its first ordinate moved from 0 to the 0.02
+bound. The wave gains above were measured with the tuned curves on the old
+scheduler. The runtime comparison of this change against its base (C
+defaults against the base defaults, in the pull request) measures the
+shipped values. The warps are not retuned here.
 
 ## Next
 
-Re-sweep the lookahead schedule (`lookahead-schedule`), `period-base` and
-`prune-method` on the new structure, then the math modes. Recalibrate the
-work model if the probe mix changes much.
+Re-sweep the warps first: the shipped curves are untuned points. Then
+re-sweep the lookahead schedule (`lookahead-schedule`), `period-base` and
+`prune-method` on the new structure, then the other math parameters.
+Recalibrate the work model if the probe mix changes much. Re-measure the
+objective's shifts and references after any change of the defaults or the
+model.
