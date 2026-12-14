@@ -23,7 +23,6 @@ static void check_copy(int count)
         source.items.entries[i].cell_idx = i / 9;
         source.items.entries[i].cell_val = i % 9 + 1;
         source.items.entries[i].score = i * .5;
-        source.items.entries[i].line_entropy = i + 1;
     }
     before = target;
     copy_order_items(&work, &target.items, &source.items);

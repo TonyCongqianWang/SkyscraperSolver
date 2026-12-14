@@ -277,9 +277,14 @@ keeps its per-nesting `{positive, negative}` depths for D1.
   need the method's own bit.
 - **Branching scores removed.** With D1 off the lookahead branching scores
   were always stale. The blend, its period (`SEL_CACHE_BLEND_PERIOD_*`), the
-  split and entropy weights and the per-entry probe records are gone; ties
-  in the selection score go to the transition with less entropy left in its
-  row and column, refreshed with each rescore. The work counters
+  split and entropy weights and the per-entry probe records are gone. In
+  their place each rescore adds `SEL_LINE_ENTROPY_WEIGHT_*` times one minus
+  the entropy left in the transition's row and column, relative to an empty
+  grid: a weighted term like the blend, not a separate comparison. The
+  weights default to 0, the order before S3b. A first version broke exact
+  score ties by line entropy instead; any nonzero weight, of either sign,
+  doubles s9 val nodes (31 to 53–68 SGM) at the tuned s9 parameters, which
+  rely on the collection order among ties. The work counters
   `lookahead_blend` and `rescore_scan` keep their schema-v1 slots, never
   incremented, until the next recalibration changes the schema.
 
@@ -553,3 +558,14 @@ removed score parameters and with `NUM_SET_WARP_0_S9` kept at 0.95.
   the set from 0.91 s to 0.03 s, but costs ×1.6 (s7), ×3.3 (s8) and ×5.3
   (s9) val SGM time. Above 450k it does not run early enough to matter.
   DP in probes alone is neutral at the defaults while D1 stays off.
+- Seeded D1 for the next wave: thresholds 400k at every knot and
+  `PERIOD_MATRIX_D1_D1` = `PERIOD_MATRIX_D1_CONSTR` = 40 (bounds widened to
+  60). Longer D1 waits cut the val cost of running it; on 2,000 val puzzles
+  per size (SGM time against D1 off, noisy between runs) the factors are
+  about ×1.6–2.3 (s7), ×2.7–4.1 (s8) and ×1.7–3.0 (s9) at waits 20–60,
+  against ×1.9, ×3.7 and ×2.8 at the old waits. minimal20 drops from 8,313 to 3,761 worst-case
+  nodes; 350k reaches 702 but costs ×2–8 on val.
+- How often DP runs: at the branching nodes of the main search the line
+  had changed since its last DP on 43% (s9) to 72% (s6) of clued lines, and
+  the node was below the propagation threshold at 84% (s9) to 98% (s7) of
+  them. DP runs near the top of the tree, not at every node.

@@ -94,12 +94,12 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            # 15 math parameters per size, minus the frozen ones (issue #110),
+            # 16 math parameters per size, minus the frozen ones (issue #110),
             # plus the size dependence of the recalibration: le7 has the
             # weight and threshold polynomials (5), s8 its threshold multiplier.
-            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 20, 8: 16, 9: 15}[size])
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 21, 8: 17, 9: 16}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
-            self.assertEqual(len(names), {7: 19, 8: 14, 9: 14}[size])
+            self.assertEqual(len(names), {7: 20, 8: 15, 9: 15}[size])
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))

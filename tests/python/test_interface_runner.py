@@ -288,7 +288,9 @@ def test_keyboard_interrupt_cancels_and_terminates(workers, fault):
             timer.join()
         assert time.monotonic() - started < 20
         if not workers:
-            # In-process: the search stopped through the token; nothing to stop.
+            # In-process: the search stopped through the token, and the solve
+            # thread ended before run() raised; nothing to stop.
+            assert not [t for t in threading.enumerate() if t.name == "runner-local"]
             assert runner.run(CLUES_7).complete.all()
             return
         assert_stopped(runner)

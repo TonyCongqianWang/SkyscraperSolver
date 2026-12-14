@@ -20,7 +20,6 @@ void	init_node_transition(t_node_transition *tr)
 	tr->num_valids_col = 0;
 	tr->num_valids_row = 0;
 	tr->num_valids_cell = 0;
-	tr->line_entropy = 0;
 }
 
 /*

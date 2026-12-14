@@ -40,7 +40,6 @@ typedef struct s_node_transition
 	int					num_valids_col;
 	int					num_valids_row;
 	int					num_valids_cell;
-	int					line_entropy;
 	double				score;
 }						t_node_transition;
 

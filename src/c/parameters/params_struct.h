@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 152
+# define PARAM_COUNT 155
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -178,6 +178,9 @@ typedef struct s_solver_params
 	double	sched_local_weight_l1;
 	double	sched_total_weight_l2;
 	double	sched_local_weight_l2;
+	double	sel_line_entropy_weight_le7;
+	double	sel_line_entropy_weight_s8;
+	double	sel_line_entropy_weight_s9;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

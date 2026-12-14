@@ -176,7 +176,7 @@ class BudgetTests(unittest.TestCase):
         givens = b"".join(g if g is not None else bytes(81) for _, g in puzzles)
         node = [3, 0, 0, 10, 0]
         cpu = [0.0, 0.0, 0.0, 0.0, 1e6]
-        work = [0.0, 0.0004, 0.0, 0.0, 0.0058]
+        work = [0.0, 0.00001, 0.0, 0.0, 0.0058]
         batch = solver.solve_batch(clues, size=9, givens=givens, max_solutions=2, grids=True,
                                    work=True, main_node_limit=node, cpu_seconds=cpu,
                                    work_seconds=work)

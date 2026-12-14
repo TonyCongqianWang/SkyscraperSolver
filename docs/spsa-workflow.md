@@ -634,8 +634,8 @@ Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
 three operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
-- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the branch-selection scores and the
-  line-entropy tiebreak.
+- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the branch-selection scores,
+  including their line-entropy term (`SEL_LINE_ENTROPY_WEIGHT_*`).
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 
 These factors default to 1, have bounds 0–32 (0–16 before the December 2026

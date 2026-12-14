@@ -12,10 +12,6 @@
 
 #include "node_selection_eval.h"
 
-/*
-** Whether key goes before entry: a better score, or an equal score with
-** less entropy left in the transition's row and column.
-*/
 static int	transition_needs_shift(t_work_state *work,
 			t_node_transition *entry, t_node_transition *key,
 			t_selection_criterion criterion)
@@ -24,9 +20,7 @@ static int	transition_needs_shift(t_work_state *work,
 
 	work_micro_begin(work, WORK_TRANSITION_COMPARE);
 	result = (criterion == SELECT_MAX && entry->score < key->score)
-		|| (criterion == SELECT_MIN && entry->score > key->score)
-		|| (entry->score == key->score
-			&& entry->line_entropy > key->line_entropy);
+		|| (criterion == SELECT_MIN && entry->score > key->score);
 	work_micro_end(work, WORK_TRANSITION_COMPARE);
 	return (result);
 }

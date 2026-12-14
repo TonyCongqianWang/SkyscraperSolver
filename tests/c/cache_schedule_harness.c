@@ -33,7 +33,7 @@ static void reset(void)
     build_node_order(&puzzle, &config);
 }
 
-/* Sorted by score, ties by the line entropy of the row and column. */
+/* Sorted by score, the line term included. */
 static void assert_sorted(const t_node_order *cache, t_selection_criterion criterion)
 {
     const t_node_transition *e = cache->items.entries;
@@ -41,12 +41,10 @@ static void assert_sorted(const t_node_order *cache, t_selection_criterion crite
 
     for (i = 1; i < cache->items.count; i++)
     {
-        if (e[i - 1].score == e[i].score)
-            assert(e[i - 1].line_entropy <= e[i].line_entropy);
-        else if (criterion == SELECT_MAX)
-            assert(e[i - 1].score > e[i].score);
+        if (criterion == SELECT_MAX)
+            assert(e[i - 1].score >= e[i].score);
         else
-            assert(e[i - 1].score < e[i].score);
+            assert(e[i - 1].score <= e[i].score);
     }
 }
 
@@ -77,8 +75,7 @@ static void test_rescore_does_not_reorder_or_recollect(void)
     {
         assert(cache->items.entries[i].cell_idx == before[i].cell_idx);
         assert(cache->items.entries[i].cell_val == before[i].cell_val);
-        changed += cache->items.entries[i].score != before[i].score
-            || cache->items.entries[i].line_entropy != before[i].line_entropy;
+        changed += cache->items.entries[i].score != before[i].score;
     }
     assert(changed > 0);
     assert(cache->state.refresh_entropy[ORDER_SORT] == sort_stamp);

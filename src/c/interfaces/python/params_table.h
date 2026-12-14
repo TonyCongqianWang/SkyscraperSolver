@@ -68,8 +68,8 @@ static const struct param_entry {
     {"SCHED_LOCAL_WEIGHT", 0, 0.0, 8.0, offsetof(t_solver_params, sched_local_weight)},
     {"PERIOD_MATRIX_CONSTR_CONSTR", 0, 0.0, 20.0, offsetof(t_solver_params, period_matrix_constr_constr)},
     {"PERIOD_MATRIX_CONSTR_D1", 0, 0.0, 20.0, offsetof(t_solver_params, period_matrix_constr_d1)},
-    {"PERIOD_MATRIX_D1_CONSTR", 0, 0.0, 20.0, offsetof(t_solver_params, period_matrix_d1_constr)},
-    {"PERIOD_MATRIX_D1_D1", 0, 0.0, 20.0, offsetof(t_solver_params, period_matrix_d1_d1)},
+    {"PERIOD_MATRIX_D1_CONSTR", 0, 0.0, 60.0, offsetof(t_solver_params, period_matrix_d1_constr)},
+    {"PERIOD_MATRIX_D1_D1", 0, 0.0, 60.0, offsetof(t_solver_params, period_matrix_d1_d1)},
     {"PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00", 1, 0, 2567700, offsetof(t_solver_params, lookahead_continue_min_entropy_p00)},
     {"LOOKAHEAD_CONTINUE_SLOPE_P00", 0, 0.0, 5.0, offsetof(t_solver_params, lookahead_continue_slope_p00)},
     {"PERIOD_COEF_SCALE_P00", 0, 2.5, 12500, offsetof(t_solver_params, period_coef_scale_p00)},
@@ -164,5 +164,8 @@ static const struct param_entry {
     {"SCHED_LOCAL_WEIGHT_L1", 0, 0.0, 2.0, offsetof(t_solver_params, sched_local_weight_l1)},
     {"SCHED_TOTAL_WEIGHT_L2", 0, 0.0, 2.0, offsetof(t_solver_params, sched_total_weight_l2)},
     {"SCHED_LOCAL_WEIGHT_L2", 0, 0.0, 2.0, offsetof(t_solver_params, sched_local_weight_l2)},
+    {"SEL_LINE_ENTROPY_WEIGHT_LE7", 0, -0.2, 0.2, offsetof(t_solver_params, sel_line_entropy_weight_le7)},
+    {"SEL_LINE_ENTROPY_WEIGHT_S8", 0, -0.2, 0.2, offsetof(t_solver_params, sel_line_entropy_weight_s8)},
+    {"SEL_LINE_ENTROPY_WEIGHT_S9", 0, -0.2, 0.2, offsetof(t_solver_params, sel_line_entropy_weight_s9)},
 };
 #endif

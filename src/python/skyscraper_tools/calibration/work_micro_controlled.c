@@ -139,7 +139,6 @@ static void prepare(int size)
         source.entries[i].cell_idx = i % (size * size);
         source.entries[i].cell_val = i % size + 1;
         source.entries[i].score = (double)(i % 17);
-        source.entries[i].line_entropy = i % 7;
     }
     saved_state.build_depth = size;
     barrier(&node);
