@@ -533,3 +533,23 @@ s5 −6%, s6 −12%, s7 −13%, s8 −15% and s9 −25% PAR-4 SGM time, no timeo
   le7 val solve takes 571 nodes instead of 7, and some solves ran for over
   10 minutes despite the 10 s thread-CPU budget. At 0.998 the integer
   constraint weight is already only 2 to 3.
+
+**Wave 2f.** A sixth pass from the wave 2e defaults (seeds 3771 to 3796),
+swept on the code before [S3b](#s3b-scheduler-clocks-december-2026). No
+winner stopped at a grid edge; only the natural warp bounds 0 and 1 were
+reached. Applied: `math8` run 2 and `math9` run 1 of v1086, without the
+removed score parameters and with `NUM_SET_WARP_0_S9` kept at 0.95.
+`math7` was left out (s5 +0.5 to +1.3%, s6 and s7 −0.3 to −0.8%).
+
+- The combined math8 and math9 winners gave −2.6% (s8) and −11.1% (s9)
+  PAR-4 SGM time on val with the code they were swept on, and −3.1% and
+  −4.7% after S3b; the line-entropy tiebreak changes the search.
+- After S3b the defaults take a minimal20 puzzle to 176,367 nodes. The
+  math9 winner cuts that to 6,009; keeping `NUM_SET_WARP_0_S9` at 0.95
+  (or `WEIGHT_TOTAL_SCALE_S9` at 2468) cuts it to about 2,800 for −3.6%
+  s9 val time, and keeping both to 2,434 for only −0.8%.
+- D1 at the S3b clocks: with DP in its probes and thresholds at or below
+  400k it takes the worst minimal20 puzzle from 176,367 nodes to 645 and
+  the set from 0.91 s to 0.03 s, but costs ×1.6 (s7), ×3.3 (s8) and ×5.3
+  (s9) val SGM time. Above 450k it does not run early enough to matter.
+  DP in probes alone is neutral at the defaults while D1 stays off.
