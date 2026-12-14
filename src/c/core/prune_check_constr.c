@@ -51,9 +51,9 @@ static int	solve_line(t_solver_state *puzzle, int idx, int size,
 ** permutation invalidates the node. The workspace is the solver's. A line
 ** without clues is skipped, as the singles propagation already enforces
 ** all-different. Every run restarts the propagation method's clock on the
-** line once its prunings are applied, whether it came from the method
-** itself or from a validity check: running it again finds nothing new
-** until the line's domains shrink further.
+** line once its prunings, and the singles they force, are applied, whether
+** it came from the method itself or from a validity check: none of those
+** reductions makes the line due again.
 */
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
 		const t_constr_limits *limits)
