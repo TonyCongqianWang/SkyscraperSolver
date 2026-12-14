@@ -458,6 +458,12 @@ weights), no timeouts.
   removes them, at a worse node SGM.
 - The largest s8 train case fell from 12,060 to 3,069 nodes. Node SGMs are
   now 3.3 (s5), 7.8, 17, 30 and 29 (s9).
+- Bounds still reached: `WEIGHT_CELL_CONSTR_RATIO_*` (`0.99`, now `0.998`;
+  see wave 2e for why not 1), the selection exponents `SEL_POWER_*`
+  (`-1.6–0.5`, now `-3–2`), the selection periods (`16`, now `32`) and `EFFECTIVE_DEPTH_CDD` (`4`, coefficients now
+  `-8–8`), with perturb scales cut so the physical SPSA widths stay the
+  same. Warps at 0 or 1, a lookahead weight at 0 and a prune threshold at
+  the never-run bound are the parameters' own limits.
 
 **Wave 3: recalibration.** Calibration now samples sizes 5 and 6 and doubles
 the sample per smaller size (6,000 size-9 puzzles up to 96,000 of size 5).
@@ -470,10 +476,31 @@ fell to 0.04 to 0.08 per size, from 0.06 to 0.43 (docs/work-calibration.md).
 The re-measured work shifts fell 39% (s5), 32%, 20% and 8% (s8) and rose 4%
 (s9); predicted work is now about 1.6x the local elapsed p75 on every size.
 Nodes are unchanged.
-- Bounds still reached: `WEIGHT_CELL_CONSTR_RATIO_*` (`0.99`, now `0.998`:
-  at 1 the constraint weight and its line-entropy denominator are zero), the
-  selection exponents `SEL_POWER_*` (`-1.6–0.5`, now `-3–2`), the selection
-  periods (`16`, now `32`) and `EFFECTIVE_DEPTH_CDD` (`4`, coefficients now
-  `-8–8`), with perturb scales cut so the physical SPSA widths stay the
-  same. Warps at 0 or 1, a lookahead weight at 0 and a prune threshold at
-  the never-run bound are the parameters' own limits.
+
+**Wave 2e.** A fifth pass from the wave 2d defaults with the wave 3 work
+model, offsets up to ±2048 widths (seeds 3671 to 3713); no winner stopped
+at the grid edge. Applied: `math7` seed 3673, `math8` seed 3682 and `math9`
+seed 3696 without `NUM_SET_WARP_0_S9`. Against the wave 2d defaults on val:
+s5 −6%, s6 −12%, s7 −13%, s8 −15% and s9 −25% PAR-4 SGM time, no timeouts.
+
+- The `effective-depth` (best 3702) and `prune-method` winners each cost 3
+  to 5 points of the s9 gain in combination and were left out; they were
+  swept at the wave 2d math defaults.
+- The math winners trade nodes for cheaper ones: s9 node SGM rose from 29
+  to 34 while time fell. `NUM_SET_WARP_0_S9` at 1.0 (from 0.95) doubled the
+  largest s9 train case to 32,522 nodes; reverting it cuts that to 17,156
+  (0.52 s predicted work, under the 1 s budget) within the val noise, and
+  takes the first `minimal20` benchmark puzzle from 51,751 nodes to 679.
+  Reverting `DEPTH_WARP_0_S9` instead would give back 16 points of s9 time.
+- `WEIGHT_TOTAL_SCALE_S9` (2468) sits above a cliff: at 2000 the
+  `minimal20` puzzles take up to 130,000 nodes and at its lower bound 1500
+  millions, while at 20000 none needs more than about 800. The shared test
+  parameter change now uses that upper bound.
+- Bounds reached: `WEIGHT_CELL_CONSTR_RATIO_*` (`0.998`) in 9 of 12 math
+  winners, `SEL_CACHE_BLEND_PERIOD_LE7` (`32`) once, and natural limits
+  (warps at 0 or 1, prune thresholds at the never-run bound). The selection
+  periods now reach `128` (perturb scale `0.125`, same SPSA width). The
+  ratio stays at `0.998`: at 1.0 the constraint weight is zero, the median
+  le7 val solve takes 571 nodes instead of 7, and some solves ran for over
+  10 minutes despite the 10 s thread-CPU budget. At 0.998 the integer
+  constraint weight is already only 2 to 3.

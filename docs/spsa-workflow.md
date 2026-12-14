@@ -144,17 +144,19 @@ are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 4.31e-05 / 3.68e-05 / 0.000177 | 2.63e-05 / 2.33e-05 / 0.00422 | 5 / 3.31 / 55 |
-| 6 | 9.55e-05 / 8.22e-05 / 0.0027 | 6.01e-05 / 5.66e-05 / 0.00548 | 10 / 7.8 / 653 |
-| 7 | 0.000239 / 0.000202 / 0.0453 | 0.000154 / 0.000134 / 0.0263 | 20 / 17.2 / 8,915 |
-| 8 | 0.000822 / 0.000586 / 0.0122 | 0.00053 / 0.000389 / 0.012 | 34 / 30.1 / 3,069 |
-| 9 | 0.00272 / 0.00184 / 0.103 | 0.00175 / 0.00121 / 0.0624 | 31 / 28.8 / 11,767 |
+| 5 | 4.09e-05 / 3.49e-05 / 0.000127 | 2.5e-05 / 2.21e-05 / 0.00381 | 5 / 2.78 / 20 |
+| 6 | 8.3e-05 / 7.23e-05 / 0.000321 | 5.07e-05 / 4.77e-05 / 0.00981 | 9 / 6.06 / 61 |
+| 7 | 0.000213 / 0.000174 / 0.00146 | 0.000143 / 0.00012 / 0.0137 | 17 / 13.4 / 289 |
+| 8 | 0.000638 / 0.000494 / 0.024 | 0.000448 / 0.000353 / 0.0194 | 31 / 28.3 / 2,868 |
+| 9 | 0.0021 / 0.00152 / 0.523 | 0.00242 / 0.00177 / 0.587 | 36 / 33.8 / 17,156 |
 
-Measured with the wave-2d defaults and the five-seed relative-error Intel
+Measured with the wave-2e defaults and the five-seed relative-error Intel
 work model (seeds 7331-7335). Predicted work is in Kaggle Intel seconds,
-1.55x (sizes 7 to 9) to 1.64x (size 5) the local elapsed p75; the previous,
+about 1.4x to 1.6x the local elapsed p75 on sizes 5 to 8; the previous,
 absolute-error model ranged from 0.9x (size 9) to 2.7x (size 5). Only ratios
-matter for the loss.
+matter for the loss. Local elapsed times drift: the s9 p75 of the same
+defaults ranged from 0.0013 to 0.0024 s between runs, so the elapsed column
+is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.

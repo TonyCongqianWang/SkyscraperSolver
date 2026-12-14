@@ -13,9 +13,11 @@ SCRATCH = ROOT / "scratch"
 LIBRARIES = Path(os.environ.get("SKY_TEST_LIBRARIES", HERE / "build"))
 # A runtime change that alters the search on the size-9 interface fixture
 # and the size-7 runner puzzles whatever the tuned defaults: every value is
-# a bound of its range.
-CHANGE = {"NUM_SET_WARP_0_LE7": 0.95, "NUM_SET_WARP_0_S9": 0.95,
-          "WEIGHT_TOTAL_SCALE_S9": 1500.0}
+# a bound of its range. The high total weight keeps the size-9 benchmark
+# puzzles cheap (at most about 500 nodes); its lower bound makes them take
+# millions, too slow for the unbudgeted concurrency jobs.
+CHANGE = {"NUM_SET_WARP_0_LE7": 1.0, "NUM_SET_WARP_0_S9": 0.0,
+          "WEIGHT_TOTAL_SCALE_S9": 20000.0}
 
 
 def native_environment():
