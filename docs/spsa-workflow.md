@@ -112,8 +112,8 @@ alone. Nodes-time keeps SPSA's separate time and node gradients
 `w × time + (1 − w) × nodes` with `w` = 0.70 (le7), 0.64 (s8) and 0.66 (s9).
 The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
 4/7 (`tuning_objective.SIZE_WEIGHTS`), the ratio in which its panels are
-drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA winners use SWA over at most the last
-10 iterations.
+drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA
+winners use SWA over at most the last 10 iterations.
 
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
 parsing, the initial propagation) depends on the tuned parameters too, and
@@ -142,8 +142,8 @@ The shift is the 75th percentile (p75) of the size and the reference the
 shifted geometric mean (SGM) at that shift, both rounded to two significant
 figures, so each loss starts near zero. A shift at p75 rather than the
 median flattens the log below the harder quarter of the puzzles, so they
-weigh more in the loss than the many easy solves. Each size has its own shift, so no size
-of le7 dominates the group loss through its scale. Predicted work and nodes
+weigh more in the loss than the many easy solves. Each size has its own
+shift, so no size of le7 dominates the group loss through its scale. Predicted work and nodes
 do not depend on the machine; elapsed times come from a shared machine and
 are only indicative. Measure again whenever the work model is recalibrated.
 
@@ -318,7 +318,8 @@ shared validation subset seed),
 `-w/--winners` (`#define NAME VALUE` or `NAME = VALUE` lines, `#`
 comments and the tuners' title lines; any other line or a parameter set
 twice is an error, and `apply_winners` reads the files the same way; without
-it the defaults are compared with themselves, an A/A control), `--max-solutions` (2), `-l/--log`,
+it the defaults are compared with themselves, an A/A control),
+`--max-solutions` (2), `-l/--log`,
 `--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),
 `--timeout-penalty` (4), `--win-tolerance` (0.10), `--records`,
 `--report-work-prediction`, `--work-model` and `--no-pin-cpus`.
