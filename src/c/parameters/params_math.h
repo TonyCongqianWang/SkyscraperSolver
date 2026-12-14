@@ -15,15 +15,19 @@
 
 # include "params_struct.h"
 
+/* Registry range of WEIGHT_TOTAL_SCALE_*; floor of the threshold multiplier */
+# define WEIGHT_TOTAL_SCALE_MIN 1500.0
+# define WEIGHT_TOTAL_SCALE_MAX 20000.0
+# define MIN_ENTROPY_SCALE_FLOOR 0.05
+
 /* Size-indexed accessors of a configuration (solver_params). */
 double	get_weight_cell_constr_ratio(const t_solver_params *p, int size);
 double	get_weight_total_scale(const t_solver_params *p, int size);
+double	get_min_entropy_scale(const t_solver_params *p, int size);
 double	get_sel_weight_cell_constr_ratio(const t_solver_params *p, int size);
 double	get_sel_power_cell(const t_solver_params *p, int size);
 double	get_sel_power_constr(const t_solver_params *p, int size);
-double	get_lookahead_score_weight_split0(const t_solver_params *p, int size);
-double	get_lookahead_score_weight_split1(const t_solver_params *p, int size);
-double	get_lookahead_entropy_weight(const t_solver_params *p, int size);
+double	get_sel_line_entropy_weight(const t_solver_params *p, int size);
 double	get_depth_warp(const t_solver_params *p, int size, int idx);
 
 double	get_num_set_warp(const t_solver_params *p, int size, int idx);

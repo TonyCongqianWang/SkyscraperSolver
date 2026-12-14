@@ -29,6 +29,6 @@ typedef struct s_prune_routine_config
 }	t_prune_routine_cfg;
 
 void	run_pruning_routine(t_solver_state *puzzle,
-			const t_prune_routine_cfg *cfg, int method, unsigned int lines);
+			const t_prune_routine_cfg *cfg, int method, unsigned int set);
 
 #endif

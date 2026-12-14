@@ -12,35 +12,6 @@
 
 #include "params_math.h"
 
-double	get_lookahead_score_weight_split0(const t_solver_params *p,
-		int size)
-{
-	if (size <= 7)
-		return (p->lookahead_score_weight_split0_le7);
-	else if (size == 8)
-		return (p->lookahead_score_weight_split0_s8);
-	return (p->lookahead_score_weight_split0_s9);
-}
-
-double	get_lookahead_score_weight_split1(const t_solver_params *p,
-		int size)
-{
-	if (size <= 7)
-		return (p->lookahead_score_weight_split1_le7);
-	else if (size == 8)
-		return (p->lookahead_score_weight_split1_s8);
-	return (p->lookahead_score_weight_split1_s9);
-}
-
-double	get_lookahead_entropy_weight(const t_solver_params *p, int size)
-{
-	if (size <= 7)
-		return (p->lookahead_entropy_weight_le7);
-	else if (size == 8)
-		return (p->lookahead_entropy_weight_s8);
-	return (p->lookahead_entropy_weight_s9);
-}
-
 double	get_depth_warp(const t_solver_params *p, int size, int idx)
 {
 	if (size <= 7 && idx == 0)

@@ -11,12 +11,10 @@
 /* ************************************************************************** */
 
 #include "pruning_schedule.h"
-#include "params_period_matrix.h"
-#include "params_config.h"
 
 /*
-** Potentials of every line (see line_potential); lines with entropy left
-** are open.
+** Entropies and potentials of every line (see line_potential); lines with
+** entropy left are open.
 */
 void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 {
@@ -24,46 +22,35 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 	int	entropy;
 
 	sched->open = 0;
+	sched->total = node->domain.remaining_entropy;
 	line = -1;
 	while (++line < 2 * node->size)
 	{
 		entropy = line_entropy(node, line);
 		if (entropy > 0)
 			sched->open |= 1u << line;
+		sched->entropy[line] = entropy;
 		sched->potential[line] = entropy_potential(node, entropy);
 	}
 }
 
 /*
-** A method is due on a line when the potential fell by more than its own
-** period since it last ran there, and by at least the matrix multiple of
-** the period since every other method last ran there.
+** Visibility propagation is due on a line once its potential, rebuilt from
+** the line's marks with the rounding of line_potential, fell by more than
+** the period since it last ran there.
 */
-static int	is_line_due(const t_node_state *node, const t_line_sched *sched,
-				int method, int line)
+static int	is_line_due(const t_node_state *node, const t_line_sched *s,
+				int line)
 {
-	const t_solver_params	*p;
-	int						since;
-	double					progress;
-	double					wait;
+	int	mark;
 
-	p = solver_params(node->solver);
-	since = -1;
-	while (++since < PRUNE_METHOD_COUNT)
-	{
-		progress = (double)node->sched_marks[since][line]
-			- sched->potential[line];
-		wait = sched->period * get_period_multiplier(p, method, since);
-		if (since == method && progress <= wait)
-			return (0);
-		if (since != method && progress < wait)
-			return (0);
-	}
-	return (1);
+	mark = sched_potential(node, node->sched_marks.dp_total[line],
+			node->sched_marks.dp_line[line]);
+	return ((double)(mark - s->potential[line]) > s->period);
 }
 
 unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
-					int method, unsigned int candidates)
+					unsigned int candidates)
 {
 	unsigned int	lines;
 	int				line;
@@ -72,23 +59,20 @@ unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
 	line = -1;
 	while (++line < 2 * node->size)
 	{
-		if ((candidates & (1u << line))
-			&& is_line_due(node, sched, method, line))
+		if ((candidates & (1u << line)) && is_line_due(node, sched, line))
 			lines |= 1u << line;
 	}
 	return (lines);
 }
 
 /*
-** Checkpoints are taken before the method runs. A lookahead method keeps
-** them, so whatever it prunes counts towards its next run. Visibility
-** propagation re-marks each line when its line support starts
-** (process_constraint), after earlier lines of the same run may have
-** pruned; a scheduled line whose line support does not run keeps this
-** checkpoint.
+** Checkpoints are taken before visibility propagation runs. It re-marks
+** each line after its line support pruned it (process_constraint), so its
+** own prunings never make it due again; a scheduled line whose line support
+** does not run keeps this checkpoint.
 */
 void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
-			int method, unsigned int lines)
+			unsigned int lines)
 {
 	int	line;
 
@@ -96,6 +80,9 @@ void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 	while (++line < 2 * node->size)
 	{
 		if (lines & (1u << line))
-			node->sched_marks[method][line] = sched->potential[line];
+		{
+			node->sched_marks.dp_total[line] = sched->total;
+			node->sched_marks.dp_line[line] = sched->entropy[line];
+		}
 	}
 }

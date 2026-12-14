@@ -11,7 +11,6 @@
 /* ************************************************************************** */
 
 #include "pruning_schedule.h"
-#include "params_period_matrix.h"
 #include "params_config.h"
 #include "bit_ops.h"
 
@@ -29,18 +28,24 @@ int	line_entropy(const t_node_state *node, int line)
 }
 
 /*
-** Line potential: global entropy plus the line's own entropy, weighted by
-** the number of lines so that a line carrying its share of the reduction
-** counts about as much as the global term. Marks and the potentials they
-** are compared with both come from here.
+** Potential of a line with the given global and line entropy: the global
+** entropy plus the line's own, weighted by SCHED_LOCAL_WEIGHT and the
+** number of lines so that a line carrying its share of the reduction counts
+** about as much as the global term. Negative weights act as 0.
 */
-int	entropy_potential(const t_node_state *node, int entropy)
+int	sched_potential(const t_node_state *node, int total, int entropy)
 {
 	double	weight;
 
-	weight = get_sched_local_weight(solver_params(node->solver));
-	return (node->domain.remaining_entropy
-		+ (int)(2.0 * node->size * weight * entropy));
+	weight = solver_params(node->solver)->sched_local_weight;
+	if (weight < 0)
+		weight = 0;
+	return (total + (int)(2.0 * node->size * weight * entropy));
+}
+
+int	entropy_potential(const t_node_state *node, int entropy)
+{
+	return (sched_potential(node, node->domain.remaining_entropy, entropy));
 }
 
 int	line_potential(const t_node_state *node, int line)
@@ -49,10 +54,11 @@ int	line_potential(const t_node_state *node, int line)
 }
 
 /*
-** Records that a method just ran on a line, wherever it was called from:
-** its clock on the line restarts at the current potential.
+** Records that visibility propagation just ran on a line: its clock there
+** restarts at the current global and line entropy.
 */
-void	mark_line_run(t_node_state *node, int method, int line)
+void	mark_line_run(t_node_state *node, int line)
 {
-	node->sched_marks[method][line] = line_potential(node, line);
+	node->sched_marks.dp_total[line] = node->domain.remaining_entropy;
+	node->sched_marks.dp_line[line] = line_entropy(node, line);
 }

@@ -91,8 +91,7 @@ Each `[[parameter]]` entry has:
   coordinates.
 - `frozen`: tuning policy only. A frozen parameter is left out of every tune
   mode and sweep, but any value within `[min, max]` stays valid to set.
-- `group`: the tuning group: `"strategy:<subgroup>"`, `"math:<all|7|8|9>"` or
-  `"d3"`.
+- `group`: the tuning group: `"strategy:<subgroup>"` or `"math:<all|7|8|9>"`.
 
 `[[constraint]]` entries (`low`, `high`, `eps`) are tuning constraints:
 `value(low) <= value(high) + eps`.
@@ -119,6 +118,7 @@ vector order. Append new parameters; never reorder or rename them.
 | `make generate` | Regenerate every file. |
 | `make check-generated` | Fail if any file differs from its input. CI runs this check in the `generated-files` job. |
 | `python -m skyscraper_tools.parameters write` / `check` | The same for the parameter files only. |
+| `python -m skyscraper_tools.parameters write --set NAME=VALUE` | Generate the parameter files with overridden defaults for a one-off build; `config/parameters.toml` is unchanged, so `check` then fails until a plain `write`. `NAME` may be a glob (`'LA_PERIOD_COEF_*=0'`). An unknown name, a glob without a match, an invalid number or a value outside `[min, max]` is an error; `--allow-out-of-bounds` admits the last (the CI nested-lookahead build). |
 | `make INSTRUMENT=1 WORK_TIMEOUT=1 WORK_MODEL=path` | Generate a header for another model into `generated/` (ignored by git), which takes precedence. |
 
 The normal CLI build (`make`, every variant) never runs Python.

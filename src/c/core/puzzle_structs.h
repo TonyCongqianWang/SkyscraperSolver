@@ -43,27 +43,17 @@ typedef struct s_node_transition
 	double				score;
 }						t_node_transition;
 
-typedef struct s_transition_meta
-{
-	double				cached_br_score;
-	int					drop_pos;
-	int					drop_neg;
-}						t_transition_meta;
-
 # define MAX_TRANSITIONS 729
 
 typedef struct s_order_items
 {
 	t_node_transition	entries[MAX_TRANSITIONS];
-	t_transition_meta	meta[MAX_TRANSITIONS];
 	int					count;
 }						t_order_items;
 
 typedef struct s_order_state
 {
 	int						refresh_entropy[ORDER_REFRESH_COUNT];
-	int						lookahead_build_entropy;
-	int						scores_dirty;
 	int						order_dirty;
 	t_selection_criterion	order_criterion;
 	int						build_depth;
@@ -108,8 +98,7 @@ typedef struct s_lookahead_ctx
 	int						probe_nesting_depth;
 	t_u64					probe_base_fixed[FIXED_WORDS];
 	t_u16					explored_assignments[MAX_CELL_COUNT];
-	unsigned int			lines;
-	int						records_scores;
+	unsigned int			values;
 	int						curr_index;
 }		t_lookahead_ctx;
 
@@ -164,12 +153,25 @@ typedef struct s_tree_context
 	int		neg_lookahead_depth;
 }		t_tree_context;
 
+/*
+** Scheduling clocks. Visibility propagation (DP): per line, the global and
+** the line entropy when it last ran there. Lookahead: per value, the global
+** entropy and the value's candidate count when it was last probed.
+*/
+typedef struct s_sched_marks
+{
+	int				dp_total[MAX_N_CONSTR_PAIRS];
+	int				dp_line[MAX_N_CONSTR_PAIRS];
+	int				val_total[MAX_SIZE];
+	int				val_entropy[MAX_SIZE];
+}	t_sched_marks;
+
 typedef struct s_node_state
 {
 	int						size;
 	t_node_order			*order_cache;
 	t_lookahead_ctx			*lookahead_ctx;
-	int						sched_marks[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+	t_sched_marks			sched_marks;
 	t_tree_context			tree;
 	t_search_policy			search_policy;
 	t_domain_state			domain;
@@ -248,7 +250,6 @@ typedef struct s_puzzle_run
 {
 	int						size;
 	int						squared_size;
-	int						given_count;
 	char					given_grid[MAX_CELL_COUNT];
 	int						max_entropy;
 	int						constr_max_entropy;

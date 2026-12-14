@@ -27,10 +27,11 @@
 #                   tuning coordinates
 #   frozen          true: excluded from every tune mode and sweep (tuning
 #                   policy only; the value stays valid to set)
-#   group           tuning group: "strategy:<subgroup>", "math:<all|7|8|9>"
-#                   or "d3" (D3 lookahead is off; tuned on its own)
+#   group           tuning group: "strategy:<subgroup>" or "math:<all|7|8|9>"
 #
-# [[constraint]] entries: tuning keeps value(low) <= value(high) + eps.
+# [[constraint]] entries: tuning keeps value(low) <= value(high) + eps; a
+# negative eps keeps high at least -eps above low (the warps stay strictly
+# increasing: 0 < _0 < _1 < _2 < 1, with gaps of at least 0.02).
 
 schema = 1
 
@@ -41,8 +42,8 @@ member = "sel_period_scale_le7"
 type = "double"
 default = 0.717854748945621
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:7"
 
 [[parameter]]
@@ -51,8 +52,8 @@ member = "sel_period_scale_s8"
 type = "double"
 default = 0.460465376549606
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:8"
 
 [[parameter]]
@@ -61,8 +62,8 @@ member = "sel_period_scale_s9"
 type = "double"
 default = 2.18955552694571
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:9"
 
 [[parameter]]
@@ -71,8 +72,8 @@ member = "sel_compact_period_le7"
 type = "double"
 default = 1
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:7"
 
 [[parameter]]
@@ -81,8 +82,8 @@ member = "sel_compact_period_s8"
 type = "double"
 default = 1
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:8"
 
 [[parameter]]
@@ -91,8 +92,8 @@ member = "sel_compact_period_s9"
 type = "double"
 default = 0.28
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:9"
 
 [[parameter]]
@@ -101,8 +102,8 @@ member = "sel_rescore_period_le7"
 type = "double"
 default = 1
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:7"
 
 [[parameter]]
@@ -111,8 +112,8 @@ member = "sel_rescore_period_s8"
 type = "double"
 default = 1
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:8"
 
 [[parameter]]
@@ -121,38 +122,8 @@ member = "sel_rescore_period_s9"
 type = "double"
 default = 3.63998285536548
 min = 0.0
-max = 16.0
-perturb = 1.0
-group = "math:9"
-
-[[parameter]]
-name = "SEL_CACHE_BLEND_PERIOD_LE7"
-member = "sel_blend_period_le7"
-type = "double"
-default = 2.92
-min = 0.0
-max = 16.0
-perturb = 1.0
-group = "math:7"
-
-[[parameter]]
-name = "SEL_CACHE_BLEND_PERIOD_S8"
-member = "sel_blend_period_s8"
-type = "double"
-default = 1
-min = 0.0
-max = 16.0
-perturb = 1.0
-group = "math:8"
-
-[[parameter]]
-name = "SEL_CACHE_BLEND_PERIOD_S9"
-member = "sel_blend_period_s9"
-type = "double"
-default = 4.34955552694571
-min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:9"
 
 [[parameter]]
@@ -161,8 +132,8 @@ member = "sel_sort_period_le7"
 type = "double"
 default = 1
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:7"
 
 [[parameter]]
@@ -171,8 +142,8 @@ member = "sel_sort_period_s8"
 type = "double"
 default = 0.28874460247937
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 frozen = true
 group = "math:8"
 
@@ -182,28 +153,28 @@ member = "sel_sort_period_s9"
 type = "double"
 default = 2.42085465683955
 min = 0.0
-max = 16.0
-perturb = 1.0
+max = 128.0
+perturb = 0.125
 group = "math:9"
 
 [[parameter]]
 name = "NUM_SET_WARP_0_LE7"
 member = "num_set_warp_0_le7"
 type = "double"
-default = 0.320713854810212
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.320714
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:7"
 
 [[parameter]]
 name = "NUM_SET_WARP_1_LE7"
 member = "num_set_warp_1_le7"
 type = "double"
-default = 0.569910391107659
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.56991
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:7"
 
 [[parameter]]
@@ -211,69 +182,69 @@ name = "NUM_SET_WARP_2_LE7"
 member = "num_set_warp_2_le7"
 type = "double"
 default = 0.7608
-min = 0.05
-max = 0.95
-perturb = 0.2
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:7"
 
 [[parameter]]
 name = "NUM_SET_WARP_0_S8"
 member = "num_set_warp_0_s8"
 type = "double"
-default = 0.325415000077878
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.325415
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:8"
 
 [[parameter]]
 name = "NUM_SET_WARP_1_S8"
 member = "num_set_warp_1_s8"
 type = "double"
-default = 0.510840585661338
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.510841
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:8"
 
 [[parameter]]
 name = "NUM_SET_WARP_2_S8"
 member = "num_set_warp_2_s8"
 type = "double"
-default = 0.763166140691596
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.763166
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:8"
 
 [[parameter]]
 name = "NUM_SET_WARP_0_S9"
 member = "num_set_warp_0_s9"
 type = "double"
-default = 0.315378275444035
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.315378
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:9"
 
 [[parameter]]
 name = "NUM_SET_WARP_1_S9"
 member = "num_set_warp_1_s9"
 type = "double"
-default = 0.497729380441389
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.497729
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:9"
 
 [[parameter]]
 name = "NUM_SET_WARP_2_S9"
 member = "num_set_warp_2_s9"
 type = "double"
-default = 0.722788348698254
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.722788
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:9"
 
 [[parameter]]
@@ -281,9 +252,9 @@ name = "EFFECTIVE_DEPTH_C0"
 member = "effective_depth_c0"
 type = "double"
 default = 0.645826937228302
-min = -2.0
-max = 2.0
-perturb = 0.1
+min = -8.0
+max = 8.0
+perturb = 0.025
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -291,9 +262,9 @@ name = "EFFECTIVE_DEPTH_CD"
 member = "effective_depth_cd"
 type = "double"
 default = 0.178645012010973
-min = -2.0
-max = 2.0
-perturb = 0.1
+min = -8.0
+max = 8.0
+perturb = 0.025
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -301,9 +272,9 @@ name = "EFFECTIVE_DEPTH_CS"
 member = "effective_depth_cs"
 type = "double"
 default = -0.0177085622373873
-min = -2.0
-max = 2.0
-perturb = 0.1
+min = -8.0
+max = 8.0
+perturb = 0.025
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -311,9 +282,9 @@ name = "EFFECTIVE_DEPTH_CDD"
 member = "effective_depth_cdd"
 type = "double"
 default = 0.0909922247554113
-min = -2.0
-max = 2.0
-perturb = 0.1
+min = -8.0
+max = 8.0
+perturb = 0.025
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -321,9 +292,9 @@ name = "EFFECTIVE_DEPTH_CDS"
 member = "effective_depth_cds"
 type = "double"
 default = 0.00919437562644861
-min = -2.0
-max = 2.0
-perturb = 0.1
+min = -8.0
+max = 8.0
+perturb = 0.025
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -331,9 +302,9 @@ name = "EFFECTIVE_DEPTH_CSS"
 member = "effective_depth_css"
 type = "double"
 default = 0.0830945144213987
-min = -2.0
-max = 2.0
-perturb = 0.1
+min = -8.0
+max = 8.0
+perturb = 0.025
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -342,7 +313,7 @@ member = "weight_cell_constr_ratio_le7"
 type = "double"
 default = 0.808959544502402
 min = 0.35
-max = 0.85
+max = 0.998
 perturb = 0.7
 group = "math:7"
 
@@ -352,7 +323,7 @@ member = "weight_cell_constr_ratio_s8"
 type = "double"
 default = 0.763479276293019
 min = 0.35
-max = 0.85
+max = 0.998
 perturb = 0.7
 group = "math:8"
 
@@ -362,7 +333,7 @@ member = "weight_cell_constr_ratio_s9"
 type = "double"
 default = 0.568871057064263
 min = 0.35
-max = 0.85
+max = 0.998
 perturb = 0.7
 group = "math:9"
 
@@ -434,9 +405,9 @@ name = "SEL_POWER_CELL_LE7"
 member = "sel_power_cell_le7"
 type = "double"
 default = -0.514585050272142
-min = -1.6
-max = 0.5
-perturb = 0.02
+min = -3.0
+max = 2.0
+perturb = 0.0084
 group = "math:7"
 
 [[parameter]]
@@ -444,9 +415,9 @@ name = "SEL_POWER_CELL_S8"
 member = "sel_power_cell_s8"
 type = "double"
 default = -0.520492073448922
-min = -1.6
-max = 0.5
-perturb = 0.02
+min = -3.0
+max = 2.0
+perturb = 0.0084
 group = "math:8"
 
 [[parameter]]
@@ -454,9 +425,9 @@ name = "SEL_POWER_CELL_S9"
 member = "sel_power_cell_s9"
 type = "double"
 default = -0.528872875630353
-min = -1.6
-max = 0.5
-perturb = 0.02
+min = -3.0
+max = 2.0
+perturb = 0.0084
 group = "math:9"
 
 [[parameter]]
@@ -464,9 +435,9 @@ name = "SEL_POWER_CONSTR_LE7"
 member = "sel_power_constr_le7"
 type = "double"
 default = -0.529958317159822
-min = -1.6
-max = 0.5
-perturb = 0.02
+min = -3.0
+max = 2.0
+perturb = 0.0084
 group = "math:7"
 
 [[parameter]]
@@ -474,9 +445,9 @@ name = "SEL_POWER_CONSTR_S8"
 member = "sel_power_constr_s8"
 type = "double"
 default = -0.514104871943858
-min = -1.6
-max = 0.5
-perturb = 0.02
+min = -3.0
+max = 2.0
+perturb = 0.0084
 group = "math:8"
 
 [[parameter]]
@@ -484,129 +455,39 @@ name = "SEL_POWER_CONSTR_S9"
 member = "sel_power_constr_s9"
 type = "double"
 default = -0.525930578342663
-min = -1.6
-max = 0.5
-perturb = 0.02
-group = "math:9"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_LE7"
-member = "lookahead_score_weight_split0_le7"
-type = "double"
-default = 0.47481659218091
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:7"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S8"
-member = "lookahead_score_weight_split0_s8"
-type = "double"
-default = 0.46903140266231
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:8"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S9"
-member = "lookahead_score_weight_split0_s9"
-type = "double"
-default = 0.466298256215008
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:9"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_LE7"
-member = "lookahead_score_weight_split1_le7"
-type = "double"
-default = 0.756515516768868
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:7"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S8"
-member = "lookahead_score_weight_split1_s8"
-type = "double"
-default = 0.745953618514333
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:8"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S9"
-member = "lookahead_score_weight_split1_s9"
-type = "double"
-default = 0.758158264253868
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:9"
-
-[[parameter]]
-name = "LOOKAHEAD_ENTROPY_WEIGHT_LE7"
-member = "lookahead_entropy_weight_le7"
-type = "double"
-default = 0.0279402849932357
-min = 0.0
-max = 0.2
-perturb = 1.0
-group = "math:7"
-
-[[parameter]]
-name = "LOOKAHEAD_ENTROPY_WEIGHT_S8"
-member = "lookahead_entropy_weight_s8"
-type = "double"
-default = 0.0254757117485705
-min = 0.0
-max = 0.2
-perturb = 1.0
-group = "math:8"
-
-[[parameter]]
-name = "LOOKAHEAD_ENTROPY_WEIGHT_S9"
-member = "lookahead_entropy_weight_s9"
-type = "double"
-default = 0.0257846393682045
-min = 0.0
-max = 0.2
-perturb = 1.0
+min = -3.0
+max = 2.0
+perturb = 0.0084
 group = "math:9"
 
 [[parameter]]
 name = "DEPTH_WARP_0_LE7"
 member = "depth_warp_0_le7"
 type = "double"
-default = 0.225186145189788
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.225186
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:7"
 
 [[parameter]]
 name = "DEPTH_WARP_0_S8"
 member = "depth_warp_0_s8"
 type = "double"
-default = 0.229398067132265
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.229398
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:8"
 
 [[parameter]]
 name = "DEPTH_WARP_0_S9"
 member = "depth_warp_0_s9"
 type = "double"
-default = 0.276579260671076
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.276579
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:9"
 
 [[parameter]]
@@ -614,29 +495,29 @@ name = "DEPTH_WARP_1_LE7"
 member = "depth_warp_1_le7"
 type = "double"
 default = 0.5054
-min = 0.05
-max = 0.95
-perturb = 0.2
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:7"
 
 [[parameter]]
 name = "DEPTH_WARP_1_S8"
 member = "depth_warp_1_s8"
 type = "double"
-default = 0.500704256010078
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.500704
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:8"
 
 [[parameter]]
 name = "DEPTH_WARP_1_S9"
 member = "depth_warp_1_s9"
 type = "double"
-default = 0.524816081343754
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.524816
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:9"
 
 [[parameter]]
@@ -644,29 +525,29 @@ name = "DEPTH_WARP_2_LE7"
 member = "depth_warp_2_le7"
 type = "double"
 default = 0.7716
-min = 0.05
-max = 0.95
-perturb = 0.2
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:7"
 
 [[parameter]]
 name = "DEPTH_WARP_2_S8"
 member = "depth_warp_2_s8"
 type = "double"
-default = 0.74984734606579
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.749847
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:8"
 
 [[parameter]]
 name = "DEPTH_WARP_2_S9"
 member = "depth_warp_2_s9"
 type = "double"
-default = 0.760574690864289
-min = 0.05
-max = 0.95
-perturb = 0.2
+default = 0.760575
+min = 0.02
+max = 0.98
+perturb = 0.1875
 group = "math:9"
 
 [[parameter]]
@@ -697,97 +578,7 @@ default = 0.354363046427939
 min = 0.0
 max = 8.0
 perturb = 0.4
-group = "strategy:period-matrix"
-
-[[parameter]]
-name = "PERIOD_MATRIX_CONSTR_CONSTR"
-member = "period_matrix_constr_constr"
-type = "double"
-default = 1.72085422688927
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "strategy:period-matrix"
-
-[[parameter]]
-name = "PERIOD_MATRIX_CONSTR_D1"
-member = "period_matrix_constr_d1"
-type = "double"
-default = 1.57925255147189
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "strategy:period-matrix"
-
-[[parameter]]
-name = "PERIOD_MATRIX_CONSTR_D3"
-member = "period_matrix_constr_d3"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D1_CONSTR"
-member = "period_matrix_d1_constr"
-type = "double"
-default = 2.14893221638841
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "strategy:period-matrix"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D1_D1"
-member = "period_matrix_d1_d1"
-type = "double"
-default = 5.85893221638841
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "strategy:period-matrix"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D1_D3"
-member = "period_matrix_d1_d3"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D3_CONSTR"
-member = "period_matrix_d3_constr"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D3_D1"
-member = "period_matrix_d3_d1"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D3_D3"
-member = "period_matrix_d3_d3"
-type = "double"
-default = 6.0
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
+group = "strategy:period-base"
 
 [[parameter]]
 name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00"
@@ -813,7 +604,7 @@ group = "strategy:lookahead-continue"
 name = "PERIOD_COEF_SCALE_P00"
 member = "period_coef_scale_p00"
 type = "double"
-default = 684.70484920117
+default = 1178.2772339194134
 min = 2.5
 max = 12500
 scale = "log"
@@ -824,7 +615,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_UNSET_P00"
 member = "period_coef_unset_p00"
 type = "double"
-default = 18.6251636036246
+default = 32.05119151380158
 min = 0
 max = 75
 perturb = 0.285
@@ -954,7 +745,7 @@ group = "strategy:lookahead-continue"
 name = "PERIOD_COEF_SCALE_P1_64"
 member = "period_coef_scale_p1_64"
 type = "double"
-default = 74.0743375621969
+default = 127.47113689792916
 min = 2.5
 max = 12500
 scale = "log"
@@ -965,7 +756,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_SCALE_P25"
 member = "period_coef_scale_p25"
 type = "double"
-default = 263.771574760334
+default = 453.9124293595598
 min = 2.5
 max = 12500
 scale = "log"
@@ -976,7 +767,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_SCALE_P50"
 member = "period_coef_scale_p50"
 type = "double"
-default = 1267.17832670401
+default = 2180.629179731068
 min = 2.5
 max = 12500
 scale = "log"
@@ -987,7 +778,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_SCALE_P100"
 member = "period_coef_scale_p100"
 type = "double"
-default = 88.2732288793321
+default = 151.9053590381626
 min = 2.5
 max = 12500
 scale = "log"
@@ -998,7 +789,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_UNSET_P1_64"
 member = "period_coef_unset_p1_64"
 type = "double"
-default = 9.0354720610866
+default = 15.548730288260778
 min = 0
 max = 75
 perturb = 0.285
@@ -1008,7 +799,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_UNSET_P25"
 member = "period_coef_unset_p25"
 type = "double"
-default = 14.9390554994677
+default = 25.707936801992386
 min = 0
 max = 75
 perturb = 0.285
@@ -1018,7 +809,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_UNSET_P50"
 member = "period_coef_unset_p50"
 type = "double"
-default = 13.8453910792825
+default = 23.82589976171828
 min = 0
 max = 75
 perturb = 0.285
@@ -1028,7 +819,7 @@ group = "strategy:period-base"
 name = "PERIOD_COEF_UNSET_P100"
 member = "period_coef_unset_p100"
 type = "double"
-default = 11.097448220475
+default = 19.09709067788921
 min = 0
 max = 75
 perturb = 0.285
@@ -1249,7 +1040,7 @@ group = "strategy:prune-method"
 name = "PRUNE_MIN_ENTROPY_D1_P00"
 member = "prune_min_entropy_d1_p00"
 type = "int"
-default = 134740
+default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
@@ -1259,7 +1050,7 @@ group = "strategy:prune-method"
 name = "PRUNE_MIN_ENTROPY_D1_P1_64"
 member = "prune_min_entropy_d1_p1_64"
 type = "int"
-default = 172699
+default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
@@ -1269,7 +1060,7 @@ group = "strategy:prune-method"
 name = "PRUNE_MIN_ENTROPY_D1_P25"
 member = "prune_min_entropy_d1_p25"
 type = "int"
-default = 215026
+default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
@@ -1279,7 +1070,7 @@ group = "strategy:prune-method"
 name = "PRUNE_MIN_ENTROPY_D1_P50"
 member = "prune_min_entropy_d1_p50"
 type = "int"
-default = 221876
+default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
@@ -1289,61 +1080,11 @@ group = "strategy:prune-method"
 name = "PRUNE_MIN_ENTROPY_D1_P100"
 member = "prune_min_entropy_d1_p100"
 type = "int"
-default = 494291
+default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
 group = "strategy:prune-method"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P00"
-member = "prune_min_entropy_d3_p00"
-type = "int"
-default = 151403
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P1_64"
-member = "prune_min_entropy_d3_p1_64"
-type = "int"
-default = 192139
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P25"
-member = "prune_min_entropy_d3_p25"
-type = "int"
-default = 206882
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P50"
-member = "prune_min_entropy_d3_p50"
-type = "int"
-default = 221585
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P100"
-member = "prune_min_entropy_d3_p100"
-type = "int"
-default = 506788
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
 
 [[parameter]]
 name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00"
@@ -1648,21 +1389,6 @@ perturb = 0.2
 group = "strategy:check-main"
 
 [[constraint]]
-low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_LE7"
-high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_LE7"
-eps = 0.0
-
-[[constraint]]
-low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S8"
-high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S8"
-eps = 0.0
-
-[[constraint]]
-low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S9"
-high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S9"
-eps = 0.0
-
-[[constraint]]
 low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
 high = "CONSTR_LOCAL_MAX_ENTROPY_P00"
 eps = 0.05
@@ -1736,3 +1462,287 @@ eps = 0.05
 low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
 high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
 eps = 0.05
+
+# Size dependence of the entropy weight and thresholds (recalibration, 2026-12).
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_LIN_LE7"
+member = "weight_total_scale_lin_le7"
+type = "double"
+default = 0.0
+min = -4000
+max = 4000
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "WEIGHT_TOTAL_SCALE_QUAD_LE7"
+member = "weight_total_scale_quad_le7"
+type = "double"
+default = 0.0
+min = -2000
+max = 2000
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_LE7"
+member = "min_entropy_scale_le7"
+type = "double"
+default = 1.0
+min = 0.1
+max = 4.0
+scale = "log"
+perturb = 0.5
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_LIN_LE7"
+member = "min_entropy_scale_lin_le7"
+type = "double"
+default = 0.0
+min = -1.0
+max = 1.0
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_QUAD_LE7"
+member = "min_entropy_scale_quad_le7"
+type = "double"
+default = 0.0
+min = -0.5
+max = 0.5
+perturb = 1.0
+group = "math:7"
+
+[[parameter]]
+name = "MIN_ENTROPY_SCALE_S8"
+member = "min_entropy_scale_s8"
+type = "double"
+default = 1.0
+min = 0.1
+max = 4.0
+scale = "log"
+perturb = 0.5
+group = "math:8"
+
+# Pruning-method priority levels (recalibration, 2026-12): level-L waits are
+# (1 + P1 [+ P2]) times the level-0 wait; level progress mixes the global and
+# line entropy drops with the level's weights.
+
+[[parameter]]
+name = "SEL_LINE_ENTROPY_WEIGHT_LE7"
+member = "sel_line_entropy_weight_le7"
+type = "double"
+default = 0.0
+min = -0.2
+max = 0.2
+perturb = 0.05
+group = "math:7"
+
+[[parameter]]
+name = "SEL_LINE_ENTROPY_WEIGHT_S8"
+member = "sel_line_entropy_weight_s8"
+type = "double"
+default = 0.0
+min = -0.2
+max = 0.2
+perturb = 0.05
+group = "math:8"
+
+[[parameter]]
+name = "SEL_LINE_ENTROPY_WEIGHT_S9"
+member = "sel_line_entropy_weight_s9"
+type = "double"
+default = 0.0
+min = -0.2
+max = 0.2
+perturb = 0.05
+group = "math:9"
+
+[[parameter]]
+name = "LA_VALUE_TOTAL_WEIGHT"
+member = "la_value_total_weight"
+type = "double"
+default = 1.0
+min = 0.0
+max = 4.0
+perturb = 0.25
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_VALUE_LOCAL_WEIGHT"
+member = "la_value_local_weight"
+type = "double"
+default = 9.0
+min = 0.0
+max = 64.0
+perturb = 0.15
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_SCALE_P00"
+member = "la_period_coef_scale_p00"
+type = "double"
+default = 684704.849
+min = 25.0
+max = 12500000.0
+scale = "log"
+perturb = 0.5
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_SCALE_P1_64"
+member = "la_period_coef_scale_p1_64"
+type = "double"
+default = 74074.338
+min = 25.0
+max = 12500000.0
+scale = "log"
+perturb = 0.5
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_SCALE_P25"
+member = "la_period_coef_scale_p25"
+type = "double"
+default = 263771.575
+min = 25.0
+max = 12500000.0
+scale = "log"
+perturb = 0.5
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_SCALE_P50"
+member = "la_period_coef_scale_p50"
+type = "double"
+default = 1267178.327
+min = 25.0
+max = 12500000.0
+scale = "log"
+perturb = 0.5
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_SCALE_P100"
+member = "la_period_coef_scale_p100"
+type = "double"
+default = 88273.229
+min = 25.0
+max = 12500000.0
+scale = "log"
+perturb = 0.5
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_UNSET_P00"
+member = "la_period_coef_unset_p00"
+type = "double"
+default = 18625.164
+min = 0.0
+max = 75000.0
+perturb = 0.285
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_UNSET_P1_64"
+member = "la_period_coef_unset_p1_64"
+type = "double"
+default = 9035.472
+min = 0.0
+max = 75000.0
+perturb = 0.285
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_UNSET_P25"
+member = "la_period_coef_unset_p25"
+type = "double"
+default = 14939.055
+min = 0.0
+max = 75000.0
+perturb = 0.285
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_UNSET_P50"
+member = "la_period_coef_unset_p50"
+type = "double"
+default = 13845.391
+min = 0.0
+max = 75000.0
+perturb = 0.285
+group = "strategy:lookahead-schedule"
+
+[[parameter]]
+name = "LA_PERIOD_COEF_UNSET_P100"
+member = "la_period_coef_unset_p100"
+type = "double"
+default = 11097.448
+min = 0.0
+max = 75000.0
+perturb = 0.285
+group = "strategy:lookahead-schedule"
+
+
+[[constraint]]
+low = "NUM_SET_WARP_0_LE7"
+high = "NUM_SET_WARP_1_LE7"
+eps = -0.02
+
+[[constraint]]
+low = "NUM_SET_WARP_1_LE7"
+high = "NUM_SET_WARP_2_LE7"
+eps = -0.02
+
+[[constraint]]
+low = "NUM_SET_WARP_0_S8"
+high = "NUM_SET_WARP_1_S8"
+eps = -0.02
+
+[[constraint]]
+low = "NUM_SET_WARP_1_S8"
+high = "NUM_SET_WARP_2_S8"
+eps = -0.02
+
+[[constraint]]
+low = "NUM_SET_WARP_0_S9"
+high = "NUM_SET_WARP_1_S9"
+eps = -0.02
+
+[[constraint]]
+low = "NUM_SET_WARP_1_S9"
+high = "NUM_SET_WARP_2_S9"
+eps = -0.02
+
+[[constraint]]
+low = "DEPTH_WARP_0_LE7"
+high = "DEPTH_WARP_1_LE7"
+eps = -0.02
+
+[[constraint]]
+low = "DEPTH_WARP_1_LE7"
+high = "DEPTH_WARP_2_LE7"
+eps = -0.02
+
+[[constraint]]
+low = "DEPTH_WARP_0_S8"
+high = "DEPTH_WARP_1_S8"
+eps = -0.02
+
+[[constraint]]
+low = "DEPTH_WARP_1_S8"
+high = "DEPTH_WARP_2_S8"
+eps = -0.02
+
+[[constraint]]
+low = "DEPTH_WARP_0_S9"
+high = "DEPTH_WARP_1_S9"
+eps = -0.02
+
+[[constraint]]
+low = "DEPTH_WARP_1_S9"
+high = "DEPTH_WARP_2_S9"
+eps = -0.02

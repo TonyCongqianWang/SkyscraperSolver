@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 import numpy as np
 
 import skyscraper_tools.tuning.sweep_tune as sweep
-from skyscraper_native.param_metadata import (D3_PARAM_NAMES, EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
+from skyscraper_native.param_metadata import (EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS, FROZEN_PARAMS,
                             MATH_PARAM_GROUPS, get_active_param_names)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts
@@ -49,9 +49,9 @@ class SweepTests(unittest.TestCase):
             'check-main': 15,
             'lookahead-continue': 10,
             'main-continue': 10,
-            'period-base': 12,
-            'period-matrix': 5,
+            'period-base': 13,
             'effective-depth': 6,
+            'lookahead-schedule': 12,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -65,9 +65,6 @@ class SweepTests(unittest.TestCase):
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
         self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
-        self.assertEqual(len(D3_PARAM_NAMES), 10)
-        self.assertFalse(D3_PARAM_NAMES & seen)
-        self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
 
         # Both sides of a constrained threshold pair should be tunable together.
         for lower, upper, _ in PARAM_CONSTRAINTS:
@@ -76,10 +73,10 @@ class SweepTests(unittest.TestCase):
                                  [mode for mode, names in groups.items() if upper in names])
 
     def test_repeated_modes_sweep_the_union_of_groups(self):
-        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'period-matrix'])
-        self.assertEqual(args.mode, 'check-main+period-matrix')
+        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'lookahead-schedule'])
+        self.assertEqual(args.mode, 'check-main+lookahead-schedule')
         self.assertEqual(set(sweep.active_parameters(args.mode)),
-                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['lookahead-schedule'])
                          - FROZEN_PARAMS)
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
         self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
@@ -96,10 +93,12 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            # 19 math parameters per size, minus the frozen ones (issue #110).
-            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), 19)
+            # 16 math parameters per size, minus the frozen ones (issue #110),
+            # plus the size dependence of the recalibration: le7 has the
+            # weight and threshold polynomials (5), s8 its threshold multiplier.
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 21, 8: 17, 9: 16}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
-            self.assertEqual(len(names), {7: 18, 8: 17, 9: 18}[size])
+            self.assertEqual(len(names), {7: 20, 8: 15, 9: 15}[size])
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))

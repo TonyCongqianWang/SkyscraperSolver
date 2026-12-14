@@ -181,9 +181,23 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Build normal solver with nested lookahead depths 3/2/1, 2/0/0, 1/0/0
+      # Probes on both sides, at most two assignments deep, at nesting
+      # levels 0-2 (README.MD): unlike the default, negative probes are on.
+      # With the default lookahead periods the lookahead hardly runs inside
+      # probes, so they are zeroed: a value is due once the entropy dropped
+      # since its last run, and every nesting level runs. The generator
+      # writes the zeros into the generated defaults (0 is below the scale
+      # coefficients' tuning bounds, hence --allow-out-of-bounds) and leaves
+      # config/parameters.toml alone.
+      # Zero periods with {2, 2} probes can explode on other inputs (a random
+      # 7x7 puzzle with 500 solutions took 71M nodes): the job relies on its
+      # fixed datasets.
+      - name: Build normal solver with nested lookahead depths 2/2/1, negative probes and zero lookahead periods
+        env:
+          PYTHONPATH: src/python
         run: |
           cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
+          python -m skyscraper_tools.parameters write --set 'LA_PERIOD_COEF_*=0' --allow-out-of-bounds
           make
       - name: Verify Python solver datasets with the normal solver
         run: |

@@ -10,9 +10,23 @@ import sys
 
 from skyscraper_native import Cancellation, Solver, Status
 from skyscraper_native.build import VARIANTS
+from skyscraper_native.param_metadata import PARAM_METADATA
 from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
+BUCKETS = ("P00", "P1_64", "P25", "P50", "P100")
+# Propagation and D1 lookahead run at every entropy, and with the shortest
+# period the lookahead is due on the values propagation pruned.
+OPEN_GATES = {**{f"{prefix}_{bucket}": value for bucket in BUCKETS
+                 for prefix, value in (("PRUNE_MIN_ENTROPY_D1", 0),
+                                       ("PRUNE_MIN_ENTROPY_CONSTR", 0),
+                                       ("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE", 0),
+                                       ("CONSTR_LOCAL_MAX_ENTROPY", 1))},
+              # The lookahead's shortest period: its range floors.
+              **{name: low for name, low, *_ in PARAM_METADATA
+                 if name.startswith("LA_PERIOD_COEF_")}}
+# A 9x9 puzzle with one clue of 2: propagation prunes at the root.
+ONE_CLUE = bytes([2]) + bytes(35)
 
 
 def main(directory):
@@ -64,33 +78,56 @@ def main(directory):
             assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
             # Signal during an instrumented nested probe. The work done after
             # the signal must reach the next existing outer DFS checkpoint.
+            # D1 lookahead runs right after the root propagation, whatever
+            # the tuned thresholds, and a node limit ends the enumeration
+            # should no probe run (a TIMEOUT instead of a hang).
+            solver.set_parameters(OPEN_GATES)
             dll.guard_mode(-1, storage.data)
-            hard = solver.solve(bytes(36), max_solutions=0, micro=True, work=True,
-                                workspace=workspace)
-            assert hard.rows[0].status == Status.CANCELLED
+            hard = solver.solve(ONE_CLUE, max_solutions=0, micro=True, work=True,
+                                main_node_limit=100000, workspace=workspace)
+            assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
             assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
             dll.guard_mode(-1, storage.data)
-            raced = solver.solve(bytes(36), max_solutions=0, main_node_limit=2,
+            raced = solver.solve(ONE_CLUE, max_solutions=0, main_node_limit=2,
                                  workspace=workspace)
             assert raced.rows[0].status == Status.CANCELLED
+            solver.reset_parameters()
         if variant.startswith("work"):
             check_late_stop(solver, workspace, dll, storage)
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT
 
 
+def final_check_budget(solver, clues, kwargs):
+    """The largest work budget the search times out under, within 1e-12 s of
+    the smallest one it completes within.
+
+    The final work check then reports TIMEOUT while every earlier checkpoint
+    is still within budget: the work after the last checkpoint is far above
+    1e-12 s, though it can be under 0.05% of the total with some defaults.
+    Bisection keeps the fixture independent of the defaults and the work
+    model."""
+    low, high = 1e-6, 1.0
+    for _ in range(40):
+        budget = (low + high) / 2
+        status = solver.solve(clues, work_seconds=budget, **kwargs).rows[0].status
+        low, high = (budget, high) if status == Status.TIMEOUT else (low, budget)
+    return low
+
+
 def check_late_stop(solver, workspace, dll, storage):
     """A stop after the search finished must not turn a final-check TIMEOUT
-    into CANCELLED. With the default model, this puzzle's search completes
-    within its 0.003 s work budget at every checkpoint, and only the final
-    work check reports TIMEOUT."""
-    line = next(l for l in (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt")
-                .read_text().splitlines() if l.strip())
+    into CANCELLED. The fifth puzzle of the set (a search of about 150 nodes,
+    cheap to bisect) runs with a budget just below its total work
+    (final_check_budget), so only the final work check reports TIMEOUT."""
+    line = [l for l in (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt")
+            .read_text().splitlines() if l.strip()][4]
     parts = [bytes(map(int, p.split())) for p in shlex.split(line)]
     solver.set_work_model(ROOT / "calibration" / "work_calibration.model.json")
     kwargs = dict(givens=parts[1] if len(parts) > 1 else None, workspace=workspace,
-                  timing=True, work_seconds=0.003)
+                  timing=True)
+    kwargs["work_seconds"] = final_check_budget(solver, parts[0], kwargs)
     assert solver.solve(parts[0], **kwargs).rows[0].status == Status.TIMEOUT
     # The third wall clock read follows the row's search.
     dll.guard_mode(3, storage.data)
