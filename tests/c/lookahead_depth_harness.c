@@ -68,6 +68,8 @@ t_probe_result __wrap_probe_exclusion(t_solver_state *solver,
  * scheduling and checkpoints. */
 static int checking_schedule, dispatched[8], dispatch_count;
 static unsigned int dispatched_sets[8];
+/* Global entropy the next dispatched lookahead run removes, as if it pruned. */
+static int simulated_prune;
 
 void __real_run_pruning_routine(t_solver_state *, const t_prune_routine_cfg *,
                                 int, unsigned int);
@@ -81,6 +83,11 @@ void __wrap_run_pruning_routine(t_solver_state *solver,
         return;
     }
     assert(dispatch_count < 8);
+    if (method == PRUNE_D1 && simulated_prune > 0)
+    {
+        solver->run.cur_node->domain.remaining_entropy -= simulated_prune;
+        simulated_prune = 0;
+    }
     dispatched_sets[dispatch_count] = set;
     dispatched[dispatch_count++] = method;
 }
@@ -259,13 +266,13 @@ static void check_dp_run_resets_clock(void)
     free_solution_storage(&puzzle);
 }
 
-/* One method per step, propagation before the lookahead, each once at a
- * zero period, then branching. */
+/* One method per step, propagation before the lookahead, at a zero period:
+ * methods rerun while they are due, then the search branches. */
 static void check_pruning_before_branch(int depth)
 {
     t_search_frame frame;
     t_node_state *node;
-    int d = 0, i, b = depth * DEPTH_STRIDE, count = 0;
+    int d = 0, i, b = depth * DEPTH_STRIDE, count = 0, before;
     int saved_min[PRUNE_METHOD_COUNT];
     double saved[6];
     t_node_count visited;
@@ -304,13 +311,26 @@ static void check_pruning_before_branch(int depth)
     count = 1;
     if (probe.positive > 0 || probe.negative > 0)
     {
+        /* The lookahead prunes: its clocks restarted before the run, so the
+         * pruning counts towards its next run, and propagation is due again
+         * first. */
+        before = node->domain.remaining_entropy;
+        simulated_prune = 1000;
         assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
         assert(dispatch_count == 2 && dispatched[1] == PRUNE_D1);
         assert(dispatched_sets[1] == 0xfu);
-        /* A no-op run restarted the value clocks. */
+        for (i = 0; i < 4; ++i)
+            assert(node->sched_marks.val_total[i] == before);
+        assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
+        assert(dispatch_count == 3 && dispatched[2] == PRUNE_CONSTR);
+        assert(dispatched_sets[2] == 1u);
+        assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
+        assert(dispatch_count == 4 && dispatched[3] == PRUNE_D1);
+        assert(dispatched_sets[3] == 0xfu);
+        /* A run that pruned nothing leaves the lookahead not due. */
         for (i = 0; i < 4; ++i)
             assert(node->sched_marks.val_total[i] == node->domain.remaining_entropy);
-        count = 2;
+        count = 4;
     }
     assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_PROCEED_TO_BRANCH);
     assert(dispatch_count == count);

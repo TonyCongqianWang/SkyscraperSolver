@@ -3,7 +3,9 @@
 Before the search branches at a node it runs pruning steps. Each step runs at
 most one method: visibility propagation (DP, line support on clued lines) if
 it is due on any line, otherwise the D1 lookahead if it is due on any value.
-The search branches once neither is due. The two methods keep separate clocks
+Steps repeat: after any run, DP takes the next step if it is due. DP and the
+lookahead can each run several times before the search branches, which it
+does only once neither is due. The two methods keep separate clocks
 and separate parameters, because they schedule different things: DP works on
 lines, the lookahead on values across the whole grid.
 
@@ -56,9 +58,12 @@ value's term, so useful local weights are around N:1 (a 9:1 to 18:1 ratio
 for 9×9).
 
 A run probes, in node order, every valid assignment of a due value. The
-probe depths come from `g_probe_depths` (positive probes only). Afterwards
-the clocks of the probed values restart, so the probes' own prunings do not
-count towards the next run. The clocks start at the empty grid, so the
-lookahead first waits for DP to prune. `PRUNE_MIN_ENTROPY_D1_*` is a hard
+probe depths come from `g_probe_depths` (positive probes only). The clocks
+of the probed values restart before the run, so its own prunings count
+towards the next one. This is where the lookahead differs from DP: line
+support run again on an unchanged line finds nothing new, but probes run
+again after a productive lookahead can prune more. A run that pruned
+nothing is not due again at the same node. The clocks start at the empty
+grid, so the lookahead first waits for DP to prune. `PRUNE_MIN_ENTROPY_D1_*` is a hard
 gate on the global entropy; its seed is 0, which leaves the decision to the
 period.
