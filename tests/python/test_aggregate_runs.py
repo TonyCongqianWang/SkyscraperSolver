@@ -11,7 +11,7 @@ import skyscraper_tools.tuning.aggregate_runs as agg
 import skyscraper_tools.tuning.apply_winners as apply_winners
 from skyscraper_tools.tuning.winners_file import read_winners
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
-                            param_scale, to_unit)
+                            param_scale)
 
 # Linear, perturb_scale < 1 so that perturbation widths and range units differ.
 ALL_FLOATS = [row for row in PARAM_METADATA

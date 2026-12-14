@@ -18,7 +18,7 @@ from skyscraper_tools.benchmarking.comparison_statistics import validate_policy
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES,
-                            FROZEN_PARAMS, offset_value, require_tunable, to_unit)
+                            FROZEN_PARAMS, offset_value, require_tunable)
 from skyscraper_tools.tuning.tuning_objective import (TIME_NODES, WORK, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
                               GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
                               SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, group_losses, sweep_score)
