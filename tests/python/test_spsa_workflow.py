@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import random
 import sys
@@ -407,15 +408,44 @@ class WorkflowTests(unittest.TestCase):
                  for i in range(2) for ext in ('txt', 'json')]
         destination = str(self.directory / 'run_{index}.txt')
         with patch.object(module, 'get_latest_version_number', return_value=10), \
-             patch.object(module, 'list_version_output_files', return_value=files), \
+             patch.object(module, 'list_version_output_files', return_value=files) as listed, \
              patch.object(module, 'download_file') as downloaded, \
              patch.object(sys, 'argv', ['fetch', '--versions', '10', '--dest', destination]), \
+             patch.dict('os.environ', {'KAGGLE_KERNEL': 'owner/test-kernel'}), \
              redirect_stdout(io.StringIO()):
             module.main()
         paths = [call.args[1] for call in downloaded.call_args_list]
         self.assertEqual(len(paths), 4)
         self.assertEqual(len(set(paths)), 4)
         self.assertEqual(sum(path.endswith('.json') for path in paths), 2)
+        # The kernel came from KAGGLE_KERNEL.
+        self.assertEqual(listed.call_args.args[:2], ('owner', 'test-kernel'))
+
+    def test_fetch_needs_an_owner_and_slug_kernel(self):
+        api = Mock()
+        kaggle = types.ModuleType('kaggle')
+        kaggle.api = api
+        requests = types.ModuleType('requests')
+        requests.RequestException = type('RequestException', (Exception,), {})
+        spec = importlib.util.spec_from_file_location('fetch_test', TUNING / 'fetch_kaggle_runs.py')
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {'kaggle': kaggle, 'requests': requests}):
+            spec.loader.exec_module(module)
+        self.assertEqual(module.parse_kernel_arg('owner/slug'), ('owner', 'slug'))
+        for bad in ('slug', 'owner/', '/slug', 'a/b/c', None):
+            with self.subTest(kernel=bad), self.assertRaises(ValueError):
+                module.parse_kernel_arg(bad)
+        environment = {k: v for k, v in os.environ.items() if k != 'KAGGLE_KERNEL'}
+        for argv, message in ((['fetch', '--versions', '10'], 'KAGGLE_KERNEL'),
+                              (['fetch', '--kernel', 'slug', '--versions', '10'], 'OWNER/SLUG')):
+            stderr = io.StringIO()
+            with self.subTest(argv=argv), patch.object(sys, 'argv', argv), \
+                 patch.dict('os.environ', environment, clear=True), \
+                 patch('sys.stderr', stderr), self.assertRaises(SystemExit):
+                module.main()
+            self.assertIn(message, stderr.getvalue())
+        # Nothing reached Kaggle without a kernel.
+        api.authenticate.assert_not_called()
 
     def test_kaggle_notebook_runs_commands_through_a_shell(self):
         # The README's Kaggle shim prefixes commands with PYTHONPATH=...; a

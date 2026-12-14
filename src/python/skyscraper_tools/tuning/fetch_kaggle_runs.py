@@ -6,6 +6,10 @@ Helper script and CLI utility for querying historical Kaggle kernel versions,
 inspecting their configuration/commands, and downloading selective run artifacts
 (such as SPSA winner files) directly into workspace directories as .txt files.
 
+The notebook is --kernel OWNER/SLUG, or the KAGGLE_KERNEL environment variable
+(required; there is no default), as for scripts/kaggle/make_notebook.py and
+scripts/kaggle/status.py. The examples assume KAGGLE_KERNEL is set.
+
 Usage Examples:
   # List the last 20 versions and what commands they ran:
   micromamba run -n default python3 -m skyscraper_tools.tuning.fetch_kaggle_runs --list 20
@@ -61,10 +65,11 @@ def retry_transient(function):
 
 
 def parse_kernel_arg(kernel_str):
-    if "/" in kernel_str:
-        parts = kernel_str.split("/")
-        return parts[0], parts[1]
-    return api.config_values.get("username", "tony14587"), kernel_str
+    """(owner, slug) of "OWNER/SLUG"; ValueError otherwise."""
+    owner, sep, slug = (kernel_str or "").partition("/")
+    if not (owner and sep and slug) or "/" in slug:
+        raise ValueError(f"kernel must be OWNER/SLUG, got {kernel_str!r}")
+    return owner, slug
 
 
 @retry_transient
@@ -174,8 +179,8 @@ def main():
     )
     parser.add_argument(
         "--kernel",
-        default="tony14587/spsa-tuning",
-        help="Kernel identifier in format <owner>/<kernel-slug>",
+        default=os.environ.get("KAGGLE_KERNEL"),
+        help="Notebook OWNER/SLUG (default: $KAGGLE_KERNEL; one is required)",
     )
     parser.add_argument(
         "--list",
@@ -219,7 +224,12 @@ def main():
     )
 
     args = parser.parse_args()
-    owner, slug = parse_kernel_arg(args.kernel)
+    if not args.kernel:
+        parser.error("name the notebook with --kernel OWNER/SLUG or KAGGLE_KERNEL")
+    try:
+        owner, slug = parse_kernel_arg(args.kernel)
+    except ValueError as error:
+        parser.error(str(error))
 
     api.authenticate()
     latest_v = get_latest_version_number(owner, slug)
