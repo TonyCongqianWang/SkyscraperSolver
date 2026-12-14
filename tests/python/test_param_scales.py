@@ -272,6 +272,15 @@ class FrozenTests(unittest.TestCase):
         self.assertEqual(entry['default'], 0.5)
         self.assertNotIn('tuning_default', entry)
 
+    def test_apply_winners_writes_doubles_as_floats(self):
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        # A sweep winner at an integer bound is written as 16 in its file.
+        text, _ = apply(text, {'SEL_PERIOD_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
+        self.assertIs(type(entries['SEL_PERIOD_SCALE_LE7']['default']), float)
+        self.assertIs(type(entries['WEIGHT_TOTAL_SCALE_S9']['default']), float)
+
 
 if __name__ == '__main__':
     unittest.main()

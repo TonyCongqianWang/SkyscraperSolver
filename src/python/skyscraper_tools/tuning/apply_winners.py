@@ -42,8 +42,16 @@ def parse_winners(winners_path):
 
 
 def format_value(kind, raw):
-    """The registry literal of a winner: an integer, or 15 significant digits."""
-    return str(int(float(raw))) if kind == "int" else f"{float(raw):.15g}"
+    """The registry literal of a winner: an integer, or 15 significant digits.
+
+    A double keeps a decimal point (16.0, not 16), so the registry, and the
+    defaults generated from it, stay floats; the solver rejects an int for a
+    double.
+    """
+    if kind == "int":
+        return str(int(float(raw)))
+    text = f"{float(raw):.15g}"
+    return text if any(c in text for c in ".eEn") else f"{text}.0"
 
 
 def apply(text, winners, update_tune=True):
