@@ -105,7 +105,7 @@ def final_check_budget(solver, clues, kwargs):
 
     The final work check then reports TIMEOUT while every earlier checkpoint
     is still within budget: the work after the last checkpoint is far above
-    1e-12 s, though it can be under 0.05% of the total (wave 2d defaults).
+    1e-12 s, though it can be under 0.05% of the total with some defaults.
     Bisection keeps the fixture independent of the defaults and the work
     model."""
     low, high = 1e-6, 1.0

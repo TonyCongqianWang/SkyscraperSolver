@@ -14,8 +14,8 @@
 
 static t_solver_state puzzle;
 
-/* Every row and column of the 4x4 grid. */
-#define ALL_VALUES 0xffu
+/* Every value of the 4x4 grid: bit v - 1 schedules value v. */
+#define ALL_VALUES 0xfu
 
 static t_node_transition next_value(int cell, int value)
 {
