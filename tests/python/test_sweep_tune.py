@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 import numpy as np
 
 import skyscraper_tools.tuning.sweep_tune as sweep
-from skyscraper_native.param_metadata import (D3_PARAM_NAMES, EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
+from skyscraper_native.param_metadata import (EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS, FROZEN_PARAMS,
                             MATH_PARAM_GROUPS, get_active_param_names)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts
@@ -66,9 +66,6 @@ class SweepTests(unittest.TestCase):
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
         self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
-        self.assertEqual(len(D3_PARAM_NAMES), 12)
-        self.assertFalse(D3_PARAM_NAMES & seen)
-        self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
 
         # Both sides of a constrained threshold pair should be tunable together.
         for lower, upper, _ in PARAM_CONSTRAINTS:
@@ -97,12 +94,12 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            # 19 math parameters per size, minus the frozen ones (issue #110),
+            # 15 math parameters per size, minus the frozen ones (issue #110),
             # plus the size dependence of the recalibration: le7 has the
             # weight and threshold polynomials (5), s8 its threshold multiplier.
-            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 24, 8: 20, 9: 19}[size])
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 20, 8: 16, 9: 15}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
-            self.assertEqual(len(names), {7: 23, 8: 18, 9: 18}[size])
+            self.assertEqual(len(names), {7: 19, 8: 14, 9: 14}[size])
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))

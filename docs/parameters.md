@@ -91,8 +91,7 @@ Each `[[parameter]]` entry has:
   coordinates.
 - `frozen`: tuning policy only. A frozen parameter is left out of every tune
   mode and sweep, but any value within `[min, max]` stays valid to set.
-- `group`: the tuning group: `"strategy:<subgroup>"`, `"math:<all|7|8|9>"` or
-  `"d3"`.
+- `group`: the tuning group: `"strategy:<subgroup>"` or `"math:<all|7|8|9>"`.
 
 `[[constraint]]` entries (`low`, `high`, `eps`) are tuning constraints:
 `value(low) <= value(high) + eps`.

@@ -52,7 +52,6 @@ static void test_line_support_boundaries(void)
 static void test_one_cell_scores(void)
 {
     t_node_transition tr;
-    t_node_order *cache;
 
     assert(init_puzzle(&g_puzzle, 1, 1));
     init_node_transition(&tr);
@@ -60,12 +59,6 @@ static void test_one_cell_scores(void)
     tr.cell_val = 1;
     score_transition_strat(g_puzzle.run.cur_node, &tr);
     assert(isfinite(tr.score));
-    cache = g_puzzle.run.cur_node->order_cache;
-    cache->items.meta[0].drop_pos = -1;
-    cache->items.meta[0].drop_neg = -1;
-    cache->items.meta[0].cached_br_score = tr.score;
-    cache->state.lookahead_build_entropy = 0;
-    assert(isfinite(calculate_blended_score(g_puzzle.run.cur_node, cache, 0)));
     free_solution_storage(&g_puzzle);
 }
 

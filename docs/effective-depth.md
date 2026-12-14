@@ -87,8 +87,7 @@ This simplification preserves the previous initialization values.
 
 Each pruning method has its own threshold schedule:
 `PRUNE_MIN_ENTROPY_CONSTR_*` (visibility propagation over scheduled lines),
-`PRUNE_MIN_ENTROPY_D1_*` and `PRUNE_MIN_ENTROPY_D3_*` (the two lookahead
-methods). Below its threshold a method is not scheduled at all. Visibility
+and `PRUNE_MIN_ENTROPY_D1_*` (the lookahead). Below its threshold a method is not scheduled at all. Visibility
 propagation also skips lines whose relative entropy lies outside
 `PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` .. `CONSTR_LOCAL_MAX_ENTROPY_*`.
 
@@ -107,7 +106,7 @@ For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`
 (coordinate 1/64). The `.25`, `.50`, and `1` parameters retain their names and
 values. Apply this mapping simultaneously, so a former root value is not moved
-twice. All 17 schedules have these five knots. The former root
+twice. All 16 schedules have these five knots. The former root
 parameters are now ordinary zero-knot ordinates; the root-specific routine and
 metadata names are removed. The migration preserves the remaining parameter
 count, and every knot remains available in the existing joint tuning mode. The ordinate values are
@@ -118,8 +117,7 @@ preserved, but the curves between them intentionally change.
 The extern variables, metadata/defaults, winner mapping, physical/environment
 serialization, and override generator include the full model. Default
 `tune-mode=all` jointly exposes both warps, all six shared coefficients and
-every schedule for the chosen size except the D3-lookahead ones, which stay
-out while D3 is off. No separate campaigns are needed.
+every schedule for the chosen size. No separate campaigns are needed.
 Warp bounds are `0–1`, without ordering constraints; coefficient bounds are
 `-8–8`, including zero and negative interactions (both widened in the
 December 2026 sweeps, whose winners reached the old `.05–.95`, `-2–2` and

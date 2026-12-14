@@ -17,7 +17,9 @@ class NegativeLookaheadGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / "scratch") as temporary:
             binary = Path(temporary) / "negative_lookahead_guard_test"
             harness = ROOT / "tests/c/negative_lookahead_guard_harness.c"
-            compiled = link_harness(harness, binary)
+            compiled = link_harness(harness, binary,
+                                    link_flags=['-Wl,--wrap=probe_assumption',
+                                                '-Wl,--wrap=probe_exclusion'])
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
                                     text=True, timeout=30)

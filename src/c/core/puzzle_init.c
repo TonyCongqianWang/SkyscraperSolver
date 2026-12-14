@@ -18,6 +18,7 @@
 #include "params_math.h"
 #include "params_depth_arrays.h"
 #include "node_selection_score.h"
+#include "pruning_schedule.h"
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
@@ -25,12 +26,19 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 {
 	t_node_state	*node;
+	int				line;
 
 	ensure_depth_arrays(puzzle);
 	node = puzzle->run.cur_node;
 	puzzle->run.max_entropy = compute_max_entropy(solver_params(puzzle), size);
 	init_entropy_deltas(puzzle, size);
 	node->domain.remaining_entropy = puzzle->run.max_entropy;
+	line = -1;
+	while (++line < 2 * size)
+	{
+		node->sched_marks.total[PRUNE_D1][line] = node->domain.remaining_entropy;
+		node->sched_marks.line[PRUNE_D1][line] = line_entropy(node, line);
+	}
 }
 
 static void	init_constraints_all(t_solver_state *puzzle, int size)

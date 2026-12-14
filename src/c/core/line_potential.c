@@ -56,4 +56,5 @@ void	mark_line_run(t_node_state *node, int method, int line)
 {
 	node->sched_marks.total[method][line] = node->domain.remaining_entropy;
 	node->sched_marks.line[method][line] = line_entropy(node, line);
+	node->sched_marks.ran[method] |= 1u << line;
 }

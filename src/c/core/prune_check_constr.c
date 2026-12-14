@@ -22,33 +22,40 @@
 ** permutation invalidates the node. The workspace is the solver's. A line
 ** without clues is skipped, as the singles propagation already enforces
 ** all-different. Every run restarts the propagation method's clock on the
-** line, whether it came from the method itself or from a validity check.
+** line once its prunings are applied, whether it came from the method
+** itself or from a validity check: running it again finds nothing new
+** until the line's domains shrink further.
 */
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
 		const t_constr_limits *limits)
 {
 	int				cells[MAX_SIZE];
 	int				clues[2];
+	int				changed;
 	t_line_support	*ls;
 
 	if (!check_ratios(puzzle, idx, size, limits))
 		return (0);
-	mark_line_run(puzzle->run.cur_node, PRUNE_CONSTR, idx);
 	set_active_constraint(puzzle, idx);
 	clues[0] = puzzle->run.constr_bounds.cur_c_pair.fwd_val;
 	clues[1] = puzzle->run.constr_bounds.cur_c_pair.bwd_val;
 	copy_indices(puzzle, cells, size);
-	if (clues[0] == 0 && clues[1] == 0)
-		return (0);
-	ls = &puzzle->line_support;
-	ls->work = &puzzle->work;
-	if (!line_support_solve(ls,
-			puzzle->run.cur_node->domain.constrs.positions[idx], size, clues))
+	changed = 0;
+	if (clues[0] || clues[1])
 	{
-		puzzle->run.cur_node->domain.is_invalid = 1;
-		return (1);
+		ls = &puzzle->line_support;
+		ls->work = &puzzle->work;
+		if (!line_support_solve(ls,
+				puzzle->run.cur_node->domain.constrs.positions[idx], size,
+				clues))
+		{
+			puzzle->run.cur_node->domain.is_invalid = 1;
+			return (1);
+		}
+		changed = prune_unsupported(puzzle->run.cur_node, ls, cells);
 	}
-	return (prune_unsupported(puzzle->run.cur_node, ls, cells));
+	mark_line_run(puzzle->run.cur_node, PRUNE_CONSTR, idx);
+	return (changed);
 }
 
 /*

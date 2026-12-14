@@ -40,30 +40,21 @@ typedef struct s_node_transition
 	int					num_valids_col;
 	int					num_valids_row;
 	int					num_valids_cell;
+	int					line_entropy;
 	double				score;
 }						t_node_transition;
-
-typedef struct s_transition_meta
-{
-	double				cached_br_score;
-	int					drop_pos;
-	int					drop_neg;
-}						t_transition_meta;
 
 # define MAX_TRANSITIONS 729
 
 typedef struct s_order_items
 {
 	t_node_transition	entries[MAX_TRANSITIONS];
-	t_transition_meta	meta[MAX_TRANSITIONS];
 	int					count;
 }						t_order_items;
 
 typedef struct s_order_state
 {
 	int						refresh_entropy[ORDER_REFRESH_COUNT];
-	int						lookahead_build_entropy;
-	int						scores_dirty;
 	int						order_dirty;
 	t_selection_criterion	order_criterion;
 	int						build_depth;
@@ -109,7 +100,6 @@ typedef struct s_lookahead_ctx
 	t_u64					probe_base_fixed[FIXED_WORDS];
 	t_u16					explored_assignments[MAX_CELL_COUNT];
 	unsigned int			lines;
-	int						records_scores;
 	int						curr_index;
 }		t_lookahead_ctx;
 
@@ -166,13 +156,14 @@ typedef struct s_tree_context
 
 /*
 ** Per pruning method and line, the global entropy (total) and the line
-** entropy (line) when the method last ran there. A total of
-** SCHED_MARK_UNSET means that it never ran there.
+** entropy (line) when the method last ran there, or where its clock starts
+** before that; ran has the bit of each line where it did run.
 */
 typedef struct s_sched_marks
 {
-	int	total[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
-	int	line[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+	int				total[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+	int				line[PRUNE_METHOD_COUNT][MAX_N_CONSTR_PAIRS];
+	unsigned int	ran[PRUNE_METHOD_COUNT];
 }	t_sched_marks;
 
 typedef struct s_node_state

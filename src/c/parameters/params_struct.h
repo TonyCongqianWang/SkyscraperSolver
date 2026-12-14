@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 176
+# define PARAM_COUNT 152
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -35,9 +35,6 @@ typedef struct s_solver_params
 	double	sel_rescore_period_le7;
 	double	sel_rescore_period_s8;
 	double	sel_rescore_period_s9;
-	double	sel_blend_period_le7;
-	double	sel_blend_period_s8;
-	double	sel_blend_period_s9;
 	double	sel_sort_period_le7;
 	double	sel_sort_period_s8;
 	double	sel_sort_period_s9;
@@ -71,15 +68,6 @@ typedef struct s_solver_params
 	double	sel_power_constr_le7;
 	double	sel_power_constr_s8;
 	double	sel_power_constr_s9;
-	double	lookahead_score_weight_split0_le7;
-	double	lookahead_score_weight_split0_s8;
-	double	lookahead_score_weight_split0_s9;
-	double	lookahead_score_weight_split1_le7;
-	double	lookahead_score_weight_split1_s8;
-	double	lookahead_score_weight_split1_s9;
-	double	lookahead_entropy_weight_le7;
-	double	lookahead_entropy_weight_s8;
-	double	lookahead_entropy_weight_s9;
 	double	depth_warp_0_le7;
 	double	depth_warp_0_s8;
 	double	depth_warp_0_s9;
@@ -94,13 +82,8 @@ typedef struct s_solver_params
 	double	sched_local_weight;
 	double	period_matrix_constr_constr;
 	double	period_matrix_constr_d1;
-	double	period_matrix_constr_d3;
 	double	period_matrix_d1_constr;
 	double	period_matrix_d1_d1;
-	double	period_matrix_d1_d3;
-	double	period_matrix_d3_constr;
-	double	period_matrix_d3_d1;
-	double	period_matrix_d3_d3;
 	int		lookahead_continue_min_entropy_p00;
 	double	lookahead_continue_slope_p00;
 	double	period_coef_scale_p00;
@@ -151,11 +134,6 @@ typedef struct s_solver_params
 	int		prune_min_entropy_d1_p25;
 	int		prune_min_entropy_d1_p50;
 	int		prune_min_entropy_d1_p100;
-	int		prune_min_entropy_d3_p00;
-	int		prune_min_entropy_d3_p1_64;
-	int		prune_min_entropy_d3_p25;
-	int		prune_min_entropy_d3_p50;
-	int		prune_min_entropy_d3_p100;
 	int		lookahead_constr_global_min_entropy_p00;
 	int		lookahead_constr_global_min_entropy_p1_64;
 	int		lookahead_constr_global_min_entropy_p25;
@@ -196,8 +174,6 @@ typedef struct s_solver_params
 	double	prune_priority_p2_constr;
 	double	prune_priority_p1_d1;
 	double	prune_priority_p2_d1;
-	double	prune_priority_p1_d3;
-	double	prune_priority_p2_d3;
 	double	sched_total_weight_l1;
 	double	sched_local_weight_l1;
 	double	sched_total_weight_l2;

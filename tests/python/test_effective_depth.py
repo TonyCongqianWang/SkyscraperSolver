@@ -70,7 +70,7 @@ class EffectiveDepthTests(unittest.TestCase):
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAM_MEMBERS))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
-        self.assertEqual(len(schedule_names), 17 * 5)
+        self.assertEqual(len(schedule_names), 16 * 5)
         grid_thresholds = {name for name in physical
                            if name.startswith('PRUNE_MIN_ENTROPY_') and '_GRID' in name}
         kinds = {row[0]: row[4] for row in PARAM_METADATA}

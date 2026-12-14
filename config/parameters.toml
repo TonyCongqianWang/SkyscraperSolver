@@ -27,8 +27,7 @@
 #                   tuning coordinates
 #   frozen          true: excluded from every tune mode and sweep (tuning
 #                   policy only; the value stays valid to set)
-#   group           tuning group: "strategy:<subgroup>", "math:<all|7|8|9>"
-#                   or "d3" (D3 lookahead is off; tuned on its own)
+#   group           tuning group: "strategy:<subgroup>" or "math:<all|7|8|9>"
 #
 # [[constraint]] entries: tuning keeps value(low) <= value(high) + eps.
 
@@ -120,36 +119,6 @@ name = "SEL_CACHE_RESCORE_PERIOD_S9"
 member = "sel_rescore_period_s9"
 type = "double"
 default = 3.63998285536548
-min = 0.0
-max = 128.0
-perturb = 0.125
-group = "math:9"
-
-[[parameter]]
-name = "SEL_CACHE_BLEND_PERIOD_LE7"
-member = "sel_blend_period_le7"
-type = "double"
-default = 18.28
-min = 0.0
-max = 128.0
-perturb = 0.125
-group = "math:7"
-
-[[parameter]]
-name = "SEL_CACHE_BLEND_PERIOD_S8"
-member = "sel_blend_period_s8"
-type = "double"
-default = 2.92
-min = 0.0
-max = 128.0
-perturb = 0.125
-group = "math:8"
-
-[[parameter]]
-name = "SEL_CACHE_BLEND_PERIOD_S9"
-member = "sel_blend_period_s9"
-type = "double"
-default = 4.34955552694571
 min = 0.0
 max = 128.0
 perturb = 0.125
@@ -490,96 +459,6 @@ perturb = 0.0084
 group = "math:9"
 
 [[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_LE7"
-member = "lookahead_score_weight_split0_le7"
-type = "double"
-default = 0.34131659218091
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:7"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S8"
-member = "lookahead_score_weight_split0_s8"
-type = "double"
-default = 0.29503140266231
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:8"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S9"
-member = "lookahead_score_weight_split0_s9"
-type = "double"
-default = 0.467798256215008
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:9"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_LE7"
-member = "lookahead_score_weight_split1_le7"
-type = "double"
-default = 0.795515516768868
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:7"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S8"
-member = "lookahead_score_weight_split1_s8"
-type = "double"
-default = 0.775953618514333
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:8"
-
-[[parameter]]
-name = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S9"
-member = "lookahead_score_weight_split1_s9"
-type = "double"
-default = 0.761158264253868
-min = 0.0
-max = 1.0
-perturb = 0.05
-group = "math:9"
-
-[[parameter]]
-name = "LOOKAHEAD_ENTROPY_WEIGHT_LE7"
-member = "lookahead_entropy_weight_le7"
-type = "double"
-default = 0.195940284993236
-min = 0.0
-max = 0.2
-perturb = 1.0
-group = "math:7"
-
-[[parameter]]
-name = "LOOKAHEAD_ENTROPY_WEIGHT_S8"
-member = "lookahead_entropy_weight_s8"
-type = "double"
-default = 0.0
-min = 0.0
-max = 0.2
-perturb = 1.0
-group = "math:8"
-
-[[parameter]]
-name = "LOOKAHEAD_ENTROPY_WEIGHT_S9"
-member = "lookahead_entropy_weight_s9"
-type = "double"
-default = 0.0
-min = 0.0
-max = 0.2
-perturb = 1.0
-group = "math:9"
-
-[[parameter]]
 name = "DEPTH_WARP_0_LE7"
 member = "depth_warp_0_le7"
 type = "double"
@@ -720,16 +599,6 @@ perturb = 0.4
 group = "strategy:period-matrix"
 
 [[parameter]]
-name = "PERIOD_MATRIX_CONSTR_D3"
-member = "period_matrix_constr_d3"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
 name = "PERIOD_MATRIX_D1_CONSTR"
 member = "period_matrix_d1_constr"
 type = "double"
@@ -750,50 +619,10 @@ perturb = 0.4
 group = "strategy:period-matrix"
 
 [[parameter]]
-name = "PERIOD_MATRIX_D1_D3"
-member = "period_matrix_d1_d3"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D3_CONSTR"
-member = "period_matrix_d3_constr"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D3_D1"
-member = "period_matrix_d3_d1"
-type = "double"
-default = 0.25
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
-name = "PERIOD_MATRIX_D3_D3"
-member = "period_matrix_d3_d3"
-type = "double"
-default = 6.0
-min = 0.0
-max = 20.0
-perturb = 0.4
-group = "d3"
-
-[[parameter]]
 name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00"
 member = "lookahead_continue_min_entropy_p00"
 type = "int"
-default = 260385
+default = 0
 min = 0
 max = 2567700
 perturb = 0.095
@@ -854,7 +683,7 @@ group = "strategy:prune-line"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00"
 member = "lookahead_constr_local_min_entropy_p00"
 type = "double"
-default = 0.0332948821270395
+default = 0.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -864,7 +693,7 @@ group = "strategy:check-lookahead"
 name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00"
 member = "lookahead_constr_local_max_entropy_p00"
 type = "double"
-default = 0.899518766395694
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -874,7 +703,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P1_64"
 member = "lookahead_continue_min_entropy_p1_64"
 type = "int"
-default = 288680
+default = 0
 min = 0
 max = 2567700
 perturb = 0.095
@@ -884,7 +713,7 @@ group = "strategy:lookahead-continue"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P25"
 member = "lookahead_continue_min_entropy_p25"
 type = "int"
-default = 400824
+default = 0
 min = 0
 max = 2567700
 perturb = 0.095
@@ -894,7 +723,7 @@ group = "strategy:lookahead-continue"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P50"
 member = "lookahead_continue_min_entropy_p50"
 type = "int"
-default = 401646
+default = 0
 min = 0
 max = 2567700
 perturb = 0.095
@@ -904,7 +733,7 @@ group = "strategy:lookahead-continue"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P100"
 member = "lookahead_continue_min_entropy_p100"
 type = "int"
-default = 787995
+default = 0
 min = 0
 max = 2567700
 perturb = 0.095
@@ -1119,7 +948,7 @@ group = "strategy:prune-line"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P1_64"
 member = "lookahead_constr_local_min_entropy_p1_64"
 type = "double"
-default = 0.0230466853437886
+default = 0.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1129,7 +958,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P25"
 member = "lookahead_constr_local_min_entropy_p25"
 type = "double"
-default = 0.183269656371061
+default = 0.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1139,7 +968,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P50"
 member = "lookahead_constr_local_min_entropy_p50"
 type = "double"
-default = 0.181939779696888
+default = 0.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1149,7 +978,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P100"
 member = "lookahead_constr_local_min_entropy_p100"
 type = "double"
-default = 0.016965012716658
+default = 0.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1159,7 +988,7 @@ group = "strategy:check-lookahead"
 name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
 member = "lookahead_constr_local_max_entropy_p1_64"
 type = "double"
-default = 0.757287468419954
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1169,7 +998,7 @@ group = "strategy:check-lookahead"
 name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25"
 member = "lookahead_constr_local_max_entropy_p25"
 type = "double"
-default = 0.97520791348395
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1179,7 +1008,7 @@ group = "strategy:check-lookahead"
 name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50"
 member = "lookahead_constr_local_max_entropy_p50"
 type = "double"
-default = 0.975623507068709
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1189,7 +1018,7 @@ group = "strategy:check-lookahead"
 name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100"
 member = "lookahead_constr_local_max_entropy_p100"
 type = "double"
-default = 0.771890712726711
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
@@ -1296,60 +1125,10 @@ perturb = 0.0475
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P00"
-member = "prune_min_entropy_d3_p00"
-type = "int"
-default = 151403
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P1_64"
-member = "prune_min_entropy_d3_p1_64"
-type = "int"
-default = 192139
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P25"
-member = "prune_min_entropy_d3_p25"
-type = "int"
-default = 206882
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P50"
-member = "prune_min_entropy_d3_p50"
-type = "int"
-default = 221585
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_D3_P100"
-member = "prune_min_entropy_d3_p100"
-type = "int"
-default = 506788
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "d3"
-
-[[parameter]]
 name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00"
 member = "lookahead_constr_global_min_entropy_p00"
 type = "int"
-default = 661595
+default = 0
 min = 0
 max = 2567700
 perturb = 0.1
@@ -1359,7 +1138,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64"
 member = "lookahead_constr_global_min_entropy_p1_64"
 type = "int"
-default = 661282
+default = 0
 min = 0
 max = 2567700
 perturb = 0.1
@@ -1369,7 +1148,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25"
 member = "lookahead_constr_global_min_entropy_p25"
 type = "int"
-default = 666704
+default = 0
 min = 0
 max = 2567700
 perturb = 0.1
@@ -1379,7 +1158,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50"
 member = "lookahead_constr_global_min_entropy_p50"
 type = "int"
-default = 666016
+default = 0
 min = 0
 max = 2567700
 perturb = 0.1
@@ -1389,7 +1168,7 @@ group = "strategy:check-lookahead"
 name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100"
 member = "lookahead_constr_global_min_entropy_p100"
 type = "int"
-default = 640722
+default = 0
 min = 0
 max = 2567700
 perturb = 0.1
@@ -1648,21 +1427,6 @@ perturb = 0.2
 group = "strategy:check-main"
 
 [[constraint]]
-low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_LE7"
-high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_LE7"
-eps = 0.0
-
-[[constraint]]
-low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S8"
-high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S8"
-eps = 0.0
-
-[[constraint]]
-low = "LOOKAHEAD_SCORE_WEIGHT_SPLIT0_S9"
-high = "LOOKAHEAD_SCORE_WEIGHT_SPLIT1_S9"
-eps = 0.0
-
-[[constraint]]
 low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
 high = "CONSTR_LOCAL_MAX_ENTROPY_P00"
 eps = 0.05
@@ -1844,26 +1608,6 @@ min = 0.0
 max = 16.0
 perturb = 0.5
 group = "strategy:prune-priority"
-
-[[parameter]]
-name = "PRUNE_PRIORITY_P1_D3"
-member = "prune_priority_p1_d3"
-type = "double"
-default = 1.0
-min = 0.0
-max = 16.0
-perturb = 0.5
-group = "d3"
-
-[[parameter]]
-name = "PRUNE_PRIORITY_P2_D3"
-member = "prune_priority_p2_d3"
-type = "double"
-default = 1.0
-min = 0.0
-max = 16.0
-perturb = 0.5
-group = "d3"
 
 [[parameter]]
 name = "SCHED_TOTAL_WEIGHT_L1"

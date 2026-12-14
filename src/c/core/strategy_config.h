@@ -68,7 +68,6 @@ typedef enum e_order_refresh
 {
 	ORDER_COMPACT,
 	ORDER_RESCORE,
-	ORDER_BLEND,
 	ORDER_SORT,
 	ORDER_REFRESH_COUNT
 }	t_order_refresh;

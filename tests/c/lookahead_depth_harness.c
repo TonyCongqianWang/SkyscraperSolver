@@ -33,7 +33,7 @@ static void assert_skipped(t_lookahead_config *config)
     t_node_order cache = *puzzle.run.cur_node->order_cache;
     t_node_count visited = puzzle.run.nodes_visited;
 
-    run_lookahead(&puzzle, config, ALL_LINES, 1);
+    run_lookahead(&puzzle, config, ALL_LINES);
     assert(puzzle.run.nodes_visited == visited);
     assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
     assert(memcmp(&cache, puzzle.run.cur_node->order_cache, sizeof(cache)) == 0);
@@ -41,7 +41,6 @@ static void assert_skipped(t_lookahead_config *config)
 
 static t_probe_depth wanted;
 static int positive_calls, negative_calls;
-static int checking_extra;
 
 t_probe_result __real_probe_assumption(t_solver_state *, t_node_transition,
                                       int, t_check_mode);
@@ -51,10 +50,7 @@ t_probe_result __real_probe_exclusion(t_solver_state *, t_node_transition,
 t_probe_result __wrap_probe_assumption(t_solver_state *solver,
     t_node_transition next, int depth, t_check_mode mode)
 {
-    if (checking_extra)
-        assert(depth == (solver->run.cur_node->tree.lookahead_depth == 0 ? 3 : 1));
-    else
-        assert(wanted.positive > 0 && depth == wanted.positive);
+    assert(wanted.positive > 0 && depth == wanted.positive);
     ++positive_calls;
     return __real_probe_assumption(solver, next, depth, mode);
 }
@@ -103,7 +99,7 @@ static void check_sides(int positive, int negative)
     wanted = config.depth;
     positive_calls = 0;
     negative_calls = 0;
-    run_lookahead(&puzzle, &config, ALL_LINES, 1);
+    run_lookahead(&puzzle, &config, ALL_LINES);
     assert((positive_calls > 0) == (positive > 0));
     assert((negative_calls > 0) == (negative > 0));
     assert(!puzzle.run.cur_node->domain.is_invalid);
@@ -113,12 +109,8 @@ static void check_sides(int positive, int negative)
 static void set_matrix(double diagonal, double cross)
 {
     double *const cells[PRUNE_METHOD_COUNT][PRUNE_METHOD_COUNT] = {
-        {&params(&puzzle)->period_matrix_constr_constr, &params(&puzzle)->period_matrix_constr_d1,
-         &params(&puzzle)->period_matrix_constr_d3},
-        {&params(&puzzle)->period_matrix_d1_constr, &params(&puzzle)->period_matrix_d1_d1,
-         &params(&puzzle)->period_matrix_d1_d3},
-        {&params(&puzzle)->period_matrix_d3_constr, &params(&puzzle)->period_matrix_d3_d1,
-         &params(&puzzle)->period_matrix_d3_d3}};
+        {&params(&puzzle)->period_matrix_constr_constr, &params(&puzzle)->period_matrix_constr_d1},
+        {&params(&puzzle)->period_matrix_d1_constr, &params(&puzzle)->period_matrix_d1_d1}};
     int t, s;
 
     for (t = 0; t < PRUNE_METHOD_COUNT; ++t)
@@ -184,9 +176,10 @@ static void check_priority_levels(t_node_state *node, t_line_sched *sched)
     /* 2N * 1 * 11 = 88 > 80 for a size-4 board. */
     assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 2u);
     /* A line where D1 never ran is level 0 at most. */
-    node->sched_marks.total[PRUNE_D1][1] = SCHED_MARK_UNSET;
+    node->sched_marks.ran[PRUNE_D1] &= ~2u;
     assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 2)) == 0);
     assert(level_lines(node, sched, ALL_LINES, level_query(PRUNE_D1, 0)) == 2u);
+    node->sched_marks.ran[PRUNE_D1] |= 2u;
     p->prune_priority_p1_d1 = solver_params_default()->prune_priority_p1_d1;
     p->prune_priority_p2_d1 = solver_params_default()->prune_priority_p2_d1;
     p->sched_total_weight_l1 = p->sched_total_weight_l2 = 0.0;
@@ -204,12 +197,19 @@ static void check_line_schedule(void)
     assert(init_puzzle(&puzzle, 4, 0));
     node = puzzle.run.cur_node;
     saved_weight = params(&puzzle)->sched_local_weight;
-    /* Root: every line is open and every method is due everywhere. */
+    /* Root: every line is open and propagation is due everywhere; the
+     * lookahead's clock starts at the empty grid's entropy, so it waits
+     * for propagation to prune a line, even with a zero wait. */
     compute_line_sched(node, &sched);
     sched.period = 10.0;
     assert(sched.open == ALL_LINES);
-    for (method = 0; method < PRUNE_METHOD_COUNT; ++method)
-        assert(due_lines(node, &sched, method, ALL_LINES) == ALL_LINES);
+    assert(due_lines(node, &sched, PRUNE_CONSTR, ALL_LINES) == ALL_LINES);
+    assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
+    for (line = 0; line < 8; ++line)
+        assert(node->sched_marks.total[PRUNE_D1][line] == puzzle.run.max_entropy
+               && node->sched_marks.line[PRUNE_D1][line] == sched.entropy[line]);
+    sched.period = 0.0;
+    assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
     /* Potential: global entropy plus 2N * weight * line entropy. */
     params(&puzzle)->sched_local_weight = 0.0;
     compute_line_sched(node, &sched);
@@ -253,7 +253,6 @@ static void check_line_schedule(void)
     /* Back to a plain matrix; later checks set a period of 0. */
     params(&puzzle)->sched_local_weight = saved_weight;
     set_matrix(3.0, 0.25);
-    params(&puzzle)->period_matrix_d3_d3 = 6.0;
     free_solution_storage(&puzzle);
 }
 
@@ -277,28 +276,35 @@ static void restore_min_entropy(int b, const int *saved)
         tables(&puzzle)->prune_min_entropy[method][b] = saved[method];
 }
 
-/* Any line-support run restarts the propagation clock of its line; a line
- * the entropy limits reject keeps its clock. */
+/* Any line-support run restarts the propagation clock of its line once its
+ * prunings are applied, so its own prunings never make it due again; a
+ * line the entropy limits reject keeps its clock. */
 static void check_dp_run_resets_clock(void)
 {
     t_constr_limits limits = {0.0, 1.0, 0};
-    int before, before_total, before_line;
+    t_line_sched sched;
+    int before, before_total;
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     puzzle.run.constraint_pairs[1].fwd_val = 4;
     before = line_potential(puzzle.run.cur_node, 1);
     before_total = puzzle.run.cur_node->domain.remaining_entropy;
-    before_line = line_entropy(puzzle.run.cur_node, 1);
     limits.global_min_entropy = INT_MAX;
     process_constraint(&puzzle, 1, 4, &limits);
     assert(puzzle.run.cur_node->sched_marks.total[PRUNE_CONSTR][1] == SCHED_MARK_UNSET);
     limits.global_min_entropy = 0;
     process_constraint(&puzzle, 1, 4, &limits);
-    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_CONSTR][1] == before_total);
-    assert(puzzle.run.cur_node->sched_marks.line[PRUNE_CONSTR][1] == before_line);
     assert(line_potential(puzzle.run.cur_node, 1) < before);
-    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_D1][1] == SCHED_MARK_UNSET);
+    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_CONSTR][1]
+           == puzzle.run.cur_node->domain.remaining_entropy);
+    assert(puzzle.run.cur_node->sched_marks.line[PRUNE_CONSTR][1]
+           == line_entropy(puzzle.run.cur_node, 1));
+    compute_line_sched(puzzle.run.cur_node, &sched);
+    sched.period = 0.0;
+    assert(!(due_lines(puzzle.run.cur_node, &sched, PRUNE_CONSTR, ALL_LINES) & 2u));
+    /* The lookahead's clock is untouched: the pruning counts towards it. */
+    assert(puzzle.run.cur_node->sched_marks.total[PRUNE_D1][1] == before_total);
     free_solution_storage(&puzzle);
 }
 
@@ -336,6 +342,10 @@ static void check_pruning_before_branch(int depth)
     saved_depth_unset = tables(&puzzle)->period_coef_unset[b];
     tables(&puzzle)->period_coef_scale[b] = tables(&puzzle)->period_coef_unset[b] = 0;
     visited = puzzle.run.nodes_visited;
+    /* As if propagation had pruned every line, so the lookahead is due. */
+    for (i = 0; i < 8; ++i)
+        puzzle.run.cur_node->sched_marks.total[PRUNE_D1][i]
+            = puzzle.run.cur_node->domain.remaining_entropy + 1000;
     count = expected_methods(expected);
     checking_schedule = 1;
     dispatch_count = 0;
@@ -357,44 +367,6 @@ static void check_pruning_before_branch(int depth)
     tables(&puzzle)->period_coef_scale[b] = saved_depth_scale;
     tables(&puzzle)->period_coef_unset[b] = saved_depth_unset;
     free_solution_storage(&puzzle);
-}
-
-static void check_extra_dispatch(void)
-{
-#ifdef MARKING_LOOKAHEAD_DEPTH
-    t_line_sched sched;
-    double saved_scale, saved_unset;
-    int saved_min[PRUNE_METHOD_COUNT], b, line;
-    memset(&puzzle, 0, sizeof(puzzle));
-    assert(init_puzzle(&puzzle, 4, 0));
-    set_cell_invalid(&puzzle, 0, 4);
-    b = puzzle.run.cur_node->tree.depth * DEPTH_STRIDE
-        + puzzle.run.squared_size - puzzle.run.cur_node->domain.num_unset;
-    save_min_entropy(b, saved_min);
-    saved_scale = tables(&puzzle)->period_coef_scale[b];
-    saved_unset = tables(&puzzle)->period_coef_unset[b];
-    tables(&puzzle)->period_coef_scale[b] = 0;
-    tables(&puzzle)->period_coef_unset[b] = 0;
-    /* D1 has just run everywhere, so the deeper method is next. */
-    compute_line_sched(puzzle.run.cur_node, &sched);
-    checkpoint_lines(puzzle.run.cur_node, &sched, PRUNE_D1, ALL_LINES);
-    positive_calls = 0;
-    negative_calls = 0;
-    wanted.negative = 0;
-    checking_extra = 1;
-    assert(prune_strat_depth_bucket(&puzzle, b) == 1);
-    checking_extra = 0;
-    restore_min_entropy(b, saved_min);
-    tables(&puzzle)->period_coef_scale[b] = saved_scale;
-    tables(&puzzle)->period_coef_unset[b] = saved_unset;
-    assert(positive_calls > 0 && negative_calls == 0);
-    assert(!puzzle.run.cur_node->domain.is_invalid);
-    assert(puzzle.run.cur_node->lookahead_ctx == NULL);
-    for (line = 0; line < 8; ++line)
-        assert(puzzle.run.cur_node->sched_marks.total[PRUNE_D3][line] == sched.total
-               && puzzle.run.cur_node->sched_marks.line[PRUNE_D3][line] == sched.entropy[line]);
-    free_solution_storage(&puzzle);
-#endif
 }
 
 /* Negative matrix entries and weights from env overrides act as 0. */
@@ -419,7 +391,6 @@ static void check_negative_clamped(void)
     assert(due_lines(node, &sched, PRUNE_D1, ALL_LINES) == 0);
     params(&puzzle)->sched_local_weight = saved_weight;
     set_matrix(3.0, 0.25);
-    params(&puzzle)->period_matrix_d3_d3 = 6.0;
     free_solution_storage(&puzzle);
 }
 
@@ -472,16 +443,13 @@ int main(void)
 {
 #ifdef CI_LOOKAHEAD_DEPTH
     const t_probe_depth expected[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
-        {{0, 0}, {1, 1}, {3, 3}}, {{0, 0}, {1, 1}, {2, 2}},
-        {{0, 0}, {1, 1}, {0, 0}}};
+        {{0, 0}, {3, 3}}, {{0, 0}, {2, 2}}, {{0, 0}, {1, 1}}};
 #elif defined(MARKING_LOOKAHEAD_DEPTH)
     const t_probe_depth expected[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
-        {{0, 0}, {1, 1}, {3, 0}}, {{0, 0}, {1, 0}, {0, 0}},
-        {{0, 0}, {0, 0}, {0, 0}}};
+        {{0, 0}, {3, 1}}, {{0, 0}, {1, 0}}, {{0, 0}, {0, 0}}};
 #else
     const t_probe_depth expected[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
-        {{0, 0}, {1, 1}, {0, 0}}, {{0, 0}, {1, 1}, {0, 0}},
-        {{0, 0}, {1, 1}, {0, 0}}};
+        {{0, 0}, {1, 1}}, {{0, 0}, {1, 1}}, {{0, 0}, {1, 1}}};
 #endif
     t_prune_routine_cfg config;
     int nesting, method, positive, negative;
@@ -518,7 +486,6 @@ int main(void)
     check_sides(2, 1);
     check_line_schedule();
     check_dp_run_resets_clock();
-    check_extra_dispatch();
     check_pruning_before_branch(0);
     check_pruning_before_branch(1);
     check_negative_clamped();

@@ -182,7 +182,8 @@ static int	line_level(node, sched, method, line)
 - `P1[m]` and `P2[m]` (≥ 0) scale the method's whole row of the period matrix,
   cross terms included.
 - Lines where a method has never run (marks at `SCHED_MARK_UNSET`, 2^29) are level 0.
-  Marks are reset only at the root, and children inherit them.
+  Marks are reset only at the root, and children inherit them. (Superseded
+  by [the clock changes](#s3b-scheduler-clocks-december-2026) below.)
 
 **Split marks.** `sched_marks` becomes a struct of two arrays
 (`t_sched_marks`), set together by `checkpoint_lines` and `mark_line_run`:
@@ -253,6 +254,34 @@ the bound.
   resolution; instruction counts were not available (`perf` counters are
   blocked locally, no valgrind). The wave-0 A/A on Kaggle gives the finer
   noise floor.
+
+### S3b. Scheduler clocks (December 2026)
+
+At the wave 2e defaults D1 never ran: restoring the earlier D1 thresholds
+multiplied nodes by 37 (s7) and 91 (s9), because every D1 clock started as
+if the lookahead had run infinitely long ago, so its first run probed every
+line. D3 never ran either (probe depth 0) and is removed; the depth table
+keeps its per-nesting `{positive, negative}` depths for D1.
+
+- **Lookahead clock.** D1's marks start at the empty grid's entropy
+  (`init_puzzle_entropy`): it becomes due on a line only once propagation
+  or assignments have lowered that line's potential by its wait. Its cross
+  wait on propagation is unchanged.
+- **Propagation clock.** A line support run marks its line after its
+  prunings are applied (`process_constraint`), so its own prunings never make
+  it due again; only later changes to the line do. Visibility propagation
+  still starts at `SCHED_MARK_UNSET`, due everywhere at the root.
+- **Ran bits.** `sched_marks.ran[m]` holds the lines where method `m` did
+  run. A method that never ran on a line imposes no cross wait there, so the
+  seeded D1 clock does not delay the root propagation, and levels 1 and 2
+  need the method's own bit.
+- **Branching scores removed.** With D1 off the lookahead branching scores
+  were always stale. The blend, its period (`SEL_CACHE_BLEND_PERIOD_*`), the
+  split and entropy weights and the per-entry probe records are gone; ties
+  in the selection score go to the transition with less entropy left in its
+  row and column, refreshed with each rescore. The work counters
+  `lookahead_blend` and `rescore_scan` keep their schema-v1 slots, never
+  incremented, until the next recalibration changes the schema.
 
 ---
 

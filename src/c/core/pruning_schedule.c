@@ -57,12 +57,10 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 }
 
 /*
-** Checkpoints are taken before the method runs. A lookahead method keeps
-** them, so whatever it prunes counts towards its next run. Visibility
-** propagation re-marks each line when its line support starts
-** (process_constraint), after earlier lines of the same run may have
-** pruned; a scheduled line whose line support does not run keeps this
-** checkpoint.
+** Checkpoints are taken before the method runs. The lookahead keeps them,
+** so whatever it prunes counts towards its next run. Visibility propagation
+** re-marks each line after its line support pruned it (process_constraint);
+** a scheduled line whose line support does not run keeps this checkpoint.
 */
 void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 			int method, unsigned int lines)
@@ -78,4 +76,5 @@ void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 			node->sched_marks.line[method][line] = sched->entropy[line];
 		}
 	}
+	node->sched_marks.ran[method] |= lines & ((1u << (2 * node->size)) - 1);
 }

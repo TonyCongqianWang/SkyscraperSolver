@@ -13,7 +13,12 @@
 #ifndef WORK_INSTRUMENTATION_H
 # define WORK_INSTRUMENTATION_H
 
-/* Version 1: add variable rescoring, resumption and domain scans. */
+/*
+** Version 1: add variable rescoring, resumption and domain scans.
+** WORK_LOOKAHEAD_BLEND and WORK_RESCORE_SCAN counted the lookahead branching
+** scores, which are gone; they keep their slots, never incremented, until
+** the next schema version.
+*/
 typedef enum e_work_counter
 {
 	WORK_SETUP_CELL,

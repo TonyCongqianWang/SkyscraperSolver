@@ -12,9 +12,8 @@
 
 #include "lookahead_depth.h"
 
-const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH][LOOKAHEAD_METHOD_COUNT]
-	= {
-{{1, 1}, {3, 0}},
-{{1, 0}, {0, 0}},
-{{0, 0}, {0, 0}}
+const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH] = {
+{3, 1},
+{1, 0},
+{0, 0}
 };

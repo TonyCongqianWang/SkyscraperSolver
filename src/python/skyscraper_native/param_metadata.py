@@ -132,11 +132,8 @@ def require_tunable(names):
 
 
 # Tune-mode groups, from each parameter's registry group: a strategy
-# subgroup ("strategy:<name>"), a math group by board size ("math:all",
-# "math:7", ...), or "d3". D3 lookahead is off by default
-# (src/c/parameters/lookahead_depth.c); its thresholds and period-matrix
-# entries stay out of the strategy groups, to be swept on their own once D3
-# is enabled.
+# subgroup ("strategy:<name>") or a math group by board size ("math:all",
+# "math:7", ...).
 STRATEGY_PARAM_GROUPS = {
     "effective-depth": set(),
     "prune-method": set(),
@@ -157,17 +154,14 @@ MATH_PARAM_GROUPS = {
 }
 STRATEGY_PARAM_NAMES = set()
 EFFECTIVE_DEPTH_PARAM_NAMES = STRATEGY_PARAM_GROUPS["effective-depth"]
-D3_PARAM_NAMES = set()
 
 for _name, *_, _group in PARAMETERS:
     _kind, _, _sub = _group.partition(":")
     if _kind == "strategy":
         STRATEGY_PARAM_GROUPS[_sub].add(_name)
         STRATEGY_PARAM_NAMES.add(_name)
-    elif _kind == "math":
-        MATH_PARAM_GROUPS[_sub].add(_name)
     else:
-        D3_PARAM_NAMES.add(_name)
+        MATH_PARAM_GROUPS[_sub].add(_name)
 
 
 def get_active_param_names(tune_mode, size, include_frozen=False):

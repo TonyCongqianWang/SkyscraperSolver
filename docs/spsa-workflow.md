@@ -505,12 +505,6 @@ registry records a separate `tuning_default`, see [parameters.md](parameters.md)
 starting a later session. Each mode writes its own uniquely named winner files.
 Repeating `--mode` sweeps the union of several groups that tune the same sizes.
 
-D3 lookahead is off by default, so its five thresholds and five period-matrix
-entries are outside `strategy` and its subsections; `--mode d3-lookahead`
-sweeps them alone. It is only meaningful once D3 is enabled in `g_probe_depths`
-(`src/c/parameters/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
-change the search.
-
 The SPSA `--tune-mode strategy` also includes effective depth;
 `--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
 only size-specific math parameters.
@@ -637,11 +631,11 @@ and run `make generate`.
 ## Independent selection-cache periods
 
 Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
-four operation-specific factors:
+three operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
-- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the base branch-selection scores.
-- `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
+- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the branch-selection scores and the
+  line-entropy tiebreak.
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 
 These factors default to 1, have bounds 0–32 (0–16 before the December 2026
@@ -653,16 +647,9 @@ its size's overall scale and its own factor (integer entropy units). Each has
 its own last-refresh entropy stamp. Zero is eager maintenance on each eligible
 cache access. Initial cache construction still populates all scores/orders.
 
-Completing a main-level two-sided D1 lookahead pass marks blended scores dirty.
-The next cache access consumes those scores even if periodic maintenance is
-suppressed; it does not force compaction, base rescoring or transition sorting.
-Base-score refresh likewise dirties the blend. Lookahead
-observations do not age: they keep their full weight until a later D1 probe
-overwrites them. Every side is scored against the current entropy: an observed
-side as `current/max − drop/max`, with the drop its probe recorded, and an
-unobserved side as `current/max`. The blend period therefore refreshes both
-kinds of side; it does not decide whether newly recorded results are consumed.
-Sorting retains an independent schedule even after score updates.
+Transitions with equal scores are ordered by the entropy left in their row
+and column, least first; a rescore refreshes that sum with the score. The
+lookahead records nothing for branching: its probes only prune. Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.
 

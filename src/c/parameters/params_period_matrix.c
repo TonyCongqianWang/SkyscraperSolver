@@ -22,14 +22,9 @@
 */
 static const size_t	g_period_matrix[][PRUNE_METHOD_COUNT] = {
 {offsetof(t_solver_params, period_matrix_constr_constr),
-	offsetof(t_solver_params, period_matrix_constr_d1),
-	offsetof(t_solver_params, period_matrix_constr_d3)},
+	offsetof(t_solver_params, period_matrix_constr_d1)},
 {offsetof(t_solver_params, period_matrix_d1_constr),
-	offsetof(t_solver_params, period_matrix_d1_d1),
-	offsetof(t_solver_params, period_matrix_d1_d3)},
-{offsetof(t_solver_params, period_matrix_d3_constr),
-	offsetof(t_solver_params, period_matrix_d3_d1),
-	offsetof(t_solver_params, period_matrix_d3_d3)}
+	offsetof(t_solver_params, period_matrix_d1_d1)}
 };
 
 /*
@@ -40,9 +35,7 @@ static const size_t	g_priority_steps[][2] = {
 {offsetof(t_solver_params, prune_priority_p1_constr),
 	offsetof(t_solver_params, prune_priority_p2_constr)},
 {offsetof(t_solver_params, prune_priority_p1_d1),
-	offsetof(t_solver_params, prune_priority_p2_d1)},
-{offsetof(t_solver_params, prune_priority_p1_d3),
-	offsetof(t_solver_params, prune_priority_p2_d3)}
+	offsetof(t_solver_params, prune_priority_p2_d1)}
 };
 
 /*

@@ -60,7 +60,7 @@ t_lookahead_pass	get_enabled_passes(const t_node_state *node,
 }
 
 void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
-			unsigned int lines, int records_scores)
+			unsigned int lines)
 {
 	t_lookahead_pass	passes;
 	t_node_state		*node;
@@ -75,10 +75,7 @@ void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
 	if (passes == LOOKAHEAD_NONE)
 		return ;
 	ctx = &puzzle->run.lookahead_stack[node->tree.lookahead_depth];
-	ctx->records_scores = records_scores;
 	enter_lookahead(node, ctx, lines, &saved);
 	execute_lookahead(puzzle, config, passes, ctx);
 	leave_lookahead(node, &saved);
-	if (records_scores)
-		node_order_finish_lookahead(node, passes);
 }

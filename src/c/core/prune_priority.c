@@ -37,9 +37,10 @@ static double	level_progress(const t_node_state *node,
 
 /*
 ** The due test of q.level: the progress clears its wait, period times the
-** matrix entry times the level factor, strictly since q.method itself ran
-** and at least since every other method ran. A line where q.method never
-** ran is at level 0 at most.
+** matrix entry times the level factor, strictly since q.method's own clock
+** started and at least since every other method ran on the line; a method
+** that never ran there imposes no wait. A line where q.method never ran is
+** at level 0 at most.
 */
 static int	clears_level(const t_node_state *node, const t_line_sched *s,
 				t_level_query q)
@@ -50,14 +51,16 @@ static int	clears_level(const t_node_state *node, const t_line_sched *s,
 	double					wait;
 	int						since;
 
-	if (q.level > 0
-		&& node->sched_marks.total[q.method][q.line] == SCHED_MARK_UNSET)
+	if (q.level > 0 && !(node->sched_marks.ran[q.method] & (1u << q.line)))
 		return (0);
 	p = solver_params(node->solver);
 	factor = get_priority_factor(p, q.method, q.level);
 	since = -1;
 	while (++since < PRUNE_METHOD_COUNT)
 	{
+		if (since != q.method
+			&& !(node->sched_marks.ran[since] & (1u << q.line)))
+			continue ;
 		progress = level_progress(node, s, since, q);
 		wait = s->period * get_period_multiplier(p, q.method, since) * factor;
 		if (since == q.method && progress <= wait)

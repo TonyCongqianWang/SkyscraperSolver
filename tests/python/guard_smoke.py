@@ -13,8 +13,17 @@ from skyscraper_native.build import VARIANTS
 from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
-D1_THRESHOLDS = [f"PRUNE_MIN_ENTROPY_D1_{bucket}"
-                 for bucket in ("P00", "P1_64", "P25", "P50", "P100")]
+BUCKETS = ("P00", "P1_64", "P25", "P50", "P100")
+# Propagation and D1 lookahead run at every entropy, and without waits the
+# lookahead is due on every line propagation pruned.
+OPEN_GATES = {**{f"{prefix}_{bucket}": value for bucket in BUCKETS
+                 for prefix, value in (("PRUNE_MIN_ENTROPY_D1", 0),
+                                       ("PRUNE_MIN_ENTROPY_CONSTR", 0),
+                                       ("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE", 0),
+                                       ("CONSTR_LOCAL_MAX_ENTROPY", 1))},
+              "PERIOD_MATRIX_D1_CONSTR": 0, "PERIOD_MATRIX_D1_D1": 0}
+# A 9x9 puzzle with one clue of 2: propagation prunes at the root.
+ONE_CLUE = bytes([2]) + bytes(35)
 
 
 def main(directory):
@@ -66,19 +75,19 @@ def main(directory):
             assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
             # Signal during an instrumented nested probe. The work done after
             # the signal must reach the next existing outer DFS checkpoint.
-            # D1 lookahead runs at every entropy, whatever the tuned
-            # thresholds, and a node limit ends the enumeration should no
-            # probe run (a TIMEOUT instead of a hang).
-            solver.set_parameters({name: 0 for name in D1_THRESHOLDS})
+            # D1 lookahead runs right after the root propagation, whatever
+            # the tuned thresholds, and a node limit ends the enumeration
+            # should no probe run (a TIMEOUT instead of a hang).
+            solver.set_parameters(OPEN_GATES)
             dll.guard_mode(-1, storage.data)
-            hard = solver.solve(bytes(36), max_solutions=0, micro=True, work=True,
+            hard = solver.solve(ONE_CLUE, max_solutions=0, micro=True, work=True,
                                 main_node_limit=100000, workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
             assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
             dll.guard_mode(-1, storage.data)
-            raced = solver.solve(bytes(36), max_solutions=0, main_node_limit=2,
+            raced = solver.solve(ONE_CLUE, max_solutions=0, main_node_limit=2,
                                  workspace=workspace)
             assert raced.rows[0].status == Status.CANCELLED
             solver.reset_parameters()

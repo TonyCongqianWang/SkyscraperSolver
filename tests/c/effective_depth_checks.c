@@ -271,9 +271,9 @@ static void check_grid_schedule_knots(void)
 		{&params(&g_state)->prune_min_entropy_constr_p00, &params(&g_state)->prune_min_entropy_constr_p1_64,
 		 &params(&g_state)->prune_min_entropy_constr_p25, &params(&g_state)->prune_min_entropy_constr_p50,
 		 &params(&g_state)->prune_min_entropy_constr_p100},
-		{&params(&g_state)->prune_min_entropy_d3_p00, &params(&g_state)->prune_min_entropy_d3_p1_64,
-		 &params(&g_state)->prune_min_entropy_d3_p25, &params(&g_state)->prune_min_entropy_d3_p50,
-		 &params(&g_state)->prune_min_entropy_d3_p100},
+		{&params(&g_state)->prune_min_entropy_d1_p00, &params(&g_state)->prune_min_entropy_d1_p1_64,
+		 &params(&g_state)->prune_min_entropy_d1_p25, &params(&g_state)->prune_min_entropy_d1_p50,
+		 &params(&g_state)->prune_min_entropy_d1_p100},
 		{&params(&g_state)->lookahead_constr_global_min_entropy_p00,
 		 &params(&g_state)->lookahead_constr_global_min_entropy_p1_64,
 		 &params(&g_state)->lookahead_constr_global_min_entropy_p25,
@@ -286,7 +286,7 @@ static void check_grid_schedule_knots(void)
 		 &params(&g_state)->main_constr_global_min_entropy_p100}};
 	const int *depth[] = {
 		tables(&g_state)->prune_min_entropy[PRUNE_CONSTR],
-		tables(&g_state)->prune_min_entropy[PRUNE_D3],
+		tables(&g_state)->prune_min_entropy[PRUNE_D1],
 		tables(&g_state)->lookahead_constr_global_min_entropy,
 		tables(&g_state)->main_constr_global_min_entropy};
 

@@ -14,10 +14,7 @@
 #include "prune_lookahead.h"
 #include "prune_check_constr.h"
 
-/*
-** Runs one method on the frozen set of scheduled lines. Only D1 records
-** lookahead branching scores.
-*/
+/* Runs one method on the frozen set of scheduled lines. */
 void	run_pruning_routine(t_solver_state *puzzle,
 			const t_prune_routine_cfg *cfg, int method, unsigned int lines)
 {
@@ -25,5 +22,5 @@ void	run_pruning_routine(t_solver_state *puzzle,
 	if (method == PRUNE_CONSTR)
 		prune_check_constr(puzzle, lines, &cfg->constr);
 	else
-		run_lookahead(puzzle, &cfg->lookahead, lines, method == PRUNE_D1);
+		run_lookahead(puzzle, &cfg->lookahead, lines);
 }

@@ -44,9 +44,10 @@ static void	init_root_search_state(t_node_state *node, int size)
 }
 
 /*
-** Every method is due on every line at the root: no line has a checkpoint
-** yet, so the global marks start far above any potential. A global mark of
-** SCHED_MARK_UNSET also means that the method never ran on the line.
+** No method ran on any line yet. Visibility propagation is due on every
+** line at the root: its global marks start far above any potential. The
+** lookahead's marks start at the empty grid's entropy once that is known
+** (init_puzzle_entropy): it waits for propagation to prune a line first.
 */
 static void	init_root_pruning_state(t_node_state *node)
 {
@@ -56,6 +57,7 @@ static void	init_root_pruning_state(t_node_state *node)
 	method = -1;
 	while (++method < PRUNE_METHOD_COUNT)
 	{
+		node->sched_marks.ran[method] = 0;
 		line = -1;
 		while (++line < MAX_N_CONSTR_PAIRS)
 		{
