@@ -14,8 +14,7 @@
 # define PRUNE_METHOD_LINES_H
 # include "pruning_routines.h"
 
-unsigned int	method_lines(t_solver_state *puzzle,
-					const t_prune_routine_cfg *cfg, int method,
-					unsigned int open);
+unsigned int	constr_lines(t_solver_state *puzzle,
+					const t_prune_routine_cfg *cfg, unsigned int open);
 
 #endif

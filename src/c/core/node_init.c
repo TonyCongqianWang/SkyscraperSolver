@@ -44,20 +44,19 @@ static void	init_root_search_state(t_node_state *node, int size)
 }
 
 /*
-** Every method is due on every line at the root: no line has a checkpoint
-** yet, so the marks start far above any line potential.
+** Visibility propagation is due on every line at the root: its global
+** marks start far above any potential. The lookahead's value clocks start
+** at the empty grid once its entropy is known (init_puzzle_entropy).
 */
 static void	init_root_pruning_state(t_node_state *node)
 {
-	int	method;
 	int	line;
 
-	method = -1;
-	while (++method < PRUNE_METHOD_COUNT)
+	line = -1;
+	while (++line < MAX_N_CONSTR_PAIRS)
 	{
-		line = -1;
-		while (++line < MAX_N_CONSTR_PAIRS)
-			node->sched_marks[method][line] = SCHED_MARK_UNSET;
+		node->sched_marks.dp_total[line] = SCHED_MARK_UNSET;
+		node->sched_marks.dp_line[line] = 0;
 	}
 	node->dirty_lines = 0;
 }

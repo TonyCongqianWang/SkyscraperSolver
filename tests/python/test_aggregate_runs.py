@@ -10,10 +10,13 @@ import skyscraper_tools.tuning.aggregate_runs as agg
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
                             param_scale, to_unit)
 
-# Linear, perturb_scale < 1 so that perturbation widths and range units differ.
+# Linear, perturb_scale < 1 so that perturbation widths and range units differ,
+# and a default in the middle half of the range so that no test move is clipped
+# at a bound, wherever tuning moves the defaults.
 ALL_FLOATS = [row for row in PARAM_METADATA
               if row[4] is float and row[2] > row[1] and row[5] < 1.0
-              and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS][:8]
+              and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS
+              and 0.25 <= (row[3] - row[1]) / (row[2] - row[1]) <= 0.75][:8]
 FLOATS, OTHER_FLOATS = ALL_FLOATS[:4], ALL_FLOATS[4:]
 NAMES, OTHER_NAMES = [row[0] for row in FLOATS], [row[0] for row in OTHER_FLOATS]
 DEFAULTS = {row[0]: row[3] for row in ALL_FLOATS}
@@ -170,7 +173,11 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(values[NAMES[0]], FLOATS[0][2])
 
 
-LOG_ROWS = [row for row in PARAM_METADATA if param_scale(row) == LOG]
+# The period coefficients: log-scaled, and the only parameters whose legacy
+# sidecars recorded another perturb_scale (the MIN_ENTROPY_SCALE_* threshold
+# multipliers are log-scaled too, but have no history).
+LOG_ROWS = [row for row in PARAM_METADATA
+            if param_scale(row) == LOG and row[0].startswith('PERIOD_COEF_SCALE_')]
 
 
 class LogScaleTests(unittest.TestCase):

@@ -139,7 +139,6 @@ static void prepare(int size)
         source.entries[i].cell_idx = i % (size * size);
         source.entries[i].cell_val = i % size + 1;
         source.entries[i].score = (double)(i % 17);
-        source.meta[i].drop_pos = i % 7;
     }
     saved_state.build_depth = size;
     barrier(&node);
@@ -232,7 +231,6 @@ static void bench_compact(int repeats, int round)
     int i, cell, value;
     double start;
     t_node_transition *entries = source.entries;
-    t_transition_meta *meta = source.meta;
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -248,7 +246,6 @@ static void bench_compact(int repeats, int round)
     for (i = 0; i < repeats; i++)
     {
         entries[1] = entries[i % 32 + 2];
-        meta[1] = meta[i % 32 + 2];
         barrier(&entries[1]);
         sink += (unsigned long long)entries[1].cell_idx;
     }
@@ -260,7 +257,6 @@ static void bench_sort(int repeats, int round)
     int i;
     double start;
     t_node_transition transition_dst;
-    t_transition_meta meta_dst;
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -273,9 +269,7 @@ static void bench_sort(int repeats, int round)
     for (i = 0; i < repeats; i++)
     {
         transition_dst = source.entries[i % 64];
-        meta_dst = source.meta[i % 64];
         barrier(&transition_dst);
-        barrier(&meta_dst);
         sink += (unsigned long long)transition_dst.cell_idx;
     }
     emit_individual("transition_shift", round, repeats, start);
@@ -734,12 +728,11 @@ static void bench_extra_counters(int repeats, int round)
     {
         cache->items.entries[j].cell_idx = j;
         cache->items.entries[j].cell_val = 1;
-        cache->items.meta[j].cached_br_score = 1.0;
         mark_cell_fixed(&node, j);
     }
     node.lookahead_ctx = ctx;
     ctx->probe_pass = LOOKAHEAD_NONE;
-    ctx->lines = 0;
+    ctx->values = 0;
     before = work_get(&puzzle.work, WORK_LOOKAHEAD_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
@@ -769,18 +762,6 @@ static void bench_extra_counters(int repeats, int round)
     check_work_units("resume_scan", WORK_RESUME_SCAN, before,
                      16ULL * (unsigned long long)repeats);
     emit_individual("resume_scan", round, 16 * repeats, start);
-
-    cache->state.lookahead_build_entropy = -1;
-    before = work_get(&puzzle.work, WORK_RESCORE_SCAN);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        recalculate_cache_scores(&node, cache);
-        barrier(cache);
-    }
-    check_work_units("rescore_scan", WORK_RESCORE_SCAN, before,
-                     16ULL * (unsigned long long)repeats);
-    emit_individual("rescore_scan", round, 16 * repeats, start);
 
     prepare(7);
     next.cell_idx = 0;
@@ -835,26 +816,6 @@ static void bench_extra_counters(int repeats, int round)
     check_work_units("solution_copy_is_not_instrumented_here",
                      WORK_SOLUTION_COPY, before, 0);
     emit_individual("solution_copy", round, repeats, start);
-
-    /* Actual score-blending operation, with its nontrivial branch active. */
-    prepare(7);
-    cache->items.count = 1;
-    cache->state.lookahead_build_entropy = 100;
-    cache->items.meta[0].cached_br_score = 1.0;
-    cache->items.meta[0].drop_pos = 30;
-    cache->items.meta[0].drop_neg = 70;
-    node.domain.remaining_entropy = 100;
-    puzzle.run.max_entropy = 1000;
-    before = work_get(&puzzle.work, WORK_LOOKAHEAD_BLEND);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        sink += (unsigned long long)calculate_blended_score(&node, cache, 0);
-        barrier(cache);
-    }
-    check_work_units("lookahead_blend", WORK_LOOKAHEAD_BLEND, before,
-                     (unsigned long long)repeats);
-    emit_individual("lookahead_blend", round, repeats, start);
 
     /* Provisional rollback is a rare but legitimate event counter. */
     before = work_get(&puzzle.work, WORK_PROVISIONAL_SOLUTION_ROLLBACK);

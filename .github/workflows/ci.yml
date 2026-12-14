@@ -181,7 +181,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Build normal solver with nested lookahead depths 3/2/1, 2/0/0, 1/0/0
+      - name: Build normal solver with nested lookahead depths 3/2/1
         run: |
           cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
           make

@@ -68,13 +68,11 @@ SKY_CORE_SRCS = \
 	src/c/core/node_selection_cache_compact.c \
 	src/c/core/node_selection_cache_copy.c \
 	src/c/core/node_selection_cache_init.c \
-	src/c/core/node_selection_cache_lookahead.c \
 	src/c/core/node_selection_cache_refresh.c \
 	src/c/core/node_selection_cache_rescore.c \
 	src/c/core/node_selection_cache_sort.c \
 	src/c/core/node_selection_cache_update.c \
 	src/c/core/node_selection_eval.c \
-	src/c/core/node_selection_score.c \
 	src/c/core/node_selection_score_strat.c \
 	src/c/core/node_selection_transition.c \
 	src/c/core/prune_check_constr.c \
@@ -87,6 +85,7 @@ SKY_CORE_SRCS = \
 	src/c/core/pruning_configs.c \
 	src/c/core/pruning_routines.c \
 	src/c/core/pruning_schedule.c \
+	src/c/core/value_lookahead.c \
 	src/c/core/push_dirty_constraints.c \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \
@@ -124,9 +123,9 @@ SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_depth_schedules.c \
 	src/c/parameters/params_effective_depth.c \
 	src/c/parameters/params_math_getters.c \
+	src/c/parameters/params_size_poly.c \
 	src/c/parameters/params_math_getters_lookahead.c \
-	src/c/parameters/params_math_getters_sel.c \
-	src/c/parameters/params_period_matrix.c
+	src/c/parameters/params_math_getters_sel.c
 
 # Search stop requests, timeouts and budgets (all library backends).
 SKY_SEARCH_CONTROL_SRCS = \

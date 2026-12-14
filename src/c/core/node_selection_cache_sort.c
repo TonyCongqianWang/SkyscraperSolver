@@ -30,11 +30,9 @@ static void	insert_entry(t_work_state *work, t_order_items *items, int i,
 			t_selection_criterion criterion)
 {
 	t_node_transition	key_entry;
-	t_transition_meta	key_meta;
 	int					j;
 
 	key_entry = items->entries[i];
-	key_meta = items->meta[i];
 	j = i - 1;
 	while (j >= 0 && transition_needs_shift(work, &items->entries[j],
 			&key_entry, criterion))
@@ -42,13 +40,11 @@ static void	insert_entry(t_work_state *work, t_order_items *items, int i,
 		work_sort_shift(work, WORK_TRANSITION_COMPARE, WORK_TRANSITION_SHIFT);
 		work_micro_begin(work, WORK_TRANSITION_SHIFT);
 		items->entries[j + 1] = items->entries[j];
-		items->meta[j + 1] = items->meta[j];
 		work_micro_end(work, WORK_TRANSITION_SHIFT);
 		j--;
 	}
 	work_add(work, WORK_TRANSITION_COMPARE, j >= 0);
 	items->entries[j + 1] = key_entry;
-	items->meta[j + 1] = key_meta;
 }
 
 void	sort_node_order_meta(t_work_state *work, t_order_items *items,

@@ -15,7 +15,7 @@
 static t_solver_state puzzle;
 
 /* Every row and column of the 4x4 grid. */
-#define ALL_LINES 0xffu
+#define ALL_VALUES 0xffu
 
 static t_node_transition next_value(int cell, int value)
 {
@@ -38,7 +38,7 @@ static void prepare(t_lookahead_ctx *ctx, t_search_scope *scope)
     memset(&config, 0, sizeof(config));
     config.criterion = SELECT_MAX;
     rebuild_cache_if_stale(&puzzle, &config, 1);
-    enter_lookahead(puzzle.run.cur_node, ctx, ALL_LINES, scope);
+    enter_lookahead(puzzle.run.cur_node, ctx, ALL_VALUES, scope);
     ctx->probe_pass = LOOKAHEAD_POS;
     ctx->positive_probe_depth = 3;
 }
@@ -113,7 +113,7 @@ static void test_depth_one_preserves_probe_eligibility(void)
 
     reset(0);
     prepare(&outer, &outer_scope);
-    enter_lookahead(puzzle.run.cur_node, &inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, &inner, ALL_VALUES, &inner_scope);
     inner.positive_probe_depth = 1;
     inner.probe_pass = LOOKAHEAD_POS;
     inner.explored_assignments[0] = 0xffff;
@@ -141,7 +141,7 @@ static void test_context_stack_and_reuse(void)
     inner = &puzzle.run.lookahead_stack[1];
     prepare(outer, &outer_scope);
     puzzle.run.cur_node->tree.lookahead_depth = 1;
-    enter_lookahead(puzzle.run.cur_node, inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, inner, ALL_VALUES, &inner_scope);
     inner->probe_pass = LOOKAHEAD_POS;
     inner->positive_probe_depth = 3;
     inner->probe_nesting_depth = 1;
@@ -153,7 +153,7 @@ static void test_context_stack_and_reuse(void)
     assert(!is_lookahead_assignment_marked(outer, next_value(5, 2)));
     leave_lookahead(puzzle.run.cur_node, &inner_scope);
     assert(puzzle.run.cur_node->lookahead_ctx == outer);
-    enter_lookahead(puzzle.run.cur_node, inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, inner, ALL_VALUES, &inner_scope);
     inner->probe_pass = LOOKAHEAD_POS;
     inner->positive_probe_depth = 3;
     assert(!is_lookahead_assignment_marked(inner, next_value(5, 2)));

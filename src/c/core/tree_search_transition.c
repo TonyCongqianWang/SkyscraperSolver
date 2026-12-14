@@ -16,10 +16,6 @@
 #include "solution_info.h"
 #include "node_selection_cache.h"
 
-/*
-** Branching scores only take observations from one-assignment probes; a
-** deeper probe of either side prunes but leaves the scores alone.
-*/
 static void	execute_probe_transition(t_solver_state *puzzle,
 				t_search_frame *frame)
 {
@@ -39,9 +35,6 @@ static void	execute_probe_transition(t_solver_state *puzzle,
 	else
 		result = probe_assumption(puzzle, frame->next, depth,
 				config->check_mode);
-	if (result.status == DIVE_PASS && depth == 1)
-		node_order_record_probe(puzzle->run.cur_node, frame->next,
-			frame->probe_pass, result.remaining_entropy);
 	consume_child_result(puzzle, &transition, &result.outcome,
 		&frame->node_sols);
 }

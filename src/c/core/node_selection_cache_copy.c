@@ -24,10 +24,7 @@ void	copy_order_items(t_work_state *work, t_order_items *target,
 	target->count = source->count;
 	i = -1;
 	while (++i < source->count)
-	{
 		target->entries[i] = source->entries[i];
-		target->meta[i] = source->meta[i];
-	}
 	work_micro_end(work, WORK_CACHE_PAIR_COPY_CALL);
 }
 

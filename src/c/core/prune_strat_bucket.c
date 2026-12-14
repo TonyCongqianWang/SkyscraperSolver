@@ -15,91 +15,108 @@
 #include "pruning_schedule.h"
 #include "pruning_routines.h"
 #include "pruning_configs.h"
-#include "entropy.h"
+#include "prune_lookahead.h"
+#include "value_lookahead.h"
+#include "solution_storage.h"
 #include "math_utils.h"
 #include "params_depth_arrays.h"
 
-static double	calc_period(t_solver_state *puzzle, t_node_state *node, int b)
+/*
+** Period of a method at the node: scale * ((max - rem) / rem)^0.75 plus
+** unset * set cells, with the method's own coefficients of depth bucket b.
+** It grows as the entropy falls, so pruning runs rarer deeper in the tree.
+** It is never negative: a run that pruned nothing must not be due again.
+*/
+static double	calc_period(const t_solver_state *puzzle,
+					const t_node_state *node, double scale, double unset)
 {
-	const t_depth_tables	*t;
-	double					raw;
-	int						rem;
+	double	raw;
+	double	period;
+	int		rem;
 
-	t = depth_tables(puzzle);
 	rem = node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
 	raw = (double)(puzzle->run.max_entropy - rem) / rem;
-	return (t->period_coef_scale[b] * dpow075_approx(raw)
-		+ t->period_coef_unset[b]
-		* (puzzle->run.squared_size - node->domain.num_unset));
-}
-
-/*
-** A lookahead method cannot run without a probe depth at this nesting,
-** which also rules it out at the maximum nesting.
-*/
-static int	can_run(int method, int nesting)
-{
-	t_probe_depth	depth;
-
-	if (method == PRUNE_CONSTR)
-		return (1);
-	depth = get_probe_depth(method, nesting);
-	return (depth.positive > 0 || depth.negative > 0);
-}
-
-/*
-** Nothing can run below the lowest threshold of the methods that can run
-** at all, so most deep nodes skip the line schedule altogether.
-*/
-static int	is_prunable(const t_node_state *node, int b)
-{
-	int	method;
-
-	if (node->domain.is_invalid || node->domain.is_complete
-		|| node->domain.num_unset == 0)
+	period = scale * dpow075_approx(raw)
+		+ unset * (puzzle->run.squared_size - node->domain.num_unset);
+	if (period < 0)
 		return (0);
-	method = -1;
-	while (++method < PRUNE_METHOD_COUNT)
-	{
-		if (node->domain.remaining_entropy
-			>= depth_tables(node->solver)->prune_min_entropy[method][b]
-			&& can_run(method, node->tree.lookahead_depth))
-			return (1);
-	}
-	return (0);
+	return (period);
 }
 
 /*
-** Runs the first method, in precedence order, that is due on at least one
-** line it can work on, and reports whether one ran. The search branches
-** only once no method is due anywhere.
+** Visibility propagation on the lines where it is due (see due_lines), with
+** the period of PERIOD_COEF_SCALE and PERIOD_COEF_UNSET.
+*/
+static int	dp_step(t_solver_state *puzzle, int b)
+{
+	const t_depth_tables	*t;
+	t_node_state			*node;
+	t_prune_routine_cfg		cfg;
+	t_line_sched			sched;
+	unsigned int			lines;
+
+	node = puzzle->run.cur_node;
+	init_prune_cfg(&cfg, node, PRUNE_CONSTR, b);
+	if (node->domain.remaining_entropy < cfg.min_entropy)
+		return (0);
+	t = depth_tables(puzzle);
+	compute_line_sched(node, &sched);
+	sched.period = calc_period(puzzle, node, t->period_coef_scale[b],
+			t->period_coef_unset[b]);
+	lines = due_lines(node, &sched, constr_lines(puzzle, &cfg, sched.open));
+	if (lines == 0)
+		return (0);
+	checkpoint_lines(node, &sched, lines);
+	run_pruning_routine(puzzle, &cfg, PRUNE_CONSTR, lines);
+	return (1);
+}
+
+/*
+** Lookahead on the values where it is due (see due_values), with the period
+** of LA_PERIOD_COEF_SCALE and LA_PERIOD_COEF_UNSET. The probes' own
+** prunings do not count towards the next run: the clocks restart after it.
+*/
+static int	lookahead_step(t_solver_state *puzzle, int b)
+{
+	const t_depth_tables	*t;
+	t_node_state			*node;
+	t_prune_routine_cfg		cfg;
+	unsigned int			values;
+
+	node = puzzle->run.cur_node;
+	init_prune_cfg(&cfg, node, PRUNE_D1, b);
+	if (node->domain.remaining_entropy < cfg.min_entropy
+		|| node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH
+		|| get_enabled_passes(node, &cfg.lookahead) == LOOKAHEAD_NONE
+		|| solution_limit_reached(puzzle))
+		return (0);
+	t = depth_tables(puzzle);
+	values = due_values(node, calc_period(puzzle, node,
+				t->la_period_coef_scale[b], t->la_period_coef_unset[b]));
+	if (values == 0)
+		return (0);
+	run_pruning_routine(puzzle, &cfg, PRUNE_D1, values);
+	if (!node->domain.is_invalid)
+		mark_values(node, values);
+	return (1);
+}
+
+/*
+** One pruning step in depth bucket b: visibility propagation where it is
+** due, otherwise the lookahead where it is due. Reports whether a method
+** ran; the search branches only once neither is due.
 */
 int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 {
-	t_node_state		*node;
-	t_line_sched		sched;
-	t_prune_routine_cfg	cfg;
-	unsigned int		lines;
-	int					method;
+	const t_node_state	*node;
 
 	node = puzzle->run.cur_node;
-	if (!is_prunable(node, b))
+	if (node->domain.is_invalid || node->domain.is_complete
+		|| node->domain.num_unset == 0)
 		return (0);
-	compute_line_sched(node, &sched);
-	sched.period = calc_period(puzzle, node, b);
-	method = -1;
-	while (++method < PRUNE_METHOD_COUNT)
-	{
-		init_prune_cfg(&cfg, node, method, b);
-		lines = due_lines(node, &sched, method,
-				method_lines(puzzle, &cfg, method, sched.open));
-		if (lines == 0)
-			continue ;
-		checkpoint_lines(node, &sched, method, lines);
-		run_pruning_routine(puzzle, &cfg, method, lines);
+	if (dp_step(puzzle, b))
 		return (1);
-	}
-	return (0);
+	return (lookahead_step(puzzle, b));
 }

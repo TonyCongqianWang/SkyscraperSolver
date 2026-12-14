@@ -17,7 +17,7 @@ import skyscraper_tools.tuning.spsa_tune as spsa
 from skyscraper_tools.benchmarking.comparison_statistics import validate_policy
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
-                            STRATEGY_PARAM_GROUPS, D3_PARAM_NAMES,
+                            STRATEGY_PARAM_GROUPS,
                             FROZEN_PARAMS, offset_value, require_tunable, to_unit)
 from skyscraper_tools.tuning.tuning_objective import (TIME_NODES, WORK, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
                               GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
@@ -46,8 +46,6 @@ def mode_names(mode):
         return MATH_PARAM_GROUPS[mode[-1]]
     if mode == 'strategy':
         return STRATEGY_PARAM_NAMES | MATH_PARAM_GROUPS['all']
-    if mode == 'd3-lookahead':
-        return D3_PARAM_NAMES
     return STRATEGY_PARAM_GROUPS[mode]
 
 

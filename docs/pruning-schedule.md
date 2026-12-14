@@ -1,0 +1,64 @@
+# Pruning schedule
+
+Before the search branches at a node it runs pruning steps. Each step runs at
+most one method: visibility propagation (DP, line support on clued lines) if
+it is due on any line, otherwise the D1 lookahead if it is due on any value.
+The search branches once neither is due. The two methods keep separate clocks
+and separate parameters, because they schedule different things: DP works on
+lines, the lookahead on values across the whole grid.
+
+Code: `prune_strat_bucket.c` (the step), `pruning_schedule.c` and
+`line_potential.c` (DP), `value_lookahead.c` (lookahead).
+
+## Period
+
+Both methods compare their progress since they last ran with a period. The
+period grows as the entropy falls:
+
+```
+period = scale · ((max − rem) / rem)^0.75 + unset · cells_set
+```
+
+`max` is the empty grid's entropy, `rem` the node's. `scale` and `unset` are
+interpolated over effective depth from five knots (`_P00`, `_P1_64`, `_P25`,
+`_P50`, `_P100`; see [effective-depth.md](effective-depth.md)). A negative
+period is clamped to 0, so a run that pruned nothing is never due again at
+the same node.
+
+| Method | Knots | Sweep group |
+| --- | --- | --- |
+| DP | `PERIOD_COEF_SCALE_*`, `PERIOD_COEF_UNSET_*` | `period-base` |
+| Lookahead | `LA_PERIOD_COEF_SCALE_*`, `LA_PERIOD_COEF_UNSET_*` | `lookahead-schedule` |
+
+## Visibility propagation: lines
+
+A line's potential is the global entropy plus its own entropy, weighted by
+`2N · SCHED_LOCAL_WEIGHT`. DP is due on a line once the potential has fallen
+by more than the period since DP last ran there. Candidate lines are open,
+clued, and within the relative-entropy window (`CONSTR_LOCAL_{MIN,MAX}_ENTROPY_*`).
+DP also needs a global entropy of at least `PRUNE_MIN_ENTROPY_CONSTR_*`.
+
+At the root DP is due on every line. Line support restarts a line's clock
+after it prunes there, so DP's own prunings never make the line due again.
+
+## Lookahead: values
+
+For each value `v`, the clock records the global entropy and the number of
+cells where `v` is still a candidate. The value's progress is
+
+```
+LA_VALUE_TOTAL_WEIGHT · Δglobal + LA_VALUE_LOCAL_WEIGHT · (max / N³) · Δcandidates
+```
+
+`max / N³` is the empty grid's mean entropy per candidate. When every value
+loses candidates alike, the global term moves N times faster than one
+value's term, so useful local weights are around N:1 (a 9:1 to 18:1 ratio
+for 9×9).
+
+A run probes, in node order, every valid assignment of a due value. The
+probe depths come from `g_probe_depths` (positive probes only). Afterwards
+the clocks of the probed values restart, so the probes' own prunings do not
+count towards the next run. The clocks start at the empty grid, so the
+lookahead first waits for DP to prune. `PRUNE_MIN_ENTROPY_D1_*` is a hard
+gate on the global entropy; its seed is 0, which leaves the decision to the
+period.

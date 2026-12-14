@@ -20,7 +20,7 @@ from native_helpers import (
 
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)
-WORK_SECONDS = (0.001, 0.0035, 0.005, 0.0058, 0.1)
+WORK_SECONDS = (0.0002, 0.0004, 0.0006, 0.001, 0.1)
 SOLUTION_LIMITS = (0, 1, 2)
 
 
@@ -161,8 +161,12 @@ class BudgetTests(unittest.TestCase):
                             cpu_seconds=1e6, work=True)
         self.assertEqual(summary(both, 0), summary(nodes, 0))
         self.assertEqual(list(both.work), list(nodes.work))
-        work = solver.solve(clues, givens=givens, work_seconds=0.001)
-        both = solver.solve(clues, givens=givens, work_seconds=0.001, main_node_limit=60)
+        # A work budget of a few nodes, and a node limit well past where it
+        # stops, whatever the defaults.
+        work = solver.solve(clues, givens=givens, work_seconds=0.00001)
+        self.assertEqual(work.rows[0].status, Status.TIMEOUT)
+        limit = 10 * work.rows[0].main_nodes
+        both = solver.solve(clues, givens=givens, work_seconds=0.00001, main_node_limit=limit)
         self.assertEqual(summary(both, 0), summary(work, 0))
 
     def test_budgets_do_not_leak_between_rows_or_batches(self):
@@ -172,7 +176,7 @@ class BudgetTests(unittest.TestCase):
         givens = b"".join(g if g is not None else bytes(81) for _, g in puzzles)
         node = [3, 0, 0, 10, 0]
         cpu = [0.0, 0.0, 0.0, 0.0, 1e6]
-        work = [0.0, 0.001, 0.0, 0.0, 0.0058]
+        work = [0.0, 0.00001, 0.0, 0.0, 0.0058]
         batch = solver.solve_batch(clues, size=9, givens=givens, max_solutions=2, grids=True,
                                    work=True, main_node_limit=node, cpu_seconds=cpu,
                                    work_seconds=work)

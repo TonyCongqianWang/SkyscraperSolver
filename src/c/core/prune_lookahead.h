@@ -17,8 +17,7 @@
 # include "strategy_config.h"
 
 void				run_lookahead(t_solver_state *puzzle,
-						const t_lookahead_config *config, unsigned int lines,
-						int records_scores);
+						const t_lookahead_config *config, unsigned int values);
 t_lookahead_pass	get_enabled_passes(const t_node_state *node,
 						const t_lookahead_config *config);
 

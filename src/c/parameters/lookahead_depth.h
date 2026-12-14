@@ -15,8 +15,8 @@
 
 # include "puzzle_structs.h"
 
-/* Rows: nesting level; columns: pruning method; {positive, negative}. */
+/* Lookahead probe depths {positive, negative} per nesting level. */
 /* Zero disables only the corresponding probe direction. */
-extern const t_probe_depth	g_probe_depths[][LOOKAHEAD_METHOD_COUNT];
+extern const t_probe_depth	g_probe_depths[];
 
 #endif

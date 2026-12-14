@@ -36,7 +36,6 @@ static void	move_cache_entry(t_work_state *work, t_order_items *items,
 	work_micro_begin(work, WORK_COMPACT_MOVE);
 	work_add(work, WORK_COMPACT_MOVE, 1);
 	items->entries[target] = items->entries[source];
-	items->meta[target] = items->meta[source];
 	work_micro_end(work, WORK_COMPACT_MOVE);
 }
 

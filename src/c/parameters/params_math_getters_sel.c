@@ -47,3 +47,12 @@ double	get_sel_power_constr(const t_solver_params *p, int size)
 		u = p->sel_power_constr_s9;
 	return (u * u * u);
 }
+
+double	get_sel_line_entropy_weight(const t_solver_params *p, int size)
+{
+	if (size <= 7)
+		return (p->sel_line_entropy_weight_le7);
+	if (size == 8)
+		return (p->sel_line_entropy_weight_s8);
+	return (p->sel_line_entropy_weight_s9);
+}

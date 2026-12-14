@@ -37,7 +37,7 @@ class EffectiveDepthTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as directory:
             binary = Path(directory) / 'checks'
             sources = [
-                'params_math_getters', 'params_math_getters_lookahead',
+                'params_math_getters', 'params_math_getters_lookahead', 'params_size_poly',
                 'params_effective_depth', 'params_defaults', 'params_config',
                 'params_depth_arrays', 'params_depth_cubic', 'params_depth_bounds',
                 'params_depth_schedules', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
@@ -65,7 +65,12 @@ class EffectiveDepthTests(unittest.TestCase):
             expected = {n for n in model_names if n.endswith(suffix) or n.startswith('EFFECTIVE_DEPTH')}
             self.assertTrue(expected <= active)
             self.assertIn('PRUNE_MIN_ENTROPY_D1_P00', active)
-        self.assertFalse(any('WARP' in name for row in PARAM_CONSTRAINTS for name in row[:2]))
+        # Every warp is kept strictly increasing: _0 < _1 < _2, gaps >= 0.02.
+        warp_rows = [row for row in PARAM_CONSTRAINTS if 'WARP' in row[0]]
+        self.assertEqual({eps for _, _, eps in warp_rows}, {-0.02})
+        self.assertEqual({(low, high) for low, high, _ in warp_rows}, {(f'{w}_{a}_{g}', f'{w}_{a + 1}_{g}')
+                                      for w in ('DEPTH_WARP', 'NUM_SET_WARP')
+                                      for g in ('LE7', 'S8', 'S9') for a in (0, 1)})
         self.assertFalse(any('UNSET_BIAS' in name for name in PARAM_MEMBERS))
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAM_MEMBERS))
         schedule_names = {name for name in physical
@@ -83,6 +88,7 @@ class EffectiveDepthTests(unittest.TestCase):
             if name in grid_thresholds:
                 self.assertGreater(high, 1000000)  # No permanent reachability cap.
             if name.startswith(('DEPTH_WARP', 'NUM_SET_WARP')):
+                self.assertEqual((low, high), (.02, .98))
                 self.assertAlmostEqual(.03 * scale * (high - low), .0054)
             if name.startswith('EFFECTIVE_DEPTH'):
                 self.assertLess(low, 0)
