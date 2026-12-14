@@ -549,22 +549,17 @@ removed score parameters and with `NUM_SET_WARP_0_S9` kept at 0.95.
 - The combined math8 and math9 winners gave −2.6% (s8) and −11.1% (s9)
   PAR-4 SGM time on val with the code they were swept on, and −3.1% and
   −4.7% after S3b; the line-entropy tiebreak changes the search.
-- After S3b the defaults take a minimal20 puzzle to 176,367 nodes. The
-  math9 winner cuts that to 6,009; keeping `NUM_SET_WARP_0_S9` at 0.95
-  (or `WEIGHT_TOTAL_SCALE_S9` at 2468) cuts it to about 2,800 for −3.6%
-  s9 val time, and keeping both to 2,434 for only −0.8%.
-- D1 at the S3b clocks: with DP in its probes and thresholds at or below
-  400k it takes the worst minimal20 puzzle from 176,367 nodes to 645 and
-  the set from 0.91 s to 0.03 s, but costs ×1.6 (s7), ×3.3 (s8) and ×5.3
-  (s9) val SGM time. Above 450k it does not run early enough to matter.
-  DP in probes alone is neutral at the defaults while D1 stays off.
+- `benchmarkSet9_minimal20` is a verification set (`make test` solution
+  counts): its puzzles have a clue removed and 2 to 4 solutions. Its node
+  counts were used here as a stand-in for hard instances, which it is not;
+  the tail figures below come from the val split.
 - Seeded D1 for the next wave: thresholds 400k at every knot and
   `PERIOD_MATRIX_D1_D1` = `PERIOD_MATRIX_D1_CONSTR` = 40 (bounds widened to
-  60). Longer D1 waits cut the val cost of running it; on 2,000 val puzzles
-  per size (SGM time against D1 off, noisy between runs) the factors are
-  about ×1.6–2.3 (s7), ×2.7–4.1 (s8) and ×1.7–3.0 (s9) at waits 20–60,
-  against ×1.9, ×3.7 and ×2.8 at the old waits. minimal20 drops from 8,313 to 3,761 worst-case
-  nodes; 350k reaches 702 but costs ×2–8 on val.
+  60). On 2,000 val puzzles per size (SGM time against D1 off, noisy
+  between runs) running it costs about ×1.6–2.3 (s7), ×2.7–4.1 (s8) and
+  ×1.7–3.0 (s9) at waits 20–60, against ×1.9, ×3.7 and ×2.8 at the old
+  waits. On the full val split it also worsens the tail: s9 p99 time
+  doubles to triples.
 - How often DP runs: at the branching nodes of the main search the line
   had changed since its last DP on 43% (s9) to 72% (s6) of clued lines, and
   the node was below the propagation threshold at 84% (s9) to 98% (s7) of
