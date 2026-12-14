@@ -22,7 +22,6 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
-import re
 import sys
 
 import numpy as np
@@ -43,6 +42,7 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAU
                                  database_identity, database_path, load_model,
                                  model_coefficients, open_database, refs_identity,
                                  sample_panel)
+from skyscraper_tools.tuning.winners_file import read_winners  # noqa: E402
 
 DEFAULT_COUNT = DEFAULT_VALIDATION_COUNT       # puzzles per comparison database (spread over its sizes)
 DEFAULT_SUBSET_SEED = VALIDATION_SUBSET_SEED   # fixed: every run compares on the same subset
@@ -50,35 +50,26 @@ ARMS = ('Baseline', 'Optimized')
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 
 
-ASSIGNMENT = re.compile(r'^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\S+)\s*$')
-
-
 def load_winners(path, log=print):
     """Physical parameter values from a winners file.
 
-    Lines are ``#define NAME VALUE`` or ``NAME = VALUE``, as apply_winners.py
-    reads them. Names must be known parameters, and a file without any
-    parameter is an error. Frozen parameters keep their defaults, as in
-    apply_winners.py; older files may still list them.
+    Lines are ``#define NAME VALUE`` or ``NAME = VALUE`` with optional ``#``
+    comments, parsed by winners_file.read_winners as in apply_winners.py; any
+    other line and a name set twice are errors. Names must be known
+    parameters, and a file without any parameter is an error. Frozen
+    parameters keep their defaults, as in apply_winners.py; older files may
+    still list them.
     """
     values = {}
-    for line in Path(path).read_text().splitlines():
-        parts = line.split()
-        entry = None
-        if len(parts) >= 3 and parts[0] == '#define':
-            entry = parts[1], parts[2]
-        elif match := ASSIGNMENT.match(line):
-            entry = match[1], match[2]
-        if entry:
-            name, raw = entry
-            if name not in PARAMETERS:
-                raise ValueError(f'{path}: unknown parameter {name}')
-            kind = PARAMETERS[name][4]
-            value = float(raw)
-            values[name] = int(round(value)) if kind is int else value
+    for name, raw in read_winners(path).items():
+        if name not in PARAMETERS:
+            raise ValueError(f'{path}: unknown parameter {name}')
+        kind = PARAMETERS[name][4]
+        value = float(raw)
+        values[name] = int(round(value)) if kind is int else value
     if not values:
         raise ValueError(f'{path}: no parameters found')
-    frozen =sorted(set(values) & FROZEN_PARAMS)
+    frozen = sorted(set(values) & FROZEN_PARAMS)
     if frozen:
         log(f'Warning: keeping frozen parameters at their defaults: {", ".join(frozen)}')
         values = {name: value for name, value in values.items() if name not in FROZEN_PARAMS}
@@ -296,7 +287,8 @@ def parse_args(argv=None):
     parser.add_argument('--seed', type=int, default=DEFAULT_SUBSET_SEED,
                         help=f'Subset seed (default: {DEFAULT_SUBSET_SEED}, the same subset every run)')
     parser.add_argument('-w', '--winners', default=None,
-                        help='Winners file (#define NAME VALUE); default: compare defaults with themselves')
+                        help='Winners file (#define NAME VALUE or NAME = VALUE lines); '
+                             'default: compare defaults with themselves')
     parser.add_argument('--max-solutions', type=int, choices=MAX_SOLUTIONS_CHOICES,
                         default=DEFAULT_MAX_SOLUTIONS, help='Solution limit (default: 2)')
     parser.add_argument('-l', '--log', default=None, help='Write the comparison tables to this file')
@@ -348,7 +340,11 @@ def _main_impl(args):
     tuned = None
     if args.winners:
         print(f'Loading tuned parameters from: {args.winners}')
-        tuned = load_winners(args.winners)
+        try:
+            tuned = load_winners(args.winners)
+        except (OSError, ValueError) as error:
+            print(f'Error: {error}', file=sys.stderr)
+            return 2
     workers = min(args.max_workers, _available_cpus())
     with ExitStack() as stack:
         db = stack.enter_context(open_database(args.database))

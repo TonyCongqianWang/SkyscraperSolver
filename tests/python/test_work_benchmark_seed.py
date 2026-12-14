@@ -1,7 +1,9 @@
+from argparse import Namespace
 import unittest
 
 from skyscraper_tools.calibration.benchmark_work_calibration import (
-    reconstruct_calibration, resolve_seed, training_overlap)
+    benchmark_puzzles, model_sizes, reconstruct_calibration, resolve_seed, training_overlap)
+from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL, load_model
 from unittest.mock import patch
 
 
@@ -82,3 +84,20 @@ class BenchmarkSeedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_benchmark_sizes_follow_the_model(self):
+        """A model without calibration_sizes is benchmarked on the sizes it
+        was trained on, never on today's calibration default (5 to 9)."""
+        committed = load_model(DEFAULT_MODEL)[0]
+        self.assertNotIn("calibration_sizes", committed)
+        self.assertEqual(model_sizes(committed), tuple(committed["training_sizes"]))
+        self.assertEqual(model_sizes(committed), (7, 8, 9))
+        self.assertEqual(model_sizes({"calibration_sizes": [5, 6, 7, 8, 9],
+                                      "training_sizes": [7, 8, 9]}), (5, 6, 7, 8, 9))
+        self.assertEqual(model_sizes({"training_sizes": ["8", "9"]}), (8, 9))
+        self.assertEqual(model_sizes({}), (7, 8, 9))
+        module = "skyscraper_tools.calibration.benchmark_work_calibration"
+        args = Namespace(source="val", puzzles_per_size=3, seed=11)
+        with patch(f"{module}.cal.sample_puzzles", return_value=([], {})) as sample:
+            benchmark_puzzles(args, committed, {})
+        self.assertEqual(sample.call_args.args[1], (7, 8, 9))

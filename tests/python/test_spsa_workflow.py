@@ -321,6 +321,59 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no parameters'):
             comparison.load_winners(empty)
 
+    def test_winners_file_strips_trailing_comments(self):
+        """A trailing comment no longer drops a NAME = VALUE line."""
+        path = self.directory / 'commented.txt'
+        path.write_text('SEL_PERIOD_SCALE_LE7 = 16  # sweep winner\n'
+                        'WEIGHT_TOTAL_SCALE_S9 = 1500\n'
+                        '#define WEIGHT_TOTAL_SCALE_S8 1234.5 # spsa\n')
+        self.assertEqual(comparison.load_winners(path), {
+            'SEL_PERIOD_SCALE_LE7': 16, 'WEIGHT_TOTAL_SCALE_S9': 1500,
+            'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+
+    def test_winners_file_reads_the_tuners_own_files(self):
+        from skyscraper_tools.tuning.winners_file import parse_winners_text
+        text = ('SPSA WINNING PARAMETERS FOR SIZE 8 (Final SWA; mode=math)\n'
+                '==============================================\n'
+                '#define WEIGHT_TOTAL_SCALE_S8 1234.5\n\n'
+                'SWEEP WINNING PARAMETERS (math8; Final)\n'
+                '# a comment\n'
+                '  #define WEIGHT_TOTAL_SCALE_S9   1500  \n')
+        self.assertEqual(parse_winners_text(text), {'WEIGHT_TOTAL_SCALE_S8': '1234.5',
+                                                    'WEIGHT_TOTAL_SCALE_S9': '1500'})
+
+    def test_winners_file_rejects_other_lines_and_duplicates(self):
+        from skyscraper_tools.tuning.winners_file import parse_winners_text
+        for text, message in (
+                ('WEIGHT_TOTAL_SCALE_S8 1234.5\n', r'w\.txt:1: expected'),
+                ('#define WEIGHT_TOTAL_SCALE_S8\n', 'expected "#define NAME VALUE"'),
+                ('#define WEIGHT_TOTAL_SCALE_S8 1 2\n', 'expected "#define NAME VALUE"'),
+                ('WEIGHT_TOTAL_SCALE_S8 = 1 2\n', 'expected "NAME = VALUE"'),
+                ('WEIGHT_TOTAL_SCALE_S8 =\n', 'expected "NAME = VALUE"'),
+                ('WEIGHT_TOTAL_SCALE_S8 = fast\n', 'not a number'),
+                ('1BAD = 3\n', 'invalid parameter name'),
+                ('WEIGHT_TOTAL_SCALE_S8 = 1\n#define WEIGHT_TOTAL_SCALE_S8 2\n',
+                 r'w\.txt:2: WEIGHT_TOTAL_SCALE_S8 is set twice \(first on line 1\)')):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, message):
+                parse_winners_text(text, 'w.txt')
+        bad = self.directory / 'bad_line.txt'
+        bad.write_text('WEIGHT_TOTAL_SCALE_S8 = 1\nselected by hand\n')
+        with self.assertRaisesRegex(ValueError, 'bad_line.txt:2'):
+            comparison.load_winners(bad)
+
+    def test_apply_winners_uses_the_same_parser(self):
+        import skyscraper_tools.tuning.apply_winners as apply_winners
+        path = self.directory / 'apply.txt'
+        path.write_text('SEL_PERIOD_SCALE_LE7 = 16  # sweep winner\n'
+                        '#define WEIGHT_TOTAL_SCALE_S9 1500\n')
+        self.assertEqual(apply_winners.parse_winners(str(path)),
+                         {'SEL_PERIOD_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        path.write_text('SEL_PERIOD_SCALE_LE7 = 16\nSEL_PERIOD_SCALE_LE7 = 17\n')
+        with patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit) as exit_:
+            apply_winners.parse_winners(str(path))
+        self.assertEqual(exit_.exception.code, 1)
+        self.assertIn('set twice', stderr.getvalue())
+
     def test_comparison_cli_needs_a_database_or_size(self):
         with redirect_stdout(io.StringIO()), patch('sys.stderr', io.StringIO()), \
                 self.assertRaises(SystemExit):

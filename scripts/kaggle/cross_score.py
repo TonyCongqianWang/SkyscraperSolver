@@ -6,8 +6,8 @@ Usage: cross_score.py OUT_DIR VERSION... [--deployed MODEL]
 For each version directory OUT_DIR/v<N>/ it loads the per-seed model and the
 detailed report's validation samples. Every model (each seed, the mean of the
 seeds and the deployed model) is scored on every seed's validation rows:
-R^2, MAE, median actual/predicted ratio per size, and plus/minus ranking
-accuracy within each puzzle. It also prints the cross-seed spread of each
+R^2, MAE, plus/minus ranking accuracy within each puzzle and the median
+actual/predicted ratio of each size (one column per size in the rows). It also prints the cross-seed spread of each
 counter's seconds_per_count, weighted by the counter's share of predicted time.
 """
 import json
@@ -103,12 +103,17 @@ def main(argv):
     candidates["mean"] = mean_model(list(models.values()))
     if deployed_path:
         candidates["deployed"] = json.loads(deployed_path.read_text())
-    print("model          on    r2      mae_ms  rank   actual/pred s7 s8 s9")
+    sizes = sorted({s["size"] for v in versions for s in validation[v]})
+    # actual/predicted median ratio per puzzle size, one column per size present
+    print(f"{'model':14} {'on':>6} {'r2':>8} {'mae_ms':>7} {'rank':>6}  "
+          + " ".join(f"{'s' + str(k):>5}" for k in sizes))
     for name, model in candidates.items():
         for v in versions:
             r = score(model, validation[v])
-            ratios = " ".join(f"{r['ratio'][k]:.3f}" for k in r["ratio"])
-            print(f"{name:14} v{v} {r['r2']:.4f} {r['mae_ms']:.3f}  {r['rank']:.4f} {ratios}")
+            ratios = " ".join(f"{r['ratio'][k]:5.3f}" if k in r["ratio"] else f"{'-':>5}"
+                              for k in sizes)
+            print(f"{name:14} {'v' + v:>6} {r['r2']:8.4f} {r['mae_ms']:7.3f} {r['rank']:6.4f}  "
+                  f"{ratios}")
     # Coefficient spread weighted by share of predicted time on all validation rows.
     rows = [s for v in versions for s in validation[v]]
     mm = candidates["mean"]
