@@ -44,12 +44,12 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
 # defaults under max_solutions=2 the slowest of 40,000 le7, 20,000 s8 and
-# 15,000 s9 masked format 3 train puzzles predicted 0.0054, 0.0104 and
-# 0.107 s of work and took 0.019, 0.015 and 0.074 s of elapsed native time
+# 15,000 s9 masked format 3 train puzzles predicted 0.0047, 0.0090 and
+# 0.074 s of work and took 0.0063, 0.0066 and 0.031 s of elapsed native time
 # (the objective table in docs/spsa-workflow.md), so none timed out: a work
-# timeout marks a candidate that made a puzzle about 9x slower than the worst
-# default solve in every group; the CPU budget is about 2.7x (le7), 7x (s8)
-# and 14x (s9) the worst elapsed solve.
+# timeout marks a candidate that made a puzzle about 11x (le7, s8) or 13.5x
+# (s9) slower than the worst default solve; the CPU budget is about 8x (le7),
+# 15x (s8) and 33x (s9) the worst elapsed solve.
 WORK_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}  # predicted work seconds
 CPU_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # thread CPU seconds (nodes-time budget)
 DEFAULT_WORK_WATCHDOG = 10.0               # thread CPU seconds per row (work)

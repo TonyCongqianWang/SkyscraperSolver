@@ -27,8 +27,8 @@ static int	prepare_lookahead_cache(t_solver_state *puzzle)
 }
 
 /*
-** Probes, in order, every valid transition of a cell whose row or column is
-** in the frozen line set.
+** Probes, in order, every valid transition of a value in the frozen value
+** set.
 */
 static void	execute_lookahead(t_solver_state *puzzle,
 				const t_lookahead_config *config, t_lookahead_pass passes,
@@ -60,7 +60,7 @@ t_lookahead_pass	get_enabled_passes(const t_node_state *node,
 }
 
 void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
-			unsigned int lines, int records_scores)
+			unsigned int values)
 {
 	t_lookahead_pass	passes;
 	t_node_state		*node;
@@ -68,17 +68,14 @@ void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
 	t_search_scope		saved;
 
 	node = puzzle->run.cur_node;
-	if (solution_limit_reached(puzzle) || lines == 0
+	if (solution_limit_reached(puzzle) || values == 0
 		|| node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH)
 		return ;
 	passes = get_enabled_passes(node, config);
 	if (passes == LOOKAHEAD_NONE)
 		return ;
 	ctx = &puzzle->run.lookahead_stack[node->tree.lookahead_depth];
-	ctx->records_scores = records_scores;
-	enter_lookahead(node, ctx, lines, &saved);
+	enter_lookahead(node, ctx, values, &saved);
 	execute_lookahead(puzzle, config, passes, ctx);
 	leave_lookahead(node, &saved);
-	if (records_scores)
-		node_order_finish_lookahead(node, passes);
 }

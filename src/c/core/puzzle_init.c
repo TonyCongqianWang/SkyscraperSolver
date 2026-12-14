@@ -18,6 +18,8 @@
 #include "params_math.h"
 #include "params_depth_arrays.h"
 #include "node_selection_score.h"
+#include "pruning_schedule.h"
+#include "value_lookahead.h"
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
@@ -31,6 +33,7 @@ static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
 	puzzle->run.max_entropy = compute_max_entropy(solver_params(puzzle), size);
 	init_entropy_deltas(puzzle, size);
 	node->domain.remaining_entropy = puzzle->run.max_entropy;
+	mark_values(node, (1u << size) - 1);
 }
 
 static void	init_constraints_all(t_solver_state *puzzle, int size)

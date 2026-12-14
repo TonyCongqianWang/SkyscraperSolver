@@ -41,7 +41,7 @@ import json
 import math
 from pathlib import Path
 
-from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR,
+from skyscraper_native.param_metadata import (PARAM_METADATA, FROZEN_PARAMS, LINEAR, project_onto_constraints,
                             param_scale, to_unit, from_unit)
 from skyscraper_tools.tuning.winners_file import read_winners
 
@@ -171,20 +171,12 @@ def shrinkage(displacements):
 
 
 def project(values):
-    """Clip to bounds, round integers and enforce paired constraints."""
-    for name, value in values.items():
-        _, low, high, _, kind, _ = PARAMETERS[name]
-        value = min(high, max(low, value))
-        values[name] = float(round(value)) if kind is int else value
-    for left, right, eps in PARAM_CONSTRAINTS:
-        if left in values and right in values and values[left] > values[right] + eps:
-            middle = (values[left] + values[right]) / 2
-            values[left], values[right] = middle + eps / 2, middle - eps / 2
-            for name in (left, right):
-                if PARAMETERS[name][4] is int:
-                    values[name] = float(math.floor(values[name]) if name == left
-                                         else math.ceil(values[name]))
-    return values
+    """Clip to bounds, round integers and enforce PARAM_CONSTRAINTS.
+
+    The result satisfies every bound and every constraint whose two sides
+    are both in values (param_metadata.project_onto_constraints).
+    """
+    return project_onto_constraints(values)
 
 
 def aggregate(runs):

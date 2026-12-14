@@ -1,21 +1,21 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   params_period_matrix.h                             :+:      :+:    :+:   */
+/*   value_lookahead.h                                  :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/07/06 16:44:00 by towang            #+#    #+#             */
-/*   Updated: 2026/07/06 16:44:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/14 18:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/14 18:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#ifndef PARAMS_PERIOD_MATRIX_H
-# define PARAMS_PERIOD_MATRIX_H
-# include "params_struct.h"
-# include "prune_method.h"
+#ifndef VALUE_LOOKAHEAD_H
+# define VALUE_LOOKAHEAD_H
+# include "puzzle_structs.h"
 
-double	get_period_multiplier(const t_solver_params *p, int method, int since);
-double	get_sched_local_weight(const t_solver_params *p);
+int				value_entropy(const t_node_state *node, int v);
+void			mark_values(t_node_state *node, unsigned int values);
+unsigned int	due_values(const t_node_state *node, double period);
 
 #endif

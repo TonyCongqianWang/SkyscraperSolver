@@ -141,6 +141,64 @@ class ReportingTests(unittest.TestCase):
         self.assertAlmostEqual(tuning.get_physical_params(only_low)[low], 0.55)
         self.assertEqual(tuning.project_constraints(theta, set()), theta)
 
+    def test_projection_clips_out_of_range_constrained_coordinates(self):
+        """Out-of-range constrained coordinates whose clipped values already
+        hold come back clipped; every other coordinate stays bit-identical."""
+        from skyscraper_native.param_metadata import PARAM_METADATA
+        index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+        low, high = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50', 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        i, j = index[low], index[high]
+        theta = tuning.get_default_theta()
+        theta[i], theta[j] = -0.25, 1.5
+        for movable, clipped in ((None, {i: 0.0, j: 1.0}), ({i}, {i: 0.0}),
+                                 ({i, j}, {i: 0.0, j: 1.0}), (set(), {})):
+            with self.subTest(movable=movable):
+                projected = tuning.project_constraints(theta, movable)
+                for k, (before, after) in enumerate(zip(theta, projected)):
+                    self.assertEqual(after.hex(), float(clipped.get(k, before)).hex(),
+                                     PARAM_METADATA[k][0])
+
+    def test_tuned_set_must_be_able_to_satisfy_the_constraints(self):
+        from skyscraper_native.param_metadata import InfeasibleConstraints, PARAM_METADATA, to_unit
+        for size in (7, 8, 9):
+            for mode in ('math', 'strategy', 'all'):
+                tuning.require_feasible_start(mode, size)
+        # Freeze NUM_SET_WARP_1_S8 at its lower bound 0.02: NUM_SET_WARP_0_S8
+        # would need to be at most 0.02 - 0.02, below its own bound.
+        theta = tuning.get_default_theta()
+        fixed = 'NUM_SET_WARP_1_S8'
+        theta[[row[0] for row in PARAM_METADATA].index(fixed)] = to_unit(fixed, 0.02)
+        with patch.object(tuning, 'get_default_theta', return_value=theta), \
+             patch.object(tuning, 'get_active_param_names', return_value={'NUM_SET_WARP_0_S8'}):
+            with self.assertRaises(InfeasibleConstraints) as raised:
+                tuning.require_feasible_start('all', 8)
+            self.assertIn('NUM_SET_WARP_0_S8 <= NUM_SET_WARP_1_S8 (fixed)', str(raised.exception))
+            # The CLI fails with that message before it opens the database.
+            stderr = io.StringIO()
+            with patch.object(tuning, 'open_database', side_effect=AssertionError('opened')), \
+                 patch('sys.stderr', stderr), redirect_stdout(io.StringIO()):
+                code = tuning.main(['--size', '8', '--iterations', '1', '--seed', '1',
+                                    '--no-compare', '--max-workers', '1'])
+            self.assertEqual(code, 2)
+            self.assertIn('SPSA, size 8', stderr.getvalue())
+            self.assertIn('NUM_SET_WARP_1_S8 (fixed)', stderr.getvalue())
+
+    def test_projection_keeps_full_warp_gaps(self):
+        """Five pairwise passes left gaps of about .0194 instead of .02."""
+        from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
+        index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+        warps = [f'NUM_SET_WARP_{k}_S8' for k in range(3)]
+        for start in ((.98, .98, .98), (.5, .4, .41), (.8, .5, .2)):
+            with self.subTest(start=start):
+                theta = tuning.get_default_theta()
+                for name, value in zip(warps, start):
+                    theta[index[name]] = to_unit(name, value)
+                for movable in (None, {index[name] for name in warps}):
+                    values = tuning.get_physical_params(tuning.project_constraints(theta, movable))
+                    self.assertTrue(all(.02 <= values[name] <= .98 for name in warps))
+                    for low, high in zip(warps, warps[1:]):
+                        self.assertGreaterEqual(values[high] - values[low], .02 - 1e-12)
+
     def test_absolute_change_is_unsigned_and_uses_physical_units(self):
         active = {'WEIGHT_TOTAL_SCALE_S8', 'SEL_POWER_CELL_S8'}
         initial = {'WEIGHT_TOTAL_SCALE_S8': 1400, 'SEL_POWER_CELL_S8': -.52}

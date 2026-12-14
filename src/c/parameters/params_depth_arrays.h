@@ -18,7 +18,7 @@
 
 /*
 ** A depth schedule interpolates five knot parameters into one value per
-** (depth, solver-assigned cells) bucket of one table. The table and the
+** (depth, set cells) bucket of one table. The table and the
 ** knots are byte offsets: of the table in t_depth_tables and of the knot
 ** members in t_solver_params.
 */

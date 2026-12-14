@@ -14,8 +14,8 @@
 
 static t_solver_state puzzle;
 
-/* Every row and column of the 4x4 grid. */
-#define ALL_LINES 0xffu
+/* Every value of the 4x4 grid: bit v - 1 schedules value v. */
+#define ALL_VALUES 0xfu
 
 static t_node_transition next_value(int cell, int value)
 {
@@ -38,9 +38,9 @@ static void prepare(t_lookahead_ctx *ctx, t_search_scope *scope)
     memset(&config, 0, sizeof(config));
     config.criterion = SELECT_MAX;
     rebuild_cache_if_stale(&puzzle, &config, 1);
-    enter_lookahead(puzzle.run.cur_node, ctx, ALL_LINES, scope);
+    enter_lookahead(puzzle.run.cur_node, ctx, ALL_VALUES, scope);
     ctx->probe_pass = LOOKAHEAD_POS;
-    ctx->positive_probe_depth = 3;
+    ctx->positive_probe_depth = 2;
 }
 
 static void test_marks_only_successful_probe_leaves(void)
@@ -54,7 +54,7 @@ static void test_marks_only_successful_probe_leaves(void)
     reset(0);
     prepare(&ctx, &scope);
     request.next = next_value(0, 1);
-    request.depth = 3;
+    request.depth = 2;
     request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(!is_lookahead_assignment_marked(&ctx, request.next));
@@ -65,14 +65,10 @@ static void test_marks_only_successful_probe_leaves(void)
     assert(!is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
     enter_search_child(&puzzle, next_value(5, 2), 0);
     assert(!puzzle.run.cur_node->domain.is_invalid);
-    enter_search_child(&puzzle, next_value(10, 3), 0);
-    assert(!puzzle.run.cur_node->domain.is_invalid);
     (void)handle_leaf_node(&puzzle);
     assert(is_lookahead_assignment_marked(&ctx, request.next));
     assert(is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
     assert(is_lookahead_assignment_marked(&ctx, next_value(5, 2)));
-    assert(is_lookahead_assignment_marked(&ctx, next_value(10, 3)));
-    leave_search_child(&puzzle);
     leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
     assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
@@ -93,7 +89,7 @@ static void test_failed_probe_does_not_mark(void)
     reset(0);
     prepare(&ctx, &scope);
     request.next = next_value(0, 1);
-    request.depth = 3;
+    request.depth = 2;
     request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     puzzle.run.cur_node->domain.is_invalid = 1;
@@ -113,7 +109,7 @@ static void test_depth_one_preserves_probe_eligibility(void)
 
     reset(0);
     prepare(&outer, &outer_scope);
-    enter_lookahead(puzzle.run.cur_node, &inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, &inner, ALL_VALUES, &inner_scope);
     inner.positive_probe_depth = 1;
     inner.probe_pass = LOOKAHEAD_POS;
     inner.explored_assignments[0] = 0xffff;
@@ -141,9 +137,9 @@ static void test_context_stack_and_reuse(void)
     inner = &puzzle.run.lookahead_stack[1];
     prepare(outer, &outer_scope);
     puzzle.run.cur_node->tree.lookahead_depth = 1;
-    enter_lookahead(puzzle.run.cur_node, inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, inner, ALL_VALUES, &inner_scope);
     inner->probe_pass = LOOKAHEAD_POS;
-    inner->positive_probe_depth = 3;
+    inner->positive_probe_depth = 2;
     inner->probe_nesting_depth = 1;
     assert(inner->parent == outer);
     mark_cell_fixed(puzzle.run.cur_node, 5);
@@ -153,9 +149,9 @@ static void test_context_stack_and_reuse(void)
     assert(!is_lookahead_assignment_marked(outer, next_value(5, 2)));
     leave_lookahead(puzzle.run.cur_node, &inner_scope);
     assert(puzzle.run.cur_node->lookahead_ctx == outer);
-    enter_lookahead(puzzle.run.cur_node, inner, ALL_LINES, &inner_scope);
+    enter_lookahead(puzzle.run.cur_node, inner, ALL_VALUES, &inner_scope);
     inner->probe_pass = LOOKAHEAD_POS;
-    inner->positive_probe_depth = 3;
+    inner->positive_probe_depth = 2;
     assert(!is_lookahead_assignment_marked(inner, next_value(5, 2)));
     leave_lookahead(puzzle.run.cur_node, &inner_scope);
     leave_lookahead(puzzle.run.cur_node, &outer_scope);

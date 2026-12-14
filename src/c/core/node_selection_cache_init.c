@@ -26,8 +26,6 @@ void	init_order_stacks(t_solver_state *puzzle)
 	{
 		order = &puzzle->order_stack.orders[stack_idx];
 		order->items.count = 0;
-		order->state.lookahead_build_entropy = -1;
-		order->state.scores_dirty = 0;
 		order->state.order_dirty = 0;
 		order->state.order_criterion = SELECT_MAX;
 		order->state.build_depth = -1;

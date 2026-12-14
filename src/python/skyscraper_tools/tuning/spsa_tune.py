@@ -23,8 +23,8 @@ from skyscraper_tools.repository import ROOT
 
 ROOT_DIR = str(ROOT)
 
-from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, get_active_param_names,  # noqa: E402
-                            to_unit, from_unit, require_tunable)
+from skyscraper_native.param_metadata import (PARAM_METADATA, get_active_param_names, project_theta,  # noqa: E402
+                            to_unit, from_unit, require_feasible, require_tunable)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,  # noqa: E402
                               DEFAULT_BATCH_SIZES, DEFAULT_DIRECTIONS, DEFAULT_VALIDATION_COUNT,
@@ -48,44 +48,33 @@ RUN_METADATA = None
 
 
 def project_constraints(theta, movable=None):
-    """Enforce PARAM_CONSTRAINTS on theta (tuning coordinates).
+    """Enforce the bounds and PARAM_CONSTRAINTS on theta (tuning coordinates).
 
-    A violated pair is moved halfway each. movable (a set of indices), if
-    given, restricts the projection to those coordinates: with one side
-    movable that side takes the whole correction, with neither the pair is
-    left alone, so inactive and frozen coordinates never move.
+    The constrained parameters are projected in physical values by
+    param_metadata.project_onto_constraints: the result satisfies every
+    constraint and bound. movable (a set of indices), if given, restricts
+    the projection to those coordinates: with one side movable that side
+    takes the whole correction, with neither the pair is left alone, so
+    inactive and frozen coordinates never move.
     """
-    name_to_idx = {name: idx for idx, (name, *_) in enumerate(PARAM_METADATA)}
-    theta_projected = list(theta)
+    return project_theta(theta, movable)
 
-    # Run projection loop to resolve boundary clamping conflicts
-    for _ in range(5):
-        changed = False
-        for min_name, max_name, eps in PARAM_CONSTRAINTS:
-            if min_name not in name_to_idx or max_name not in name_to_idx:
-                continue
-            i = name_to_idx[min_name]
-            j = name_to_idx[max_name]
 
-            row_i, row_j = PARAM_METADATA[i], PARAM_METADATA[j]
-            x = from_unit(row_i, theta_projected[i], rounded=False)
-            y = from_unit(row_j, theta_projected[j], rounded=False)
+def tuned_indices(tune_mode, size):
+    """Indices of the coordinates SPSA moves: the requested parameters with a
+    nonempty range. Raises ValueError for a frozen or unknown request."""
+    requested_names = get_active_param_names(tune_mode, size)
+    require_tunable(requested_names)
+    return [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
+            if pmax > pmin and name in requested_names]
 
-            if x > y + eps:
-                diff = x - y - eps
-                move_i = movable is None or i in movable
-                move_j = movable is None or j in movable
-                if not (move_i or move_j):
-                    continue
-                share = 0.5 if move_i and move_j else 1.0
-                if move_i:
-                    theta_projected[i] = to_unit(row_i, x - diff * share)
-                if move_j:
-                    theta_projected[j] = to_unit(row_j, y + diff * share)
-                changed = True
-        if not changed:
-            break
-    return theta_projected
+
+def require_feasible_start(tune_mode, size):
+    """Fail before any work if the tuned coordinates cannot satisfy the bounds
+    and constraints with the others fixed at their starting values: every
+    projection of the run would raise."""
+    require_feasible(get_default_theta(), set(tuned_indices(tune_mode, size)),
+                     f'SPSA, size {size}, tune mode {tune_mode}')
 
 
 def log_print(*args, **kwargs):
@@ -387,10 +376,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         raise ValueError("directions must be between 1 and the batch size")
     log_print(f"SPSA Batch Size configured: {batch_size}; directions: {directions}")
 
-    requested_names = get_active_param_names(args.tune_mode, args.size)
-    require_tunable(requested_names)
-    active_indices = [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
-                      if pmax > pmin and name in requested_names]
+    active_indices = tuned_indices(args.tune_mode, args.size)
     active_names = {PARAM_METADATA[i][0] for i in active_indices}
     active_index_set = set(active_indices)
     # Only active coordinates move, also in the constraint projections.
@@ -710,6 +696,7 @@ def _main_impl(argv=None):
         args.seed = training_seed(args.comparison_seed)
     random.seed(args.seed)
     max_workers = min(_available_cpus(), args.max_workers)
+    require_feasible_start(args.tune_mode, args.size)
 
     global LOG_FILE_HANDLE
     if args.log:

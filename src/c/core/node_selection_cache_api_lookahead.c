@@ -17,13 +17,10 @@
 #include "grid_availability.h"
 #include "fixed_cells.h"
 
-static int	is_cell_scheduled(const t_node_state *node, int cell_idx)
+/* A run probes the transitions of the values that are due (lookahead.c). */
+static int	is_scheduled(const t_node_state *node, t_node_transition entry)
 {
-	unsigned int	lines;
-
-	lines = node->lookahead_ctx->lines;
-	return (((lines >> (cell_idx % node->size))
-			| (lines >> (node->size + cell_idx / node->size))) & 1u);
+	return ((node->lookahead_ctx->values >> (entry.cell_val - 1)) & 1u);
 }
 
 static int	scan_lookahead(t_solver_state *puzzle, t_node_transition *next)
@@ -39,7 +36,7 @@ static int	scan_lookahead(t_solver_state *puzzle, t_node_transition *next)
 		entry = node->order_cache->items.entries[
 			node->lookahead_ctx->curr_index];
 		cell_idx = entry.cell_idx;
-		if (!is_cell_fixed(node, cell_idx) && is_cell_scheduled(node, cell_idx)
+		if (!is_cell_fixed(node, cell_idx) && is_scheduled(node, entry)
 			&& is_valid_value(node, cell_idx, entry.cell_val)
 			&& !is_lookahead_assignment_marked(node->lookahead_ctx, entry))
 		{
