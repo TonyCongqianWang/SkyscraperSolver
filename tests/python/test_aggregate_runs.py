@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 import skyscraper_tools.tuning.aggregate_runs as agg
@@ -41,7 +42,9 @@ def write_run(folder, index, mode, moves, start=None, complete=True,
     values = {n: agg.displaced(n, start[n], moves[i], optimizer, used[n], widths[n])
               for i, n in enumerate(names)}
     path = Path(folder) / f'run_{mode}_{index}.txt'
-    path.write_text('HEADER\n' + ''.join(f'#define {n} {v:.17g}\n' for n, v in values.items()))
+    title = (f'SWEEP WINNING PARAMETERS ({mode}; Final)' if optimizer == agg.SWEEP
+             else f'SPSA WINNING PARAMETERS FOR SIZE 8 (Final; mode={mode})')
+    path.write_text(f'{title}\n' + ''.join(f'#define {n} {v:.17g}\n' for n, v in values.items()))
     metadata = dict(complete=complete, mode=mode, seed=index, active_parameters=names,
                     initial_parameters=start)
     metadata['parameter_metadata'] = [
@@ -315,6 +318,45 @@ class FrozenTests(unittest.TestCase):
         self.assertEqual(set(values), set(NAMES))
         self.assertEqual(report[0]['frozen_skipped'], [frozen])
         self.assertIn(f'frozen, not aggregated: {frozen}', printed.getvalue())
+
+
+class SharedParserTests(unittest.TestCase):
+    def test_tuner_outputs_parse_alike_in_every_reader(self):
+        # aggregate_runs and analyze_spsa_runs read winners with
+        # winners_file, like apply_winners.py and the comparison.
+        import skyscraper_tools.tuning.analyze_spsa_runs as analysis
+        import skyscraper_tools.tuning.spsa_tune as spsa
+        import skyscraper_tools.tuning.sweep_tune as sweep
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            theta = spsa.project_constraints(spsa.get_default_theta())
+            spsa_path = folder / 'spsa_winners_s8_0.txt'
+            with patch.object(spsa, 'RUN_METADATA', {'tune_mode': 'math'}), \
+                 patch.object(spsa, 'save_run_metadata'):
+                spsa.save_winners(spsa_path, theta, 'Final', 8,
+                                  spsa.get_active_param_names('math', 8))
+            sweep_path = folder / 'sweep_winners_prune-line_0.txt'
+            with patch.object(sweep, 'save_run_metadata'):
+                sweep.save_checkpoint(sweep_path, DEFAULTS, NAMES, {'mode': 'prune-line'}, 'Final')
+            runs = [write_run(folder, i, 'prune-line', [1.0, -1.0, 0.0, 2.0], optimizer=optimizer)
+                    for i, optimizer in enumerate((agg.SWEEP, agg.SWEEP, agg.SPSA))]
+            aggregated = folder / 'out.txt'
+            with redirect_stdout(io.StringIO()):
+                agg.main([*map(str, runs[:2]), '--output', str(aggregated)])
+            for path in (spsa_path, sweep_path, aggregated, *runs):
+                with self.subTest(path=path.name):
+                    shared = {n: float(v) for n, v in read_winners(path).items()}
+                    self.assertTrue(shared)
+                    self.assertEqual(agg.parse_winner_values(path), shared)
+                    self.assertEqual(analysis.parse_run_file(str(path))[2], shared)
+            self.assertEqual(analysis.parse_run_file(str(spsa_path))[:2], (8, 'math'))
+            # A line the shared parser rejects fails both readers.
+            broken = folder / 'broken.txt'
+            broken.write_text(sweep_path.read_text() + f'{NAMES[0]} 1.5\n')
+            with self.assertRaisesRegex(ValueError, 'broken.txt:'):
+                agg.parse_winner_values(broken)
+            with self.assertRaisesRegex(ValueError, 'broken.txt:'):
+                analysis.parse_run_file(str(broken))
 
 
 if __name__ == '__main__':

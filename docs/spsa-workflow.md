@@ -318,7 +318,8 @@ Flags: `--database`, `--data-dir`, `-s/--size {5..9}`, `--split
 shared validation subset seed),
 `-w/--winners` (`#define NAME VALUE` or `NAME = VALUE` lines, `#`
 comments and the tuners' title lines; any other line or a parameter set
-twice is an error, and `apply_winners` reads the files the same way; without
+twice is an error, and `apply_winners`, `aggregate_runs` and
+`analyze_spsa_runs` read the files the same way; without
 it the defaults are compared with themselves, an A/A control),
 `--max-solutions` (2), `-l/--log`,
 `--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),

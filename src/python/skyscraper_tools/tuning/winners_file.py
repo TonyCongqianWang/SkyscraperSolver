@@ -1,7 +1,8 @@
 """Read winners files: the parameter values a tuning run selected.
 
-The one parser of apply_winners.py and the comparison
-(compare_performance.py). A line is one of:
+The one parser of apply_winners.py, the comparison
+(compare_performance.py), aggregate_runs.py and analyze_spsa_runs.py. A
+line is one of:
 
 - ``#define NAME VALUE`` (what spsa_tune.py and sweep_tune.py write),
 - ``NAME = VALUE``,
