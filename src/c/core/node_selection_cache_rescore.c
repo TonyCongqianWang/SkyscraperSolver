@@ -23,7 +23,8 @@
 ** Line term of the selection score: the entropy left in the transition's
 ** row and column, normalized to [0, 1] by its value on an empty grid, so a
 ** transition in more constrained lines scores up to weight more. With the
-** weight at 0 every term is 0, and the lines are not scanned.
+** weight at 0, or no entropy to normalize by (size 1), every term is 0 and
+** the lines are not scanned.
 */
 static void	line_terms(t_node_state *node, double terms[MAX_N_CONSTR_PAIRS])
 {
@@ -39,7 +40,7 @@ static void	line_terms(t_node_state *node, double terms[MAX_N_CONSTR_PAIRS])
 	while (++i < 2 * node->size)
 	{
 		terms[i] = 0.0;
-		if (weight != 0.0)
+		if (weight != 0.0 && norm > 0.0)
 			terms[i] = 0.5 * weight - weight * line_entropy(node, i) / norm;
 	}
 }
