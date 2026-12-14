@@ -106,9 +106,9 @@ measure and for search nodes. The work objective optimizes the time loss
 alone. Nodes-time keeps SPSA's separate time and node gradients
 (normalization, clipping and momentum); the sweep blends
 `w × time + (1 − w) × nodes` with `w` = 0.70 (le7), 0.64 (s8) and 0.66 (s9).
-The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/26, 5/26 and
-20/26, the database ratio, so it equals the mean per-puzzle loss of a
-proportionally drawn panel. Final SPSA winners use SWA over at most the last
+The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
+4/7 (`tuning_objective.SIZE_WEIGHTS`), the ratio in which its panels are
+drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA winners use SWA over at most the last
 10 iterations.
 
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
@@ -127,36 +127,37 @@ Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
 and `tuning_objective.py`. For `max_solutions=2` they come from one
 measurement of the defaults on train-split samples of the masked format 3
 databases (10,000 puzzles each of sizes 5 and 6, 20,000 each of sizes 7
-and 8, 15,000 of size 9; sampling seed 1 + size, four workers, `nice`, a
-20 s CPU watchdog and a 10 s budget that no solve reached; about two minutes
-in all) by `python -m skyscraper_tools.tuning.measure_objective_shifts`.
+and 8, 15,000 of size 9, the script's default counts; sampling seed 1 +
+size, four workers, `nice`, a 20 s CPU watchdog and a 10 s budget that no
+solve reached; about 30 seconds in all on a four-core Intel Xeon @ 2.10GHz
+virtual machine) by
+`python -m skyscraper_tools.tuning.measure_objective_shifts --max-workers 4`.
 Each puzzle ran once on `work_tunable` for predicted work and once on
 `native_tunable` for elapsed native time (`setup_ns + solve_ns`) and nodes.
 The shift is the 75th percentile (p75) of the size and the reference the
 shifted geometric mean (SGM) at that shift, both rounded to two significant
 figures, so each loss starts near zero. A shift at p75 rather than the
 median flattens the log below the harder quarter of the puzzles, so they
-weigh more in the loss than the many trivial solves (the size-7 and size-8
-node medians are only 13 and 26). Each size has its own shift, so no size
+weigh more in the loss than the many easy solves. Each size has its own shift, so no size
 of le7 dominates the group loss through its scale. Predicted work and nodes
 do not depend on the machine; elapsed times come from a shared machine and
 are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 4.09e-05 / 3.49e-05 / 0.000127 | 2.5e-05 / 2.21e-05 / 0.00381 | 5 / 2.78 / 20 |
-| 6 | 8.3e-05 / 7.23e-05 / 0.000321 | 5.07e-05 / 4.77e-05 / 0.00981 | 9 / 6.06 / 61 |
-| 7 | 0.000213 / 0.000174 / 0.00146 | 0.000143 / 0.00012 / 0.0137 | 17 / 13.4 / 289 |
-| 8 | 0.000638 / 0.000494 / 0.024 | 0.000448 / 0.000353 / 0.0194 | 31 / 28.3 / 2,868 |
-| 9 | 0.0021 / 0.00152 / 0.523 | 0.00242 / 0.00177 / 0.587 | 36 / 33.8 / 17,156 |
+| 5 | 0.00158 / 0.00152 / 0.00172 | 6.8e-05 / 5.79e-05 / 0.00606 | 79 / 60.4 / 409 |
+| 6 | 0.00236 / 0.00229 / 0.00384 | 0.000169 / 0.000144 / 0.0131 | 261 / 219 / 3,206 |
+| 7 | 0.00361 / 0.00309 / 0.00543 | 0.000358 / 0.000256 / 0.0187 | 438 / 211 / 5,200 |
+| 8 | 0.00582 / 0.00499 / 0.0104 | 0.000902 / 0.000661 / 0.0146 | 786 / 446 / 7,836 |
+| 9 | 0.00918 / 0.00807 / 0.107 | 0.00229 / 0.00173 / 0.0738 | 1,203 / 897 / 14,934 |
 
-Measured with the wave-2e defaults and the five-seed relative-error Intel
-work model (seeds 7331-7335). Predicted work is in Kaggle Intel seconds,
-about 1.4x to 1.6x the local elapsed p75 on sizes 5 to 8; the previous,
-absolute-error model ranged from 0.9x (size 9) to 2.7x (size 5). Only ratios
-matter for the loss. Local elapsed times drift: the s9 p75 of the same
-defaults ranged from 0.0013 to 0.0024 s between runs, so the elapsed column
-is only indicative.
+Measured with the defaults of `config/parameters.toml` and the committed
+work model, the mean of four Kaggle calibrations
+(`docs/work-calibration.md`). Predicted work includes that model's 0.5 ms
+intercept, so it is about 26x the local elapsed SGM at size 5 and 5x at
+size 9 (see [Known limitations](#known-limitations)); only ratios matter for
+the loss. Local elapsed times drift between runs on a shared machine, so the
+elapsed column is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
@@ -381,14 +382,18 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 
 ## Known limitations
 
-- **Work model.** The committed `calibration/work_calibration.model.json`
-  is the mean of five interface calibrations of the restructured solver on
-  Kaggle Intel Xeon machines (#121); its predicted work is in those machines'
-  seconds, about 0.9x (size 9) to 2.7x (size 5) the local elapsed p75 (table
-  above).
-  This model sampled sizes 7 to 9 only, so sizes 5 and 6 of le7 are
-  predicted with coefficients fitted on larger puzzles; calibration samples
-  sizes 5 to 9 since December 2026.
+- **Work model.** The committed `calibration/work_calibration.model.json`,
+  the mean of four Kaggle calibrations (`docs/work-calibration.md`), was
+  fitted on CLI subprocess timings and the old `.txt` banks, before this
+  interface and data. Its intercept (about 0.5 ms) still contains process
+  start-up, so its SGM is about 26x the measured elapsed time at size 5 and
+  5x at size 9 (table above). The objective uses log ratios against
+  references measured with the same model, so tuning still ranks
+  candidates, but absolute work seconds overstate native time and a work
+  budget is stricter than the same elapsed budget. The model sampled sizes
+  7 to 9 only, so sizes 5 and 6 of le7 are predicted with coefficients
+  fitted on larger puzzles; calibration samples sizes 5 to 9 since December
+  2026. Recalibration on the interface is tracked in #121.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
   indicative. Re-measure them after every recalibration.
