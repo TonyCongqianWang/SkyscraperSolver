@@ -4,7 +4,8 @@
 Winners become the compiled defaults (`default` in config/parameters.toml),
 and, unless --no-update-tune is given, also the tuning starting points.
 With --no-update-tune the previous starting point is kept as the entry's
-`tuning_default`. Frozen parameters are skipped. The winners file holds
+`tuning_default`. Frozen parameters are skipped. A name the registry does
+not define is an error, and nothing is written. The winners file holds
 `#define NAME VALUE` or `NAME = VALUE` lines (format: winners_file.py).
 """
 import argparse
@@ -43,13 +44,18 @@ def format_value(kind, raw):
 
 
 def apply(text, winners, update_tune=True):
-    """Return the registry text with winners applied, and the changes made."""
+    """Return the registry text with winners applied, and the changes made.
+
+    Raises RegistryError, before changing anything, if a winner names a
+    parameter the registry does not define (a typo must not drop a winner).
+    """
     entries = {entry["name"]: entry for entry in validate(tomllib.loads(text))["parameter"]}
+    unknown = sorted(name for name in winners if name not in entries)
+    if unknown:
+        raise RegistryError(f"unknown parameter(s) in the winners file: {', '.join(unknown)}")
     changes = []
     for name, raw in winners.items():
-        entry = entries.get(name)
-        if entry is None:
-            continue
+        entry = entries[name]
         value = format_value(entry["type"], raw)
         start = entry.get("tuning_default", entry["default"])
         text = set_value(text, name, "default", value)
