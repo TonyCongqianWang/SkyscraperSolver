@@ -56,12 +56,14 @@ nesting level, and it deepens the probes to at most two assignments:
 and 1. It also zeroes the lookahead periods (`LA_PERIOD_COEF_*`) in the
 generated defaults: with the default periods the lookahead hardly runs inside
 probes; with zero periods a value is due once the entropy dropped since its
-last run, and every nesting level runs. To reproduce in a separate checkout:
+last run, and every nesting level runs. Zero periods with `{2, 2}` probes can
+explode on other inputs, so this configuration is only for the fixed datasets
+below. To reproduce in a separate checkout:
 
 ```sh
 cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
-sed -i -E 's/(\.la_period_coef_(scale|unset)_p[0-9_]+ = )[0-9.]+,/\10,/' \
-  src/c/parameters/params_defaults.c
+PYTHONPATH=src/python python3 -m skyscraper_tools.parameters write \
+  --set 'LA_PERIOD_COEF_*=0' --allow-out-of-bounds
 make re
 for dataset in benchmark_sets/benchmarkSet7_python20.txt \
                benchmark_sets/benchmarkSet8_python20.txt \
@@ -73,6 +75,14 @@ done
 
 CI verifies all 20 puzzles in each Python solver dataset, including exhaustive and
 finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
+
+`write --set NAME=VALUE` (repeatable) generates the parameter files with the
+default of `NAME` replaced, without changing `config/parameters.toml`; `make`
+then builds with it, and `make check-generated` reports the files as out of
+date until `make generate` restores them. `NAME` may be a glob such as
+`'LA_PERIOD_COEF_*'`. An unknown name, a glob without a match, an invalid
+number and a value outside the parameter's `[min, max]` are errors; only
+`--allow-out-of-bounds` admits the last, for test builds like the one above.
 
 Probe depth bounds the search beneath each hypothesis; it is separate from
 `MAX_LOOKAHEAD_DEPTH`, which limits nested lookahead contexts.
