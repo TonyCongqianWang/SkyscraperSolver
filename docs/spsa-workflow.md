@@ -310,8 +310,10 @@ python3 -m skyscraper_tools.benchmarking.compare_performance --database puzzle_b
 Flags: `--database`, `--data-dir`, `-s/--size {5..9}`, `--split
 {train,val,benchmark}` (default `val`), `--count` (10000), `--seed` (271828, the
 shared validation subset seed),
-`-w/--winners` (`#define NAME VALUE` lines; without it the defaults are
-compared with themselves, an A/A control), `--max-solutions` (2), `-l/--log`,
+`-w/--winners` (`#define NAME VALUE` or `NAME = VALUE` lines, `#`
+comments and the tuners' title lines; any other line or a parameter set
+twice is an error, and `apply_winners` reads the files the same way; without
+it the defaults are compared with themselves, an A/A control), `--max-solutions` (2), `-l/--log`,
 `--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),
 `--timeout-penalty` (4), `--win-tolerance` (0.10), `--records`,
 `--report-work-prediction`, `--work-model` and `--no-pin-cpus`.

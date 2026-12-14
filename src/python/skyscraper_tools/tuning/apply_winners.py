@@ -4,7 +4,8 @@
 Winners become the compiled defaults (`default` in config/parameters.toml),
 and, unless --no-update-tune is given, also the tuning starting points.
 With --no-update-tune the previous starting point is kept as the entry's
-`tuning_default`. Frozen parameters are skipped.
+`tuning_default`. Frozen parameters are skipped. The winners file holds
+`#define NAME VALUE` or `NAME = VALUE` lines (format: winners_file.py).
 """
 import argparse
 import os
@@ -13,32 +14,19 @@ import tomllib
 
 from skyscraper_tools.parameters import REGISTRY, RegistryError, set_value, validate
 from skyscraper_tools.parameters.generate import write
+from skyscraper_tools.tuning.winners_file import read_winners
 
 
 def parse_winners(winners_path):
-    parsed = {}
+    """{name: value string} of a winners file (winners_file.py); exits on errors."""
     if not os.path.exists(winners_path):
         print(f"Error: Winners file '{winners_path}' not found.", file=sys.stderr)
         sys.exit(1)
-
-    with open(winners_path, "r") as f:
-        for line in f:
-            line = line.strip()
-            # Format A: Name = Val
-            if "=" in line and not line.startswith("#"):
-                parts = line.split("=")
-                if len(parts) >= 2:
-                    name = parts[0].strip()
-                    val = parts[1].strip()
-                    parsed[name] = val
-            # Format B: #define Name Val
-            elif line.startswith("#define"):
-                parts = line.split()
-                if len(parts) >= 3:
-                    name = parts[1].strip()
-                    val = parts[2].strip()
-                    parsed[name] = val
-    return parsed
+    try:
+        return read_winners(winners_path)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)
 
 
 def format_value(kind, raw):
