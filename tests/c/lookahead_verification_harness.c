@@ -8,6 +8,7 @@
 #include "prune_check_constr.h"
 #include "pruning_configs.h"
 #include "params_depth_arrays.h"
+#include "tree_search.h"
 
 static t_solver_state puzzle;
 static int propagation_calls, constraint_calls;
@@ -73,19 +74,32 @@ static void test_depth_boundary(void)
     free_solution_storage(&puzzle);
 }
 
+/*
+** A depth-2 probe whose first assignment reaches its progress limit while
+** still below its depth limit. Its own transition is the probe's depth 1
+** and a child would already sit at the depth limit, so the progress limit
+** has to be reached by the transition itself: cell 1 keeps only {1, 2},
+** and assigning cell 0 = 1 places cell 1 = 2 as a Latin single. Two cells
+** set from 16 meets the target 16 - 2 at depth 1 < 2.
+*/
 static void test_progress_boundary(void)
 {
-    t_probe_request request = reset(5);
+    t_probe_request request = reset(2);
+    t_grid_update narrow[2] = {{1, 3}, {1, 4}};
     t_node_state saved;
+
+    update_domains(puzzle.run.cur_node, GRID_REMOVE, narrow, 2);
+    assert(puzzle.run.cur_node->domain.num_unset == 16);
     assert(enter_probe(&puzzle, &request, &saved));
-    assert_checked(0);
-    puzzle.run.cur_node->search_policy.limits.target_nunset = 14;
-    enter_search_child(&puzzle, next_value(4, 2), 0);
-    assert(puzzle.run.cur_node->tree.depth < 5);
+    assert(puzzle.run.cur_node->tree.depth == 1);
+    assert(puzzle.run.cur_node->tree.depth
+        < puzzle.run.cur_node->search_policy.limits.max_depth);
+    assert(puzzle.run.cur_node->search_policy.limits.target_nunset == 14);
     assert(puzzle.run.cur_node->domain.num_unset <= 14);
+    assert(classify_search_leaf(puzzle.run.cur_node) == LEAF_PROGRESS_LIMIT);
     assert_checked(1);
-    leave_search_child(&puzzle);
     leave_probe(&puzzle, &saved);
+    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
     free_solution_storage(&puzzle);
 }
 

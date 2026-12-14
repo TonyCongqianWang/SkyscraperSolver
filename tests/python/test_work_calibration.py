@@ -344,7 +344,7 @@ class CalibrationModelTests(unittest.TestCase):
         kind = "micro" if config["name"] in timed else "work"
 
         def event(**changes):
-            base = {"journal_version": 2, "database": puzzle["database"],
+            base = {"journal_version": calibration.JOURNAL_VERSION, "database": puzzle["database"],
                     "square": puzzle["square"], "mask": puzzle["mask"], "size": 7,
                     "identity": puzzle["identity"], "configuration": config["name"],
                     "parameters": config["parameters"], "kind": kind, "repeat": 0,
@@ -377,11 +377,34 @@ class CalibrationModelTests(unittest.TestCase):
                     (event(kind=other, micro_sections=[]), "unscheduled"),
                     (dict(native, repeat=2), "unscheduled native"),
                     (event(counters={"setup_cell": 1}), "counter schema"),
-                    (event(journal_version=1), "journal version")):
+                    (event(journal_version=1), "journal version"),
+                    (event(journal_version=2), "journal version")):
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                     load(bad)
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 load(good, good)
+
+    def test_resume_rejects_an_older_journal_version_by_name(self):
+        manifest = calibration.journal_manifest(
+            {"library": "x"}, {}, {"journal_version": calibration.JOURNAL_VERSION,
+                                   "puzzles_per_size": {"7": 24000, "8": 12000, "9": 6000}})
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder) / "cal.raw.jsonl"
+            calibration.bind_journal(raw, manifest, False)
+            calibration.bind_journal(raw, manifest, True)
+            # A version 2 journal recorded one puzzle count for every size.
+            old = dict(manifest, journal_version=2,
+                       run_plan=dict(manifest["run_plan"], journal_version=2,
+                                     puzzles_per_size=6000))
+            raw.with_suffix(".build.json").write_text(json.dumps(old))
+            with self.assertRaisesRegex(ValueError, "journal version 2.*version 3 only"):
+                calibration.bind_journal(raw, manifest, True)
+            # The same version with other options is still a manifest mismatch.
+            other = dict(manifest, run_plan=dict(manifest["run_plan"],
+                                                 puzzles_per_size={"7": 1}))
+            raw.with_suffix(".build.json").write_text(json.dumps(other))
+            with self.assertRaisesRegex(ValueError, "manifest mismatch \\(run_plan\\)"):
+                calibration.bind_journal(raw, manifest, True)
 
     def test_split_uses_squares_when_rows_have_them(self):
         rows = [{"size": 8, "identity": f"s:{square}:{mask}", "square_key": f"s:{square}",
@@ -392,6 +415,50 @@ class CalibrationModelTests(unittest.TestCase):
         self.assertFalse({r["square_key"] for r in train}
                          & {r["square_key"] for r in validation})
         self.assertEqual(len(validation), 3 * 3 * 2)
+
+    def test_projection_moves_only_the_perturbed_coordinates(self):
+        """A frozen or other-size parameter is never sent, so the projection
+        keeps it at its default: the parameters sent satisfy every
+        constraint against the defaults of the others."""
+        from skyscraper_native.param_metadata import (
+            FROZEN_PARAMS, PARAM_CONSTRAINTS, from_unit, to_unit)
+        names = [row[0] for row in calibration.PARAM_METADATA]
+        low, high = ("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25",
+                     "CONSTR_LOCAL_MAX_ENTROPY_P25")
+        self.assertIn(high, FROZEN_PARAMS)
+        # Put the frozen side low enough that the perturbed side violates it.
+        theta = calibration.default_theta()
+        theta[names.index(low)] = to_unit(low, 0.6)
+        theta[names.index(high)] = to_unit(high, 0.3)
+        defaults = {name: from_unit(name, u) for name, u in zip(names, theta)}
+        _, blocks = fake_blocks(count=4)
+        with patch.object(calibration, "default_theta", return_value=theta):
+            configs = calibration.variants(blocks, True, seed=5)
+        for config in configs:
+            values = {**defaults, **config["parameters"]}
+            self.assertIn(low, config["parameters"])
+            for a, b, eps in PARAM_CONSTRAINTS:
+                self.assertLessEqual(values[a], values[b] + eps + 1e-12,
+                                     (config["name"], a, b))
+
+    def test_movable_set_must_be_able_to_satisfy_the_constraints(self):
+        from skyscraper_native.param_metadata import InfeasibleConstraints, to_unit
+        calibration.require_feasible_sizes((7, 8, 9), True)
+        theta = calibration.default_theta()
+        names = [row[0] for row in calibration.PARAM_METADATA]
+        theta[names.index("NUM_SET_WARP_1_S8")] = to_unit("NUM_SET_WARP_1_S8", 0.02)
+        with patch.object(calibration, "default_theta", return_value=theta), \
+             patch.object(calibration, "get_active_param_names",
+                          return_value={"NUM_SET_WARP_0_S8"}):
+            calibration.require_feasible_sizes((8,), False)
+            with self.assertRaisesRegex(InfeasibleConstraints,
+                                        r"calibration, size 8: .*NUM_SET_WARP_1_S8 \(fixed\)"):
+                calibration.require_feasible_sizes((8,), True)
+            # main fails before it opens a database.
+            with patch.object(calibration, "open_databases",
+                              side_effect=AssertionError("opened")), \
+                 self.assertRaises(InfeasibleConstraints):
+                calibration.main(["--sizes", "8", "--seed", "1"])
 
     def test_constraint_projection_matches_spsa(self):
         from skyscraper_tools.tuning import spsa_tune

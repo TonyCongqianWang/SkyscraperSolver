@@ -43,6 +43,7 @@ from pathlib import Path
 
 from skyscraper_native.param_metadata import (PARAM_METADATA, FROZEN_PARAMS, LINEAR, project_onto_constraints,
                             param_scale, to_unit, from_unit)
+from skyscraper_tools.tuning.winners_file import read_winners
 
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 SWEEP, SPSA = 'coordinate_sweep', 'spsa'
@@ -53,12 +54,8 @@ LEGACY_PERIOD_COEF_PERTURB_SCALE = 0.285
 
 
 def parse_winner_values(path):
-    values = {}
-    for line in Path(path).read_text().splitlines():
-        parts = line.split()
-        if len(parts) == 3 and parts[0] == '#define' and parts[1] in PARAMETERS:
-            values[parts[1]] = float(parts[2])
-    return values
+    """{name: float} of a winners file (winners_file.read_winners)."""
+    return {name: float(value) for name, value in read_winners(path).items()}
 
 
 def load_run(path):

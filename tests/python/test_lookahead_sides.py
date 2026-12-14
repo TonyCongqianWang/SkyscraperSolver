@@ -1,4 +1,4 @@
-"""Verify real positive/negative lookahead traversals over frozen line sets."""
+"""Verify real positive/negative lookahead traversals over frozen value sets."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class LookaheadSideTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'Requires the solver compiler')
-    def test_sides_and_line_sets(self):
+    def test_sides_and_value_sets(self):
         (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as temporary:
             binary = Path(temporary) / 'lookahead_sides_test'

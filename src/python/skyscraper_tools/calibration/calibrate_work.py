@@ -37,7 +37,7 @@ from skyscraper_tools.calibration.work_ranking import ranking_diagnostics  # noq
 from skyscraper_tools.calibration.work_model_export import export_compact_model, export_collinearity  # noqa: E402
 from skyscraper_native.param_metadata import (  # noqa: E402
     PARAM_METADATA, from_unit, get_active_param_names, project_theta,
-    to_unit)
+    require_feasible, to_unit)
 from skyscraper_tools.calibration.work_section_plausibility import (  # noqa: E402
     micro_sections_from_array, summarize_plausibility)
 
@@ -73,7 +73,9 @@ WARMUP_MAX_NODES = 20000
 # applied, each worker solves a trivial full-grid puzzle of the call's size
 # and discards it (see prime_native).
 NATIVE_PRIMER = "one_discarded_full_grid_solve_per_worker_after_applying_the_parameters"
-JOURNAL_VERSION = 2
+# 3: the run plan records puzzles_per_size per size ({"7": n7, ...}) instead
+# of one int for every size (2), as the default counts differ by size.
+JOURNAL_VERSION = 3
 # Statuses of a finished search (skyscraper_native.Status names).
 FINISHED = ("COMPLETE", "LIMIT")
 RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: elapsed "
@@ -220,13 +222,34 @@ def make_blocks(puzzles, puzzles_per_pair):
     return blocks
 
 
-def project_constraints(theta):
-    """Project tuning coordinates onto the bounds and PARAM_CONSTRAINTS (the SPSA rule)."""
-    return project_theta(theta)
+def project_constraints(theta, movable=None):
+    """Project tuning coordinates onto the bounds and PARAM_CONSTRAINTS (the SPSA
+    rule); movable (a set of indices), if given, is all the projection moves."""
+    return project_theta(theta, movable)
 
 
 def default_theta():
     return project_constraints([to_unit(row, row[3]) for row in PARAM_METADATA])
+
+
+def movable_indices(size):
+    """The coordinates a block of this size perturbs and sends: its active
+    parameters with a nonempty range. The others keep the library defaults,
+    so the projection must not move them either."""
+    active_names = get_active_param_names("all", size)
+    return [i for i, (name, low, high, *_) in enumerate(PARAM_METADATA)
+            if name in active_names and high > low]
+
+
+def require_feasible_sizes(sizes, perturb):
+    """Fail before any work if a size's movable parameters cannot satisfy the
+    bounds and constraints with the others at their defaults."""
+    if not perturb:
+        return
+    default = default_theta()
+    for size in sizes:
+        require_feasible(default, set(movable_indices(size)),
+                         f"calibration, size {size}")
 
 
 def variants(blocks, perturb, seed=0, c=CALIBRATION_PERTURB,
@@ -246,9 +269,7 @@ def variants(blocks, perturb, seed=0, c=CALIBRATION_PERTURB,
             configs.append({"name": block["name"] + "_baseline",
                             "block": block["name"], "parameters": {}})
             continue
-        active_names = get_active_param_names("all", size)
-        indices = [i for i, (name, low, high, *_) in enumerate(PARAM_METADATA)
-                   if name in active_names and high > low]
+        indices = movable_indices(size)
         if not indices:
             raise ValueError(f"No active parameters for size {size}")
         rng = random.Random(f"{seed}:ellipsoid:{block['name']}")
@@ -264,7 +285,7 @@ def variants(blocks, perturb, seed=0, c=CALIBRATION_PERTURB,
             for delta, idx in zip(direction, indices):
                 scale = PARAM_METADATA[idx][5]
                 theta[idx] = max(0.0, min(1.0, theta[idx] + sign * factor * scale * delta))
-            theta = project_constraints(theta)
+            theta = project_constraints(theta, set(indices))
             configs.append({
                 "name": block["name"] + "_" + label,
                 "block": block["name"],
@@ -529,6 +550,13 @@ def bind_journal(raw_path, manifest, resume):
                 "interface calibration (or is not a calibration journal) and cannot "
                 "be resumed. Preserve it and use a new --output path, or --fresh.")
         stored = json.loads(path.read_text(encoding="utf-8"))
+        version = stored.get("journal_version") if isinstance(stored, dict) else None
+        if version != JOURNAL_VERSION:
+            raise ValueError(
+                f"Journal {raw_path} has journal version {version}; this calibration "
+                f"writes and resumes version {JOURNAL_VERSION} only (its run plan "
+                "records the puzzle count per size). Preserve it and use a new "
+                "--output path, or --fresh.")
         if stored != manifest:
             differing = sorted(key for key in set(stored) | set(manifest)
                                if stored.get(key) != manifest.get(key))
@@ -1432,6 +1460,7 @@ def main(argv=None):
         refresh(args)
         return None
     check_arguments(parser, args)
+    require_feasible_sizes(args.sizes, not args.no_perturb)
     if args.seed is None:
         args.seed = random.SystemRandom().getrandbits(64)
     _print(f"Calibration seed: {args.seed}")

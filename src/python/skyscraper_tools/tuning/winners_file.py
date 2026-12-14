@@ -1,15 +1,18 @@
 """Read winners files: the parameter values a tuning run selected.
 
-The one parser of apply_winners.py and the comparison
-(compare_performance.py). A line is one of:
+The one parser of apply_winners.py, the comparison
+(compare_performance.py), aggregate_runs.py and analyze_spsa_runs.py. A
+line is one of:
 
 - ``#define NAME VALUE`` (what spsa_tune.py and sweep_tune.py write),
 - ``NAME = VALUE``,
 - a comment (``#`` up to the end of the line; a trailing comment after a
   value is allowed) or blank,
-- the title lines spsa_tune.py and sweep_tune.py write above the values
-  (``SPSA WINNING PARAMETERS ...``, ``SWEEP WINNING PARAMETERS ...`` and a
-  rule of ``=``).
+- the title lines the tuning tools write above the values
+  (``SPSA WINNING PARAMETERS ...`` from spsa_tune.py, ``SWEEP WINNING
+  PARAMETERS ...`` from sweep_tune.py, ``JAMES-STEIN AGGREGATED WINNERS``
+  from aggregate_runs.py, ``SPSA WINNING GENERALIZED HYPERPARAMETERS ...``
+  from older SPSA runs, and a rule of ``=``).
 
 Any other line, a value that is not a number and a name set twice are
 errors, so a typo cannot drop a winner silently. Standard library only.
@@ -18,7 +21,9 @@ import re
 from pathlib import Path
 
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
-TITLES = ('SPSA WINNING PARAMETERS', 'SWEEP WINNING PARAMETERS')
+TITLES = ('SPSA WINNING PARAMETERS', 'SWEEP WINNING PARAMETERS',
+          'JAMES-STEIN AGGREGATED WINNERS',
+          'SPSA WINNING GENERALIZED HYPERPARAMETERS')
 
 
 def _strip_comment(text):

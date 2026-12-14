@@ -81,10 +81,6 @@ class BenchmarkSeedTests(unittest.TestCase):
             reconstruct_calibration(model, {})
         self.assertEqual(sample.call_args.args[2], {7: 8, 9: 1})
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_benchmark_sizes_follow_the_model(self):
         """A model without calibration_sizes is benchmarked on the sizes it
         was trained on, never on today's calibration default (5 to 9)."""
@@ -101,3 +97,7 @@ if __name__ == "__main__":
         with patch(f"{module}.cal.sample_puzzles", return_value=([], {})) as sample:
             benchmark_puzzles(args, committed, {})
         self.assertEqual(sample.call_args.args[1], (7, 8, 9))
+
+
+if __name__ == "__main__":
+    unittest.main()

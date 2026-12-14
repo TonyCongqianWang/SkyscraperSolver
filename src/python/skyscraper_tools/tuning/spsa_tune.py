@@ -24,7 +24,7 @@ from skyscraper_tools.repository import ROOT
 ROOT_DIR = str(ROOT)
 
 from skyscraper_native.param_metadata import (PARAM_METADATA, get_active_param_names, project_theta,  # noqa: E402
-                            to_unit, from_unit, require_tunable)
+                            to_unit, from_unit, require_feasible, require_tunable)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,  # noqa: E402
                               DEFAULT_BATCH_SIZES, DEFAULT_DIRECTIONS, DEFAULT_VALIDATION_COUNT,
@@ -58,6 +58,23 @@ def project_constraints(theta, movable=None):
     inactive and frozen coordinates never move.
     """
     return project_theta(theta, movable)
+
+
+def tuned_indices(tune_mode, size):
+    """Indices of the coordinates SPSA moves: the requested parameters with a
+    nonempty range. Raises ValueError for a frozen or unknown request."""
+    requested_names = get_active_param_names(tune_mode, size)
+    require_tunable(requested_names)
+    return [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
+            if pmax > pmin and name in requested_names]
+
+
+def require_feasible_start(tune_mode, size):
+    """Fail before any work if the tuned coordinates cannot satisfy the bounds
+    and constraints with the others fixed at their starting values: every
+    projection of the run would raise."""
+    require_feasible(get_default_theta(), set(tuned_indices(tune_mode, size)),
+                     f'SPSA, size {size}, tune mode {tune_mode}')
 
 
 def log_print(*args, **kwargs):
@@ -359,10 +376,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         raise ValueError("directions must be between 1 and the batch size")
     log_print(f"SPSA Batch Size configured: {batch_size}; directions: {directions}")
 
-    requested_names = get_active_param_names(args.tune_mode, args.size)
-    require_tunable(requested_names)
-    active_indices = [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
-                      if pmax > pmin and name in requested_names]
+    active_indices = tuned_indices(args.tune_mode, args.size)
     active_names = {PARAM_METADATA[i][0] for i in active_indices}
     active_index_set = set(active_indices)
     # Only active coordinates move, also in the constraint projections.
@@ -682,6 +696,7 @@ def _main_impl(argv=None):
         args.seed = training_seed(args.comparison_seed)
     random.seed(args.seed)
     max_workers = min(_available_cpus(), args.max_workers)
+    require_feasible_start(args.tune_mode, args.size)
 
     global LOG_FILE_HANDLE
     if args.log:

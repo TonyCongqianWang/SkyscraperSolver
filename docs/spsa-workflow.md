@@ -252,7 +252,9 @@ Only the active parameters of a run are sent to the library, during training
 and in the comparison; every other parameter keeps the library's compiled
 default. Constraint projections move only active coordinates, and the SWA
 average covers only them, so inactive and frozen coordinates stay exactly at
-their start. Winner text files (including intermediate checkpoints) contain
+their start. Before it opens the database, the run checks once that the
+active coordinates can satisfy every constraint with the others fixed; a
+freeze that makes that impossible fails there, with the fixed sides named. Winner text files (including intermediate checkpoints) contain
 only the parameters tuned for the selected mode and size; frozen parameters
 are excluded. Active parameters whose final value equals their start are still
 included. The final console/log table shows each tuned parameter's projected
@@ -320,7 +322,8 @@ Flags: `--database`, `--data-dir`, `-s/--size {5..9}`, `--split
 shared validation subset seed),
 `-w/--winners` (`#define NAME VALUE` or `NAME = VALUE` lines, `#`
 comments and the tuners' title lines; any other line or a parameter set
-twice is an error, and `apply_winners` reads the files the same way; without
+twice is an error, and `apply_winners`, `aggregate_runs` and
+`analyze_spsa_runs` read the files the same way; without
 it the defaults are compared with themselves, an A/A control),
 `--max-solutions` (2), `-l/--log`,
 `--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),

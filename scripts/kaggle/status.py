@@ -10,7 +10,8 @@ import fnmatch
 import os
 
 from kaggle import api
-from skyscraper_tools.tuning.fetch_kaggle_runs import download_file, list_version_output_files
+from skyscraper_tools.tuning.fetch_kaggle_runs import (download_file, list_version_output_files,
+                                                       parse_kernel_arg)
 
 WANTED = ("*scratch/*.log", "*scratch/*summary*.json", "*scratch/*winners*.txt",
           "*scratch/*winners*.json", "*scratch/work_calibration*.model.json", "*scratch/work_calibration*.heldout.jsonl.gz",
@@ -36,9 +37,12 @@ def main():
                         help="Notebook OWNER/SLUG (default: $KAGGLE_KERNEL; one is required)")
     parser.add_argument("--fetch")
     args = parser.parse_args()
-    owner, sep, slug = (args.kernel or "").partition("/")
-    if not (owner and sep and slug) or "/" in slug:
+    if not args.kernel:
         parser.error("name the notebook with --kernel OWNER/SLUG or KAGGLE_KERNEL")
+    try:
+        owner, slug = parse_kernel_arg(args.kernel)
+    except ValueError as error:
+        parser.error(str(error))
     for version in args.versions:
         state, failure = status(owner, slug, version)
         print(f"v{version}: {state}{' ' + failure if failure else ''}", flush=True)

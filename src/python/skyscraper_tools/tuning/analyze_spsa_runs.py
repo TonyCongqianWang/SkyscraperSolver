@@ -16,31 +16,38 @@ from skyscraper_tools.repository import ROOT
 ROOT_DIR = str(ROOT)
 
 from skyscraper_native.param_metadata import PARAM_METADATA, get_active_param_names
+from skyscraper_tools.tuning.winners_file import parse_winners_text
 from skyscraper_tools.tuning.spsa_statistics import TUNING_SCREEN_P, binomial_sign_test, adjust_direction_tests
 
 DEFAULTS = {p[0]: p[3] for p in PARAM_METADATA}
 
 
 def parse_run_file(filepath):
-    size, mode, values = None, 'unknown', {}
+    """(size, mode, {name: float}) of a winners file.
+
+    The values come from winners_file.parse_winners_text (the parser of
+    apply_winners.py and the comparison); size and mode from its title line.
+    """
     with open(filepath) as source:
-        for line in source:
-            header = re.search(r'SIZE\s+(\d+)', line, re.I)
-            if header and size is None:
-                size = int(header[1])
-            declared_mode = re.search(r'\bmode=(all|strategy|math|effective-depth)\b', line)
-            if declared_mode:
-                mode = declared_mode[1]
-            elif 'strategy' in line.lower():
-                mode = 'strategy'
-            elif 'math' in line.lower():
-                mode = 'math'
-            match = re.match(r'^\s*(?:#define\s+)?([A-Z0-9_]+)\s*[:=]?\s*([0-9.eE+-]+)\s*$', line)
-            if match:
-                value = float(match[2])
-                if not math.isfinite(value):
-                    raise ValueError(f'{filepath}: non-finite parameter {match[1]}')
-                values[match[1]] = value
+        text = source.read()
+    size, mode = None, 'unknown'
+    for line in text.splitlines():
+        header = re.search(r'SIZE\s+(\d+)', line, re.I)
+        if header and size is None:
+            size = int(header[1])
+        declared_mode = re.search(r'\bmode=(all|strategy|math|effective-depth)\b', line)
+        if declared_mode:
+            mode = declared_mode[1]
+        elif 'strategy' in line.lower():
+            mode = 'strategy'
+        elif 'math' in line.lower():
+            mode = 'math'
+    values = {}
+    for name, raw in parse_winners_text(text, filepath).items():
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError(f'{filepath}: non-finite parameter {name}')
+        values[name] = value
     return size, mode, values
 
 

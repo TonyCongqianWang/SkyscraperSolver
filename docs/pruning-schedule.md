@@ -44,10 +44,16 @@ DP also needs a global entropy of at least `PRUNE_MIN_ENTROPY_CONSTR_*`.
 At the root DP is due on every line. Line support marks a line, restarting
 its clock, only after it has applied its prunings there (`process_constraint`
 in `prune_check_constr.c`); a line left without any supported permutation
-invalidates the node and is not marked. The mark therefore includes the
-prunings of that run, so they never make the line due again: line support
-run again on the line would find nothing new until other prunings (on other
-lines, or by the lookahead) shrink it further. This is intentional. Before
+invalidates the node and is not marked. The prunings go through
+`update_domains`, which also places the Latin singles they create, so the
+mark is taken after that cascade as well: whatever the run and its singles
+remove, on this line or through the crossing lines, is part of the mark and
+never makes the line due again. The cascade can shrink the line beyond what
+line support saw; a cell it assigns queues the line for the next round of
+the same propagation, but a removal alone does not. Otherwise the line is
+due again only once later reductions (line support on other lines, the
+lookahead, branching) move its potential past the period. This is
+intentional. Before
 the schedules were separated, the mark came before line support ran, so a
 line could become due again from the prunings line support had just made
 there. Every run of line support marks its line, whether DP scheduled
@@ -74,6 +80,10 @@ towards the next one. This is where the lookahead differs from DP: line
 support run again on an unchanged line finds nothing new, but probes run
 again after a productive lookahead can prune more. A run that pruned
 nothing is not due again at the same node. The clocks start at the empty
-grid, so the lookahead first waits for DP to prune. `PRUNE_MIN_ENTROPY_D1_*` is a hard
+grid, before the givens are placed, so the givens and the singles they force
+already count as progress: with givens, values can be due at the root before
+DP has run. DP still takes the step wherever it is due, which at the root is
+every line its gates admit. Without givens nothing has pruned before DP, so
+the lookahead waits for it. `PRUNE_MIN_ENTROPY_D1_*` is a hard
 gate on the global entropy; its seed is 0, which leaves the decision to the
 period.

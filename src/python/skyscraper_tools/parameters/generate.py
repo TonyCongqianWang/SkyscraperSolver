@@ -4,9 +4,12 @@ Output depends only on the registry: no timestamps, paths or environment.
 The C files carry the repository's 42 header with a fixed date and pass
 Norminette; normal C builds compile the committed files and never run this.
 """
+import copy
+import fnmatch
+import math
 from pathlib import Path
 
-from skyscraper_tools.parameters import load
+from skyscraper_tools.parameters import RegistryError, load
 from skyscraper_tools.repository import ROOT
 
 STRUCT_HEADER = Path("src/c/parameters/params_struct.h")
@@ -169,6 +172,50 @@ def render_python(registry):
         "",
     ]
     return "\n".join(lines)
+
+
+def _override_value(entry, text):
+    """The value text for parameter entry: an integer for an int, a finite
+    number for a double."""
+    name = entry["name"]
+    try:
+        value = int(text) if entry["type"] == "int" else float(text)
+    except ValueError:
+        raise RegistryError(f"{name}: {text!r} is not a valid {entry['type']}") from None
+    if not math.isfinite(value):
+        raise RegistryError(f"{name}: {text!r} is not finite")
+    return value
+
+
+def apply_overrides(registry, assignments, allow_out_of_bounds=False):
+    """A copy of registry whose defaults are overridden by NAME=VALUE assignments.
+
+    NAME is a parameter name or a glob over the names (fnmatch, case
+    sensitive); every NAME must match a parameter. Each value must be within
+    the parameter's [min, max] unless allow_out_of_bounds; a later assignment
+    to the same parameter wins. Returns the copy and the [(name, old, new)]
+    changes; the registry and its file are left alone.
+    """
+    registry = copy.deepcopy(registry)
+    entries = {entry["name"]: entry for entry in registry["parameter"]}
+    changes = []
+    for assignment in assignments:
+        pattern, sep, text = assignment.partition("=")
+        pattern, text = pattern.strip(), text.strip()
+        if not sep or not pattern or not text:
+            raise RegistryError(f"Override {assignment!r} is not NAME=VALUE")
+        names = [name for name in entries if fnmatch.fnmatchcase(name, pattern)]
+        if not names:
+            raise RegistryError(f"Override {pattern!r} matches no parameter")
+        for name in names:
+            entry = entries[name]
+            value = _override_value(entry, text)
+            if not allow_out_of_bounds and not entry["min"] <= value <= entry["max"]:
+                raise RegistryError(f"{name}: {value!r} is outside "
+                                    f"[{entry['min']!r}, {entry['max']!r}]")
+            changes.append((name, entry["default"], value))
+            entry["default"] = value
+    return registry, changes
 
 
 RENDERERS = {STRUCT_HEADER: render_struct_header, DEFAULTS: render_defaults,
