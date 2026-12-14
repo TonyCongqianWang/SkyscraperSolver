@@ -158,6 +158,31 @@ class ReportingTests(unittest.TestCase):
                     self.assertEqual(after.hex(), float(clipped.get(k, before)).hex(),
                                      PARAM_METADATA[k][0])
 
+    def test_tuned_set_must_be_able_to_satisfy_the_constraints(self):
+        from skyscraper_native.param_metadata import InfeasibleConstraints, PARAM_METADATA, to_unit
+        for size in (7, 8, 9):
+            for mode in ('math', 'strategy', 'all'):
+                tuning.require_feasible_start(mode, size)
+        # Freeze NUM_SET_WARP_1_S8 at its lower bound 0.02: NUM_SET_WARP_0_S8
+        # would need to be at most 0.02 - 0.02, below its own bound.
+        theta = tuning.get_default_theta()
+        fixed = 'NUM_SET_WARP_1_S8'
+        theta[[row[0] for row in PARAM_METADATA].index(fixed)] = to_unit(fixed, 0.02)
+        with patch.object(tuning, 'get_default_theta', return_value=theta), \
+             patch.object(tuning, 'get_active_param_names', return_value={'NUM_SET_WARP_0_S8'}):
+            with self.assertRaises(InfeasibleConstraints) as raised:
+                tuning.require_feasible_start('all', 8)
+            self.assertIn('NUM_SET_WARP_0_S8 <= NUM_SET_WARP_1_S8 (fixed)', str(raised.exception))
+            # The CLI fails with that message before it opens the database.
+            stderr = io.StringIO()
+            with patch.object(tuning, 'open_database', side_effect=AssertionError('opened')), \
+                 patch('sys.stderr', stderr), redirect_stdout(io.StringIO()):
+                code = tuning.main(['--size', '8', '--iterations', '1', '--seed', '1',
+                                    '--no-compare', '--max-workers', '1'])
+            self.assertEqual(code, 2)
+            self.assertIn('SPSA, size 8', stderr.getvalue())
+            self.assertIn('NUM_SET_WARP_1_S8 (fixed)', stderr.getvalue())
+
     def test_projection_keeps_full_warp_gaps(self):
         """Five pairwise passes left gaps of about .0194 instead of .02."""
         from skyscraper_native.param_metadata import PARAM_METADATA, to_unit

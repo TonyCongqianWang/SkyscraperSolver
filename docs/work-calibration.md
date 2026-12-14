@@ -97,8 +97,12 @@ the log-scaled `PERIOD_COEF_SCALE_*` move multiplicatively, see
 perturbation scale. Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
 individual changes from collapsing as the number of active parameters
-grows. Linked constraints are projected with the SPSA rule and integer
-parameters are rounded. The configurations are passed to the interface as
+grows. Linked constraints are projected with the SPSA rule, moving only the
+block's perturbed parameters (frozen and other-size parameters are not sent,
+so they keep their defaults), and integer parameters are rounded. Before
+anything is sampled, the run checks once per size that the perturbed
+parameters can satisfy every constraint with the others fixed, and fails with
+the fixed sides named if not. The configurations are passed to the interface as
 `parameters=` mappings of physical values; nothing is recompiled.
 `--no-perturb` measures one baseline configuration (library defaults) per
 block. A larger `--puzzles-per-pair` trades configuration diversity for

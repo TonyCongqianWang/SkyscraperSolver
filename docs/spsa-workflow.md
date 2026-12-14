@@ -228,7 +228,9 @@ Only the active parameters of a run are sent to the library, during training
 and in the comparison; every other parameter keeps the library's compiled
 default. Constraint projections move only active coordinates, and the SWA
 average covers only them, so inactive and frozen coordinates stay exactly at
-their start. Winner text files (including intermediate checkpoints) contain
+their start. Before it opens the database, the run checks once that the
+active coordinates can satisfy every constraint with the others fixed; a
+freeze that makes that impossible fails there, with the fixed sides named. Winner text files (including intermediate checkpoints) contain
 only the parameters tuned for the selected mode and size; frozen parameters
 are excluded. Active parameters whose final value equals their start are still
 included. The final console/log table shows each tuned parameter's projected

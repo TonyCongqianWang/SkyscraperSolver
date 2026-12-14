@@ -220,8 +220,21 @@ def project_onto_constraints(values, movable=None, cycles=2000, tol=1e-13):
     _sweep(values, rows, False)
     broken = [(low, high) for low, high, eps, *_ in rows if _violated(values, low, high, eps)]
     if broken:
-        raise ValueError(f'Bounds and constraints cannot all hold: {broken}')
+        raise InfeasibleConstraints(broken, movable)
     return values
+
+
+class InfeasibleConstraints(ValueError):
+    """The movable parameters cannot satisfy their bounds and constraints.
+
+    broken lists the (low, high) constraints still violated, movable the
+    names the projection was allowed to move.
+    """
+
+    def __init__(self, broken, movable, message=None):
+        super().__init__(message or f'Bounds and constraints cannot all hold: {broken}')
+        self.broken = list(broken)
+        self.movable = frozenset(movable)
 
 
 def project_theta(theta, movable=None):
@@ -246,6 +259,26 @@ def project_theta(theta, movable=None):
         elif name in allowed:
             projected[index[name]] = min(1.0, max(0.0, projected[index[name]]))
     return projected
+
+
+def require_feasible(theta, movable=None, context='run'):
+    """Fail early, with the fixed sides named, if project_theta(theta, movable)
+    cannot hold every bound and constraint.
+
+    Whether it can depends only on the coordinates that never move, so one
+    check before a run covers every projection of the run.
+    """
+    try:
+        project_theta(theta, movable)
+    except InfeasibleConstraints as error:
+        pairs = ', '.join(
+            f'{low}{"" if low in error.movable else " (fixed)"} <= '
+            f'{high}{"" if high in error.movable else " (fixed)"}'
+            for low, high in error.broken)
+        raise InfeasibleConstraints(error.broken, error.movable, (
+            f'{context}: the movable parameters cannot satisfy {pairs} with the '
+            'fixed values; move a fixed side into the tuned set or change its '
+            'value')) from None
 
 
 def require_tunable(names):
