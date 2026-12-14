@@ -84,10 +84,12 @@ class BenchmarkSeedTests(unittest.TestCase):
     def test_benchmark_sizes_follow_the_model(self):
         """A model without calibration_sizes is benchmarked on the sizes it
         was trained on, never on today's calibration default (5 to 9)."""
+        # A CLI-era model: fitted on sizes 7 to 9, without calibration_sizes.
+        legacy = {"training_sizes": [7, 8, 9], "calibration_seed": "1"}
+        self.assertEqual(model_sizes(legacy), (7, 8, 9))
         committed = load_model(DEFAULT_MODEL)[0]
-        self.assertNotIn("calibration_sizes", committed)
-        self.assertEqual(model_sizes(committed), tuple(committed["training_sizes"]))
-        self.assertEqual(model_sizes(committed), (7, 8, 9))
+        expected = committed.get("calibration_sizes") or committed.get("training_sizes")
+        self.assertEqual(model_sizes(committed), tuple(int(size) for size in expected))
         self.assertEqual(model_sizes({"calibration_sizes": [5, 6, 7, 8, 9],
                                       "training_sizes": [7, 8, 9]}), (5, 6, 7, 8, 9))
         self.assertEqual(model_sizes({"training_sizes": ["8", "9"]}), (8, 9))
@@ -95,7 +97,7 @@ class BenchmarkSeedTests(unittest.TestCase):
         module = "skyscraper_tools.calibration.benchmark_work_calibration"
         args = Namespace(source="val", puzzles_per_size=3, seed=11)
         with patch(f"{module}.cal.sample_puzzles", return_value=([], {})) as sample:
-            benchmark_puzzles(args, committed, {})
+            benchmark_puzzles(args, legacy, {})
         self.assertEqual(sample.call_args.args[1], (7, 8, 9))
 
 
