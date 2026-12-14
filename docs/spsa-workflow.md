@@ -208,9 +208,10 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 Budgets are checked only at the existing main-node checkpoints, so a row can
-overshoot its budget until the next one. The defaults are 5 to 10 times the
-slowest measured le7 and s8 default solve (predicted work, or elapsed time for
-the CPU budget) and 3.1 (work) or 4.0 (elapsed) times the slowest s9 one, so
+overshoot its budget until the next one. Against the slowest default solve
+of the [Objective](#objective) measurement, the work budgets are about 9.2x
+(le7), 9.6x (s8) and 9.3x (s9) its predicted work, and the CPU budgets about
+2.7x, 6.8x and 13.6x its elapsed time (elapsed maxima drift between runs), so
 no default solve of the measurement timed out; they bound the cost of a bad
 candidate without biting on normal ones.
 

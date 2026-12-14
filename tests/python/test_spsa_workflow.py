@@ -338,9 +338,15 @@ class WorkflowTests(unittest.TestCase):
                 '#define WEIGHT_TOTAL_SCALE_S8 1234.5\n\n'
                 'SWEEP WINNING PARAMETERS (math8; Final)\n'
                 '# a comment\n'
-                '  #define WEIGHT_TOTAL_SCALE_S9   1500  \n')
+                '  #define WEIGHT_TOTAL_SCALE_S9   1500  \n'
+                'JAMES-STEIN AGGREGATED WINNERS\n'
+                '#define WEIGHT_TOTAL_SCALE_LE7 3000\n'
+                'SPSA WINNING GENERALIZED HYPERPARAMETERS (SWA)\n'
+                '#define SEL_PERIOD_SCALE_S8 0.5\n')
         self.assertEqual(parse_winners_text(text), {'WEIGHT_TOTAL_SCALE_S8': '1234.5',
-                                                    'WEIGHT_TOTAL_SCALE_S9': '1500'})
+                                                    'WEIGHT_TOTAL_SCALE_S9': '1500',
+                                                    'WEIGHT_TOTAL_SCALE_LE7': '3000',
+                                                    'SEL_PERIOD_SCALE_S8': '0.5'})
 
     def test_winners_file_rejects_other_lines_and_duplicates(self):
         from skyscraper_tools.tuning.winners_file import parse_winners_text

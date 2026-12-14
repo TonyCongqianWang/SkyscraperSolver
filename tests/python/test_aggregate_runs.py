@@ -7,6 +7,8 @@ from pathlib import Path
 
 
 import skyscraper_tools.tuning.aggregate_runs as agg
+import skyscraper_tools.tuning.apply_winners as apply_winners
+from skyscraper_tools.tuning.winners_file import read_winners
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
                             param_scale, to_unit)
 
@@ -88,6 +90,11 @@ class AggregateTests(unittest.TestCase):
             agg.main([*map(str, paths), '--output', str(output)])
             values = agg.parse_winner_values(output)
             report = json.loads(output.with_suffix('.json').read_text())
+            # The aggregated file, title line included, is a valid winners
+            # file for apply_winners.py and the comparison.
+            shared = read_winners(output)
+            self.assertEqual(apply_winners.parse_winners(str(output)), shared)
+        self.assertEqual({name: float(value) for name, value in shared.items()}, values)
         for i, name in enumerate(NAMES):
             low, high, scale = FLOATS[i][1], FLOATS[i][2], FLOATS[i][5]
             move = [1.0, -1.0, 0.0, 2.0][i]
