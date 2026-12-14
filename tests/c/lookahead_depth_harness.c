@@ -436,10 +436,10 @@ int main(void)
 {
 #ifdef CI_LOOKAHEAD_DEPTH
     const t_probe_depth expected[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
-        {{0, 0}, {3, 3}}, {{0, 0}, {2, 2}}, {{0, 0}, {1, 1}}};
+        {{0, 0}, {2, 2}}, {{0, 0}, {2, 1}}, {{0, 0}, {1, 1}}};
 #elif defined(MARKING_LOOKAHEAD_DEPTH)
     const t_probe_depth expected[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
-        {{0, 0}, {3, 1}}, {{0, 0}, {1, 0}}, {{0, 0}, {0, 0}}};
+        {{0, 0}, {2, 1}}, {{0, 0}, {1, 0}}, {{0, 0}, {0, 0}}};
 #else
     const t_probe_depth expected[MAX_LOOKAHEAD_DEPTH][PRUNE_METHOD_COUNT] = {
         {{0, 0}, {1, 0}}, {{0, 0}, {1, 0}}, {{0, 0}, {1, 0}}};

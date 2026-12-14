@@ -48,12 +48,20 @@ in `lookahead_depth.h`. The lookahead probes one assignment deep, positive side
 only, at every nesting level: negative probes cost little but hardly shrink
 the main tree.
 
-CI deepens the probes to `3`, `2` and `1` assignments for nesting levels 0, 1
-and 2 by replacing that definition before building the normal solver.
-To reproduce in a separate checkout:
+CI replaces that definition before building the normal solver to exercise
+nested lookahead. Unlike the default, it enables negative probes at every
+nesting level, and it deepens the probes to at most two assignments:
+`{positive, negative}` is `{2, 2}`, `{2, 1}` and `{1, 1}` for nesting levels
+0, 1 and 2, so lookahead also runs inside the depth-2 probes of levels 0
+and 1. It also zeroes the lookahead periods (`LA_PERIOD_COEF_*`) in the
+generated defaults: with the default periods the lookahead hardly runs inside
+probes; with zero periods a value is due once the entropy dropped since its
+last run, and every nesting level runs. To reproduce in a separate checkout:
 
 ```sh
 cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
+sed -i -E 's/(\.la_period_coef_(scale|unset)_p[0-9_]+ = )[0-9.]+,/\10,/' \
+  src/c/parameters/params_defaults.c
 make re
 for dataset in benchmark_sets/benchmarkSet7_python20.txt \
                benchmark_sets/benchmarkSet8_python20.txt \
