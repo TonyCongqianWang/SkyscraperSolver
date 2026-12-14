@@ -36,8 +36,8 @@ from skyscraper_tools.calibration.work_collinearity import analyze_and_merge, co
 from skyscraper_tools.calibration.work_ranking import ranking_diagnostics  # noqa: E402
 from skyscraper_tools.calibration.work_model_export import export_compact_model, export_collinearity  # noqa: E402
 from skyscraper_native.param_metadata import (  # noqa: E402
-    PARAM_CONSTRAINTS, PARAM_METADATA, from_unit,
-    get_active_param_names, to_unit)
+    PARAM_METADATA, from_unit, get_active_param_names, project_theta,
+    to_unit)
 from skyscraper_tools.calibration.work_section_plausibility import (  # noqa: E402
     micro_sections_from_array, summarize_plausibility)
 
@@ -221,26 +221,8 @@ def make_blocks(puzzles, puzzles_per_pair):
 
 
 def project_constraints(theta):
-    """Project tuning coordinates onto PARAM_CONSTRAINTS (the SPSA rule)."""
-    index = {name: i for i, (name, *_) in enumerate(PARAM_METADATA)}
-    projected = list(theta)
-    for _ in range(5):
-        changed = False
-        for low_name, high_name, eps in PARAM_CONSTRAINTS:
-            if low_name not in index or high_name not in index:
-                continue
-            i, j = index[low_name], index[high_name]
-            row_i, row_j = PARAM_METADATA[i], PARAM_METADATA[j]
-            x = from_unit(row_i, projected[i], rounded=False)
-            y = from_unit(row_j, projected[j], rounded=False)
-            if x > y + eps:
-                diff = x - y - eps
-                projected[i] = to_unit(row_i, x - diff / 2.0)
-                projected[j] = to_unit(row_j, y + diff / 2.0)
-                changed = True
-        if not changed:
-            break
-    return projected
+    """Project tuning coordinates onto the bounds and PARAM_CONSTRAINTS (the SPSA rule)."""
+    return project_theta(theta)
 
 
 def default_theta():

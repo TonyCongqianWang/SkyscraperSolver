@@ -82,7 +82,7 @@ def format_cell(stats, measure, keys):
     return ' / '.join(fmt(stats[measure][key]) for key in keys)
 
 
-def report(results, quantile, log=print):
+def report(results, quantile, max_solutions=DEFAULT_MAX_SOLUTIONS, log=print):
     label = f'p{round(quantile * 100):d}'
     log(f'| Size | Work {label} / SGM / max (s) | Elapsed {label} / SGM / max (s) '
         f'| Nodes {label} / SGM / max |')
@@ -91,10 +91,10 @@ def report(results, quantile, log=print):
         cells = ' | '.join(format_cell(stats, m, ('shift', 'sgm', 'max')) for m in MEASURES)
         log(f'| {size} | {cells} |')
     for table, key in (('SGM_SHIFTS', 'shift'), ('REFERENCES', 'sgm')):
-        log(f'\n# {table}, -s {DEFAULT_MAX_SOLUTIONS} entries')
+        log(f'\n# {table}, -s {max_solutions} entries')
         for size, stats in sorted(results.items()):
             entry = ', '.join(f'"{m}": {round_significant(stats[m][key])!r}' for m in MEASURES)
-            log(f'    ({size}, {DEFAULT_MAX_SOLUTIONS}): {{{entry}}},')
+            log(f'    ({size}, {max_solutions}): {{{entry}}},')
 
 
 def parse_args(argv=None):
@@ -140,7 +140,7 @@ def main(argv=None):
                     results[size] = {m: summarize(values[m], args.quantile) for m in MEASURES}
                     print(f'size {size}: {count} puzzles measured', file=sys.stderr, flush=True)
         build_info = native.build_info
-    report(results, args.quantile)
+    report(results, args.quantile, args.max_solutions)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(dict(

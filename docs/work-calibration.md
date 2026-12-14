@@ -456,35 +456,55 @@ than one candidate. Pending singles are drained before a dirty line is
 checked, so these are exactly the unplaced cells; placed and unplaced cells
 take the same path.
 
-The deployed model is the mean of five Kaggle calibrations (seeds 7331 to
-7335, commit `7c0277a`, `--perturb 0.06`, relative-error fit, 96,000 /
-48,000 / 24,000 / 12,000 / 6,000 puzzles of sizes 5 to 9), all on Intel Xeon
-@ 2.20GHz machines. Each seed's machine factor, the median actual/predicted
-ratio of the other four seeds' mean model on its held-out rows, was 0.94 to
-1.07, inside the seed-to-seed fit spread, so no seed was rescaled
-(`machine_scale_factors` are all 1). `seconds_per_count` and
-`intercept_seconds` are the plain means; `merged_group_coefficients`,
-`held_out_score_by_size` and `calibration_seed` are the first seed's fit
-metadata (`allocation_note`). The averaging script
-(`scratch/kaggle_wave/average_models.py`) and the per-seed runs are not in
-the repository.
+The deployed model was recalibrated after the single-read clue check and the
+line-support kernel speedups (commit `5329d68`). It is the mean of four Kaggle
+calibrations with the earlier model's seeds and `--perturb 0.06`. One of the
+four sessions ran on a machine about 1.6× faster than the other three; its
+coefficients were scaled onto the common machine (factor in
+`machine_scale_factors`) before averaging, since only the ratios between
+costs matter for tuning but a plain mean would mix two time scales. On the
+four held-out splits the averaged model scores R² 0.993, MAE 5.5 ms, ranking
+accuracy 0.969 and clear-ranking accuracy 0.986; the previous model scored
+0.983, 11.0 ms, 0.967 and 0.985 on the same rows.
 
-On the five held-out splits pooled (each may share puzzles with other seeds'
-training splits), against the previous, absolute-error model:
+How this model was put together, as far as the repository records it:
 
-| Size | R² | Median relative error | Clear-ranking accuracy |
-|---|---:|---:|---:|
-| 5 | 0.72 (was −0.17) | 0.07 (0.43) | 0.966 (0.962) |
-| 6 | 0.95 (0.78) | 0.08 (0.40) | 0.994 (0.993) |
-| 7 | 0.985 (0.988) | 0.06 (0.20) | 0.997 (0.992) |
-| 8 | 0.986 (0.990) | 0.04 (0.08) | 0.998 (0.992) |
-| 9 | 0.988 (0.988) | 0.04 (0.06) | 0.995 (0.987) |
-
-Only 1.4% of size-5 and 12% of size-6 pairs are clear of timing noise, so
-their clear-ranking accuracy rests on few pairs. The previous model
-over-predicted size 5 by about 1.5x relative to size 9; the new one is
-within ±5% across sizes, which matters because the loss compares sizes
-through their own shifts and references.
+- **Machine scaling.** The factor in `machine_scale_factors` (1.603 for
+  `kaggle_v1032`, 1.0 for the others) puts the faster session on the time
+  scale of the other three: its coefficients were multiplied by it before
+  the mean, and its held-out runtimes were scaled the same way for the
+  scores above. `allocation_note` says the factor is the median
+  actual/predicted ratio of the other seeds' models on `kaggle_v1032`'s
+  held-out rows. On a faster machine that ratio, read literally, is below 1
+  (about 1/1.6), so the stored factor is its inverse.
+  `scripts/kaggle/average_models.py` now does the averaging step: it
+  computes that ratio, divides a seed's coefficients by it with `--scale`
+  (multiplying the faster session's by about 1.6) and records the ratio
+  itself in `machine_scale_factors`. It would therefore have stored about
+  0.62 for `kaggle_v1032`, and its `allocation_note` reads differently:
+  this model was not written by the script in its current form. The four
+  source runs (`kaggle_v1031` to `kaggle_v1034`) are not in the repository,
+  so the model cannot be rebuilt from the repository alone. The previous
+  model had the same gap.
+- **`coefficient_allocation_method`.** This label was set by hand for this
+  model (`average_models.py` now writes `mean_of_seed_models`; no script
+  writes `mean_of_refreshed_seed_models`). The
+  previous model (`e3790e5`) averaged seed models that had each been
+  re-allocated with `work_calibration_refresh.py`, because the `accc6dc`
+  runs could not split `dp_candidate_check+propagate_dp_update`
+  (`mean_of_refreshed_seed_models`). That commit added the forward-pass
+  affine microbenchmark, which the `5329d68` runs already include, so the
+  seeds' own allocations were averaged without a refresh
+  (`mean_of_seed_models`). This reading follows from the two commits and
+  the two `allocation_note`s; it is not stated anywhere.
+- **`hyperparameters.ridge_alpha`.** Each seed's calibration picks its own
+  `ridge_alpha` and `contrast_weight` on an inner holdout
+  (`choose_regularization` in `calibrate_work.py`, ridge grid 0, 1e-6,
+  1e-4, 1e-2). A mean of four seed models has no single value
+  (`average_models.py` keeps the first seed's), and the repository does not
+  record which seeds chose what or why 0.0 (against 1e-4 before) was
+  written here. Nothing reads this field: it is metadata
+  only and does not affect predictions.
 
 ## Recalibration required after adding work counters
 
@@ -510,7 +530,7 @@ A zero merged coefficient is allocated exactly to all-zero member weights, witho
 
 ### Validate or refresh a fixed regression
 
-`python3 -m skyscraper_tools.calibration.benchmark_work_calibration --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs with the same primer and warm-up solves, the same timeout exclusion, the first model's recorded CPU budgets unless `--cpu-seconds-sizeN` overrides them (older models: the calibration defaults), `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, which also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the CPU budgets, the benchmark puzzles and the timeout exclusions.
+`python3 -m skyscraper_tools.calibration.benchmark_work_calibration --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs with the same primer and warm-up solves, the same timeout exclusion, the first model's recorded CPU budgets unless `--cpu-seconds-sizeN` overrides them (older models: the calibration defaults), `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, on the first model's `calibration_sizes`, else its `training_sizes` (sizes 7 to 9 for the committed model), else sizes 7 to 9; this also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the CPU budgets, the benchmark puzzles and the timeout exclusions.
 
 `python3 -m skyscraper_tools.calibration.calibrate_work --micro-only PATH` refreshes allocation from a detailed report with saved samples, or from a compact model by rebuilding its training sample and configurations from the model metadata (`--data-dir`) and regenerating their counters with `work_tunable` (no native timing or regression; with the model's recorded CPU budgets unless overridden; a puzzle that times out in any configuration is excluded from all of them and counted, as in calibration). Counters are deterministic, but a refresh cannot claim the original allocated held-out accuracy. Allocation completeness and allocated validation are separate: `allocated_validation_status` records whether the current coefficients were evaluated on held-out native timings. Complete and explicitly provisional usable models remain selectable without opt-in; the loader warns if the current allocation has not been evaluated. The final native tuning comparison is the acceptance criterion for tuning effectiveness. The source is not overwritten.
 

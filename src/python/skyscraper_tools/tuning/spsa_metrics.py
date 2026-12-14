@@ -9,10 +9,10 @@ comparison use the same table, so both report the same shifted geometric
 means.
 
 max_solutions=2 (find a solution and prove uniqueness, or find a second
-solution) is the primary objective. Its shifts are the medians of the default
-parameters on a train sample of the format 3 puzzle databases, rounded to two
-significant digits; see
-SPSA_WORKFLOW.md ("Objective") for the measurement. The max_solutions=0 and 1
+solution) is the primary objective. Its shifts are the 75th percentiles of
+the default parameters on a train sample of the masked format 3 puzzle
+databases, rounded to two significant digits; see docs/spsa-workflow.md
+("Objective") for the measurement. The max_solutions=0 and 1
 entries keep the earlier full-enumeration (-s 0) and single-solution (-s 1)
 values of the CLI-era objective for the size group (le7 for sizes 5-7), which
 were set on CLI wall time and also served for predicted work.
@@ -27,11 +27,11 @@ LEGACY_MEASURES = {"cpu": "elapsed"}
 SGM_SHIFTS = {
     # -s 2, measured (defaults, masked format 3 train sample, 75th percentiles;
     # measure_objective_shifts.py)
-    (5, 2): {"work": 4.1e-05, "elapsed": 2.5e-05, "nodes": 5.0},
-    (6, 2): {"work": 8.3e-05, "elapsed": 5.1e-05, "nodes": 9.0},
-    (7, 2): {"work": 0.00021, "elapsed": 0.00014, "nodes": 17.0},
-    (8, 2): {"work": 0.00064, "elapsed": 0.00045, "nodes": 31.0},
-    (9, 2): {"work": 0.0021, "elapsed": 0.0024, "nodes": 36.0},
+    (5, 2): {"work": 0.0016, "elapsed": 6.8e-05, "nodes": 79.0},
+    (6, 2): {"work": 0.0024, "elapsed": 0.00017, "nodes": 260.0},
+    (7, 2): {"work": 0.0036, "elapsed": 0.00036, "nodes": 440.0},
+    (8, 2): {"work": 0.0058, "elapsed": 0.0009, "nodes": 790.0},
+    (9, 2): {"work": 0.0092, "elapsed": 0.0023, "nodes": 1200.0},
 }
 _LEGACY = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.002, 100.0), (0.005, 1000.0)),

@@ -141,6 +141,22 @@ class ReportingTests(unittest.TestCase):
         self.assertAlmostEqual(tuning.get_physical_params(only_low)[low], 0.55)
         self.assertEqual(tuning.project_constraints(theta, set()), theta)
 
+    def test_projection_keeps_full_warp_gaps(self):
+        """Five pairwise passes left gaps of about .0194 instead of .02."""
+        from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
+        index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+        warps = [f'NUM_SET_WARP_{k}_S8' for k in range(3)]
+        for start in ((.98, .98, .98), (.5, .4, .41), (.8, .5, .2)):
+            with self.subTest(start=start):
+                theta = tuning.get_default_theta()
+                for name, value in zip(warps, start):
+                    theta[index[name]] = to_unit(name, value)
+                for movable in (None, {index[name] for name in warps}):
+                    values = tuning.get_physical_params(tuning.project_constraints(theta, movable))
+                    self.assertTrue(all(.02 <= values[name] <= .98 for name in warps))
+                    for low, high in zip(warps, warps[1:]):
+                        self.assertGreaterEqual(values[high] - values[low], .02 - 1e-12)
+
     def test_absolute_change_is_unsigned_and_uses_physical_units(self):
         active = {'WEIGHT_TOTAL_SCALE_S8', 'SEL_POWER_CELL_S8'}
         initial = {'WEIGHT_TOTAL_SCALE_S8': 1400, 'SEL_POWER_CELL_S8': -.52}

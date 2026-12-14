@@ -154,10 +154,41 @@ def apportion(total, weights):
 
 def size_shares(db, split, count, sizes=None):
     """{size: n}: count puzzles of split spread over sizes by their loss
-    weights (tuning_objective.SIZE_WEIGHTS: 1:2:4 in le7)."""
+    weights (tuning_objective.SIZE_WEIGHTS: 1:2:4 in le7).
+
+    A size with fewer puzzles in the split than its share gets all of them,
+    and the rest of its share goes to the other sizes, again by weight. The
+    group loss still weighs each size by SIZE_WEIGHTS; only that size's
+    panel is smaller. On the committed databases no size runs short, so the
+    split is exactly the weighted one. A size without a loss weight (outside
+    5 to 9) or a count above the puzzles of all sizes is a ValueError.
+    """
     sizes = list(db.sizes if sizes is None else sizes)
-    weights = [SIZE_WEIGHTS[size_group(size)][size] for size in sizes]
-    return dict(zip(sizes, apportion(count, weights)))
+    unweighted = [size for size in sizes if size not in SIZE_WEIGHTS.get(size_group(size), {})]
+    if unweighted:
+        raise ValueError(f"no loss weight for puzzle size(s) {unweighted}: tuning covers "
+                         "sizes 5 to 9 (tuning_objective.SIZE_WEIGHTS)")
+    available = {size: int(db.puzzle_count(split, size)) for size in sizes}
+    total = sum(available.values())
+    if not 0 <= count <= total:
+        raise ValueError(f"cannot sample {count} {split} puzzles of sizes {sizes}: "
+                         f"the database holds {total} ({available})")
+    shares = dict.fromkeys(sizes, 0)
+    open_sizes = [size for size in sizes if available[size] > 0]
+    remaining = count
+    while remaining > 0:
+        split_shares = apportion(remaining, [SIZE_WEIGHTS[size_group(size)][size]
+                                             for size in open_sizes])
+        short = [size for size, n in zip(open_sizes, split_shares) if n >= available[size]]
+        if not short:
+            shares.update(zip(open_sizes, split_shares))
+            break
+        # Short sizes take all their puzzles; the rest is split again.
+        for size in short:
+            shares[size] = available[size]
+            remaining -= available[size]
+        open_sizes = [size for size in open_sizes if size not in short]
+    return shares
 
 
 def generator(rng):

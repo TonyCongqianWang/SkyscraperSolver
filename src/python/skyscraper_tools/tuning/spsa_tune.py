@@ -23,7 +23,7 @@ from skyscraper_tools.repository import ROOT
 
 ROOT_DIR = str(ROOT)
 
-from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, get_active_param_names,  # noqa: E402
+from skyscraper_native.param_metadata import (PARAM_METADATA, get_active_param_names, project_theta,  # noqa: E402
                             to_unit, from_unit, require_tunable)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,  # noqa: E402
@@ -48,44 +48,16 @@ RUN_METADATA = None
 
 
 def project_constraints(theta, movable=None):
-    """Enforce PARAM_CONSTRAINTS on theta (tuning coordinates).
+    """Enforce the bounds and PARAM_CONSTRAINTS on theta (tuning coordinates).
 
-    A violated pair is moved halfway each. movable (a set of indices), if
-    given, restricts the projection to those coordinates: with one side
-    movable that side takes the whole correction, with neither the pair is
-    left alone, so inactive and frozen coordinates never move.
+    The constrained parameters are projected in physical values by
+    param_metadata.project_onto_constraints: the result satisfies every
+    constraint and bound. movable (a set of indices), if given, restricts
+    the projection to those coordinates: with one side movable that side
+    takes the whole correction, with neither the pair is left alone, so
+    inactive and frozen coordinates never move.
     """
-    name_to_idx = {name: idx for idx, (name, *_) in enumerate(PARAM_METADATA)}
-    theta_projected = list(theta)
-
-    # Run projection loop to resolve boundary clamping conflicts
-    for _ in range(5):
-        changed = False
-        for min_name, max_name, eps in PARAM_CONSTRAINTS:
-            if min_name not in name_to_idx or max_name not in name_to_idx:
-                continue
-            i = name_to_idx[min_name]
-            j = name_to_idx[max_name]
-
-            row_i, row_j = PARAM_METADATA[i], PARAM_METADATA[j]
-            x = from_unit(row_i, theta_projected[i], rounded=False)
-            y = from_unit(row_j, theta_projected[j], rounded=False)
-
-            if x > y + eps:
-                diff = x - y - eps
-                move_i = movable is None or i in movable
-                move_j = movable is None or j in movable
-                if not (move_i or move_j):
-                    continue
-                share = 0.5 if move_i and move_j else 1.0
-                if move_i:
-                    theta_projected[i] = to_unit(row_i, x - diff * share)
-                if move_j:
-                    theta_projected[j] = to_unit(row_j, y + diff * share)
-                changed = True
-        if not changed:
-            break
-    return theta_projected
+    return project_theta(theta, movable)
 
 
 def log_print(*args, **kwargs):
