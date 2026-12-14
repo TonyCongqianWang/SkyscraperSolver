@@ -11,11 +11,14 @@ from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             param_scale, to_unit)
 
 # Linear, perturb_scale < 1 so that perturbation widths and range units differ,
-# and a default in the middle half of the range so that no test move is clipped
-# at a bound, wherever tuning moves the defaults.
+# a default in the middle half of the range so that no test move is clipped
+# at a bound, wherever tuning moves the defaults, and no ordering constraint
+# (as on the warps) that projection could enforce.
+CONSTRAINED = {name for row in PARAM_CONSTRAINTS for name in row[:2]}
 ALL_FLOATS = [row for row in PARAM_METADATA
               if row[4] is float and row[2] > row[1] and row[5] < 1.0
               and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS
+              and row[0] not in CONSTRAINED
               and 0.25 <= (row[3] - row[1]) / (row[2] - row[1]) <= 0.75][:8]
 FLOATS, OTHER_FLOATS = ALL_FLOATS[:4], ALL_FLOATS[4:]
 NAMES, OTHER_NAMES = [row[0] for row in FLOATS], [row[0] for row in OTHER_FLOATS]

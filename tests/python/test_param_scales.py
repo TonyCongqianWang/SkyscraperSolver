@@ -27,6 +27,8 @@ ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
 # The period-coefficient scales share one range and group; the transform and
 # optimizer tests use them. The threshold multipliers are log too.
 LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PERIOD_COEF_SCALE_')]
+# The lookahead's own period scales, on a range 10x higher at both ends.
+LA_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('LA_PERIOD_COEF_SCALE_')]
 THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
 INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
@@ -34,8 +36,11 @@ INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
 
 class TransformTests(unittest.TestCase):
     def test_declared_scales(self):
-        self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + THRESHOLD_SCALE_NAMES))
+        self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + LA_LOG_NAMES + THRESHOLD_SCALE_NAMES))
         self.assertEqual(len(LOG_NAMES), 5)
+        self.assertEqual(len(LA_LOG_NAMES), 5)
+        for name in LA_LOG_NAMES:
+            self.assertEqual(ROWS[name][1:3], (25.0, 12500000.0))
         for name in THRESHOLD_SCALE_NAMES:
             self.assertEqual(ROWS[name][1:3], (0.1, 4.0))
         self.assertEqual(set(PARAM_SCALES.values()), {LOG})

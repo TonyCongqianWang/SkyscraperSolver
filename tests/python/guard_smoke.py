@@ -10,19 +10,21 @@ import sys
 
 from skyscraper_native import Cancellation, Solver, Status
 from skyscraper_native.build import VARIANTS
+from skyscraper_native.param_metadata import PARAM_METADATA
 from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
 BUCKETS = ("P00", "P1_64", "P25", "P50", "P100")
-# Propagation and D1 lookahead run at every entropy, and with a zero period
-# the lookahead is due on every value propagation pruned.
+# Propagation and D1 lookahead run at every entropy, and with the shortest
+# period the lookahead is due on the values propagation pruned.
 OPEN_GATES = {**{f"{prefix}_{bucket}": value for bucket in BUCKETS
                  for prefix, value in (("PRUNE_MIN_ENTROPY_D1", 0),
                                        ("PRUNE_MIN_ENTROPY_CONSTR", 0),
                                        ("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE", 0),
                                        ("CONSTR_LOCAL_MAX_ENTROPY", 1))},
-              **{f"LA_PERIOD_COEF_{kind}_{bucket}": 0 for bucket in BUCKETS
-                 for kind in ("SCALE", "UNSET")}}
+              # The lookahead's shortest period: its range floors.
+              **{name: low for name, low, *_ in PARAM_METADATA
+                 if name.startswith("LA_PERIOD_COEF_")}}
 # A 9x9 puzzle with one clue of 2: propagation prunes at the root.
 ONE_CLUE = bytes([2]) + bytes(35)
 
