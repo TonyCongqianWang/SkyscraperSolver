@@ -16,6 +16,35 @@
 #include "pruning_schedule.h"
 
 /*
+** Runs the exact line propagation on line idx with the given clues and
+** removes the unsupported candidates, counting them in *changed. Returns 0
+** if no permutation of the line is left, which invalidates the node.
+*/
+static int	solve_line(t_solver_state *puzzle, int idx, int size,
+		int *changed)
+{
+	int				cells[MAX_SIZE];
+	int				clues[2];
+	t_line_support	*ls;
+
+	clues[0] = puzzle->run.constr_bounds.cur_c_pair.fwd_val;
+	clues[1] = puzzle->run.constr_bounds.cur_c_pair.bwd_val;
+	copy_indices(puzzle, cells, size);
+	if (!clues[0] && !clues[1])
+		return (1);
+	ls = &puzzle->line_support;
+	ls->work = &puzzle->work;
+	if (!line_support_solve(ls,
+			puzzle->run.cur_node->domain.constrs.positions[idx], size, clues))
+	{
+		puzzle->run.cur_node->domain.is_invalid = 1;
+		return (0);
+	}
+	*changed = prune_unsupported(puzzle->run.cur_node, ls, cells);
+	return (1);
+}
+
+/*
 ** Exact line propagation on a line whose entropy passes the limits: every
 ** candidate that no permutation of the line supports, under its position
 ** masks and both clues together, is removed; a line without any such
@@ -29,31 +58,14 @@
 int	process_constraint(t_solver_state *puzzle, int idx, int size,
 		const t_constr_limits *limits)
 {
-	int				cells[MAX_SIZE];
-	int				clues[2];
-	int				changed;
-	t_line_support	*ls;
+	int	changed;
 
 	if (!check_ratios(puzzle, idx, size, limits))
 		return (0);
 	set_active_constraint(puzzle, idx);
-	clues[0] = puzzle->run.constr_bounds.cur_c_pair.fwd_val;
-	clues[1] = puzzle->run.constr_bounds.cur_c_pair.bwd_val;
-	copy_indices(puzzle, cells, size);
 	changed = 0;
-	if (clues[0] || clues[1])
-	{
-		ls = &puzzle->line_support;
-		ls->work = &puzzle->work;
-		if (!line_support_solve(ls,
-				puzzle->run.cur_node->domain.constrs.positions[idx], size,
-				clues))
-		{
-			puzzle->run.cur_node->domain.is_invalid = 1;
-			return (1);
-		}
-		changed = prune_unsupported(puzzle->run.cur_node, ls, cells);
-	}
+	if (!solve_line(puzzle, idx, size, &changed))
+		return (1);
 	mark_line_run(puzzle->run.cur_node, idx);
 	return (changed);
 }

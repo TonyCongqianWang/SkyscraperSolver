@@ -123,6 +123,126 @@ def offset_value(param, value, offset, scale=None, rounded=True):
     return from_unit(param, to_unit(param, value, scale) + offset, scale, rounded)
 
 
+def _violated(values, low, high, eps):
+    return values[low] > values[high] + eps
+
+
+def _move(values, name, target, up):
+    """Move values[name] towards target within its bounds; integers round outwards."""
+    _, low, high, _, kind, _ = _ROWS[name]
+    if kind is int:
+        target = math.ceil(target) if up else math.floor(target)
+    target = min(high, max(low, target))
+    if (target > values[name]) if up else (target < values[name]):
+        values[name] = float(target)
+        return True
+    return False
+
+
+def _sweep(values, rows, up):
+    """Raise the high sides (up) or lower the low sides of violated constraints.
+
+    Bellman-Ford style: repeats until no constraint moves, at most once per
+    constraint and a few times more for floating-point rounding.
+    """
+    for _ in range(len(rows) + 4):
+        moved = False
+        for low, high, eps, move_low, move_high in rows:
+            if not _violated(values, low, high, eps):
+                continue
+            if up and move_high:
+                target = values[low] - eps
+                if values[low] > target + eps:
+                    target = math.nextafter(target, math.inf)
+                moved |= _move(values, high, target, True)
+            elif not up and move_low:
+                target = values[high] + eps
+                if target > values[high] + eps:
+                    target = math.nextafter(target, -math.inf)
+                moved |= _move(values, low, target, False)
+        if not moved:
+            return
+
+
+def project_onto_constraints(values, movable=None, cycles=2000, tol=1e-13):
+    """Project physical values onto their bounds and PARAM_CONSTRAINTS.
+
+    values maps parameter names to physical values; it is updated in place
+    and returned. Constraints with a side missing from values are ignored.
+    movable (a set of names), if given, restricts the projection to those
+    parameters: a constraint with one movable side moves only that side, one
+    with neither is left alone, so inactive and frozen parameters never move.
+
+    Dykstra's algorithm over the bounds and the constraint half-spaces gives
+    the nearest feasible point; a violated pair with both sides movable is
+    moved halfway each, as by a single pairwise projection. It converges
+    only in the limit, so a final sweep raises the high side, then lowers the
+    low side, of every constraint still violated until all hold exactly.
+    Raises ValueError if the movable parameters cannot satisfy them.
+    """
+    movable = set(values) if movable is None else set(movable) & set(values)
+    for name in movable:
+        _, low, high, _, kind, _ = _ROWS[name]
+        value = min(high, max(low, values[name]))
+        values[name] = float(round(value)) if kind is int else value
+    rows = [(low, high, eps, low in movable, high in movable)
+            for low, high, eps in PARAM_CONSTRAINTS
+            if low in values and high in values and (low in movable or high in movable)]
+    names = sorted({name for row in rows for name in row[:2]} & movable)
+    box = {name: 0.0 for name in names}
+    increments = [0.0] * len(rows)
+    for _ in range(cycles if rows else 0):
+        change = 0.0
+        for name in names:
+            _, low, high, _, _, _ = _ROWS[name]
+            shifted = values[name] + box[name]
+            clipped = min(high, max(low, shifted))
+            box[name] = shifted - clipped
+            change += abs(clipped - values[name])
+            values[name] = clipped
+        for k, (low, high, eps, move_low, move_high) in enumerate(rows):
+            share = 1.0 / (move_low + move_high)
+            shifted_low = values[low] + (increments[k] if move_low else 0.0)
+            shifted_high = values[high] - (increments[k] if move_high else 0.0)
+            excess = max(0.0, (shifted_low - shifted_high - eps) * share)
+            new_low = shifted_low - excess if move_low else values[low]
+            new_high = shifted_high + excess if move_high else values[high]
+            increments[k] = excess
+            change += abs(new_low - values[low]) + abs(new_high - values[high])
+            values[low], values[high] = new_low, new_high
+        if change < tol:
+            break
+    for name in names:
+        _, low, high, _, kind, _ = _ROWS[name]
+        value = min(high, max(low, values[name]))
+        values[name] = float(round(value)) if kind is int else value
+    _sweep(values, rows, True)
+    _sweep(values, rows, False)
+    broken = [(low, high) for low, high, eps, *_ in rows if _violated(values, low, high, eps)]
+    if broken:
+        raise ValueError(f'Bounds and constraints cannot all hold: {broken}')
+    return values
+
+
+def project_theta(theta, movable=None):
+    """project_onto_constraints for tuning coordinates aligned with PARAM_METADATA.
+
+    movable is a set of indices. Only the constrained coordinates are
+    converted and projected; every other coordinate is returned unchanged.
+    """
+    index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
+    names = {name for row in PARAM_CONSTRAINTS for name in row[:2] if name in index}
+    values = {name: from_unit(name, theta[index[name]], rounded=False) for name in names}
+    start = dict(values)
+    allowed = None if movable is None else {
+        name for name in names if index[name] in movable}
+    projected = list(theta)
+    for name, value in project_onto_constraints(values, allowed).items():
+        if value != start[name]:
+            projected[index[name]] = to_unit(name, value)
+    return projected
+
+
 def require_tunable(names):
     """Raise ValueError if any of names is frozen."""
     frozen = sorted(set(names) & FROZEN_PARAMS)

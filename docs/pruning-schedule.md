@@ -37,11 +37,21 @@ the same node.
 A line's potential is the global entropy plus its own entropy, weighted by
 `2N · SCHED_LOCAL_WEIGHT`. DP is due on a line once the potential has fallen
 by more than the period since DP last ran there. Candidate lines are open,
-clued, and within the relative-entropy window (`CONSTR_LOCAL_{MIN,MAX}_ENTROPY_*`).
+clued, and within the relative-entropy window: at least
+`PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` and at most `CONSTR_LOCAL_MAX_ENTROPY_*`.
 DP also needs a global entropy of at least `PRUNE_MIN_ENTROPY_CONSTR_*`.
 
-At the root DP is due on every line. Line support restarts a line's clock
-after it prunes there, so DP's own prunings never make the line due again.
+At the root DP is due on every line. Line support marks a line, restarting
+its clock, only after it has applied its prunings there (`process_constraint`
+in `prune_check_constr.c`); a line left without any supported permutation
+invalidates the node and is not marked. The mark therefore includes the
+prunings of that run, so they never make the line due again: line support
+run again on the line would find nothing new until other prunings (on other
+lines, or by the lookahead) shrink it further. This is intentional. Before
+the schedules were separated, the mark came before line support ran, so a
+line could become due again from the prunings line support had just made
+there. Every run of line support marks its line, whether DP scheduled
+it or a validity check propagated it.
 
 ## Lookahead: values
 

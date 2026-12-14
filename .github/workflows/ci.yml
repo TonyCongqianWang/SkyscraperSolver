@@ -181,9 +181,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Build normal solver with nested lookahead depths 3/2/1
+      # Probes on both sides, at most two assignments deep, at nesting
+      # levels 0-2 (README.MD): unlike the default, negative probes are on.
+      # With the default lookahead periods the lookahead hardly runs inside
+      # probes, so they are zeroed: a value is due once the entropy dropped
+      # since its last run, and every nesting level runs.
+      - name: Build normal solver with nested lookahead depths 2/2/1, negative probes and zero lookahead periods
         run: |
           cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
+          sed -i -E 's/(\.la_period_coef_(scale|unset)_p[0-9_]+ = )[0-9.]+,/\10,/' src/c/parameters/params_defaults.c
+          test "$(grep -cE '\.la_period_coef_(scale|unset)_p[0-9_]+ = 0,' src/c/parameters/params_defaults.c)" -eq 10
           make
       - name: Verify Python solver datasets with the normal solver
         run: |
