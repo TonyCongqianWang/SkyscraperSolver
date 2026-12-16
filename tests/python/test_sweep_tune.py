@@ -45,13 +45,11 @@ class SweepTests(unittest.TestCase):
         expected_counts = {
             'prune-method': 10,
             'prune-line': 10,
-            'check-lookahead': 15,
             'check-main': 15,
-            'lookahead-continue': 10,
-            'main-continue': 10,
-            'period-base': 13,
+            'main-continue': 5,
+            'period-base': 7,
             'effective-depth': 6,
-            'lookahead-schedule': 12,
+            'lookahead-schedule': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)

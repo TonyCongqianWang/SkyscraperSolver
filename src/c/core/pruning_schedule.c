@@ -13,40 +13,31 @@
 #include "pruning_schedule.h"
 
 /*
-** Entropies and potentials of every line (see line_potential); lines with
-** entropy left are open.
+** The global entropy and the open lines: those with entropy left.
 */
 void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 {
 	int	line;
-	int	entropy;
 
 	sched->open = 0;
 	sched->total = node->domain.remaining_entropy;
 	line = -1;
 	while (++line < 2 * node->size)
 	{
-		entropy = line_entropy(node, line);
-		if (entropy > 0)
+		if (line_entropy(node, line) > 0)
 			sched->open |= 1u << line;
-		sched->entropy[line] = entropy;
-		sched->potential[line] = entropy_potential(node, entropy);
 	}
 }
 
 /*
-** Visibility propagation is due on a line once its potential, rebuilt from
-** the line's marks with the rounding of line_potential, fell by more than
-** the period since it last ran there.
+** Visibility propagation is due on a line once the global entropy fell by
+** more than the period since it last ran there.
 */
 static int	is_line_due(const t_node_state *node, const t_line_sched *s,
 				int line)
 {
-	int	mark;
-
-	mark = sched_potential(node, node->sched_marks.dp_total[line],
-			node->sched_marks.dp_line[line]);
-	return ((double)(mark - s->potential[line]) > s->period);
+	return ((double)(node->sched_marks.dp_total[line] - s->total)
+		> s->period);
 }
 
 unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
@@ -80,9 +71,6 @@ void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 	while (++line < 2 * node->size)
 	{
 		if (lines & (1u << line))
-		{
 			node->sched_marks.dp_total[line] = sched->total;
-			node->sched_marks.dp_line[line] = sched->entropy[line];
-		}
 	}
 }

@@ -494,23 +494,24 @@ so 20 for `math7`, 15 for `math8` and 15 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 101, of which 3 are frozen, so 98
+`strategy` still tunes all shared parameters: 59, of which 27 are frozen, so 32
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 10 | Entropy thresholds of visibility propagation and D1 lookahead |
-| `prune-line` | 9 | Visibility-propagation line thresholds and their paired bounds |
-| `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
-| `check-main` | 14 | Main-search check: grid threshold and line bounds |
-| `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
-| `main-continue` | 9 | Main-search check continuation thresholds and slopes |
-| `period-base` | 13 | Selection periods, and visibility propagation's line schedule: its depth-dependent period coefficients and local weight |
-| `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
-| `lookahead-schedule` | 12 | The lookahead's value schedule: its global and per-value weights and its own depth-dependent period coefficients |
+| `prune-method` | 6 | Entropy thresholds of visibility propagation and D1 lookahead |
+| `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
+| `check-main` | 8 | Main-search check: grid threshold and line bounds |
+| `main-continue` | 3 | Main-search check continuation thresholds |
+| `period-base` | 4 | Selection periods, and visibility propagation's depth-dependent period coefficients |
+| `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
+| `lookahead-schedule` | 3 | The lookahead's value schedule: its per-value weight and its own depth-dependent period coefficients |
 
-The nine subsections are the `strategy:<subgroup>` groups of
+The `check-lookahead` and `lookahead-continue` subsections were removed with
+their parameters in December 2026.
+
+The seven subsections are the `strategy:<subgroup>` groups of
 [`config/parameters.toml`](../config/parameters.toml) (read through
 `param_metadata.py`), alongside the existing `effective-depth` group, and
 cover every strategy parameter exactly once. A subsection
@@ -619,7 +620,7 @@ sized for the range overshoots the small ones. The log range is
 0.03`) a factor of about 1.14: the default grid spans factors 1.07 (±0.5) to
 1.67 (±4), and SPSA's ±c probes are ±14 %. The bounds are unchanged.
 
-`FROZEN_PARAMS` (`frozen = true` in the registry) lists parameters that sit at a natural bound, within about
+`FROZEN_PARAMS` (`frozen = true` in the registry) first listed parameters that sit at a natural bound, within about
 one sweep step of a hard limit, so their perturbations were clipped and wasted:
 
 | Parameter | Default | Bound |
@@ -629,8 +630,17 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
 | `CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
 | `MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
-| `MAIN_CONTINUE_SLOPE_P1_64` | 0.099 | 0 |
 | `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
+
+In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
+added every parameter whose curve never rose by 0.002 over its whole sweep
+range, where it belongs to a family that is live elsewhere: a depth knot of a
+live schedule (for example `PERIOD_COEF_SCALE_P00`), a size variant (for
+example `SEL_POWER_CELL_S9`), a warp knot, or a term of the effective-depth
+polynomial (`EFFECTIVE_DEPTH_CDD`). They stay for the structure. Families
+inert as a whole were removed instead. The same pass set each `perturb` so
+that SPSA's probe moves a parameter about half the distance at which its loss
+rises by 0.01.
 
 They keep their current defaults (the compiled values do not change) and are
 left out of every `--tune-mode` and sweep mode, of SPSA and sweep winner files

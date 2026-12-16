@@ -55,7 +55,6 @@ static void test_marks_only_successful_probe_leaves(void)
     prepare(&ctx, &scope);
     request.next = next_value(0, 1);
     request.depth = 2;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(!is_lookahead_assignment_marked(&ctx, request.next));
     assert(set_cell_invalid(&puzzle, 15, 1));
@@ -90,7 +89,6 @@ static void test_failed_probe_does_not_mark(void)
     prepare(&ctx, &scope);
     request.next = next_value(0, 1);
     request.depth = 2;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     puzzle.run.cur_node->domain.is_invalid = 1;
     (void)handle_leaf_node(&puzzle);
@@ -115,7 +113,6 @@ static void test_depth_one_marks_and_skips(void)
     ctx.positive_probe_depth = 1;
     request.next = next_value(0, 1);
     request.depth = 1;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(set_cell_invalid(&puzzle, 15, 1));
     assert(set_cell_invalid(&puzzle, 15, 2));

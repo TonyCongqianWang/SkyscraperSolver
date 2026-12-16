@@ -54,10 +54,7 @@ static void	init_root_pruning_state(t_node_state *node)
 
 	line = -1;
 	while (++line < MAX_N_CONSTR_PAIRS)
-	{
 		node->sched_marks.dp_total[line] = SCHED_MARK_UNSET;
-		node->sched_marks.dp_line[line] = 0;
-	}
 	node->dirty_lines = 0;
 }
 

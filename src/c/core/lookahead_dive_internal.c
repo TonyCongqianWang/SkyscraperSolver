@@ -21,7 +21,7 @@
 #include "node_selection_transition.h"
 
 t_probe_result	search_probe(t_solver_state *puzzle, t_node_transition next,
-		int depth, t_check_mode mode)
+		int depth)
 {
 	t_sol_info		local_sols;
 	t_node_state	saved;
@@ -30,7 +30,6 @@ t_probe_result	search_probe(t_solver_state *puzzle, t_node_transition next,
 
 	puzzle->run.lookahead_probes_count++;
 	request.next = next;
-	request.check_mode = mode;
 	request.depth = depth;
 	if (enter_probe(puzzle, &request, &saved))
 		local_sols = tree_search(puzzle);

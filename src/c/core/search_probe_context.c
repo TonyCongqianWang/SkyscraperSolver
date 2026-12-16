@@ -62,7 +62,6 @@ int	enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 	if (request->depth > 0)
 		save_probe_base_fixed(saved);
 	prepare_probe(puzzle, request->depth);
-	puzzle->run.cur_node->search_policy.check = request->check_mode;
 	if (has_reached_terminal_state(puzzle->run.cur_node))
 		return (0);
 	apply_search_transition(puzzle, request->next, request->depth < 0);

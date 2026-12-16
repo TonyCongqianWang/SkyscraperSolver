@@ -18,10 +18,10 @@ Both methods compare their progress since they last ran with a period. The
 period grows as the entropy falls:
 
 ```
-period = scale · ((max − rem) / rem)^0.75 + unset · cells_set
+period = scale · ((max − rem) / rem)^0.75
 ```
 
-`max` is the empty grid's entropy, `rem` the node's. `scale` and `unset` are
+`max` is the empty grid's entropy, `rem` the node's. `scale` is
 interpolated over effective depth from five knots (`_P00`, `_P1_64`, `_P25`,
 `_P50`, `_P100`; see [effective-depth.md](effective-depth.md)). A negative
 period is clamped to 0, so a run that pruned nothing is never due again at
@@ -29,14 +29,19 @@ the same node.
 
 | Method | Knots | Sweep group |
 | --- | --- | --- |
-| DP | `PERIOD_COEF_SCALE_*`, `PERIOD_COEF_UNSET_*` | `period-base` |
-| Lookahead | `LA_PERIOD_COEF_SCALE_*`, `LA_PERIOD_COEF_UNSET_*` | `lookahead-schedule` |
+| DP | `PERIOD_COEF_SCALE_*` | `period-base` |
+| Lookahead | `LA_PERIOD_COEF_SCALE_*` | `lookahead-schedule` |
+
+A per-set-cell term (`PERIOD_COEF_UNSET_*`, `LA_PERIOD_COEF_UNSET_*`) was
+removed in December 2026: setting it to 0 left every benchmark set within
+±0.1 %.
 
 ## Visibility propagation: lines
 
-A line's potential is the global entropy plus its own entropy, weighted by
-`2N · SCHED_LOCAL_WEIGHT`. DP is due on a line once the potential has fallen
-by more than the period since DP last ran there. Candidate lines are open,
+DP is due on a line once the global entropy has fallen by more than the
+period since DP last ran there. (A line-entropy term, `SCHED_LOCAL_WEIGHT`,
+was removed in December 2026: it sat at 0 and no value in its range moved
+the objective.) Candidate lines are open,
 clued, and within the relative-entropy window: at least
 `PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` and at most `CONSTR_LOCAL_MAX_ENTROPY_*`.
 DP also needs a global entropy of at least `PRUNE_MIN_ENTROPY_CONSTR_*`.
@@ -52,7 +57,7 @@ never makes the line due again. The cascade can shrink the line beyond what
 line support saw; a cell it assigns queues the line for the next round of
 the same propagation, but a removal alone does not. Otherwise the line is
 due again only once later reductions (line support on other lines, the
-lookahead, branching) move its potential past the period. This is
+lookahead, branching) move the global entropy past the period. This is
 intentional. Before
 the schedules were separated, the mark came before line support ran, so a
 line could become due again from the prunings line support had just made
@@ -61,17 +66,16 @@ it or a validity check propagated it.
 
 ## Lookahead: values
 
-For each value `v`, the clock records the global entropy and the number of
-cells where `v` is still a candidate. The value's progress is
+For each value `v`, the clock records the number of cells where `v` is still
+a candidate. The value's progress is
 
 ```
-LA_VALUE_TOTAL_WEIGHT · Δglobal + LA_VALUE_LOCAL_WEIGHT · (max / N³) · Δcandidates
+LA_VALUE_LOCAL_WEIGHT · (max / N³) · Δcandidates
 ```
 
-`max / N³` is the empty grid's mean entropy per candidate. When every value
-loses candidates alike, the global term moves N times faster than one
-value's term, so useful local weights are around N:1 (a 9:1 to 18:1 ratio
-for 9×9).
+`max / N³` is the empty grid's mean entropy per candidate. (A global-entropy
+term, `LA_VALUE_TOTAL_WEIGHT`, was removed in December 2026: it sat at 0 and
+no value in its range changed any result.)
 
 A run probes, in node order, every valid assignment of a due value. The
 probe depths come from `g_probe_depths` (positive probes only). The clocks

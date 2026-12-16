@@ -13,7 +13,7 @@
 #include "lookahead_dive_internal.h"
 
 t_probe_result	probe_assumption(t_solver_state *puzzle, t_node_transition next,
-		int depth, t_check_mode mode)
+		int depth)
 {
 	t_probe_result	result;
 
@@ -24,11 +24,11 @@ t_probe_result	probe_assumption(t_solver_state *puzzle, t_node_transition next,
 	result.remaining_entropy = -1;
 	if (puzzle->run.cur_node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH)
 		return (result);
-	return (search_probe(puzzle, next, depth, mode));
+	return (search_probe(puzzle, next, depth));
 }
 
 t_probe_result	probe_exclusion(t_solver_state *puzzle, t_node_transition next,
-		int depth, t_check_mode mode)
+		int depth)
 {
 	t_probe_result	result;
 
@@ -41,5 +41,5 @@ t_probe_result	probe_exclusion(t_solver_state *puzzle, t_node_transition next,
 		|| puzzle->run.cur_node->tree.neg_lookahead_depth
 		>= MAX_NEG_LOOKAHEAD_DEPTH)
 		return (result);
-	return (search_probe(puzzle, next, -depth, mode));
+	return (search_probe(puzzle, next, -depth));
 }

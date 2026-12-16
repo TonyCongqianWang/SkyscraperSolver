@@ -119,7 +119,8 @@ priority levels). The new structure reuses these values as follows:
 - Propagation inside probes keeps the cheap pre-wave-2f thresholds
   (`PRUNE_MIN_ENTROPY_LA_PROP_*`, `LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*`).
   Running it at every probe cost 3 to 6× in total time and worsened p99 on
-  every set.
+  every set. (Later sweeps kept its gate closed, and these settings were
+  removed in December 2026.)
 - The warps were reordered and moved into the new bounds
   ([Warps](#warps)).
 

@@ -58,7 +58,7 @@ static void test_failed_transitions(void)
     memset(&next, 0, sizeof(next));
     next.cell_val = 1;
     before = *puzzle.run.cur_node;
-    result = probe_assumption(&puzzle, next, 2, g_check_constr);
+    result = probe_assumption(&puzzle, next, 2);
     assert(result.status == DIVE_FAIL);
     assert(result.outcome.min_valid_depth == 5);
     assert(result.outcome.solutions_registered == 0);
@@ -68,7 +68,7 @@ static void test_failed_transitions(void)
     reset(4, 0, 5);
     set_cell_val(&puzzle, 0, 1);
     before = *puzzle.run.cur_node;
-    result = probe_exclusion(&puzzle, next, 2, g_check_constr);
+    result = probe_exclusion(&puzzle, next, 2);
     assert(result.status == DIVE_FAIL);
     assert(result.outcome.min_valid_depth == 5);
     assert(result.outcome.solutions_registered == 0);
@@ -90,7 +90,6 @@ static void test_budget_inheritance_and_nested_restoration(void)
         memset(&request, 0, sizeof(request));
         request.depth = 2;
         request.next.cell_val = 1;
-        request.check_mode = g_check_constr;
         assert(enter_probe(&puzzle, &request, &outer));
         assert(puzzle.run.cur_node->search_policy.limits.max_solutions == (t_sol_count)limit);
         assert(puzzle.run.cur_node->tree.depth == 4);
@@ -128,7 +127,6 @@ static void test_child_budget_and_bounded_return(void)
     request.next.cell_idx = 1;
     request.next.cell_val = 2;
     request.depth = -2;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(puzzle.run.cur_node->search_policy.limits.max_solutions == 7);
     assert(puzzle.run.cur_node->tree.neg_lookahead_depth == 1);
@@ -145,7 +143,7 @@ static void test_child_budget_and_bounded_return(void)
     assert(!result.exhausted && result.solutions_registered == 0);
     assert(puzzle.run.cur_node->tree.depth == 3);
     puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH;
-    result = probe_assumption(&puzzle, next, 1, g_check_constr).outcome;
+    result = probe_assumption(&puzzle, next, 1).outcome;
     assert(result.min_valid_depth == VALID_DEPTH_UNSET);
     free_solution_storage(&puzzle);
 }

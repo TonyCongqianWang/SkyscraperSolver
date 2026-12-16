@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 155
+# define PARAM_COUNT 113
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -79,31 +79,13 @@ typedef struct s_solver_params
 	double	depth_warp_2_s9;
 	double	sel_period_coef_sqrt;
 	double	sel_period_coef_inv;
-	double	sched_local_weight;
-	int		lookahead_continue_min_entropy_p00;
-	double	lookahead_continue_slope_p00;
 	double	period_coef_scale_p00;
-	double	period_coef_unset_p00;
 	double	constr_local_min_entropy_p00;
 	double	constr_local_max_entropy_p00;
-	double	lookahead_constr_local_min_entropy_p00;
-	double	lookahead_constr_local_max_entropy_p00;
-	int		lookahead_continue_min_entropy_p1_64;
-	int		lookahead_continue_min_entropy_p25;
-	int		lookahead_continue_min_entropy_p50;
-	int		lookahead_continue_min_entropy_p100;
-	double	lookahead_continue_slope_p1_64;
-	double	lookahead_continue_slope_p25;
-	double	lookahead_continue_slope_p50;
-	double	lookahead_continue_slope_p100;
 	double	period_coef_scale_p1_64;
 	double	period_coef_scale_p25;
 	double	period_coef_scale_p50;
 	double	period_coef_scale_p100;
-	double	period_coef_unset_p1_64;
-	double	period_coef_unset_p25;
-	double	period_coef_unset_p50;
-	double	period_coef_unset_p100;
 	double	constr_local_min_entropy_p1_64;
 	double	constr_local_min_entropy_p25;
 	double	constr_local_min_entropy_p50;
@@ -112,14 +94,6 @@ typedef struct s_solver_params
 	double	constr_local_max_entropy_p25;
 	double	constr_local_max_entropy_p50;
 	double	constr_local_max_entropy_p100;
-	double	lookahead_constr_local_min_entropy_p1_64;
-	double	lookahead_constr_local_min_entropy_p25;
-	double	lookahead_constr_local_min_entropy_p50;
-	double	lookahead_constr_local_min_entropy_p100;
-	double	lookahead_constr_local_max_entropy_p1_64;
-	double	lookahead_constr_local_max_entropy_p25;
-	double	lookahead_constr_local_max_entropy_p50;
-	double	lookahead_constr_local_max_entropy_p100;
 	int		prune_min_entropy_constr_p00;
 	int		prune_min_entropy_constr_p1_64;
 	int		prune_min_entropy_constr_p25;
@@ -130,11 +104,6 @@ typedef struct s_solver_params
 	int		prune_min_entropy_d1_p25;
 	int		prune_min_entropy_d1_p50;
 	int		prune_min_entropy_d1_p100;
-	int		lookahead_constr_global_min_entropy_p00;
-	int		lookahead_constr_global_min_entropy_p1_64;
-	int		lookahead_constr_global_min_entropy_p25;
-	int		lookahead_constr_global_min_entropy_p50;
-	int		lookahead_constr_global_min_entropy_p100;
 	int		main_continue_min_entropy_p00;
 	int		main_continue_min_entropy_p1_64;
 	int		main_continue_min_entropy_p25;
@@ -145,11 +114,6 @@ typedef struct s_solver_params
 	int		main_constr_global_min_entropy_p25;
 	int		main_constr_global_min_entropy_p50;
 	int		main_constr_global_min_entropy_p100;
-	double	main_continue_slope_p00;
-	double	main_continue_slope_p1_64;
-	double	main_continue_slope_p25;
-	double	main_continue_slope_p50;
-	double	main_continue_slope_p100;
 	double	main_constr_local_min_entropy_p00;
 	double	main_constr_local_min_entropy_p1_64;
 	double	main_constr_local_min_entropy_p25;
@@ -169,18 +133,12 @@ typedef struct s_solver_params
 	double	sel_line_entropy_weight_le7;
 	double	sel_line_entropy_weight_s8;
 	double	sel_line_entropy_weight_s9;
-	double	la_value_total_weight;
 	double	la_value_local_weight;
 	double	la_period_coef_scale_p00;
 	double	la_period_coef_scale_p1_64;
 	double	la_period_coef_scale_p25;
 	double	la_period_coef_scale_p50;
 	double	la_period_coef_scale_p100;
-	double	la_period_coef_unset_p00;
-	double	la_period_coef_unset_p1_64;
-	double	la_period_coef_unset_p25;
-	double	la_period_coef_unset_p50;
-	double	la_period_coef_unset_p100;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

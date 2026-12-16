@@ -12,7 +12,7 @@
 #include "strategy_routing.h"
 
 const t_check_mode g_check_constr = {
-	1, 0, 0, 0.0, {0.35, 0.70, 0}};
+	1, 0, 0, {0.35, 0.70, 0}};
 int prune_strat_depth_bucket(t_solver_state *p, int b)
 {
 	(void)p;
@@ -246,19 +246,10 @@ static void check_prune_configs(void)
 		assert(cfg.constr.global_min_entropy == cfg.min_entropy);
 		assert(cfg.constr.min_entropy == tables(&g_state)->constr_local_min_entropy[b]);
 		assert(cfg.constr.max_entropy == tables(&g_state)->constr_local_max_entropy[b]);
-		assert(cfg.lookahead.check_mode.constr.global_min_entropy
-			== tables(&g_state)->lookahead_constr_global_min_entropy[b]);
 	}
-	mode = lookahead_check_mode(&g_state, b);
-	assert(mode.run_constr && mode.run_prop);
-	assert(mode.continue_min_entropy == tables(&g_state)->lookahead_continue_min_entropy[b]);
-	assert(mode.continue_slope == tables(&g_state)->lookahead_continue_slope[b]);
-	assert(mode.constr.min_entropy == tables(&g_state)->lookahead_constr_local_min_entropy[b]);
-	assert(mode.constr.max_entropy == tables(&g_state)->lookahead_constr_local_max_entropy[b]);
 	mode = main_check_mode(&g_state, b);
 	assert(mode.run_constr && mode.run_prop);
 	assert(mode.continue_min_entropy == tables(&g_state)->main_continue_min_entropy[b]);
-	assert(mode.continue_slope == tables(&g_state)->main_continue_slope[b]);
 	assert(mode.constr.min_entropy == tables(&g_state)->main_constr_local_min_entropy[b]);
 	assert(mode.constr.max_entropy == tables(&g_state)->main_constr_local_max_entropy[b]);
 	assert(mode.constr.global_min_entropy
@@ -275,11 +266,6 @@ static void check_grid_schedule_knots(void)
 		{&params(&g_state)->prune_min_entropy_d1_p00, &params(&g_state)->prune_min_entropy_d1_p1_64,
 		 &params(&g_state)->prune_min_entropy_d1_p25, &params(&g_state)->prune_min_entropy_d1_p50,
 		 &params(&g_state)->prune_min_entropy_d1_p100},
-		{&params(&g_state)->lookahead_constr_global_min_entropy_p00,
-		 &params(&g_state)->lookahead_constr_global_min_entropy_p1_64,
-		 &params(&g_state)->lookahead_constr_global_min_entropy_p25,
-		 &params(&g_state)->lookahead_constr_global_min_entropy_p50,
-		 &params(&g_state)->lookahead_constr_global_min_entropy_p100},
 		{&params(&g_state)->main_constr_global_min_entropy_p00,
 		 &params(&g_state)->main_constr_global_min_entropy_p1_64,
 		 &params(&g_state)->main_constr_global_min_entropy_p25,
@@ -288,11 +274,10 @@ static void check_grid_schedule_knots(void)
 	const int *depth[] = {
 		tables(&g_state)->prune_min_entropy[PRUNE_CONSTR],
 		tables(&g_state)->prune_min_entropy[PRUNE_D1],
-		tables(&g_state)->lookahead_constr_global_min_entropy,
 		tables(&g_state)->main_constr_global_min_entropy};
 
 	prepare();
-	for (int g = 0; g < 4; g++)
+	for (int g = 0; g < 3; g++)
 		for (int knot = 0; knot < SCHEDULE_KNOT_COUNT; knot++)
 			assert(depth[g][positions[knot] * (DEPTH_STRIDE + 1)]
 				== *grids[g][knot]);

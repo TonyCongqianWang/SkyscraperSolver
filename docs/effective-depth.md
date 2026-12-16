@@ -97,16 +97,17 @@ and `PRUNE_MIN_ENTROPY_D1_*` (the lookahead). Below its threshold a method is no
 propagation also skips lines whose relative entropy lies outside
 `PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` .. `CONSTR_LOCAL_MAX_ENTROPY_*`.
 
-The validity check after a grid operation can also propagate visibility on
-the lines it checks. Lookahead probe leaves and the main search use separate
-settings: `PRUNE_MIN_ENTROPY_LA_PROP_*`, `LOOKAHEAD_CONTINUE_SLOPE_*` and
-`LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*` for probes, and the matching
-`PRUNE_MIN_ENTROPY_MAIN_PROP_*`, `MAIN_CONTINUE_SLOPE_*` and
-`MAIN_CONSTR_LOCAL_MAX_ENTROPY_*` for the main search. `*_PROP_GRID_*` is the
-entropy below which the check does not propagate, `*_PROP_LINE_*` and the local
-maximum bound the relative line entropy, and `*_PROP_CONT_*` with the slope
-decides whether rounds after the first keep propagating. Each search node
-carries the check settings of its context.
+The validity check after a grid operation in the main search can also
+propagate visibility on the lines it checks, with
+`PRUNE_MIN_ENTROPY_MAIN_PROP_*` and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`:
+`*_PROP_GRID_*` is the entropy below which the check does not propagate,
+`*_PROP_LINE_*` and the local maximum bound the relative line entropy, and
+`*_PROP_CONT_*` decides whether rounds after the first keep propagating.
+Inside lookahead probes the check only tests the clues of the lines. (The
+probes' own propagation settings, `PRUNE_MIN_ENTROPY_LA_PROP_*`,
+`LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*` and `LOOKAHEAD_CONTINUE_SLOPE_*`, and
+`MAIN_CONTINUE_SLOPE_*` were removed in December 2026: the probes' gate never
+opened, and the slopes did not change any result.)
 
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`

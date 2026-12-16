@@ -36,20 +36,15 @@ void	mark_values(t_node_state *node, unsigned int values)
 	while (++v < node->size)
 	{
 		if (values & (1u << v))
-		{
-			node->sched_marks.val_total[v] = node->domain.remaining_entropy;
 			node->sched_marks.val_entropy[v] = value_entropy(node, v);
-		}
 	}
 }
 
 /*
-** Values whose lookahead is due: the drop of the global entropy and of the
-** value's own entropy since it was last probed, weighted by
-** LA_VALUE_TOTAL_WEIGHT and LA_VALUE_LOCAL_WEIGHT, exceeds the lookahead's
-** period. A value's entropy is its candidate count times the empty grid's
-** mean entropy per candidate (max / size^3): when every value loses
-** candidates alike, the global term moves size times faster.
+** Values whose lookahead is due: the drop of the value's own entropy since
+** it was last probed, weighted by LA_VALUE_LOCAL_WEIGHT, exceeds the
+** lookahead's period. A value's entropy is its candidate count times the
+** empty grid's mean entropy per candidate (max / size^3).
 */
 unsigned int	due_values(const t_node_state *node, double period)
 {
@@ -66,9 +61,7 @@ unsigned int	due_values(const t_node_state *node, double period)
 	v = -1;
 	while (++v < node->size)
 	{
-		progress = p->la_value_total_weight
-			* (node->sched_marks.val_total[v] - node->domain.remaining_entropy)
-			+ p->la_value_local_weight * per_candidate
+		progress = p->la_value_local_weight * per_candidate
 			* (node->sched_marks.val_entropy[v] - value_entropy(node, v));
 		if (progress > period)
 			values |= 1u << v;

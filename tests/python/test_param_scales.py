@@ -217,8 +217,8 @@ class FrozenTests(unittest.TestCase):
         self.assertLessEqual({
             'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
             'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CONSTR_LOCAL_MAX_ENTROPY_P25',
-            'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'MAIN_CONTINUE_SLOPE_P1_64',
-            'SEL_CACHE_SORT_PERIOD_S8'}, FROZEN_PARAMS)
+            'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'SEL_CACHE_SORT_PERIOD_S8'},
+            FROZEN_PARAMS)
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
             self.assertAlmostEqual(defaults[name], ROWS[name][3])
@@ -237,7 +237,7 @@ class FrozenTests(unittest.TestCase):
                 self.assertFalse(set(sweep.active_parameters(mode)) & FROZEN_PARAMS)
 
     def test_explicit_requests_fail(self):
-        frozen = 'MAIN_CONTINUE_SLOPE_P1_64'
+        frozen = 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25'
         with self.assertRaisesRegex(ValueError, frozen):
             meta.require_tunable(['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25', frozen])
         meta.require_tunable(['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25'])
