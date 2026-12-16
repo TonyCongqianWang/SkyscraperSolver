@@ -82,7 +82,7 @@ static const struct param_entry {
     {"LOOKAHEAD_CONTINUE_SLOPE_P25", 0, 0.0, 5.0, offsetof(t_solver_params, lookahead_continue_slope_p25)},
     {"LOOKAHEAD_CONTINUE_SLOPE_P50", 0, 0.0, 5.0, offsetof(t_solver_params, lookahead_continue_slope_p50)},
     {"LOOKAHEAD_CONTINUE_SLOPE_P100", 0, 0.0, 5.0, offsetof(t_solver_params, lookahead_continue_slope_p100)},
-    {"PERIOD_COEF_SCALE_P1_64", 0, 0.025, 1250000, offsetof(t_solver_params, period_coef_scale_p1_64)},
+    {"PERIOD_COEF_SCALE_P1_64", 0, 0.025, 125000000, offsetof(t_solver_params, period_coef_scale_p1_64)},
     {"PERIOD_COEF_SCALE_P25", 0, 0.025, 1250000, offsetof(t_solver_params, period_coef_scale_p25)},
     {"PERIOD_COEF_SCALE_P50", 0, 0.025, 1250000, offsetof(t_solver_params, period_coef_scale_p50)},
     {"PERIOD_COEF_SCALE_P100", 0, 0.025, 1250000, offsetof(t_solver_params, period_coef_scale_p100)},
