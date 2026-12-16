@@ -46,8 +46,11 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 /*
 ** Visibility propagation is due on a line once the weighted drop of the
 ** global and the line entropy since it last ran there exceeds the period.
-** Line support depends only on the line's own domains, so a line whose
-** entropy has not changed since then is never due: it would prune nothing.
+** Line support depends only on the line's position masks, so a line where
+** it last pruned nothing (idle) and whose entropy has not changed since is
+** never due: it would prune nothing again. After a run that pruned, the
+** singles it forced may shrink the line beyond what line support saw, so
+** such a line is not skipped.
 */
 static int	is_line_due(const t_node_state *node, const t_line_sched *s,
 				int line)
@@ -55,7 +58,7 @@ static int	is_line_due(const t_node_state *node, const t_line_sched *s,
 	const t_sched_marks	*m;
 
 	m = &node->sched_marks;
-	if (m->dp_line[line] == s->entropy[line])
+	if (((m->dp_idle >> line) & 1u) && m->dp_line[line] == s->entropy[line])
 		return (0);
 	return (s->total_weight * (m->dp_total[line] - s->total)
 		+ s->line_weight * (m->dp_line[line] - s->entropy[line])
@@ -82,7 +85,7 @@ unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
 ** Checkpoints are taken before visibility propagation runs. It re-marks
 ** each line after its line support pruned it (process_constraint), so its
 ** own prunings never make it due again; a scheduled line whose line support
-** does not run keeps this checkpoint.
+** does not run keeps this checkpoint and is not idle.
 */
 void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 			unsigned int lines)
@@ -96,6 +99,7 @@ void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 		{
 			node->sched_marks.dp_total[line] = sched->total;
 			node->sched_marks.dp_line[line] = sched->entropy[line];
+			node->sched_marks.dp_idle &= ~(1u << line);
 		}
 	}
 }

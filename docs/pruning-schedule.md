@@ -59,8 +59,13 @@ removed in December 2026: setting it to 0 left every benchmark set within
 
 ## Visibility propagation: lines
 
-A line whose entropy has not changed since DP last ran there is never due:
-line support would find the same supported permutations again. Otherwise
+A line where line support last pruned nothing (it is idle) and whose
+entropy has not changed since is never due: line support depends only on
+the line's position masks and would prune nothing again. After a run that
+pruned, the singles it forced may shrink the line beyond what line support
+saw, so that line is not skipped. A skipped line keeps its clock (a run that
+pruned nothing would have restarted it), so later runs can shift slightly:
+on 16 000 puzzles two searches changed by 2–3 main nodes. Otherwise
 the line's progress mixes the global and the line's own entropy drop,
 
 ```
@@ -69,7 +74,10 @@ progress = (1 − s) · Δglobal + s · (max / max_line) · Δline
 
 with `s = CP_CLOCK_LINE_SHARE` in [0, 1] and `max_line` the empty line's
 entropy, so both terms are in global-entropy units; the line is due once
-the progress exceeds the period. (Until December 2026 the line term,
+the progress exceeds the period. The seed is 0 (global only): 0.5 gained
+1–2 % SGM but delayed DP's second run in two of 15 000 s9 train puzzles past
+the depth where `CP_MIN_ENTROPY_*` closes, and their searches grew from
+39 and 118 to 150 000 main nodes (1.9 s). (Until December 2026 the line term,
 `SCHED_LOCAL_WEIGHT`, was an unbounded weight added to an always-on global
 term; it sat at 0 and was confounded with the period scale, and nothing
 skipped unchanged lines.) Candidate lines are open,

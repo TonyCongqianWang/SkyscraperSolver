@@ -59,6 +59,7 @@ static void	init_root_pruning_state(t_node_state *node)
 		node->sched_marks.dp_total[line] = SCHED_MARK_UNSET;
 		node->sched_marks.dp_line[line] = SCHED_MARK_UNSET;
 	}
+	node->sched_marks.dp_idle = 0;
 	node->dirty_lines = 0;
 }
 

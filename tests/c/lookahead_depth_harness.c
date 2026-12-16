@@ -146,16 +146,27 @@ static void check_line_schedule(void)
     compute_line_sched(node, &sched);
     assert(!(sched.open & 1u) && (sched.open & 2u));
     /* With the whole weight on the global term: due only once its drop
-     * exceeds the period, and never on a line whose entropy has not changed
-     * since propagation ran there. */
+     * exceeds the period, and never on an idle line (its last run pruned
+     * nothing) whose entropy has not changed since. */
     params(&puzzle)->cp_clock_line_share = 0.0;
     compute_line_sched(node, &sched);
     sched.period = 10.0;
     assert(sched.total_weight == 1.0 && sched.line_weight == 0.0);
     checkpoint_lines(node, &sched, ALL_LINES);
+    assert(node->sched_marks.dp_idle == 0);
     assert(due_lines(node, &sched, ALL_LINES) == 0);
     node->sched_marks.dp_total[1] = sched.total + 11;
+    /* A checkpoint alone does not make a line idle. */
+    assert(due_lines(node, &sched, ALL_LINES) == 2u);
+    mark_line_run(node, 1, 0);
+    node->sched_marks.dp_total[1] = sched.total + 11;
+    assert(node->sched_marks.dp_line[1] == sched.entropy[1]);
     assert(due_lines(node, &sched, ALL_LINES) == 0);
+    /* A run that pruned leaves the line due by the clock. */
+    mark_line_run(node, 1, 1);
+    node->sched_marks.dp_total[1] = sched.total + 11;
+    assert(due_lines(node, &sched, ALL_LINES) == 2u);
+    mark_line_run(node, 1, 0);
     node->sched_marks.dp_line[1] = sched.entropy[1] + 1;
     node->sched_marks.dp_total[1] = sched.total + 10;
     assert(due_lines(node, &sched, ALL_LINES) == 0);

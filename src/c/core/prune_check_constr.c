@@ -66,7 +66,7 @@ int	process_constraint(t_solver_state *puzzle, int idx, int size,
 	changed = 0;
 	if (!solve_line(puzzle, idx, size, &changed))
 		return (1);
-	mark_line_run(puzzle->run.cur_node, idx);
+	mark_line_run(puzzle->run.cur_node, idx, changed);
 	return (changed);
 }
 

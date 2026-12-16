@@ -35,10 +35,15 @@ int	line_max_entropy(const t_node_state *node)
 
 /*
 ** Records that visibility propagation just ran on a line: its clock there
-** restarts at the current global and line entropy.
+** restarts at the current global and line entropy, and the line is idle when
+** the run pruned nothing (see is_line_due).
 */
-void	mark_line_run(t_node_state *node, int line)
+void	mark_line_run(t_node_state *node, int line, int changed)
 {
 	node->sched_marks.dp_total[line] = node->domain.remaining_entropy;
 	node->sched_marks.dp_line[line] = line_entropy(node, line);
+	if (changed)
+		node->sched_marks.dp_idle &= ~(1u << line);
+	else
+		node->sched_marks.dp_idle |= 1u << line;
 }

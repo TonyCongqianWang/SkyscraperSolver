@@ -60,7 +60,7 @@ PARAMETERS = (
     ('DEPTH_WARP_2_S9', 'depth_warp_2_s9', 'double', 0.760575, None, 0.02, 0.98, 'linear', 0.1875, True, 'math:9'),
     ('SEL_PERIOD_COEF_SQRT', 'sel_period_coef_sqrt', 'double', 4451.31265435425, None, 0.0, 15000.0, 'linear', 0.6, False, 'strategy:period-base'),
     ('SEL_PERIOD_COEF_INV', 'sel_period_coef_inv', 'double', 28410.3821602732, None, 0.0, 50000.0, 'linear', 0.6, False, 'strategy:period-base'),
-    ('CP_CLOCK_LINE_SHARE', 'cp_clock_line_share', 'double', 0.5, None, 0.0, 1.0, 'linear', 2.0, False, 'strategy:period-base'),
+    ('CP_CLOCK_LINE_SHARE', 'cp_clock_line_share', 'double', 0.0, None, 0.0, 1.0, 'linear', 2.0, False, 'strategy:period-base'),
     ('CP_PERIOD_COEF_SCALE_P00', 'cp_period_coef_scale_p00', 'double', 2.55852157419649, None, 0.025, 1250000, 'log', 0.2402, True, 'strategy:period-base'),
     ('CP_LINE_MIN_ENTROPY_P00', 'cp_line_min_entropy_p00', 'double', 0.736022556709541, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
     ('CP_LINE_MAX_ENTROPY_P00', 'cp_line_max_entropy_p00', 'double', 0.802378309576188, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
