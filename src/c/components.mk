@@ -70,6 +70,8 @@ SKY_CORE_SRCS = \
 	src/c/core/node_selection_cache_init.c \
 	src/c/core/node_selection_cache_refresh.c \
 	src/c/core/node_selection_cache_rescore.c \
+	src/c/core/node_selection_drop.c \
+	src/c/core/node_selection_drop_init.c \
 	src/c/core/node_selection_cache_sort.c \
 	src/c/core/node_selection_cache_update.c \
 	src/c/core/node_selection_eval.c \
@@ -125,7 +127,8 @@ SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_math_getters.c \
 	src/c/parameters/params_size_poly.c \
 	src/c/parameters/params_math_getters_lookahead.c \
-	src/c/parameters/params_math_getters_sel.c
+	src/c/parameters/params_math_getters_sel.c \
+	src/c/parameters/params_math_getters_drop.c
 
 # Search stop requests, timeouts and budgets (all library backends).
 SKY_SEARCH_CONTROL_SRCS = \
