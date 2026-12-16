@@ -65,7 +65,7 @@ class EffectiveDepthTests(unittest.TestCase):
             expected = {n for n in model_names if n.endswith(suffix) or n.startswith('EFFECTIVE_DEPTH')}
             expected -= FROZEN_PARAMS
             self.assertTrue(expected <= active)
-            self.assertIn('PRUNE_MIN_ENTROPY_D1_P00', active)
+            self.assertIn('LA_MIN_ENTROPY_P00', active)
         # Every warp is kept strictly increasing: _0 < _1 < _2, gaps >= 0.02.
         warp_rows = [row for row in PARAM_CONSTRAINTS if 'WARP' in row[0]]
         self.assertEqual({eps for _, _, eps in warp_rows}, {-0.02})
@@ -80,7 +80,7 @@ class EffectiveDepthTests(unittest.TestCase):
         # schedule (LA_PERIOD_COEF_SCALE).
         self.assertEqual(len(schedule_names), 10 * 5)
         grid_thresholds = {name for name in physical
-                           if name.startswith('PRUNE_MIN_ENTROPY_') and '_GRID' in name}
+                           if name.startswith('CHECK_MIN_ENTROPY_')}
         kinds = {row[0]: row[4] for row in PARAM_METADATA}
         for name in model_names | schedule_names | grid_thresholds:
             kind = 'int' if kinds[name] is int else 'double'

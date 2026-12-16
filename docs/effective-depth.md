@@ -77,7 +77,7 @@ and no runtime requirement that a pruning gate remain reachable.
 
 ## Entropy units and parameter migration
 
-Every `PRUNE_MIN_ENTROPY_*` threshold except the line ratios is an integer in
+Every `*_MIN_ENTROPY_*` threshold except the line ratios (`*_LINE_*`) is an integer in
 entropy units and compares directly with `remaining_entropy`.
 
 `compute_max_entropy` uses the actual integer cell/constraint weights and
@@ -92,17 +92,20 @@ helpers are removed; an independent scan remains in tests as a reference.
 This simplification preserves the previous initialization values.
 
 Each pruning method has its own threshold schedule:
-`PRUNE_MIN_ENTROPY_CONSTR_*` (visibility propagation over scheduled lines),
-and `PRUNE_MIN_ENTROPY_D1_*` (the lookahead). Below its threshold a method is not scheduled at all. Visibility
+`CP_MIN_ENTROPY_*` (visibility propagation over scheduled lines),
+and `LA_MIN_ENTROPY_*` (the lookahead). Below its threshold a method is not scheduled at all. Visibility
 propagation also skips lines whose relative entropy lies outside
-`PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` .. `CONSTR_LOCAL_MAX_ENTROPY_*`.
+`CP_LINE_MIN_ENTROPY_*` .. `CP_LINE_MAX_ENTROPY_*`.
 
 The validity check after a grid operation in the main search can also
 propagate visibility on the lines it checks, with
-`PRUNE_MIN_ENTROPY_MAIN_PROP_*` and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`:
-`*_PROP_GRID_*` is the entropy below which the check does not propagate,
-`*_PROP_LINE_*` and the local maximum bound the relative line entropy, and
-`*_PROP_CONT_*` decides whether rounds after the first keep propagating.
+the `CHECK_*` parameters: `CHECK_MIN_ENTROPY_*` is the entropy below which
+the check does not propagate, `CHECK_LINE_MIN_ENTROPY_*` and
+`CHECK_LINE_MAX_ENTROPY_*` bound the relative line entropy, and
+`CHECK_CONT_MIN_ENTROPY_*` decides whether rounds after the first keep
+propagating. (Until December 2026 these were `PRUNE_MIN_ENTROPY_MAIN_PROP_*`
+and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`; see the name table in
+[pruning-schedule.md](pruning-schedule.md#parameter-names).)
 Inside lookahead probes the check only tests the clues of the lines. (The
 probes' own propagation settings, `PRUNE_MIN_ENTROPY_LA_PROP_*`,
 `LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*` and `LOOKAHEAD_CONTINUE_SLOPE_*`, and

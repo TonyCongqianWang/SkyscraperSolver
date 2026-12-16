@@ -46,7 +46,7 @@ static double	calc_period(const t_solver_state *puzzle,
 
 /*
 ** Visibility propagation on the lines where it is due (see due_lines), with
-** the period of PERIOD_COEF_SCALE.
+** the period of CP_PERIOD_COEF_SCALE.
 */
 static int	dp_step(t_solver_state *puzzle, int b)
 {

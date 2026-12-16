@@ -576,7 +576,7 @@ for SPSA (sidecar without `optimizer`). For a linear parameter these are
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
 were linear, and sidecars without a `perturb_scale` used 0.285 for
-`PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
+`CP_PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
 others. A mode that mixes sweep and SPSA runs, or runs with different scales
 or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
@@ -613,7 +613,7 @@ integer parameters. Winner files, sidecar values, `apply_winners.py` and the
 Python interface still use physical values; each sidecar records every
 parameter's `scale` in `parameter_metadata`.
 
-The five `PERIOD_COEF_SCALE_*` parameters are log-scaled (issue #110): their
+The five `CP_PERIOD_COEF_SCALE_*` parameters are log-scaled (issue #110): their
 values (74 to 1,267) sit at the bottom of `[2.5, 12500]`, where a linear step
 sized for the range overshoots the small ones. The log range is
 `log(5000) ≈ 8.52`, and `perturb_scale` 0.5 makes one sweep width (`--perturb
@@ -628,14 +628,14 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_LE7` | 0.0038 | 0 |
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
-| `CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
-| `MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
+| `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
+| `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
 | `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
 
 In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
 added every parameter whose curve never rose by 0.002 over its whole sweep
 range, where it belongs to a family that is live elsewhere: a depth knot of a
-live schedule (for example `PERIOD_COEF_SCALE_P00`), a size variant (for
+live schedule (for example `CP_PERIOD_COEF_SCALE_P00`), a size variant (for
 example `SEL_POWER_CELL_S9`), a warp knot, or a term of the effective-depth
 polynomial (`EFFECTIVE_DEPTH_CDD`). They stay for the structure. Families
 inert as a whole were removed instead. The same pass set each `perturb` so

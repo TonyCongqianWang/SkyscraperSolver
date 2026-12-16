@@ -12,6 +12,27 @@ lines, the lookahead on values across the whole grid.
 Code: `prune_strat_bucket.c` (the step), `pruning_schedule.c` and
 `line_potential.c` (DP), `value_lookahead.c` (lookahead).
 
+## Parameter names
+
+Each mechanism's parameters carry its prefix: `CP_` for the scheduled
+visibility propagation (constraint propagation, DP above), `LA_` for the
+lookahead and `CHECK_` for the propagation the validity check runs in the
+main search after a grid operation. All are five-knot depth schedules except
+`LA_VALUE_LOCAL_WEIGHT`.
+
+| Role | CP (DP) | LA | Check | Former name |
+| --- | --- | --- | --- | --- |
+| Global entropy gate | `CP_MIN_ENTROPY_*` | `LA_MIN_ENTROPY_*` | `CHECK_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_CONSTR_*`, `PRUNE_MIN_ENTROPY_D1_*`, `PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_*` |
+| Line window, lower bound | `CP_LINE_MIN_ENTROPY_*` | | `CHECK_LINE_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*`, `PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_*` |
+| Line window, upper bound | `CP_LINE_MAX_ENTROPY_*` | | `CHECK_LINE_MAX_ENTROPY_*` | `CONSTR_LOCAL_MAX_ENTROPY_*`, `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*` |
+| Period | `CP_PERIOD_COEF_SCALE_*` | `LA_PERIOD_COEF_SCALE_*` | | `PERIOD_COEF_SCALE_*` |
+| Clock weight | | `LA_VALUE_LOCAL_WEIGHT` | | |
+| Later rounds | | | `CHECK_CONT_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_*` |
+
+The former names were in use until December 2026. Winners files and run
+sidecars that use them are read with the current names
+(`winners_file.RENAMED_PARAMS`).
+
 ## Period
 
 Both methods compare their progress since they last ran with a period. The
@@ -29,7 +50,7 @@ the same node.
 
 | Method | Knots | Sweep group |
 | --- | --- | --- |
-| DP | `PERIOD_COEF_SCALE_*` | `period-base` |
+| DP | `CP_PERIOD_COEF_SCALE_*` | `period-base` |
 | Lookahead | `LA_PERIOD_COEF_SCALE_*` | `lookahead-schedule` |
 
 A per-set-cell term (`PERIOD_COEF_UNSET_*`, `LA_PERIOD_COEF_UNSET_*`) was
@@ -43,8 +64,8 @@ period since DP last ran there. (A line-entropy term, `SCHED_LOCAL_WEIGHT`,
 was removed in December 2026: it sat at 0 and no value in its range moved
 the objective.) Candidate lines are open,
 clued, and within the relative-entropy window: at least
-`PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` and at most `CONSTR_LOCAL_MAX_ENTROPY_*`.
-DP also needs a global entropy of at least `PRUNE_MIN_ENTROPY_CONSTR_*`.
+`CP_LINE_MIN_ENTROPY_*` and at most `CP_LINE_MAX_ENTROPY_*`.
+DP also needs a global entropy of at least `CP_MIN_ENTROPY_*`.
 
 At the root DP is due on every line. Line support marks a line, restarting
 its clock, only after it has applied its prunings there (`process_constraint`
@@ -94,6 +115,6 @@ grid, before the givens are placed, so the givens and the singles they force
 already count as progress: with givens, values can be due at the root before
 DP has run. DP still takes the step wherever it is due, which at the root is
 every line its gates admit. Without givens nothing has pruned before DP, so
-the lookahead waits for it. `PRUNE_MIN_ENTROPY_D1_*` is a hard
+the lookahead waits for it. `LA_MIN_ENTROPY_*` is a hard
 gate on the global entropy; its seed is 0, which leaves the decision to the
 period.

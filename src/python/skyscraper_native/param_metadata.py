@@ -37,7 +37,7 @@ PARAM_CONSTRAINTS = list(CONSTRAINTS)
 # so a fixed step in u is an additive change for a linear parameter and a
 # multiplicative one for a log parameter. Bounds stay physical.
 #
-# PERIOD_COEF_SCALE_* (issue #110): the tuned values (74..1267) sit at the
+# CP_PERIOD_COEF_SCALE_* (issue #110): the tuned values (74..1267) sit at the
 # bottom of [2.5, 12500], where a linear step sized for the range overshoots
 # the small values. In log coordinates the range is log(5000) ~= 8.52, and
 # perturb_scale 0.5 makes one sweep width (--perturb 0.03) 0.03 * 0.5 * 8.52

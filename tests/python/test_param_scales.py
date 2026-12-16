@@ -26,14 +26,14 @@ ROWS = {row[0]: row for row in PARAM_METADATA}
 ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
 # The period-coefficient scales share one range and group; the transform and
 # optimizer tests use them. The threshold multipliers are log too.
-LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PERIOD_COEF_SCALE_')]
+LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('CP_PERIOD_COEF_SCALE_')]
 # The lookahead's own period scales, on a range 10x higher at both ends.
 LA_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('LA_PERIOD_COEF_SCALE_')]
 # The optimizer tests need the ones that are still tuned.
 TUNED_LOG_NAMES = [n for n in LOG_NAMES if n not in FROZEN_PARAMS]
 THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
-INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
+INTEGER = 'LA_MIN_ENTROPY_P25'
 
 
 class TransformTests(unittest.TestCase):
@@ -216,8 +216,8 @@ class FrozenTests(unittest.TestCase):
         # Inert parameters found by the sweeps are frozen on top of these.
         self.assertLessEqual({
             'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
-            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CONSTR_LOCAL_MAX_ENTROPY_P25',
-            'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'SEL_CACHE_SORT_PERIOD_S8'},
+            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CP_LINE_MAX_ENTROPY_P25',
+            'CHECK_LINE_MAX_ENTROPY_P25', 'SEL_CACHE_SORT_PERIOD_S8'},
             FROZEN_PARAMS)
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
@@ -237,15 +237,15 @@ class FrozenTests(unittest.TestCase):
                 self.assertFalse(set(sweep.active_parameters(mode)) & FROZEN_PARAMS)
 
     def test_explicit_requests_fail(self):
-        frozen = 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25'
+        frozen = 'CHECK_LINE_MAX_ENTROPY_P25'
         with self.assertRaisesRegex(ValueError, frozen):
-            meta.require_tunable(['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25', frozen])
-        meta.require_tunable(['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25'])
+            meta.require_tunable(['CHECK_CONT_MIN_ENTROPY_P25', frozen])
+        meta.require_tunable(['CHECK_CONT_MIN_ENTROPY_P25'])
         values = sweep.default_values()
         with self.assertRaisesRegex(ValueError, 'Frozen'):
             sweep.candidate_values(frozen, values, .03)
         with self.assertRaisesRegex(ValueError, 'Frozen'):
-            sweep.coordinate_sweep(values, ['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25', frozen], [8, 9],
+            sweep.coordinate_sweep(values, ['CHECK_CONT_MIN_ENTROPY_P25', frozen], [8, 9],
                                    lambda *_: {}, random.Random(1), .03, log=lambda *_: None)
         args = argparse.Namespace(size=8, tune_mode='strategy', batch_size=2, iterations=1,
                                   directions=1, perturb=.03, lr=.01, alpha=0, gamma=0)
@@ -277,7 +277,7 @@ class FrozenTests(unittest.TestCase):
     def test_apply_winners_updates_tuning_start(self):
         from skyscraper_tools.tuning.apply_winners import apply
         text = (ROOT / 'config' / 'parameters.toml').read_text()
-        name = 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50'
+        name = 'CHECK_LINE_MAX_ENTROPY_P50'
         default = meta.COMPILED_DEFAULTS[name]
         # --no-update-tune records the old start; a later full update drops it.
         text, _ = apply(text, {name: '0.9'}, update_tune=False)

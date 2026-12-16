@@ -303,11 +303,11 @@ class WorkflowTests(unittest.TestCase):
         from skyscraper_native.param_metadata import FROZEN_PARAMS
         frozen = sorted(FROZEN_PARAMS)[0]
         path = self.winner('w.txt', {'WEIGHT_TOTAL_SCALE_S8': 1234.5,
-                                     'PRUNE_MIN_ENTROPY_D1_P00': 140000.0, frozen: 0.5})
+                                     'LA_MIN_ENTROPY_P00': 140000.0, frozen: 0.5})
         output = io.StringIO()
         values = comparison.load_winners(path, log=lambda message: print(message, file=output))
-        self.assertEqual(values, {'WEIGHT_TOTAL_SCALE_S8': 1234.5, 'PRUNE_MIN_ENTROPY_D1_P00': 140000})
-        self.assertIsInstance(values['PRUNE_MIN_ENTROPY_D1_P00'], int)
+        self.assertEqual(values, {'WEIGHT_TOTAL_SCALE_S8': 1234.5, 'LA_MIN_ENTROPY_P00': 140000})
+        self.assertIsInstance(values['LA_MIN_ENTROPY_P00'], int)
         self.assertIn(frozen, output.getvalue())
         bad = self.winner('bad.txt', {'NOT_A_PARAMETER': 1})
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):
@@ -348,6 +348,28 @@ class WorkflowTests(unittest.TestCase):
                                                     'WEIGHT_TOTAL_SCALE_S9': '1500',
                                                     'WEIGHT_TOTAL_SCALE_LE7': '3000',
                                                     'SEL_PERIOD_SCALE_S8': '0.5'})
+
+    def test_winners_file_reads_former_names(self):
+        from skyscraper_native.param_metadata import PARAM_MEMBERS
+        from skyscraper_tools.tuning.winners_file import (RENAMED_PARAMS, current_metadata,
+                                                          parse_winners_text)
+        self.assertLessEqual(set(RENAMED_PARAMS.values()), set(PARAM_MEMBERS))
+        self.assertFalse(set(RENAMED_PARAMS) & set(PARAM_MEMBERS))
+        text = ('#define PERIOD_COEF_SCALE_P25 120\n'
+                'PRUNE_MIN_ENTROPY_D1_P00 = 0\n'
+                '#define LA_PERIOD_COEF_SCALE_P25 300\n')
+        self.assertEqual(parse_winners_text(text), {'CP_PERIOD_COEF_SCALE_P25': '120',
+                                                    'LA_MIN_ENTROPY_P00': '0',
+                                                    'LA_PERIOD_COEF_SCALE_P25': '300'})
+        with self.assertRaisesRegex(ValueError, 'CP_PERIOD_COEF_SCALE_P25 is set twice'):
+            parse_winners_text('PERIOD_COEF_SCALE_P25 = 1\nCP_PERIOD_COEF_SCALE_P25 = 2\n')
+        metadata = current_metadata({
+            'active_parameters': ['CONSTR_LOCAL_MAX_ENTROPY_P50', 'SEL_PERIOD_COEF_INV'],
+            'initial_parameters': {'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00': 0.9},
+            'parameter_metadata': [{'name': 'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100', 'scale': 'linear'}]})
+        self.assertEqual(metadata['active_parameters'], ['CP_LINE_MAX_ENTROPY_P50', 'SEL_PERIOD_COEF_INV'])
+        self.assertEqual(metadata['initial_parameters'], {'CHECK_LINE_MAX_ENTROPY_P00': 0.9})
+        self.assertEqual(metadata['parameter_metadata'][0]['name'], 'CHECK_CONT_MIN_ENTROPY_P100')
 
     def test_winners_file_rejects_other_lines_and_duplicates(self):
         from skyscraper_tools.tuning.winners_file import parse_winners_text

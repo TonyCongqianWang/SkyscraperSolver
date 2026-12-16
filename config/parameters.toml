@@ -586,8 +586,8 @@ perturb = 0.6
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PERIOD_COEF_SCALE_P00"
-member = "period_coef_scale_p00"
+name = "CP_PERIOD_COEF_SCALE_P00"
+member = "cp_period_coef_scale_p00"
 type = "double"
 default = 2.55852157419649
 min = 0.025
@@ -598,8 +598,8 @@ frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
-member = "constr_local_min_entropy_p00"
+name = "CP_LINE_MIN_ENTROPY_P00"
+member = "cp_line_min_entropy_p00"
 type = "double"
 default = 0.736022556709541
 min = 0.0
@@ -609,8 +609,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P00"
-member = "constr_local_max_entropy_p00"
+name = "CP_LINE_MAX_ENTROPY_P00"
+member = "cp_line_max_entropy_p00"
 type = "double"
 default = 0.802378309576188
 min = 0.0
@@ -620,8 +620,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PERIOD_COEF_SCALE_P1_64"
-member = "period_coef_scale_p1_64"
+name = "CP_PERIOD_COEF_SCALE_P1_64"
+member = "cp_period_coef_scale_p1_64"
 type = "double"
 default = 1250000.0
 min = 0.025
@@ -631,8 +631,8 @@ perturb = 0.381
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PERIOD_COEF_SCALE_P25"
-member = "period_coef_scale_p25"
+name = "CP_PERIOD_COEF_SCALE_P25"
+member = "cp_period_coef_scale_p25"
 type = "double"
 default = 5808.14360828628
 min = 0.025
@@ -642,8 +642,8 @@ perturb = 0.48
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PERIOD_COEF_SCALE_P50"
-member = "period_coef_scale_p50"
+name = "CP_PERIOD_COEF_SCALE_P50"
+member = "cp_period_coef_scale_p50"
 type = "double"
 default = 26901.8830348966
 min = 0.025
@@ -654,8 +654,8 @@ frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PERIOD_COEF_SCALE_P100"
-member = "period_coef_scale_p100"
+name = "CP_PERIOD_COEF_SCALE_P100"
+member = "cp_period_coef_scale_p100"
 type = "double"
 default = 7.07779070719603
 min = 0.025
@@ -666,8 +666,8 @@ frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64"
-member = "constr_local_min_entropy_p1_64"
+name = "CP_LINE_MIN_ENTROPY_P1_64"
+member = "cp_line_min_entropy_p1_64"
 type = "double"
 default = 0.0116625319967855
 min = 0.0
@@ -676,8 +676,8 @@ perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25"
-member = "constr_local_min_entropy_p25"
+name = "CP_LINE_MIN_ENTROPY_P25"
+member = "cp_line_min_entropy_p25"
 type = "double"
 default = 0.375366748658767
 min = 0.0
@@ -686,8 +686,8 @@ perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50"
-member = "constr_local_min_entropy_p50"
+name = "CP_LINE_MIN_ENTROPY_P50"
+member = "cp_line_min_entropy_p50"
 type = "double"
 default = 1.0
 min = 0.0
@@ -697,8 +697,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100"
-member = "constr_local_min_entropy_p100"
+name = "CP_LINE_MIN_ENTROPY_P100"
+member = "cp_line_min_entropy_p100"
 type = "double"
 default = 0.150164297230049
 min = 0.0
@@ -708,8 +708,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P1_64"
-member = "constr_local_max_entropy_p1_64"
+name = "CP_LINE_MAX_ENTROPY_P1_64"
+member = "cp_line_max_entropy_p1_64"
 type = "double"
 default = 1.0
 min = 0.0
@@ -718,8 +718,8 @@ perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P25"
-member = "constr_local_max_entropy_p25"
+name = "CP_LINE_MAX_ENTROPY_P25"
+member = "cp_line_max_entropy_p25"
 type = "double"
 default = 0.998046223518977
 min = 0.0
@@ -729,8 +729,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P50"
-member = "constr_local_max_entropy_p50"
+name = "CP_LINE_MAX_ENTROPY_P50"
+member = "cp_line_max_entropy_p50"
 type = "double"
 default = 0.989311879066995
 min = 0.0
@@ -740,8 +740,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P100"
-member = "constr_local_max_entropy_p100"
+name = "CP_LINE_MAX_ENTROPY_P100"
+member = "cp_line_max_entropy_p100"
 type = "double"
 default = 0.909440652722879
 min = 0.0
@@ -751,8 +751,8 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P00"
-member = "prune_min_entropy_constr_p00"
+name = "CP_MIN_ENTROPY_P00"
+member = "cp_min_entropy_p00"
 type = "int"
 default = 970933
 min = 0
@@ -761,8 +761,8 @@ perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P1_64"
-member = "prune_min_entropy_constr_p1_64"
+name = "CP_MIN_ENTROPY_P1_64"
+member = "cp_min_entropy_p1_64"
 type = "int"
 default = 0
 min = 0
@@ -771,8 +771,8 @@ perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P25"
-member = "prune_min_entropy_constr_p25"
+name = "CP_MIN_ENTROPY_P25"
+member = "cp_min_entropy_p25"
 type = "int"
 default = 507361
 min = 0
@@ -781,8 +781,8 @@ perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P50"
-member = "prune_min_entropy_constr_p50"
+name = "CP_MIN_ENTROPY_P50"
+member = "cp_min_entropy_p50"
 type = "int"
 default = 1670529
 min = 0
@@ -791,8 +791,8 @@ perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P100"
-member = "prune_min_entropy_constr_p100"
+name = "CP_MIN_ENTROPY_P100"
+member = "cp_min_entropy_p100"
 type = "int"
 default = 262248
 min = 0
@@ -801,8 +801,8 @@ perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P00"
-member = "prune_min_entropy_d1_p00"
+name = "LA_MIN_ENTROPY_P00"
+member = "la_min_entropy_p00"
 type = "int"
 default = 0
 min = 0
@@ -811,8 +811,8 @@ perturb = 0.19
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P1_64"
-member = "prune_min_entropy_d1_p1_64"
+name = "LA_MIN_ENTROPY_P1_64"
+member = "la_min_entropy_p1_64"
 type = "int"
 default = 1873394
 min = 0
@@ -822,8 +822,8 @@ frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P25"
-member = "prune_min_entropy_d1_p25"
+name = "LA_MIN_ENTROPY_P25"
+member = "la_min_entropy_p25"
 type = "int"
 default = 0
 min = 0
@@ -833,8 +833,8 @@ frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P50"
-member = "prune_min_entropy_d1_p50"
+name = "LA_MIN_ENTROPY_P50"
+member = "la_min_entropy_p50"
 type = "int"
 default = 0
 min = 0
@@ -844,8 +844,8 @@ frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P100"
-member = "prune_min_entropy_d1_p100"
+name = "LA_MIN_ENTROPY_P100"
+member = "la_min_entropy_p100"
 type = "int"
 default = 0
 min = 0
@@ -855,8 +855,8 @@ frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P00"
-member = "main_continue_min_entropy_p00"
+name = "CHECK_CONT_MIN_ENTROPY_P00"
+member = "check_cont_min_entropy_p00"
 type = "int"
 default = 2567700
 min = 0
@@ -866,8 +866,8 @@ frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P1_64"
-member = "main_continue_min_entropy_p1_64"
+name = "CHECK_CONT_MIN_ENTROPY_P1_64"
+member = "check_cont_min_entropy_p1_64"
 type = "int"
 default = 102076
 min = 0
@@ -876,8 +876,8 @@ perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25"
-member = "main_continue_min_entropy_p25"
+name = "CHECK_CONT_MIN_ENTROPY_P25"
+member = "check_cont_min_entropy_p25"
 type = "int"
 default = 0
 min = 0
@@ -886,8 +886,8 @@ perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P50"
-member = "main_continue_min_entropy_p50"
+name = "CHECK_CONT_MIN_ENTROPY_P50"
+member = "check_cont_min_entropy_p50"
 type = "int"
 default = 0
 min = 0
@@ -896,8 +896,8 @@ perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100"
-member = "main_continue_min_entropy_p100"
+name = "CHECK_CONT_MIN_ENTROPY_P100"
+member = "check_cont_min_entropy_p100"
 type = "int"
 default = 787995
 min = 0
@@ -907,8 +907,8 @@ frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P00"
-member = "main_constr_global_min_entropy_p00"
+name = "CHECK_MIN_ENTROPY_P00"
+member = "check_min_entropy_p00"
 type = "int"
 default = 292535
 min = 0
@@ -918,8 +918,8 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P1_64"
-member = "main_constr_global_min_entropy_p1_64"
+name = "CHECK_MIN_ENTROPY_P1_64"
+member = "check_min_entropy_p1_64"
 type = "int"
 default = 0
 min = 0
@@ -928,8 +928,8 @@ perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P25"
-member = "main_constr_global_min_entropy_p25"
+name = "CHECK_MIN_ENTROPY_P25"
+member = "check_min_entropy_p25"
 type = "int"
 default = 129707
 min = 0
@@ -938,8 +938,8 @@ perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P50"
-member = "main_constr_global_min_entropy_p50"
+name = "CHECK_MIN_ENTROPY_P50"
+member = "check_min_entropy_p50"
 type = "int"
 default = 0
 min = 0
@@ -948,8 +948,8 @@ perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P100"
-member = "main_constr_global_min_entropy_p100"
+name = "CHECK_MIN_ENTROPY_P100"
+member = "check_min_entropy_p100"
 type = "int"
 default = 2567700
 min = 0
@@ -958,8 +958,8 @@ perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00"
-member = "main_constr_local_min_entropy_p00"
+name = "CHECK_LINE_MIN_ENTROPY_P00"
+member = "check_line_min_entropy_p00"
 type = "double"
 default = 0.0527163797286137
 min = 0.0
@@ -969,8 +969,8 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64"
-member = "main_constr_local_min_entropy_p1_64"
+name = "CHECK_LINE_MIN_ENTROPY_P1_64"
+member = "check_line_min_entropy_p1_64"
 type = "double"
 default = 0.430077023682005
 min = 0.0
@@ -980,8 +980,8 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25"
-member = "main_constr_local_min_entropy_p25"
+name = "CHECK_LINE_MIN_ENTROPY_P25"
+member = "check_line_min_entropy_p25"
 type = "double"
 default = 0.13099642530946
 min = 0.0
@@ -990,8 +990,8 @@ perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50"
-member = "main_constr_local_min_entropy_p50"
+name = "CHECK_LINE_MIN_ENTROPY_P50"
+member = "check_line_min_entropy_p50"
 type = "double"
 default = 0.048239225529126
 min = 0.0
@@ -1000,8 +1000,8 @@ perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
-member = "main_constr_local_min_entropy_p100"
+name = "CHECK_LINE_MIN_ENTROPY_P100"
+member = "check_line_min_entropy_p100"
 type = "double"
 default = 0.619241156530552
 min = 0.0
@@ -1011,8 +1011,8 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00"
-member = "main_constr_local_max_entropy_p00"
+name = "CHECK_LINE_MAX_ENTROPY_P00"
+member = "check_line_max_entropy_p00"
 type = "double"
 default = 0.765818212227932
 min = 0.0
@@ -1022,8 +1022,8 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
-member = "main_constr_local_max_entropy_p1_64"
+name = "CHECK_LINE_MAX_ENTROPY_P1_64"
+member = "check_line_max_entropy_p1_64"
 type = "double"
 default = 0.647560699481555
 min = 0.0
@@ -1032,8 +1032,8 @@ perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25"
-member = "main_constr_local_max_entropy_p25"
+name = "CHECK_LINE_MAX_ENTROPY_P25"
+member = "check_line_max_entropy_p25"
 type = "double"
 default = 0.989068024598509
 min = 0.0
@@ -1043,8 +1043,8 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50"
-member = "main_constr_local_max_entropy_p50"
+name = "CHECK_LINE_MAX_ENTROPY_P50"
+member = "check_line_max_entropy_p50"
 type = "double"
 default = 1.0
 min = 0.0
@@ -1053,8 +1053,8 @@ perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
-member = "main_constr_local_max_entropy_p100"
+name = "CHECK_LINE_MAX_ENTROPY_P100"
+member = "check_line_max_entropy_p100"
 type = "double"
 default = 0.771890712726711
 min = 0.0
@@ -1064,53 +1064,53 @@ frozen = true
 group = "strategy:check-main"
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P00"
+low = "CP_LINE_MIN_ENTROPY_P00"
+high = "CP_LINE_MAX_ENTROPY_P00"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+low = "CP_LINE_MIN_ENTROPY_P1_64"
+high = "CP_LINE_MAX_ENTROPY_P1_64"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P25"
+low = "CP_LINE_MIN_ENTROPY_P25"
+high = "CP_LINE_MAX_ENTROPY_P25"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P50"
+low = "CP_LINE_MIN_ENTROPY_P50"
+high = "CP_LINE_MAX_ENTROPY_P50"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P100"
+low = "CP_LINE_MIN_ENTROPY_P100"
+high = "CP_LINE_MAX_ENTROPY_P100"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00"
+low = "CHECK_LINE_MIN_ENTROPY_P00"
+high = "CHECK_LINE_MAX_ENTROPY_P00"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+low = "CHECK_LINE_MIN_ENTROPY_P1_64"
+high = "CHECK_LINE_MAX_ENTROPY_P1_64"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25"
+low = "CHECK_LINE_MIN_ENTROPY_P25"
+high = "CHECK_LINE_MAX_ENTROPY_P25"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50"
+low = "CHECK_LINE_MIN_ENTROPY_P50"
+high = "CHECK_LINE_MAX_ENTROPY_P50"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
+low = "CHECK_LINE_MIN_ENTROPY_P100"
+high = "CHECK_LINE_MAX_ENTROPY_P100"
 eps = 0.05
 
 # Size dependence of the entropy weight and thresholds (recalibration, 2026-12).

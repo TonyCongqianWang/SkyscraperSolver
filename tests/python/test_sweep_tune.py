@@ -154,14 +154,14 @@ class SweepTests(unittest.TestCase):
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
-        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64'
-        high = 'CONSTR_LOCAL_MAX_ENTROPY_P1_64'
+        low = 'CP_LINE_MIN_ENTROPY_P1_64'
+        high = 'CP_LINE_MAX_ENTROPY_P1_64'
         for name in (low, high):
             for value in sweep.candidate_values(name, values, 50):
                 candidate = dict(values, **{name: value})
                 self.assertLessEqual(candidate[low], candidate[high] + .05)
                 self.assertEqual(candidate[high if name == low else low], values[high if name == low else low])
-        grid = sweep.candidate_values('PRUNE_MIN_ENTROPY_D1_P00', values, 1e-12)
+        grid = sweep.candidate_values('LA_MIN_ENTROPY_P00', values, 1e-12)
         self.assertEqual(len(grid), 1)
         self.assertEqual(len(next(iter(grid.values()))), 9)
 

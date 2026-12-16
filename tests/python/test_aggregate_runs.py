@@ -231,7 +231,7 @@ class AggregateTests(unittest.TestCase):
 # sidecars recorded another perturb_scale (the MIN_ENTROPY_SCALE_* threshold
 # multipliers are log-scaled too, but have no history).
 LOG_ROWS = [row for row in PARAM_METADATA
-            if param_scale(row) == LOG and row[0].startswith('PERIOD_COEF_SCALE_')
+            if param_scale(row) == LOG and row[0].startswith('CP_PERIOD_COEF_SCALE_')
             and row[0] not in FROZEN_PARAMS]
 
 
@@ -306,7 +306,7 @@ class LogScaleTests(unittest.TestCase):
 
 class PerturbScaleTests(unittest.TestCase):
     """Sweep widths use the perturb_scale each run recorded (issue #110 changed
-    PERIOD_COEF_SCALE_* from 0.285 to 0.5)."""
+    CP_PERIOD_COEF_SCALE_* from 0.285 to 0.5)."""
 
     def test_recorded_perturb_scale_is_the_sweep_width(self):
         names = NAMES[:3]

@@ -15,7 +15,7 @@ its noise, are roughly equal across coordinates:
 Each run is read with the scale and perturb_scale its sidecar records for
 each parameter (parameter_metadata). Sidecars from before per-parameter scales
 were linear; sidecars without a perturb_scale used 0.285 for
-PERIOD_COEF_SCALE_* (the value before issue #110) and the current one for the
+CP_PERIOD_COEF_SCALE_* (the value before issue #110) and the current one for the
 others. Runs of one mode must agree on both. Frozen parameters (FROZEN_PARAMS) are dropped from the
 runs, so they never reach the aggregated winner.
 
@@ -43,12 +43,12 @@ from pathlib import Path
 
 from skyscraper_native.param_metadata import (PARAM_METADATA, FROZEN_PARAMS, LINEAR, project_onto_constraints,
                             param_scale, to_unit, from_unit)
-from skyscraper_tools.tuning.winners_file import read_winners
+from skyscraper_tools.tuning.winners_file import current_metadata, read_winners
 
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 SWEEP, SPSA = 'coordinate_sweep', 'spsa'
 UNITS = {SWEEP: 'perturbation widths', SPSA: 'range units'}
-# perturb_scale of PERIOD_COEF_SCALE_* before issue #110 (commit 5fe11c6) set
+# perturb_scale of CP_PERIOD_COEF_SCALE_* before issue #110 (commit 5fe11c6) set
 # it to 0.5 with the log scale; sidecars that do not record one used this.
 LEGACY_PERIOD_COEF_PERTURB_SCALE = 0.285
 
@@ -63,7 +63,7 @@ def load_run(path):
     sidecar = path.with_suffix('.json')
     if not sidecar.is_file():
         raise ValueError(f'{path}: missing JSON sidecar {sidecar.name}')
-    metadata = json.loads(sidecar.read_text())
+    metadata = current_metadata(json.loads(sidecar.read_text()))
     if not metadata.get('complete'):
         raise ValueError(f'{path}: run is not marked complete')
     values = parse_winner_values(path)
@@ -98,7 +98,7 @@ def recorded_scales(metadata, names):
 
 def legacy_perturb_scale(name):
     """perturb_scale of a sidecar that does not record one."""
-    if name.startswith('PERIOD_COEF_SCALE_'):
+    if name.startswith('CP_PERIOD_COEF_SCALE_'):
         return LEGACY_PERIOD_COEF_PERTURB_SCALE
     return PARAMETERS[name][5]
 

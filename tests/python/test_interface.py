@@ -262,12 +262,12 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(s.build_info()["parameters"][key], value)
             self.assertEqual(same.get_parameters()[key], defaults[key])
             self.assertEqual(other.get_parameters()[key], defaults[key])
-        for name, value in (("PERIOD_COEF_SCALE_P00", float("nan")),
-                            ("PRUNE_MIN_ENTROPY_CONSTR_P25", 10.1),
-                            ("PERIOD_COEF_SCALE_P25", 2e9),
+        for name, value in (("CP_PERIOD_COEF_SCALE_P00", float("nan")),
+                            ("CP_MIN_ENTROPY_P25", 10.1),
+                            ("CP_PERIOD_COEF_SCALE_P25", 2e9),
                             ("UNKNOWN", 0)):
             with self.assertRaises((ValueError, KeyError)):
-                s.set_parameters({"PERIOD_COEF_SCALE_P00": 7000, name: value})
+                s.set_parameters({"CP_PERIOD_COEF_SCALE_P00": 7000, name: value})
             self.assertEqual(solve(), changed)
         same.set_parameters(CHANGE)
         self.assertEqual(solve(same), changed)
@@ -285,7 +285,7 @@ class InterfaceTests(unittest.TestCase):
         dll = s._library.dll
         a, b = s.make_workspace(), s.make_workspace()
         count = dll.sky_parameter_count()
-        index = s._library.parameters["PERIOD_COEF_SCALE_P00"][0]
+        index = s._library.parameters["CP_PERIOD_COEF_SCALE_P00"][0]
         values = (C.c_double * count)(*(dll.sky_parameter_default(i) for i in range(count)))
         self.assertEqual(dll.sky_check_parameters(values, count), 0)
         self.assertEqual(dll.sky_check_parameters(values, count - 1), -1)
@@ -325,7 +325,7 @@ import sys
 from skyscraper_native import Solver
 
 solver = Solver("native_tunable", library_dir=sys.argv[1])
-name = "PERIOD_COEF_SCALE_P00"
+name = "CP_PERIOD_COEF_SCALE_P00"
 original = solver.get_parameters()[name]
 
 class ParameterUpdate(Mapping):
@@ -345,12 +345,12 @@ assert solver.get_parameters()[name] == original / 2
     def test_environment_is_ignored(self):
         env = native_environment()
         env.update({"SOLVER_CPU_TIMEOUT": "invalid", "SOLVER_MAIN_NODE_LIMIT": "1",
-                    "PERIOD_COEF_SCALE_P00": "12000"})
+                    "CP_PERIOD_COEF_SCALE_P00": "12000"})
         subprocess.run([sys.executable, "-c", """
 from skyscraper_native import Solver, Status
 import sys
 solver = Solver("native_tunable", library_dir=sys.argv[1])
-assert solver.get_parameters()["PERIOD_COEF_SCALE_P00"] != 12000
+assert solver.get_parameters()["CP_PERIOD_COEF_SCALE_P00"] != 12000
 assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
 """, str(LIBRARIES)], cwd=ROOT, env=env, check=True, timeout=15)
 
