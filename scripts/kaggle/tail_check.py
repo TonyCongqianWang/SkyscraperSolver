@@ -10,7 +10,9 @@ on the same puzzles (sampled once per size with --seed) on work_tunable with
 a generous work budget, and the table reports, per size, the work SGM at the
 objective's -s 2 shift, quantiles, max and total predicted work, nodes SGM
 and max, the count of puzzles above --big-nodes nodes, and timeouts.
---lvl3 adds benchmark_sets/calibrated_single_solution/size9_lvl3.txt.
+--lvl3 adds benchmark_sets/calibrated_single_solution/size9_lvl3.txt; --set FILE
+(repeatable) adds another file of one quoted clue line per puzzle, e.g.
+size9_lvl2.txt, named by its file stem.
 --dump DIR writes per-variant per-row work and nodes as .npz for later diffs.
 """
 import argparse
@@ -45,11 +47,15 @@ def parse_spec(spec):
     return {name: KINDS[name](float(value)) for name, value in values.items()}
 
 
-def load_lvl3():
+def load_clue_file(path):
     rows = [list(map(int, line.strip().strip('"').split()))
-            for line in LVL3.read_text().splitlines() if line.strip()]
+            for line in Path(path).read_text().splitlines() if line.strip()]
     clues = np.asarray(rows, dtype=np.int32)
-    return SimpleNamespace(size=9, clues=clues, givens=None, refs=None)
+    return SimpleNamespace(size=clues.shape[1] // 4, clues=clues, givens=None, refs=None)
+
+
+def load_lvl3():
+    return load_clue_file(LVL3)
 
 
 def stats(size, seconds, nodes, timeouts, big):
@@ -72,6 +78,7 @@ def main(argv=None):
     parser.add_argument('--count', type=int, default=15000, help='per size; 0 = the whole split')
     parser.add_argument('--seed', type=int, default=2026)
     parser.add_argument('--lvl3', action='store_true')
+    parser.add_argument('--set', type=Path, action='append', default=[], metavar='FILE')
     parser.add_argument('--variant', nargs=2, action='append', metavar=('LABEL', 'SPEC'),
                         required=True)
     parser.add_argument('--work-timeout', type=float, default=10.0)
@@ -92,6 +99,8 @@ def main(argv=None):
             sets.append((f'{args.split} s{size}', db.materialize(refs)))
     if args.lvl3:
         sets.append(('lvl3', load_lvl3()))
+    for path in args.set:
+        sets.append((path.stem, load_clue_file(path)))
 
     report = {}
     with TuningEvaluator(workers=args.max_workers, work_timeout=args.work_timeout,
