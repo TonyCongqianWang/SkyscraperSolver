@@ -69,6 +69,19 @@ static void	add_cell(t_node_state *node, t_drop_terms *dt, int cell)
 	}
 }
 
+static void	read_weights(const t_solver_params *p, int size, t_drop_terms *dt)
+{
+	dt->w_pos = get_sel_drop_pos_weight(p, size);
+	dt->w_neg = get_sel_drop_neg_weight(p, size);
+	dt->w_prod = get_sel_drop_prod_weight(p, size);
+	dt->w_value = get_sel_tie_value_weight(p, size);
+	dt->window = get_sel_drop_tie_window(p, size);
+	dt->same_value = (get_sel_tie_same_value(p, size) > 0.5);
+	dt->direct = (dt->window > 0.0);
+	dt->has_drop = (dt->w_pos != 0.0 || dt->w_neg != 0.0
+			|| dt->w_prod != 0.0);
+}
+
 /*
 ** Builds the sums once per rescore; returns 0, scanning nothing, when all
 ** weights are 0 or there is no entropy to normalize by.
@@ -79,13 +92,7 @@ int	init_drop_terms(t_node_state *node, t_drop_terms *dt)
 	int						cell;
 
 	p = solver_params(node->solver);
-	dt->w_pos = get_sel_drop_pos_weight(p, node->size);
-	dt->w_neg = get_sel_drop_neg_weight(p, node->size);
-	dt->w_prod = get_sel_drop_prod_weight(p, node->size);
-	dt->w_value = get_sel_tie_value_weight(p, node->size);
-	dt->window = get_sel_drop_tie_window(p, node->size);
-	dt->direct = (dt->window > 0.0);
-	dt->has_drop = (dt->w_pos != 0.0 || dt->w_neg != 0.0 || dt->w_prod != 0.0);
+	read_weights(p, node->size, dt);
 	dt->norm = (double)node->solver->run.max_entropy;
 	if ((!dt->has_drop && (dt->w_value == 0.0 || !dt->direct))
 		|| dt->norm <= 0.0)
@@ -100,18 +107,4 @@ int	init_drop_terms(t_node_state *node, t_drop_terms *dt)
 	work_add(&node->solver->work, WORK_DOMAIN_SCAN,
 		node->size * node->size);
 	return (1);
-}
-
-double	fmax_score(double a, double b)
-{
-	if (b > a)
-		return (b);
-	return (a);
-}
-
-double	fmin_score(double a, double b)
-{
-	if (b < a)
-		return (b);
-	return (a);
 }

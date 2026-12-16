@@ -56,7 +56,10 @@ void	add_tie_terms(t_node_state *node, t_node_order *cache,
 			low = fmin_score(low, bonus[i]);
 		}
 	}
-	while (--i >= 0)
-		if (bonus[i] > -1e300)
-			cache->items.entries[i].score += bonus[i] - low;
+	if (dt->same_value)
+		permute_same_value_ties(node, cache, bonus);
+	else
+		while (--i >= 0)
+			if (bonus[i] > -1e300)
+				cache->items.entries[i].score += bonus[i] - low;
 }

@@ -33,6 +33,7 @@ double	get_sel_drop_neg_weight(const t_solver_params *p, int size);
 double	get_sel_drop_prod_weight(const t_solver_params *p, int size);
 double	get_sel_drop_tie_window(const t_solver_params *p, int size);
 double	get_sel_tie_value_weight(const t_solver_params *p, int size);
+double	get_sel_tie_same_value(const t_solver_params *p, int size);
 double	get_depth_warp(const t_solver_params *p, int size, int idx);
 
 double	get_num_set_warp(const t_solver_params *p, int size, int idx);

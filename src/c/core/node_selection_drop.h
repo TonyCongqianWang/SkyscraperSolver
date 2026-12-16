@@ -26,7 +26,9 @@
 ** per cell, the place drops of all its candidates. With a tie window
 ** (direct), the tables are not built: only the transitions within window
 ** of the best base score get the term, counted directly, after a value
-** term (w_value * value / N) that orders ties between values first.
+** term (w_value * value / N) that orders ties between values first. With
+** same_value, scores stay as they are and only same-value ties swap
+** places, ordered by the drop terms.
 */
 typedef struct s_drop_terms
 {
@@ -38,6 +40,7 @@ typedef struct s_drop_terms
 	double	norm;
 	int		direct;
 	int		has_drop;
+	int		same_value;
 	int		dl[MAX_N_CONSTR_PAIRS][MAX_SIZE + 1];
 	int		coll[MAX_N_CONSTR_PAIRS][MAX_SIZE + 1];
 	int		peers[MAX_N_CONSTR_PAIRS][MAX_SIZE + 1];
@@ -50,6 +53,8 @@ int		drop_entry_valid(t_node_state *node, t_node_transition *entry);
 void	add_tie_terms(t_node_state *node, t_node_order *cache,
 			const t_drop_terms *dt, double best);
 double	fmax_score(double a, double b);
+void	permute_same_value_ties(t_node_state *node, t_node_order *cache,
+			const double *bonus);
 double	fmin_score(double a, double b);
 int		init_drop_terms(t_node_state *node, t_drop_terms *dt);
 double	drop_term(t_node_state *node, const t_drop_terms *dt,
