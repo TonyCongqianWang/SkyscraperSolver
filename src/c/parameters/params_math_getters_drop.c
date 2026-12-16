@@ -29,3 +29,12 @@ double	get_sel_drop_neg_weight(const t_solver_params *p, int size)
 		return (p->sel_drop_neg_weight_s8);
 	return (p->sel_drop_neg_weight_s9);
 }
+
+double	get_sel_drop_prod_weight(const t_solver_params *p, int size)
+{
+	if (size <= 7)
+		return (p->sel_drop_prod_weight_le7);
+	if (size == 8)
+		return (p->sel_drop_prod_weight_s8);
+	return (p->sel_drop_prod_weight_s9);
+}

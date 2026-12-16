@@ -70,7 +70,7 @@ static void	add_cell(t_node_state *node, t_drop_terms *dt, int cell)
 }
 
 /*
-** Builds the sums once per rescore; returns 0, scanning nothing, when both
+** Builds the sums once per rescore; returns 0, scanning nothing, when all
 ** weights are 0 or there is no entropy to normalize by.
 */
 int	init_drop_terms(t_node_state *node, t_drop_terms *dt)
@@ -81,8 +81,10 @@ int	init_drop_terms(t_node_state *node, t_drop_terms *dt)
 	p = solver_params(node->solver);
 	dt->w_pos = get_sel_drop_pos_weight(p, node->size);
 	dt->w_neg = get_sel_drop_neg_weight(p, node->size);
+	dt->w_prod = get_sel_drop_prod_weight(p, node->size);
 	dt->norm = (double)node->solver->run.max_entropy;
-	if ((dt->w_pos == 0.0 && dt->w_neg == 0.0) || dt->norm <= 0.0)
+	if ((dt->w_pos == 0.0 && dt->w_neg == 0.0 && dt->w_prod == 0.0)
+		|| dt->norm <= 0.0)
 		return (0);
 	init_lines(node, dt);
 	cell = -1;

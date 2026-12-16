@@ -16,7 +16,8 @@
 
 /*
 ** Entropy an assignment (pos) or a removal (neg) drops before any
-** propagation, from per-line and per-cell sums. Lines are columns
+** propagation, weighted alone and as their product (both branches drop a
+** lot: a balanced split), from per-line and per-cell sums. Lines are columns
 ** 0..N-1 and rows N..2N-1, values 1..N.
 ** dl: drop of one place of a value in a line; coll: drop of a line value
 ** collapsing to one place; peers: summed drops of every cell holding the
@@ -27,6 +28,7 @@ typedef struct s_drop_terms
 {
 	double	w_pos;
 	double	w_neg;
+	double	w_prod;
 	double	norm;
 	int		dl[MAX_N_CONSTR_PAIRS][MAX_SIZE + 1];
 	int		coll[MAX_N_CONSTR_PAIRS][MAX_SIZE + 1];
