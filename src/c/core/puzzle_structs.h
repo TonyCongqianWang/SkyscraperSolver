@@ -261,6 +261,9 @@ typedef struct s_puzzle_run
 	t_node_count			nodes_visited;
 	t_node_count			main_nodes_visited;
 	int						prune_runs_count;
+	t_node_count			lookahead_runs_count;
+	t_node_count			lookahead_probes_count;
+	t_node_count			lookahead_failed_probes_count;
 	t_constraint_pair		constraint_pairs[MAX_N_CONSTR_PAIRS];
 	int						grid_constr_map[MAX_CELL_COUNT][C_PAIRS_PER_CELL];
 	t_node_state			sol_node_storage;

@@ -28,6 +28,7 @@ t_probe_result	search_probe(t_solver_state *puzzle, t_node_transition next,
 	t_probe_result	result;
 	t_probe_request	request;
 
+	puzzle->run.lookahead_probes_count++;
 	request.next = next;
 	request.check_mode = mode;
 	request.depth = depth;
@@ -36,13 +37,13 @@ t_probe_result	search_probe(t_solver_state *puzzle, t_node_transition next,
 	else
 		local_sols = handle_leaf_node(puzzle);
 	result.outcome = local_sols;
-	result.status = DIVE_FAIL;
-	result.remaining_entropy = -1;
-	if (!local_sols.exhausted || local_sols.solutions_registered > 0)
+	result.status = DIVE_PASS;
+	result.remaining_entropy = puzzle->run.cur_node->domain.remaining_entropy;
+	if (local_sols.exhausted && local_sols.solutions_registered == 0)
 	{
-		result.status = DIVE_PASS;
-		result.remaining_entropy
-			= puzzle->run.cur_node->domain.remaining_entropy;
+		result.status = DIVE_FAIL;
+		result.remaining_entropy = -1;
+		puzzle->run.lookahead_failed_probes_count++;
 	}
 	leave_probe(puzzle, &saved);
 	return (result);

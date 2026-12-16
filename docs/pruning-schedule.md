@@ -79,7 +79,13 @@ of the probed values restart before the run, so its own prunings count
 towards the next one. This is where the lookahead differs from DP: line
 support run again on an unchanged line finds nothing new, but probes run
 again after a productive lookahead can prune more. A run that pruned
-nothing is not due again at the same node. The clocks start at the empty
+nothing is not due again at the same node. Within a run, a positive probe
+that reaches a valid leaf marks every assignment it fixed, the probed one and
+the singles it forced, and later probes of a marked assignment in the same run
+are skipped: they would pass and prune nothing. This holds at every probe depth,
+D1 included (until December 2026 only deeper probes marked, to keep the D1
+probe scores that branching no longer uses). The CLI summary reports lookahead
+runs, probes and failed (pruning) probes. The clocks start at the empty
 grid, before the givens are placed, so the givens and the singles they force
 already count as progress: with givens, values can be due at the root before
 DP has run. DP still takes the step wherever it is due, which at the root is
