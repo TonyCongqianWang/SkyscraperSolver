@@ -1562,6 +1562,36 @@ perturb = 0.05
 group = "math:9"
 
 [[parameter]]
+name = "SEL_FORCING_WEIGHT_LE7"
+member = "sel_forcing_weight_le7"
+type = "double"
+default = 0.0
+min = -4.0
+max = 4.0
+perturb = 0.0125
+group = "math:7"
+
+[[parameter]]
+name = "SEL_FORCING_WEIGHT_S8"
+member = "sel_forcing_weight_s8"
+type = "double"
+default = 0.0
+min = -4.0
+max = 4.0
+perturb = 0.0125
+group = "math:8"
+
+[[parameter]]
+name = "SEL_FORCING_WEIGHT_S9"
+member = "sel_forcing_weight_s9"
+type = "double"
+default = 0.0
+min = -4.0
+max = 4.0
+perturb = 0.0125
+group = "math:9"
+
+[[parameter]]
 name = "LA_VALUE_TOTAL_WEIGHT"
 member = "la_value_total_weight"
 type = "double"

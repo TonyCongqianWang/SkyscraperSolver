@@ -70,6 +70,7 @@ SKY_CORE_SRCS = \
 	src/c/core/node_selection_cache_init.c \
 	src/c/core/node_selection_cache_refresh.c \
 	src/c/core/node_selection_cache_rescore.c \
+	src/c/core/node_selection_forcing.c \
 	src/c/core/node_selection_cache_sort.c \
 	src/c/core/node_selection_cache_update.c \
 	src/c/core/node_selection_eval.c \

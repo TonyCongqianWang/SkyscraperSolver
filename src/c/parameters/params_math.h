@@ -28,6 +28,7 @@ double	get_sel_weight_cell_constr_ratio(const t_solver_params *p, int size);
 double	get_sel_power_cell(const t_solver_params *p, int size);
 double	get_sel_power_constr(const t_solver_params *p, int size);
 double	get_sel_line_entropy_weight(const t_solver_params *p, int size);
+double	get_sel_forcing_weight(const t_solver_params *p, int size);
 double	get_depth_warp(const t_solver_params *p, int size, int idx);
 
 double	get_num_set_warp(const t_solver_params *p, int size, int idx);
