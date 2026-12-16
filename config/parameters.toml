@@ -554,7 +554,7 @@ group = "math:9"
 name = "SEL_PERIOD_COEF_SQRT"
 member = "sel_period_coef_sqrt"
 type = "double"
-default = 4721.31265435425
+default = 4451.31265435425
 min = 0.0
 max = 15000.0
 perturb = 0.3
@@ -574,7 +574,7 @@ group = "strategy:period-base"
 name = "SCHED_LOCAL_WEIGHT"
 member = "sched_local_weight"
 type = "double"
-default = 0.354363046427939
+default = 0.0
 min = 0.0
 max = 8.0
 perturb = 0.4
@@ -604,21 +604,21 @@ group = "strategy:lookahead-continue"
 name = "PERIOD_COEF_SCALE_P00"
 member = "period_coef_scale_p00"
 type = "double"
-default = 1178.2772339194134
-min = 2.5
-max = 12500
+default = 2.55852157419649
+min = 0.025
+max = 1250000
 scale = "log"
-perturb = 0.5
+perturb = 0.2402
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_UNSET_P00"
 member = "period_coef_unset_p00"
 type = "double"
-default = 32.05119151380158
+default = 0.0
 min = 0
-max = 75
-perturb = 0.285
+max = 7500
+perturb = 0.00285
 group = "strategy:period-base"
 
 [[parameter]]
@@ -745,84 +745,84 @@ group = "strategy:lookahead-continue"
 name = "PERIOD_COEF_SCALE_P1_64"
 member = "period_coef_scale_p1_64"
 type = "double"
-default = 127.47113689792916
-min = 2.5
-max = 12500
+default = 12500.0
+min = 0.025
+max = 1250000
 scale = "log"
-perturb = 0.5
+perturb = 0.2402
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_SCALE_P25"
 member = "period_coef_scale_p25"
 type = "double"
-default = 453.9124293595598
-min = 2.5
-max = 12500
+default = 12500.0
+min = 0.025
+max = 1250000
 scale = "log"
-perturb = 0.5
+perturb = 0.2402
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_SCALE_P50"
 member = "period_coef_scale_p50"
 type = "double"
-default = 2180.629179731068
-min = 2.5
-max = 12500
+default = 12500.0
+min = 0.025
+max = 1250000
 scale = "log"
-perturb = 0.5
+perturb = 0.2402
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_SCALE_P100"
 member = "period_coef_scale_p100"
 type = "double"
-default = 151.9053590381626
-min = 2.5
-max = 12500
+default = 2.54722608466447
+min = 0.025
+max = 1250000
 scale = "log"
-perturb = 0.5
+perturb = 0.2402
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_UNSET_P1_64"
 member = "period_coef_unset_p1_64"
 type = "double"
-default = 15.548730288260778
+default = 75.0
 min = 0
-max = 75
-perturb = 0.285
+max = 7500
+perturb = 0.00285
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_UNSET_P25"
 member = "period_coef_unset_p25"
 type = "double"
-default = 25.707936801992386
+default = 75.0
 min = 0
-max = 75
-perturb = 0.285
+max = 7500
+perturb = 0.00285
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_UNSET_P50"
 member = "period_coef_unset_p50"
 type = "double"
-default = 23.82589976171828
+default = 75.0
 min = 0
-max = 75
-perturb = 0.285
+max = 7500
+perturb = 0.00285
 group = "strategy:period-base"
 
 [[parameter]]
 name = "PERIOD_COEF_UNSET_P100"
 member = "period_coef_unset_p100"
 type = "double"
-default = 19.09709067788921
+default = 0.0
 min = 0
-max = 75
-perturb = 0.285
+max = 7500
+perturb = 0.00285
 group = "strategy:period-base"
 
 [[parameter]]
