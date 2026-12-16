@@ -311,6 +311,22 @@ class FrozenTests(unittest.TestCase):
         self.assertIn(f'unknown parameter(s) in the winners file: {tuned}X', result.stderr)
         self.assertNotIn('Saved changes', result.stdout)
 
+    def test_apply_winners_keeps_a_pair_at_its_constraint(self):
+        from skyscraper_tools.parameters import RegistryError
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        low, high = 'NUM_SET_WARP_1_LE7', 'NUM_SET_WARP_2_LE7'
+        # A sweep left the warps at the 0.02 minimum gap; 15 digits would
+        # round the low one up by an ulp past it.
+        winners = {'NUM_SET_WARP_0_LE7': '0.1', low: '0.26910999999999996',
+                   high: '0.28910999999999998'}
+        text, _ = apply(text, winners)
+        entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
+        self.assertLessEqual(entries[low]['default'], entries[high]['default'] - 0.02)
+        self.assertEqual(entries[low]['default'], 0.26910999999999996)
+        with self.assertRaisesRegex(RegistryError, 'break parameter constraint'):
+            apply(text, {low: '0.5', high: '0.4'})
+
     def test_apply_winners_writes_doubles_as_floats(self):
         from skyscraper_tools.tuning.apply_winners import apply
         text = (ROOT / 'config' / 'parameters.toml').read_text()

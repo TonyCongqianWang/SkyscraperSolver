@@ -20,7 +20,7 @@ PARAMETERS = (
     ('SEL_CACHE_SORT_PERIOD_S8', 'sel_sort_period_s8', 'double', 0.28874460247937, None, 0.0, 128.0, 'linear', 0.125, True, 'math:8'),
     ('SEL_CACHE_SORT_PERIOD_S9', 'sel_sort_period_s9', 'double', 3.86085465683955, None, 0.0, 128.0, 'linear', 0.125, False, 'math:9'),
     ('NUM_SET_WARP_0_LE7', 'num_set_warp_0_le7', 'double', 0.230514, None, 0.02, 0.98, 'linear', 0.1875, False, 'math:7'),
-    ('NUM_SET_WARP_1_LE7', 'num_set_warp_1_le7', 'double', 0.26911, None, 0.02, 0.98, 'linear', 0.1875, False, 'math:7'),
+    ('NUM_SET_WARP_1_LE7', 'num_set_warp_1_le7', 'double', 0.26910999999999996, None, 0.02, 0.98, 'linear', 0.1875, False, 'math:7'),
     ('NUM_SET_WARP_2_LE7', 'num_set_warp_2_le7', 'double', 0.28911, None, 0.02, 0.98, 'linear', 0.1875, False, 'math:7'),
     ('NUM_SET_WARP_0_S8', 'num_set_warp_0_s8', 'double', 0.311041, None, 0.02, 0.98, 'linear', 0.1875, False, 'math:8'),
     ('NUM_SET_WARP_1_S8', 'num_set_warp_1_s8', 'double', 0.4816, None, 0.02, 0.98, 'linear', 0.1875, False, 'math:8'),
