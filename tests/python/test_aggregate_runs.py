@@ -231,7 +231,8 @@ class AggregateTests(unittest.TestCase):
 # sidecars recorded another perturb_scale (the MIN_ENTROPY_SCALE_* threshold
 # multipliers are log-scaled too, but have no history).
 LOG_ROWS = [row for row in PARAM_METADATA
-            if param_scale(row) == LOG and row[0].startswith('PERIOD_COEF_SCALE_')]
+            if param_scale(row) == LOG and row[0].startswith('PERIOD_COEF_SCALE_')
+            and row[0] not in FROZEN_PARAMS]
 
 
 class LogScaleTests(unittest.TestCase):
@@ -239,7 +240,7 @@ class LogScaleTests(unittest.TestCase):
 
     def test_log_parameters_aggregate_multiplicatively(self):
         names = [row[0] for row in LOG_ROWS]
-        self.assertGreaterEqual(len(names), 3)
+        self.assertGreaterEqual(len(names), 2)
         # Units are perturb_scale (sweeps) or the whole range (SPSA) in tuning
         # coordinates, so keep the moves small enough to stay inside the bounds.
         moves = [[x / 50 for x in row[:len(names)]] for row in

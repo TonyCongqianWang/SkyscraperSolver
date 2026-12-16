@@ -301,7 +301,7 @@ class CalibrationModelTests(unittest.TestCase):
         for name in plus["parameters"]:
             up = to_unit(name, plus["parameters"][name]) - default[name]
             down = default[name] - to_unit(name, minus["parameters"][name])
-            if 0.02 < default[name] < 0.98 and abs(up) < 0.01:
+            if 0.02 < default[name] < 0.98 and abs(up) < 0.02:
                 symmetric += abs(up - down) < 1e-6
         self.assertGreater(symmetric, 10)
 

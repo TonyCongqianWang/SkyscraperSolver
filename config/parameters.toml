@@ -43,7 +43,7 @@ type = "double"
 default = 0.640000000000001
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.363
 group = "math:7"
 
 [[parameter]]
@@ -53,7 +53,7 @@ type = "double"
 default = 0.94046537654961
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.137
 group = "math:8"
 
 [[parameter]]
@@ -63,7 +63,7 @@ type = "double"
 default = 0.26955552694571
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.0156
 group = "math:9"
 
 [[parameter]]
@@ -73,7 +73,7 @@ type = "double"
 default = 7.72
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.5
 group = "math:7"
 
 [[parameter]]
@@ -83,7 +83,7 @@ type = "double"
 default = 2.92
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.25
 group = "math:8"
 
 [[parameter]]
@@ -93,7 +93,7 @@ type = "double"
 default = 3.88
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.25
 group = "math:9"
 
 [[parameter]]
@@ -103,7 +103,7 @@ type = "double"
 default = 7.72
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.5
 group = "math:7"
 
 [[parameter]]
@@ -113,7 +113,7 @@ type = "double"
 default = 2.92
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.241
 group = "math:8"
 
 [[parameter]]
@@ -123,7 +123,7 @@ type = "double"
 default = 3.87998285536548
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.156
 group = "math:9"
 
 [[parameter]]
@@ -133,7 +133,7 @@ type = "double"
 default = 7.72
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.5
 group = "math:7"
 
 [[parameter]]
@@ -154,7 +154,7 @@ type = "double"
 default = 3.86085465683955
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.172
 group = "math:9"
 
 [[parameter]]
@@ -164,7 +164,7 @@ type = "double"
 default = 0.24911
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.75
 group = "math:7"
 
 [[parameter]]
@@ -175,6 +175,7 @@ default = 0.26911
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -185,6 +186,7 @@ default = 0.41871
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -194,7 +196,7 @@ type = "double"
 default = 0.311041
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:8"
 
 [[parameter]]
@@ -204,7 +206,7 @@ type = "double"
 default = 0.4816
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:8"
 
 [[parameter]]
@@ -215,6 +217,7 @@ default = 0.98
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:8"
 
 [[parameter]]
@@ -224,7 +227,7 @@ type = "double"
 default = 0.336978
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:9"
 
 [[parameter]]
@@ -234,7 +237,7 @@ type = "double"
 default = 0.481529
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:9"
 
 [[parameter]]
@@ -245,6 +248,7 @@ default = 0.517729
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -254,7 +258,7 @@ type = "double"
 default = 1.2338269372283
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -264,7 +268,7 @@ type = "double"
 default = -2.144
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -274,7 +278,7 @@ type = "double"
 default = -0.209708562237388
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -285,6 +289,7 @@ default = 1.57899222475541
 min = -8.0
 max = 8.0
 perturb = 0.025
+frozen = true
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -294,7 +299,7 @@ type = "double"
 default = -2.05480562437355
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -304,7 +309,7 @@ type = "double"
 default = -0.0969054855786011
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -314,7 +319,7 @@ type = "double"
 default = 0.998
 min = 0.35
 max = 0.998
-perturb = 0.7
+perturb = 0.0875
 group = "math:7"
 
 [[parameter]]
@@ -324,7 +329,7 @@ type = "double"
 default = 0.998
 min = 0.35
 max = 0.998
-perturb = 0.7
+perturb = 0.0875
 group = "math:8"
 
 [[parameter]]
@@ -344,7 +349,7 @@ type = "double"
 default = 2378.94123622202
 min = 1500
 max = 20000
-perturb = 0.475
+perturb = 0.508
 group = "math:7"
 
 [[parameter]]
@@ -354,7 +359,7 @@ type = "double"
 default = 2876.37950001973
 min = 1500
 max = 20000
-perturb = 0.475
+perturb = 0.211
 group = "math:8"
 
 [[parameter]]
@@ -364,7 +369,7 @@ type = "double"
 default = 2204.85359607014
 min = 1500
 max = 20000
-perturb = 0.475
+perturb = 0.0872
 group = "math:9"
 
 [[parameter]]
@@ -408,6 +413,7 @@ default = -0.000505050272139762
 min = -3.0
 max = 2.0
 perturb = 0.0336
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -417,7 +423,7 @@ type = "double"
 default = 1.15016
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0168
 group = "math:8"
 
 [[parameter]]
@@ -428,6 +434,7 @@ default = -0.528872875630353
 min = -3.0
 max = 2.0
 perturb = 0.0084
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -438,6 +445,7 @@ default = 1.83254168284018
 min = -3.0
 max = 2.0
 perturb = 0.0336
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -447,7 +455,7 @@ type = "double"
 default = -0.909744871943857
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0168
 group = "math:8"
 
 [[parameter]]
@@ -457,7 +465,7 @@ type = "double"
 default = -2.88969057834266
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0168
 group = "math:9"
 
 [[parameter]]
@@ -468,6 +476,7 @@ default = 0.0848
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -477,7 +486,7 @@ type = "double"
 default = 0.02
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:8"
 
 [[parameter]]
@@ -487,7 +496,7 @@ type = "double"
 default = 0.02
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:9"
 
 [[parameter]]
@@ -498,6 +507,7 @@ default = 0.2462
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -508,6 +518,7 @@ default = 0.879447
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:8"
 
 [[parameter]]
@@ -518,6 +529,7 @@ default = 0.740575
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -528,6 +540,7 @@ default = 0.7716
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -538,6 +551,7 @@ default = 0.98
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:8"
 
 [[parameter]]
@@ -548,6 +562,7 @@ default = 0.760575
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -557,7 +572,7 @@ type = "double"
 default = 4451.31265435425
 min = 0.0
 max = 15000.0
-perturb = 0.3
+perturb = 0.6
 group = "strategy:period-base"
 
 [[parameter]]
@@ -567,7 +582,7 @@ type = "double"
 default = 28410.3821602732
 min = 0.0
 max = 50000.0
-perturb = 0.3
+perturb = 0.6
 group = "strategy:period-base"
 
 [[parameter]]
@@ -578,6 +593,7 @@ default = 0.0
 min = 0.0
 max = 8.0
 perturb = 0.4
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -588,6 +604,7 @@ default = 260385
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -598,6 +615,7 @@ default = 0.351410574740393
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -609,6 +627,7 @@ min = 0.025
 max = 1250000
 scale = "log"
 perturb = 0.2402
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -619,6 +638,7 @@ default = 0.0
 min = 0
 max = 7500
 perturb = 0.00285
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -629,6 +649,7 @@ default = 0.736022556709541
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -639,6 +660,7 @@ default = 0.802378309576188
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -649,6 +671,7 @@ default = 0.0332948821270395
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -659,6 +682,7 @@ default = 0.899518766395694
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -669,6 +693,7 @@ default = 288680
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -679,6 +704,7 @@ default = 400824
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -689,6 +715,7 @@ default = 401646
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -699,6 +726,7 @@ default = 787995
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -709,6 +737,7 @@ default = 0.0538907591558944
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -719,6 +748,7 @@ default = 0.935173383645965
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -729,6 +759,7 @@ default = 0.938382431450987
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -739,6 +770,7 @@ default = 0.631970255458018
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:lookahead-continue"
 
 [[parameter]]
@@ -749,7 +781,7 @@ default = 1250000.0
 min = 0.025
 max = 125000000
 scale = "log"
-perturb = 0.1907
+perturb = 0.381
 group = "strategy:period-base"
 
 [[parameter]]
@@ -760,7 +792,7 @@ default = 5808.14360828628
 min = 0.025
 max = 1250000
 scale = "log"
-perturb = 0.2402
+perturb = 0.48
 group = "strategy:period-base"
 
 [[parameter]]
@@ -772,6 +804,7 @@ min = 0.025
 max = 1250000
 scale = "log"
 perturb = 0.2402
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -783,6 +816,7 @@ min = 0.025
 max = 1250000
 scale = "log"
 perturb = 0.2402
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -793,6 +827,7 @@ default = 75.0
 min = 0
 max = 7500
 perturb = 0.00285
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -803,6 +838,7 @@ default = 75.0
 min = 0
 max = 7500
 perturb = 0.00285
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -813,6 +849,7 @@ default = 75.0
 min = 0
 max = 7500
 perturb = 0.00285
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -823,6 +860,7 @@ default = 0.0
 min = 0
 max = 7500
 perturb = 0.00285
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -832,7 +870,7 @@ type = "double"
 default = 0.0116625319967855
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -842,7 +880,7 @@ type = "double"
 default = 0.375366748658767
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -853,6 +891,7 @@ default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -863,6 +902,7 @@ default = 0.150164297230049
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -872,7 +912,7 @@ type = "double"
 default = 1.0
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -894,6 +934,7 @@ default = 0.989311879066995
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -904,6 +945,7 @@ default = 0.909440652722879
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
@@ -914,6 +956,7 @@ default = 0.0230466853437886
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -924,6 +967,7 @@ default = 0.183269656371061
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -934,6 +978,7 @@ default = 0.181939779696888
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -944,6 +989,7 @@ default = 0.016965012716658
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -954,6 +1000,7 @@ default = 0.757287468419954
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -964,6 +1011,7 @@ default = 0.97520791348395
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -974,6 +1022,7 @@ default = 0.975623507068709
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -984,6 +1033,7 @@ default = 0.771890712726711
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -993,7 +1043,7 @@ type = "int"
 default = 970933
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1003,7 +1053,7 @@ type = "int"
 default = 0
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1013,7 +1063,7 @@ type = "int"
 default = 507361
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1023,7 +1073,7 @@ type = "int"
 default = 1670529
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1033,7 +1083,7 @@ type = "int"
 default = 262248
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1043,7 +1093,7 @@ type = "int"
 default = 0
 min = 0
 max = 2567700
-perturb = 0.0475
+perturb = 0.19
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1054,6 +1104,7 @@ default = 1873394
 min = 0
 max = 2567700
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1064,6 +1115,7 @@ default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1074,6 +1126,7 @@ default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1084,6 +1137,7 @@ default = 0
 min = 0
 max = 2567700
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
@@ -1093,7 +1147,7 @@ type = "int"
 default = 661595
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -1103,7 +1157,7 @@ type = "int"
 default = 661282
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -1114,6 +1168,7 @@ default = 666704
 min = 0
 max = 2567700
 perturb = 0.1
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -1124,6 +1179,7 @@ default = 666016
 min = 0
 max = 2567700
 perturb = 0.1
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -1134,6 +1190,7 @@ default = 640722
 min = 0
 max = 2567700
 perturb = 0.1
+frozen = true
 group = "strategy:check-lookahead"
 
 [[parameter]]
@@ -1144,6 +1201,7 @@ default = 2567700
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1153,7 +1211,7 @@ type = "int"
 default = 102076
 min = 0
 max = 2567700
-perturb = 0.095
+perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1163,7 +1221,7 @@ type = "int"
 default = 0
 min = 0
 max = 2567700
-perturb = 0.095
+perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1173,7 +1231,7 @@ type = "int"
 default = 0
 min = 0
 max = 2567700
-perturb = 0.095
+perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1184,6 +1242,7 @@ default = 787995
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1194,6 +1253,7 @@ default = 292535
 min = 0
 max = 2567700
 perturb = 0.1
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1203,7 +1263,7 @@ type = "int"
 default = 0
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1213,7 +1273,7 @@ type = "int"
 default = 129707
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1223,7 +1283,7 @@ type = "int"
 default = 0
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1233,7 +1293,7 @@ type = "int"
 default = 2567700
 min = 0
 max = 2567700
-perturb = 0.1
+perturb = 0.4
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1244,6 +1304,7 @@ default = 0.889265606200865
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1265,6 +1326,7 @@ default = 0.720031371061776
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1275,6 +1337,7 @@ default = 1.36366180598286
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1285,6 +1348,7 @@ default = 0.631970255458018
 min = 0.0
 max = 5.0
 perturb = 1.0
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
@@ -1295,6 +1359,7 @@ default = 0.0527163797286137
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1305,6 +1370,7 @@ default = 0.430077023682005
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1314,7 +1380,7 @@ type = "double"
 default = 0.13099642530946
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1324,7 +1390,7 @@ type = "double"
 default = 0.048239225529126
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1335,6 +1401,7 @@ default = 0.619241156530552
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1345,6 +1412,7 @@ default = 0.765818212227932
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1354,7 +1422,7 @@ type = "double"
 default = 0.647560699481555
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1375,7 +1443,7 @@ type = "double"
 default = 1.0
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
@@ -1386,6 +1454,7 @@ default = 0.771890712726711
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[constraint]]
@@ -1482,7 +1551,7 @@ type = "double"
 default = -2000.0
 min = -8000
 max = 8000
-perturb = 0.25
+perturb = 1
 group = "math:7"
 
 [[parameter]]
@@ -1493,7 +1562,7 @@ default = 0.460858287622349
 min = 0.1
 max = 4.0
 scale = "log"
-perturb = 0.5
+perturb = 1
 group = "math:7"
 
 [[parameter]]
@@ -1538,7 +1607,7 @@ type = "double"
 default = -0.1248
 min = -0.2
 max = 0.2
-perturb = 0.05
+perturb = 0.2
 group = "math:7"
 
 [[parameter]]
@@ -1548,7 +1617,7 @@ type = "double"
 default = 0.0
 min = -0.2
 max = 0.2
-perturb = 0.05
+perturb = 0.1
 group = "math:8"
 
 [[parameter]]
@@ -1559,6 +1628,7 @@ default = 0.0
 min = -0.2
 max = 0.2
 perturb = 0.05
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -1569,6 +1639,7 @@ default = 0.0
 min = 0.0
 max = 4.0
 perturb = 0.25
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1578,7 +1649,7 @@ type = "double"
 default = 3.816
 min = 0.0
 max = 64.0
-perturb = 0.15
+perturb = 0.6
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1589,7 +1660,7 @@ default = 620527.636481936
 min = 25.0
 max = 12500000.0
 scale = "log"
-perturb = 0.5
+perturb = 1
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1601,6 +1672,7 @@ min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 0.5
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1612,6 +1684,7 @@ min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 0.5
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1622,7 +1695,7 @@ default = 3390474.53416358
 min = 25.0
 max = 12500000.0
 scale = "log"
-perturb = 0.5
+perturb = 1
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1634,6 +1707,7 @@ min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 0.5
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1644,6 +1718,7 @@ default = 0.0
 min = 0.0
 max = 300000.0
 perturb = 0.07125
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1654,6 +1729,7 @@ default = 7111.722
 min = 0.0
 max = 300000.0
 perturb = 0.07125
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1664,6 +1740,7 @@ default = 158579.055
 min = 0.0
 max = 300000.0
 perturb = 0.07125
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1674,6 +1751,7 @@ default = 0.0
 min = 0.0
 max = 300000.0
 perturb = 0.07125
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
@@ -1684,6 +1762,7 @@ default = 11097.448
 min = 0.0
 max = 300000.0
 perturb = 0.07125
+frozen = true
 group = "strategy:lookahead-schedule"
 
 

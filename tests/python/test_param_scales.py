@@ -29,6 +29,8 @@ ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
 LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PERIOD_COEF_SCALE_')]
 # The lookahead's own period scales, on a range 10x higher at both ends.
 LA_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('LA_PERIOD_COEF_SCALE_')]
+# The optimizer tests need the ones that are still tuned.
+TUNED_LOG_NAMES = [n for n in LOG_NAMES if n not in FROZEN_PARAMS]
 THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
 INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
@@ -160,20 +162,20 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(len(probes), 2)
         plus, minus = probes
         start = tuning.get_physical_params(tuning.project_constraints(tuning.get_default_theta()))
-        for name in LOG_NAMES:
+        for name in TUNED_LOG_NAMES:
             _, low, high, _, _, scale = ROWS[name]
             factor = (high / low) ** (args.perturb * scale)
             ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
             self.assertAlmostEqual(ratios[0], 1 / factor)
             self.assertAlmostEqual(ratios[1], factor)
-        _, low, high, _, _, scale = ROWS['PERIOD_COEF_UNSET_P25']  # linear, same group
-        self.assertAlmostEqual(abs(plus['PERIOD_COEF_UNSET_P25'] - start['PERIOD_COEF_UNSET_P25']),
+        _, low, high, _, _, scale = ROWS['SEL_PERIOD_COEF_INV']  # linear, same group
+        self.assertAlmostEqual(abs(plus['SEL_PERIOD_COEF_INV'] - start['SEL_PERIOD_COEF_INV']),
                                args.perturb * scale * (high - low))
         # The step is also taken in log coordinates; winners stay physical.
         physical = tuning.get_physical_params(final)
         winners = {line.split()[1]: float(line.split()[2])
                    for line in path.read_text().splitlines() if line.startswith('#define')}
-        for name in LOG_NAMES:
+        for name in TUNED_LOG_NAMES:
             self.assertAlmostEqual(winners[name], physical[name])
             self.assertAlmostEqual(to_unit(name, winners[name]), final[ROW_INDEX[name]])
         sidecar = json.loads(path.with_suffix('.json').read_text())
@@ -185,15 +187,13 @@ class OptimizerTests(unittest.TestCase):
 
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()
-        for name in LOG_NAMES:
+        for name in TUNED_LOG_NAMES:
             _, low, high, _, _, scale = ROWS[name]
             grid = sweep.candidate_values(name, values, .03)
             self.assertEqual(len(grid), len(sweep.MULTIPLIERS))
             for value, multipliers in grid.items():
                 factor = (high / low) ** (multipliers[0] * .03 * scale)
                 self.assertAlmostEqual(value / values[name], factor)
-            # One width is a factor of about 1.14 (documented in param_metadata.py).
-            self.assertAlmostEqual((high / low) ** (.03 * scale), 1.136, places=3)
         grid = sweep.candidate_values(LINEAR_FLOAT, values, .03)
         _, low, high, _, _, scale = ROWS[LINEAR_FLOAT]
         for value, multipliers in grid.items():
@@ -212,12 +212,13 @@ ROW_INDEX = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
 
 
 class FrozenTests(unittest.TestCase):
-    def test_frozen_set_matches_issue_110_and_keeps_defaults(self):
-        self.assertEqual(FROZEN_PARAMS, {
+    def test_frozen_set_contains_issue_110_and_keeps_defaults(self):
+        # Inert parameters found by the sweeps are frozen on top of these.
+        self.assertLessEqual({
             'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
             'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CONSTR_LOCAL_MAX_ENTROPY_P25',
             'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'MAIN_CONTINUE_SLOPE_P1_64',
-            'SEL_CACHE_SORT_PERIOD_S8'})
+            'SEL_CACHE_SORT_PERIOD_S8'}, FROZEN_PARAMS)
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
             self.assertAlmostEqual(defaults[name], ROWS[name][3])
@@ -238,13 +239,13 @@ class FrozenTests(unittest.TestCase):
     def test_explicit_requests_fail(self):
         frozen = 'MAIN_CONTINUE_SLOPE_P1_64'
         with self.assertRaisesRegex(ValueError, frozen):
-            meta.require_tunable(['MAIN_CONTINUE_SLOPE_P00', frozen])
-        meta.require_tunable(['MAIN_CONTINUE_SLOPE_P00'])
+            meta.require_tunable(['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25', frozen])
+        meta.require_tunable(['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25'])
         values = sweep.default_values()
         with self.assertRaisesRegex(ValueError, 'Frozen'):
             sweep.candidate_values(frozen, values, .03)
         with self.assertRaisesRegex(ValueError, 'Frozen'):
-            sweep.coordinate_sweep(values, ['MAIN_CONTINUE_SLOPE_P00', frozen], [8, 9],
+            sweep.coordinate_sweep(values, ['PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25', frozen], [8, 9],
                                    lambda *_: {}, random.Random(1), .03, log=lambda *_: None)
         args = argparse.Namespace(size=8, tune_mode='strategy', batch_size=2, iterations=1,
                                   directions=1, perturb=.03, lr=.01, alpha=0, gamma=0)
