@@ -46,6 +46,14 @@ static void	line_terms(t_node_state *node, double terms[MAX_N_CONSTR_PAIRS])
 	}
 }
 
+/* The drop terms to add in the first pass: none when off or windowed. */
+static const t_drop_terms	*active_terms(const t_drop_terms *dt)
+{
+	if (dt->norm <= 0.0 || dt->direct)
+		return ((const t_drop_terms *)0);
+	return (dt);
+}
+
 /* Base score plus the line term and, when on, the entropy-drop term. */
 static void	score_entry(t_node_state *node, t_node_transition *entry,
 				const double *terms, const t_drop_terms *dt)
@@ -64,24 +72,25 @@ void	rescore_cache_entries(t_node_state *node, t_node_order *cache)
 	t_node_transition	entry;
 	double				terms[MAX_N_CONSTR_PAIRS];
 	t_drop_terms		dt;
-	t_drop_terms		*active;
+	double				best;
 	int					i;
 
 	line_terms(node, terms);
-	active = (t_drop_terms *)0;
-	if (init_drop_terms(node, &dt))
-		active = &dt;
+	if (!init_drop_terms(node, &dt))
+		dt.norm = 0.0;
+	best = -1e300;
 	i = -1;
 	while (++i < cache->items.count)
 	{
 		entry = cache->items.entries[i];
-		if (!is_cell_fixed(node, entry.cell_idx)
-			&& is_valid_value(node, entry.cell_idx, entry.cell_val))
-		{
-			score_entry(node, &entry, terms, active);
-			if (entry.score != cache->items.entries[i].score)
-				cache->state.order_dirty = 1;
-			cache->items.entries[i] = entry;
-		}
+		if (!drop_entry_valid(node, &entry))
+			continue ;
+		score_entry(node, &entry, terms, active_terms(&dt));
+		if (dt.direct || entry.score != cache->items.entries[i].score)
+			cache->state.order_dirty = 1;
+		best = fmax_score(best, entry.score);
+		cache->items.entries[i] = entry;
 	}
+	if (dt.direct && dt.norm > 0.0)
+		add_tie_terms(node, cache, &dt, best);
 }

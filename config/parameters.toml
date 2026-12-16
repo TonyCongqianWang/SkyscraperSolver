@@ -1652,6 +1652,66 @@ perturb = 0.05
 group = "math:9"
 
 [[parameter]]
+name = "SEL_DROP_TIE_WINDOW_LE7"
+member = "sel_drop_tie_window_le7"
+type = "double"
+default = 0.0
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:7"
+
+[[parameter]]
+name = "SEL_DROP_TIE_WINDOW_S8"
+member = "sel_drop_tie_window_s8"
+type = "double"
+default = 0.0
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:8"
+
+[[parameter]]
+name = "SEL_DROP_TIE_WINDOW_S9"
+member = "sel_drop_tie_window_s9"
+type = "double"
+default = 0.0
+min = 0.0
+max = 1.0
+perturb = 0.05
+group = "math:9"
+
+[[parameter]]
+name = "SEL_TIE_VALUE_WEIGHT_LE7"
+member = "sel_tie_value_weight_le7"
+type = "double"
+default = 0.0
+min = -1.0
+max = 1.0
+perturb = 0.05
+group = "math:7"
+
+[[parameter]]
+name = "SEL_TIE_VALUE_WEIGHT_S8"
+member = "sel_tie_value_weight_s8"
+type = "double"
+default = 0.0
+min = -1.0
+max = 1.0
+perturb = 0.05
+group = "math:8"
+
+[[parameter]]
+name = "SEL_TIE_VALUE_WEIGHT_S9"
+member = "sel_tie_value_weight_s9"
+type = "double"
+default = 0.0
+min = -1.0
+max = 1.0
+perturb = 0.05
+group = "math:9"
+
+[[parameter]]
 name = "LA_VALUE_TOTAL_WEIGHT"
 member = "la_value_total_weight"
 type = "double"

@@ -57,8 +57,17 @@ double	drop_term(t_node_state *node, const t_drop_terms *dt,
 	double	pos;
 	double	neg;
 
-	work_add(&node->solver->work, WORK_DOMAIN_SCAN, 1);
-	pos = pos_drop(node, dt, cell, value) / dt->norm;
-	neg = neg_drop(node, dt, cell, value) / dt->norm;
+	if (dt->direct)
+	{
+		work_add(&node->solver->work, WORK_DOMAIN_SCAN, 3 * node->size);
+		pos = direct_pos_drop(node, cell, value) / dt->norm;
+		neg = direct_neg_drop(node, cell, value) / dt->norm;
+	}
+	else
+	{
+		work_add(&node->solver->work, WORK_DOMAIN_SCAN, 1);
+		pos = pos_drop(node, dt, cell, value) / dt->norm;
+		neg = neg_drop(node, dt, cell, value) / dt->norm;
+	}
 	return (dt->w_pos * pos + dt->w_neg * neg + dt->w_prod * pos * neg);
 }

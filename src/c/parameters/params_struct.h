@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 164
+# define PARAM_COUNT 170
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -178,6 +178,12 @@ typedef struct s_solver_params
 	double	sel_drop_prod_weight_le7;
 	double	sel_drop_prod_weight_s8;
 	double	sel_drop_prod_weight_s9;
+	double	sel_drop_tie_window_le7;
+	double	sel_drop_tie_window_s8;
+	double	sel_drop_tie_window_s9;
+	double	sel_tie_value_weight_le7;
+	double	sel_tie_value_weight_s8;
+	double	sel_tie_value_weight_s9;
 	double	la_value_total_weight;
 	double	la_value_local_weight;
 	double	la_period_coef_scale_p00;

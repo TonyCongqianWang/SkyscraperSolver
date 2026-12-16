@@ -71,6 +71,8 @@ SKY_CORE_SRCS = \
 	src/c/core/node_selection_cache_refresh.c \
 	src/c/core/node_selection_cache_rescore.c \
 	src/c/core/node_selection_drop.c \
+	src/c/core/node_selection_drop_direct.c \
+	src/c/core/node_selection_drop_tie.c \
 	src/c/core/node_selection_drop_init.c \
 	src/c/core/node_selection_cache_sort.c \
 	src/c/core/node_selection_cache_update.c \

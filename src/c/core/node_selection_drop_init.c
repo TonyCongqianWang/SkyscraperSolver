@@ -82,10 +82,16 @@ int	init_drop_terms(t_node_state *node, t_drop_terms *dt)
 	dt->w_pos = get_sel_drop_pos_weight(p, node->size);
 	dt->w_neg = get_sel_drop_neg_weight(p, node->size);
 	dt->w_prod = get_sel_drop_prod_weight(p, node->size);
+	dt->w_value = get_sel_tie_value_weight(p, node->size);
+	dt->window = get_sel_drop_tie_window(p, node->size);
+	dt->direct = (dt->window > 0.0);
+	dt->has_drop = (dt->w_pos != 0.0 || dt->w_neg != 0.0 || dt->w_prod != 0.0);
 	dt->norm = (double)node->solver->run.max_entropy;
-	if ((dt->w_pos == 0.0 && dt->w_neg == 0.0 && dt->w_prod == 0.0)
+	if ((!dt->has_drop && (dt->w_value == 0.0 || !dt->direct))
 		|| dt->norm <= 0.0)
 		return (0);
+	if (dt->direct)
+		return (1);
 	init_lines(node, dt);
 	cell = -1;
 	while (++cell < node->size * node->size)
@@ -94,4 +100,18 @@ int	init_drop_terms(t_node_state *node, t_drop_terms *dt)
 	work_add(&node->solver->work, WORK_DOMAIN_SCAN,
 		node->size * node->size);
 	return (1);
+}
+
+double	fmax_score(double a, double b)
+{
+	if (b > a)
+		return (b);
+	return (a);
+}
+
+double	fmin_score(double a, double b)
+{
+	if (b < a)
+		return (b);
+	return (a);
 }
