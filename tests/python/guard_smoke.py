@@ -86,7 +86,9 @@ def main(directory):
             hard = solver.solve(ONE_CLUE, max_solutions=0, micro=True, work=True,
                                 main_node_limit=100000, workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
-            assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
+            probe_work = sum(hard.work[solver.work_names.index(name)]
+                             for name in ("assignment", "dp_candidate_check"))
+            assert dll.guard_at_stop() < probe_work
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
             dll.guard_mode(-1, storage.data)

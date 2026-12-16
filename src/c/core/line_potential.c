@@ -27,11 +27,18 @@ int	line_entropy(const t_node_state *node, int line)
 	return (entropy);
 }
 
+/* Entropy of a line with every digit possible in every cell. */
+int	line_max_entropy(const t_node_state *node)
+{
+	return (node->size * node->solver->run.constr_entropy_cum[node->size]);
+}
+
 /*
 ** Records that visibility propagation just ran on a line: its clock there
-** restarts at the current global entropy.
+** restarts at the current global and line entropy.
 */
 void	mark_line_run(t_node_state *node, int line)
 {
 	node->sched_marks.dp_total[line] = node->domain.remaining_entropy;
+	node->sched_marks.dp_line[line] = line_entropy(node, line);
 }

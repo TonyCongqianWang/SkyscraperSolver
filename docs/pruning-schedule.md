@@ -18,7 +18,7 @@ Each mechanism's parameters carry its prefix: `CP_` for the scheduled
 visibility propagation (constraint propagation, DP above), `LA_` for the
 lookahead and `CHECK_` for the propagation the validity check runs in the
 main search after a grid operation. All are five-knot depth schedules except
-`LA_VALUE_LOCAL_WEIGHT`.
+the two clock shares, `CP_CLOCK_LINE_SHARE` and `LA_CLOCK_VALUE_SHARE`.
 
 | Role | CP (DP) | LA | Check | Former name |
 | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ main search after a grid operation. All are five-knot depth schedules except
 | Line window, lower bound | `CP_LINE_MIN_ENTROPY_*` | | `CHECK_LINE_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*`, `PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_*` |
 | Line window, upper bound | `CP_LINE_MAX_ENTROPY_*` | | `CHECK_LINE_MAX_ENTROPY_*` | `CONSTR_LOCAL_MAX_ENTROPY_*`, `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*` |
 | Period | `CP_PERIOD_COEF_SCALE_*` | `LA_PERIOD_COEF_SCALE_*` | | `PERIOD_COEF_SCALE_*` |
-| Clock weight | | `LA_VALUE_LOCAL_WEIGHT` | | |
+| Clock share (local vs global) | `CP_CLOCK_LINE_SHARE` | `LA_CLOCK_VALUE_SHARE` | | `SCHED_LOCAL_WEIGHT`, `LA_VALUE_LOCAL_WEIGHT` |
 | Later rounds | | | `CHECK_CONT_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_*` |
 
 The former names were in use until December 2026. Winners files and run
@@ -59,10 +59,20 @@ removed in December 2026: setting it to 0 left every benchmark set within
 
 ## Visibility propagation: lines
 
-DP is due on a line once the global entropy has fallen by more than the
-period since DP last ran there. (A line-entropy term, `SCHED_LOCAL_WEIGHT`,
-was removed in December 2026: it sat at 0 and no value in its range moved
-the objective.) Candidate lines are open,
+A line whose entropy has not changed since DP last ran there is never due:
+line support would find the same supported permutations again. Otherwise
+the line's progress mixes the global and the line's own entropy drop,
+
+```
+progress = (1 − s) · Δglobal + s · (max / max_line) · Δline
+```
+
+with `s = CP_CLOCK_LINE_SHARE` in [0, 1] and `max_line` the empty line's
+entropy, so both terms are in global-entropy units; the line is due once
+the progress exceeds the period. (Until December 2026 the line term,
+`SCHED_LOCAL_WEIGHT`, was an unbounded weight added to an always-on global
+term; it sat at 0 and was confounded with the period scale, and nothing
+skipped unchanged lines.) Candidate lines are open,
 clued, and within the relative-entropy window: at least
 `CP_LINE_MIN_ENTROPY_*` and at most `CP_LINE_MAX_ENTROPY_*`.
 DP also needs a global entropy of at least `CP_MIN_ENTROPY_*`.
@@ -88,15 +98,16 @@ it or a validity check propagated it.
 ## Lookahead: values
 
 For each value `v`, the clock records the number of cells where `v` is still
-a candidate. The value's progress is
+a candidate and the global entropy. The value's progress is
 
 ```
-LA_VALUE_LOCAL_WEIGHT · (max / N³) · Δcandidates
+s · (max / N³) · Δcandidates + (1 − s) / N · Δglobal
 ```
 
-`max / N³` is the empty grid's mean entropy per candidate. (A global-entropy
-term, `LA_VALUE_TOTAL_WEIGHT`, was removed in December 2026: it sat at 0 and
-no value in its range changed any result.)
+with `s = LA_CLOCK_VALUE_SHARE` in [0, 1]. `max / N³` is the empty grid's
+mean entropy per candidate, and a global drop is shared among the N values.
+(Until December 2026 the two terms had unbounded weights,
+`LA_VALUE_LOCAL_WEIGHT` and `LA_VALUE_TOTAL_WEIGHT`.)
 
 A run probes, in node order, every valid assignment of a due value. The
 probe depths come from `g_probe_depths` (positive probes only). The clocks
@@ -116,5 +127,24 @@ already count as progress: with givens, values can be due at the root before
 DP has run. DP still takes the step wherever it is due, which at the root is
 every line its gates admit. Without givens nothing has pruned before DP, so
 the lookahead waits for it. `LA_MIN_ENTROPY_*` is a hard
-gate on the global entropy; its seed is 0, which leaves the decision to the
-period.
+gate on the global entropy, capped at 250000 (in entropy units, below a 9×9
+root with a few givens) so that the period, not the hard gate, decides at
+shallow depths.
+
+### Line probes
+
+Most positive depth-1 probes create no Latin single: every other candidate
+of the cell keeps at least two positions in each of the cell's lines, and
+every peer that loses the value keeps two candidates and two positions of
+the value in its crossing line. Such a probe can only fail the clue checks
+of the cell's column and row, so `line_probe` (`lookahead_line_probe.c`)
+runs those two checks on the parent's domains with the cell read as holding
+only its value and the peers read without it, instead of copying the node
+and assigning. The outcome, the marks and the probe counters are those of
+the full probe (checked on 18 000 puzzles across s7–s9 and the calibrated
+size-9 sets: identical main nodes, failed probes and solutions); only the
+probe node is no longer counted in `nodes visited`. The predicate is
+charged as `4 · N` candidate checks. On the hard size-9 sets this removes
+about 45 % of the visited nodes and 1 % of the predicted work; running the
+lookahead before DP instead of after changed the predicted total by under
+0.5 %, so the order stays DP first.

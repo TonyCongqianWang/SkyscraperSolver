@@ -54,11 +54,14 @@ static void test_frame_cursor_progress(void)
     assert(!frames[0].node_sols.exhausted);
     assert(frames[0].node_sols.solutions_registered == 0);
     first = frames[0].next;
-    assert(puzzle.run.nodes_visited == 1);
+    /* Positive probes on the empty grid are line probes: no probe node. */
+    assert(puzzle.run.lookahead_probes_count == 1);
+    assert(puzzle.run.nodes_visited == 0);
     assert(process_search_frame(&puzzle, &d, 0, frames) == SEARCH_CONTINUE);
     assert(frames[0].next.cell_idx != first.cell_idx
         || frames[0].next.cell_val != first.cell_val);
-    assert(puzzle.run.nodes_visited == 2);
+    assert(puzzle.run.lookahead_probes_count == 2);
+    assert(puzzle.run.nodes_visited == 0);
     assert(puzzle.run.main_nodes_visited == 0);
     assert(d == 0 && puzzle.run.node_stack_top == 0);
     assert(puzzle.run.cur_node == &puzzle.run.node_stack[0]);
@@ -87,10 +90,13 @@ static void test_complete_passes(void)
     cache->state.refresh_entropy[ORDER_COMPACT] = puzzle.run.cur_node->domain.remaining_entropy + 1000000;
     result = run_tree_search(&puzzle, &config, LOOKAHEAD_POS);
     assert(!result.exhausted && result.solutions_registered == 0);
-    assert(puzzle.run.nodes_visited == (t_node_count)cache->items.count);
+    /* Positive probes are line probes here; negative ones visit a node. */
+    assert(puzzle.run.lookahead_probes_count == (t_node_count)cache->items.count);
+    assert(puzzle.run.nodes_visited == 0);
     result = run_tree_search(&puzzle, &config, LOOKAHEAD_NEG);
     assert(!result.exhausted && result.solutions_registered == 0);
-    assert(puzzle.run.nodes_visited == (t_node_count)(2 * cache->items.count));
+    assert(puzzle.run.lookahead_probes_count == (t_node_count)(2 * cache->items.count));
+    assert(puzzle.run.nodes_visited == (t_node_count)cache->items.count);
     assert(puzzle.run.main_nodes_visited == 0 && puzzle.run.solutions_found == 0);
     assert(cache->state.refresh_entropy[ORDER_COMPACT] == before.domain.remaining_entropy + 1000000);
     assert(memcmp(&before.domain, &puzzle.run.cur_node->domain, sizeof(before.domain)) == 0);
@@ -98,7 +104,7 @@ static void test_complete_passes(void)
     ctx.values = 0;
     result = run_tree_search(&puzzle, &config, LOOKAHEAD_POS);
     assert(!result.exhausted && result.solutions_registered == 0);
-    assert(puzzle.run.nodes_visited == (t_node_count)(2 * cache->items.count));
+    assert(puzzle.run.lookahead_probes_count == (t_node_count)(2 * cache->items.count));
     leave_lookahead(puzzle.run.cur_node, &scope);
     assert(puzzle.run.cur_node->search_policy.mode == SEARCH_DFS);
     assert(puzzle.run.cur_node->lookahead_ctx == NULL);
