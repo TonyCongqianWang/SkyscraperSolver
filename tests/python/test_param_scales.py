@@ -48,8 +48,10 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
         self.assertEqual(param_scale(('NOT_A_PARAMETER', 0, 1, 0, float, 1)), LINEAR)
         for name in LOG_NAMES:
-            # Bounds stay physical and unchanged.
-            self.assertEqual(ROWS[name][1:3], (2.5, 12500))
+            # Bounds stay physical and unchanged (widened in December 2026
+            # after sweep winners reached them; P1_64 reached them twice).
+            high = 125000000 if name.endswith('_P1_64') else 1250000
+            self.assertEqual(ROWS[name][1:3], (0.025, high))
 
     def test_round_trips_for_every_parameter(self):
         for name, low, high, default, kind, _ in PARAM_METADATA:

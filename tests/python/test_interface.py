@@ -264,7 +264,7 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(other.get_parameters()[key], defaults[key])
         for name, value in (("PERIOD_COEF_SCALE_P00", float("nan")),
                             ("PRUNE_MIN_ENTROPY_CONSTR_P25", 10.1),
-                            ("PERIOD_COEF_SCALE_P25", 13_000),
+                            ("PERIOD_COEF_SCALE_P25", 2e9),
                             ("UNKNOWN", 0)):
             with self.assertRaises((ValueError, KeyError)):
                 s.set_parameters({"PERIOD_COEF_SCALE_P00": 7000, name: value})

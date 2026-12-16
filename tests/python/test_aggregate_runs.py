@@ -332,7 +332,8 @@ class PerturbScaleTests(unittest.TestCase):
         widths = agg.recorded_perturb_scales(metadata, names)
         self.assertTrue(all(widths[n] == 0.285 for n in period))
         self.assertEqual(widths[NAMES[0]], agg.PARAMETERS[NAMES[0]][5])
-        self.assertTrue(all(agg.PARAMETERS[n][5] == 0.5 for n in period))  # the current value
+        # The fallback is the old width, not the current one.
+        self.assertTrue(all(agg.PARAMETERS[n][5] != 0.285 for n in period))
         # A sidecar with no parameter_metadata at all falls back the same way.
         self.assertEqual(agg.recorded_perturb_scales({}, names), widths)
         # A recorded value wins.

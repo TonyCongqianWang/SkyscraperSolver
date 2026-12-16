@@ -288,6 +288,9 @@ static void check_pruning_before_branch(int depth)
     puzzle.run.constraint_pairs[0].fwd_val = 2;
     b += puzzle.run.squared_size - node->domain.num_unset;
     save_min_entropy(b, saved_min);
+    /* The global term drives the value clocks below, whatever its default. */
+    params(&puzzle)->la_value_total_weight = 1.0;
+    params(&puzzle)->la_value_local_weight = 0.0;
     saved[0] = tables(&puzzle)->period_coef_scale[b];
     saved[1] = tables(&puzzle)->period_coef_unset[b];
     saved[2] = tables(&puzzle)->la_period_coef_scale[b];
@@ -344,6 +347,8 @@ static void check_pruning_before_branch(int depth)
     tables(&puzzle)->la_period_coef_unset[b] = saved[3];
     tables(&puzzle)->constr_local_min_entropy[b] = saved[4];
     tables(&puzzle)->constr_local_max_entropy[b] = saved[5];
+    params(&puzzle)->la_value_total_weight = solver_params_default()->la_value_total_weight;
+    params(&puzzle)->la_value_local_weight = solver_params_default()->la_value_local_weight;
     free_solution_storage(&puzzle);
 }
 
