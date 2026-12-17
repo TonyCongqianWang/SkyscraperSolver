@@ -31,7 +31,7 @@ from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_
                               GROUPS, GROUP_SIZES, MAX_SOLUTIONS_CHOICES,
                               OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, VALIDATION_SUBSET_SEED,
                               get_references,
-                              group_losses, spsa_components)
+                              group_losses, spsa_components, SPSA_SHIFT_SCALE)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,  # noqa: E402
                                  DEFAULT_WORK_WATCHDOG, TuningEvaluator, _available_cpus,
                                  database_identity, database_path, effective_work_budget,
@@ -144,7 +144,8 @@ class PanelHead:
 # --- Loss evaluation (shared numerical policy in tuning_objective.py) ---
 
 def build_loss_evaluator(evaluator, panel, group, objective=DEFAULT_OBJECTIVE,
-                         max_solutions=DEFAULT_MAX_SOLUTIONS, active_names=None):
+                         max_solutions=DEFAULT_MAX_SOLUTIONS, active_names=None,
+                         shift_scale=SPSA_SHIFT_SCALE):
     """theta -> (time loss, nodes loss, info) on one fixed panel.
 
     Each size of the panel runs in its own runner call; the group loss weighs
@@ -159,7 +160,7 @@ def build_loss_evaluator(evaluator, panel, group, objective=DEFAULT_OBJECTIVE,
                    for size, batch in sorted(panel.items())}
         time_loss, nodes_loss, per_size = group_losses(
             group, max_solutions, {size: (r.seconds, r.nodes) for size, r in results.items()},
-            measure)
+            measure, shift_scale)
         for size, result in results.items():
             per_size[size].update(result.counts())
         info = {key: sum(r.counts()[key] for r in results.values())
@@ -274,11 +275,16 @@ def report_sensitivity_analysis(grad_time_sum, grad_nodes_sum, iterations, direc
                   f"{sensitivities[2]:>12} | {change_text:>14}")
 
 
-def objective_metadata(group, objective, max_solutions):
-    """Shifts, references and size weights of the training loss."""
+def objective_metadata(group, objective, max_solutions, shift_scale=SPSA_SHIFT_SCALE):
+    """Shifts, references and size weights of the training loss.
+
+    sgm_shifts are the unscaled table values; the loss uses them times
+    shift_scale.
+    """
     measure = OBJECTIVE_TIME_MEASURE[objective]
     sizes = GROUP_SIZES[group]
     return {
+        'shift_scale': shift_scale,
         'sgm_shifts': {size: dict(zip(('time', 'nodes'),
                                       get_sgm_shifts(size, max_solutions, measure)))
                        for size in sizes},
@@ -412,7 +418,8 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         RUN_METADATA['work_model_source'] = description['work_model_source']
         RUN_METADATA['build_info'] = description['build_info']
     if args.size in GROUPS:
-        RUN_METADATA.update(objective_metadata(args.size, objective, max_solutions))
+        RUN_METADATA.update(objective_metadata(args.size, objective, max_solutions,
+                                               getattr(args, 'shift_scale', SPSA_SHIFT_SCALE)))
     RUN_METADATA['evaluations'] = evaluations = []
     RUN_METADATA['timeouts_total'] = 0
     save_run_metadata(winners_filename, RUN_METADATA, 'Started')
@@ -441,7 +448,8 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
             panel = sample_training_panel(database, part, random)
             head.add(panel)
             loss_functions.append(build_loss_evaluator(
-                evaluator, panel, args.size, objective, max_solutions, active_names))
+                evaluator, panel, args.size, objective, max_solutions, active_names,
+                getattr(args, 'shift_scale', SPSA_SHIFT_SCALE)))
         perturbations = make_perturbation_directions(active_indices, len(theta), directions)
 
         grad_time = [0.0] * len(theta)
@@ -592,6 +600,10 @@ def parse_args(argv=None):
                         default=DEFAULT_MAX_SOLUTIONS,
                         help="Solutions to search for per puzzle: 2 finds one and proves uniqueness "
                              "(default), 1 stops at the first, 0 enumerates all")
+    parser.add_argument("--shift-scale", type=float, default=SPSA_SHIFT_SCALE,
+                        help="Multiplier of the SGM shifts in the training loss; larger values "
+                             "weigh outliers like an arithmetic mean (default: "
+                             f"{SPSA_SHIFT_SCALE:g}; see docs/spsa-workflow.md)")
     parser.add_argument("--enumeration-only", action="store_const", const=0, dest="max_solutions",
                         help="Deprecated alias of --max-solutions 0")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
@@ -660,6 +672,8 @@ def parse_args(argv=None):
                      f'({budget:g}s per puzzle)')
     if args.main_node_limit is not None and args.main_node_limit < 0:
         parser.error('main node limit must be non-negative')
+    if not args.shift_scale > 0:
+        parser.error('--shift-scale must be positive')
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
     batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]

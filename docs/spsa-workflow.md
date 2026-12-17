@@ -76,7 +76,7 @@ databases) contributes all of them and the rest is spread over the other
 sizes by weight; a size outside 5 to 9, or a request above the split's
 puzzles, is an error.
 The sweep draws one fixed panel per group at the start of the pass
-(`--s7-panel 16384`, `--s8-panel 8192`, `--s9-panel 4096`) and records the
+(`--s7-panel 16384`, `--s8-panel 8192`, `--s9-panel 16384`) and records the
 references (square id, mask index) of every panel in its sidecar. The draw
 uses NumPy generators seeded from the run's `random.Random(--seed)`, so the
 same seed and database give the same puzzles. Symmetry augmentation is gone:
@@ -146,6 +146,42 @@ weigh more in the loss than the many easy solves. Each size has its own
 shift, so no size of le7 dominates the group loss through its scale. Predicted work and nodes
 do not depend on the machine; elapsed times come from a shared machine and
 are only indicative. Measure again whenever the work model is recalibrated.
+
+### Shift scale
+
+The training loss multiplies these shifts by a shift scale (`--shift-scale`;
+`tuning_objective.SWEEP_SHIFT_SCALE` = 30 for the sweep,
+`SPSA_SHIFT_SCALE` = 1 for SPSA). The reported SGMs, the references and the
+comparisons keep the measured shifts. Once the shift is well above typical
+solve times, `log(x + shift)` ≈ `log(shift) + x / shift`, so a larger scale
+moves the loss from a geometric towards an arithmetic mean and lets rare
+blowups count.
+
+At scale 1 the sweep and SPSA traded those blowups for small typical gains.
+Some CP timings tip about 2 in 15,000 size 9 puzzles, which take 39–51 nodes
+under the defaults (the 66th and 83rd percentiles of work), into a search of
+1.5–1.9 s and about 150,000 nodes. One such puzzle weighs less than a 0.05%
+gain on the other 15,000. Scored on per-puzzle predicted work of the 15,000
+puzzle size 9 train sample (`tail_check.py --split train --count 15000
+--dump`, seed 2026), changed against the defaults of 1fe1397, the loss ranks
+known seeds as follows (×10⁻⁴; the total is the change in total work):
+
+| Seed | Blown-up puzzles | Scale 1 | Scale 10 | Scale 30 | Scale 100 | Total |
+|---|---|---|---|---|---|---|
+| Wave S2 s9 strategy seed 1170 | 2 (1.5 s, 1.9 s) | −26 | +2.5 | +3.4 | +2.5 | +27% |
+| `CP_PERIOD_COEF_SCALE_P25` ×24 | 1 (1.5 s) | −28 | −0.5 | +1.3 | +1.2 | +13% |
+| `CP_MIN_ENTROPY_P25` 250000 with the ×24 period | 0 (max 0.08 s) | −18 | −3.1 | −1.0 | −0.3 | −1.0% |
+| Wave S2 s9 strategy seed 1168 | 0 | −12 | −1.3 | −0.4 | −0.1 | −0.5% |
+
+Scale 30 is the smallest of these that rejects every seed with a blowup and
+keeps the clean ones. A typical gain then moves the loss about 30 times less
+than at scale 1. The sweep scores predicted work, which is deterministic, so
+it still ranks small gains, but a 1% gain is now worth about one 0.3 s
+outlier. A loss this close to the mean only sees outliers in its panel.
+The size 9 panel is therefore 16,384 puzzles, which holds about two such
+puzzles. SPSA keeps scale 1 by default: it splits its batch over the
+perturbation directions (32 size 9 puzzles each), too few for a mean-like
+loss.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
@@ -540,7 +576,7 @@ constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
 
 The fixed training panels hold `--s7-panel` (16,384) le7, `--s8-panel` (8,192)
-size-8 and `--s9-panel` (4,096) size-9 puzzles from the databases' `train`
+size-8 and `--s9-panel` (16,384) size-9 puzzles from the databases' `train`
 splits, drawn once per pass from the seed; the le7 panel is split 1:2:4 over
 sizes 5, 6 and 7. A math sweep loads only its own group. The sidecar records
 each panel's references (square id, mask index) and their hash.

@@ -150,6 +150,33 @@ class ObjectiveTableTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_sgm_shifts(9, 2, "wall")
 
+    def test_shift_scale_multiplies_the_loss_shifts_only(self):
+        """The scale moves the training loss towards an arithmetic mean; the
+        reported SGMs keep the measured p75 shifts."""
+        seconds = [0.001] * 99 + [1.5]
+        nodes = [100] * 99 + [150000]
+        shift, node_shift = get_sgm_shifts(9, 2, "work")
+        ref, node_ref = REFERENCES[(9, 2)]["work"], REFERENCES[(9, 2)]["nodes"]
+        plain = size_losses(9, 2, seconds, nodes, "work")
+        scaled = size_losses(9, 2, seconds, nodes, "work", 10.0)
+        self.assertAlmostEqual(scaled[0], mean_log_shifted(seconds, 10 * shift, ref))
+        self.assertAlmostEqual(scaled[1], mean_log_shifted(nodes, 10 * node_shift, node_ref))
+        self.assertEqual(scaled[2:], plain[2:])
+        # A 10% gain on 999 puzzles that blows the 1000th up to 1.5 s wins at
+        # the p75 shift but loses at the sweep's scale.
+        faster = [0.0009] * 999 + [1.5]
+        clean = [0.001] * 1000
+        for scale, worse in ((1.0, False), (sweep_tune.SWEEP_SHIFT_SCALE, True)):
+            def loss(values):
+                return size_losses(9, 2, values, [100] * len(values), "work", scale)[0]
+            self.assertEqual(loss(faster) > loss(clean), worse)
+        self.assertEqual(group_losses(9, 2, {9: (seconds, nodes)}, "work", 10.0)[0], scaled[0])
+        with self.assertRaises(ValueError):
+            size_losses(9, 2, seconds, nodes, "work", 0.0)
+        self.assertEqual(spsa_tune.parse_args(["--size", "9"]).shift_scale, 1.0)
+        self.assertEqual(spsa_tune.parse_args(["--size", "9", "--shift-scale", "10"]).shift_scale, 10.0)
+        self.assertEqual(spsa_tune.objective_metadata(9, WORK, 2, 10.0)["shift_scale"], 10.0)
+
     def test_cpu_is_read_as_the_elapsed_measure(self):
         """'cpu', the name stored by earlier runs, still reads the elapsed tables."""
         for size in range(5, 10):
@@ -247,7 +274,8 @@ class ObjectiveTableTests(unittest.TestCase):
         panel = {8: SimpleNamespace(size=8, seconds=[.004, .009], nodes=[500, 900])}
         theta = spsa_tune.project_constraints(spsa_tune.get_default_theta())
         spsa_loss = spsa_tune.build_loss_evaluator(Fake(), panel, 8, WORK, 2)(theta)
-        sweep_loss = sweep_tune.PanelObjective({8: panel}, Fake(), WORK, 2, names=[])(
+        sweep_loss = sweep_tune.PanelObjective({8: panel}, Fake(), WORK, 2, names=[],
+                                               shift_scale=1.0)(
             sweep_tune.default_values(), [8])[8]
         expected = size_losses(8, 2, [.004, .009], [500, 900], "work")[0]
         self.assertAlmostEqual(spsa_loss[0], expected)

@@ -7,9 +7,17 @@ CLI-era mixing of -s 1 and -s 0 panels is gone.
 
 For each puzzle size the loss is the mean of log((x + shift) / (reference +
 shift)) over the panel, for the time measure x (predicted work seconds or
-elapsed native seconds) and for search nodes. Shifts come from spsa_metrics;
-references centre the loss at the defaults and do not change its gradient.
-A size group's loss is the SIZE_WEIGHTS-weighted sum of its sizes' losses.
+elapsed native seconds) and for search nodes. Shifts come from spsa_metrics,
+multiplied by the run's shift scale; references centre the loss at the
+defaults and do not change its gradient. A size group's loss is the
+SIZE_WEIGHTS-weighted sum of its sizes' losses.
+
+The shift scale moves the loss from a geometric towards an arithmetic mean:
+once the shift is well above typical values, log(x + shift) is about
+log(shift) + x / shift. At the p75 shifts (scale 1) one size 9 puzzle blown
+up to 1.5 s among 15,000 weighs less than a 0.05 % gain on all of them, so a
+tuner trades rare blowups for small typical gains; at scale 30 it does not
+(docs/spsa-workflow.md, "Shift scale"). The reported SGMs keep the p75 shift.
 """
 import math
 
@@ -70,6 +78,13 @@ for _size in (5, 6, 7, 8, 9):
         REFERENCES[(_size, _max_solutions)] = {
             "work": _seconds, "elapsed": _seconds, "nodes": _nodes}
 
+# Multiplier of the spsa_metrics shifts in the training loss. The sweep
+# defaults to SWEEP_SHIFT_SCALE; SPSA keeps 1 by default, because its batch
+# is split over the perturbation directions (32 size 9 puzzles each by
+# default), too few for a mean-like loss.
+SWEEP_SHIFT_SCALE = 30.0
+SPSA_SHIFT_SCALE = 1.0
+
 # nodes-time sweeps score fraction * time + (1 - fraction) * nodes.
 SWEEP_TIME_WEIGHTS = {7: 0.7, 8: 0.64, 9: 0.66}
 
@@ -79,13 +94,17 @@ def get_references(size, max_solutions=DEFAULT_MAX_SOLUTIONS, measure="elapsed")
     return entry[time_measure(measure)], entry["nodes"]
 
 
-def size_losses(size, max_solutions, seconds, nodes, measure="elapsed"):
-    """Centred mean-log losses (time, nodes) of one size and their SGMs."""
+def size_losses(size, max_solutions, seconds, nodes, measure="elapsed",
+                shift_scale=1.0):
+    """Centred mean-log losses (time, nodes) of one size, with the shifts
+    multiplied by shift_scale, and their SGMs at the unscaled shifts."""
+    if not shift_scale > 0:
+        raise ValueError("shift_scale must be positive")
     time_shift, node_shift = get_sgm_shifts(size, max_solutions, measure)
     time_ref, node_ref = get_references(size, max_solutions, measure)
     return (
-        mean_log_shifted(seconds, time_shift, time_ref),
-        mean_log_shifted(nodes, node_shift, node_ref),
+        mean_log_shifted(seconds, time_shift * shift_scale, time_ref),
+        mean_log_shifted(nodes, node_shift * shift_scale, node_ref),
         shifted_geo_mean(seconds, time_shift),
         shifted_geo_mean(nodes, node_shift),
     )
@@ -100,7 +119,7 @@ def group_weights(group, sizes):
     return {size: weight / total for size, weight in weights.items()}
 
 
-def group_losses(group, max_solutions, by_size, measure="elapsed"):
+def group_losses(group, max_solutions, by_size, measure="elapsed", shift_scale=1.0):
     """Aggregate {size: (seconds, nodes)} into weighted (time, nodes) losses.
 
     Returns (time_loss, nodes_loss, per_size) where per_size maps each size to
@@ -110,7 +129,8 @@ def group_losses(group, max_solutions, by_size, measure="elapsed"):
     time_loss = nodes_loss = 0.0
     per_size = {}
     for size, (seconds, nodes) in sorted(by_size.items()):
-        t, n, sgm_t, sgm_n = size_losses(size, max_solutions, seconds, nodes, measure)
+        t, n, sgm_t, sgm_n = size_losses(size, max_solutions, seconds, nodes, measure,
+                                         shift_scale)
         time_loss += weights[size] * t
         nodes_loss += weights[size] * n
         per_size[size] = dict(weight=weights[size], time_loss=t, nodes_loss=n,
