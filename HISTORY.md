@@ -1,5 +1,14 @@
 # Version History
 
+### Unreleased
+
+- Work calibration samples 6000 size 9 puzzles and doubles the count for every
+  smaller size, so `calibrate_work --sizes 7 8 9` now draws 24,000, 12,000 and
+  6000 puzzles instead of 6000 each. The default `--sizes` is now `5 6 7 8 9`
+  (96,000 and 48,000 puzzles of sizes 5 and 6). `--puzzles-per-size N` still
+  sets one count for every size, and `--puzzles-sizeN` sets one size's count.
+  Calibration journals from before this change cannot be resumed.
+
 ### v1.0.0
 
 The v1.0.0 milestone follows v0.9.1 and uses the `vMAJOR.MINOR.PATCH` naming

@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import random
 import sys
@@ -312,13 +313,82 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):
             comparison.load_winners(bad)
 
+    def test_winners_file_accepts_assignments_and_rejects_empty_files(self):
+        path = self.directory / 'assign.txt'
+        path.write_text('# selected\nWEIGHT_TOTAL_SCALE_S8 = 1234.5\n')
+        self.assertEqual(comparison.load_winners(path), {'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+        empty = self.directory / 'empty.txt'
+        empty.write_text('# nothing selected\n')
+        with self.assertRaisesRegex(ValueError, 'no parameters'):
+            comparison.load_winners(empty)
+
+    def test_winners_file_strips_trailing_comments(self):
+        """A trailing comment no longer drops a NAME = VALUE line."""
+        path = self.directory / 'commented.txt'
+        path.write_text('SEL_PERIOD_SCALE_LE7 = 16  # sweep winner\n'
+                        'WEIGHT_TOTAL_SCALE_S9 = 1500\n'
+                        '#define WEIGHT_TOTAL_SCALE_S8 1234.5 # spsa\n')
+        self.assertEqual(comparison.load_winners(path), {
+            'SEL_PERIOD_SCALE_LE7': 16, 'WEIGHT_TOTAL_SCALE_S9': 1500,
+            'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+
+    def test_winners_file_reads_the_tuners_own_files(self):
+        from skyscraper_tools.tuning.winners_file import parse_winners_text
+        text = ('SPSA WINNING PARAMETERS FOR SIZE 8 (Final SWA; mode=math)\n'
+                '==============================================\n'
+                '#define WEIGHT_TOTAL_SCALE_S8 1234.5\n\n'
+                'SWEEP WINNING PARAMETERS (math8; Final)\n'
+                '# a comment\n'
+                '  #define WEIGHT_TOTAL_SCALE_S9   1500  \n'
+                'JAMES-STEIN AGGREGATED WINNERS\n'
+                '#define WEIGHT_TOTAL_SCALE_LE7 3000\n'
+                'SPSA WINNING GENERALIZED HYPERPARAMETERS (SWA)\n'
+                '#define SEL_PERIOD_SCALE_S8 0.5\n')
+        self.assertEqual(parse_winners_text(text), {'WEIGHT_TOTAL_SCALE_S8': '1234.5',
+                                                    'WEIGHT_TOTAL_SCALE_S9': '1500',
+                                                    'WEIGHT_TOTAL_SCALE_LE7': '3000',
+                                                    'SEL_PERIOD_SCALE_S8': '0.5'})
+
+    def test_winners_file_rejects_other_lines_and_duplicates(self):
+        from skyscraper_tools.tuning.winners_file import parse_winners_text
+        for text, message in (
+                ('WEIGHT_TOTAL_SCALE_S8 1234.5\n', r'w\.txt:1: expected'),
+                ('#define WEIGHT_TOTAL_SCALE_S8\n', 'expected "#define NAME VALUE"'),
+                ('#define WEIGHT_TOTAL_SCALE_S8 1 2\n', 'expected "#define NAME VALUE"'),
+                ('WEIGHT_TOTAL_SCALE_S8 = 1 2\n', 'expected "NAME = VALUE"'),
+                ('WEIGHT_TOTAL_SCALE_S8 =\n', 'expected "NAME = VALUE"'),
+                ('WEIGHT_TOTAL_SCALE_S8 = fast\n', 'not a number'),
+                ('1BAD = 3\n', 'invalid parameter name'),
+                ('WEIGHT_TOTAL_SCALE_S8 = 1\n#define WEIGHT_TOTAL_SCALE_S8 2\n',
+                 r'w\.txt:2: WEIGHT_TOTAL_SCALE_S8 is set twice \(first on line 1\)')):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, message):
+                parse_winners_text(text, 'w.txt')
+        bad = self.directory / 'bad_line.txt'
+        bad.write_text('WEIGHT_TOTAL_SCALE_S8 = 1\nselected by hand\n')
+        with self.assertRaisesRegex(ValueError, 'bad_line.txt:2'):
+            comparison.load_winners(bad)
+
+    def test_apply_winners_uses_the_same_parser(self):
+        import skyscraper_tools.tuning.apply_winners as apply_winners
+        path = self.directory / 'apply.txt'
+        path.write_text('SEL_PERIOD_SCALE_LE7 = 16  # sweep winner\n'
+                        '#define WEIGHT_TOTAL_SCALE_S9 1500\n')
+        self.assertEqual(apply_winners.parse_winners(str(path)),
+                         {'SEL_PERIOD_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        path.write_text('SEL_PERIOD_SCALE_LE7 = 16\nSEL_PERIOD_SCALE_LE7 = 17\n')
+        with patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit) as exit_:
+            apply_winners.parse_winners(str(path))
+        self.assertEqual(exit_.exception.code, 1)
+        self.assertIn('set twice', stderr.getvalue())
+
     def test_comparison_cli_needs_a_database_or_size(self):
         with redirect_stdout(io.StringIO()), patch('sys.stderr', io.StringIO()), \
                 self.assertRaises(SystemExit):
             comparison.parse_args([])
         args = comparison.parse_args(['--size', '6', '--data-dir', str(self.directory)])
         self.assertEqual(args.database, self.directory / 'le7.sqlite')
-        self.assertEqual((args.split, args.max_solutions, args.seed), ('val', 2, 0))
+        self.assertEqual((args.split, args.max_solutions, args.seed, args.count),
+                         ('val', 2, 271828, 10000))
         args = comparison.parse_args(['--database', 'x.sqlite', '--split', 'benchmark',
                                       '--max-solutions', '0'])
         self.assertEqual((args.database, args.size, args.split, args.max_solutions),
@@ -338,15 +408,70 @@ class WorkflowTests(unittest.TestCase):
                  for i in range(2) for ext in ('txt', 'json')]
         destination = str(self.directory / 'run_{index}.txt')
         with patch.object(module, 'get_latest_version_number', return_value=10), \
-             patch.object(module, 'list_version_output_files', return_value=files), \
+             patch.object(module, 'list_version_output_files', return_value=files) as listed, \
              patch.object(module, 'download_file') as downloaded, \
              patch.object(sys, 'argv', ['fetch', '--versions', '10', '--dest', destination]), \
+             patch.dict('os.environ', {'KAGGLE_KERNEL': 'owner/test-kernel'}), \
              redirect_stdout(io.StringIO()):
             module.main()
         paths = [call.args[1] for call in downloaded.call_args_list]
         self.assertEqual(len(paths), 4)
         self.assertEqual(len(set(paths)), 4)
         self.assertEqual(sum(path.endswith('.json') for path in paths), 2)
+        # The kernel came from KAGGLE_KERNEL.
+        self.assertEqual(listed.call_args.args[:2], ('owner', 'test-kernel'))
+
+    def test_fetch_needs_an_owner_and_slug_kernel(self):
+        api = Mock()
+        kaggle = types.ModuleType('kaggle')
+        kaggle.api = api
+        requests = types.ModuleType('requests')
+        requests.RequestException = type('RequestException', (Exception,), {})
+        spec = importlib.util.spec_from_file_location('fetch_test', TUNING / 'fetch_kaggle_runs.py')
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {'kaggle': kaggle, 'requests': requests}):
+            spec.loader.exec_module(module)
+        self.assertEqual(module.parse_kernel_arg('owner/slug'), ('owner', 'slug'))
+        for bad in ('slug', 'owner/', '/slug', 'a/b/c', None):
+            with self.subTest(kernel=bad), self.assertRaises(ValueError):
+                module.parse_kernel_arg(bad)
+        environment = {k: v for k, v in os.environ.items() if k != 'KAGGLE_KERNEL'}
+        for argv, message in ((['fetch', '--versions', '10'], 'KAGGLE_KERNEL'),
+                              (['fetch', '--kernel', 'slug', '--versions', '10'], 'OWNER/SLUG')):
+            stderr = io.StringIO()
+            with self.subTest(argv=argv), patch.object(sys, 'argv', argv), \
+                 patch.dict('os.environ', environment, clear=True), \
+                 patch('sys.stderr', stderr), self.assertRaises(SystemExit):
+                module.main()
+            self.assertIn(message, stderr.getvalue())
+        # Nothing reached Kaggle without a kernel.
+        api.authenticate.assert_not_called()
+
+    def test_kaggle_notebook_runs_commands_through_a_shell(self):
+        # The README's Kaggle shim prefixes commands with PYTHONPATH=...; a
+        # bare `timeout N VAR=... prog` would exit 127.
+        spec = importlib.util.spec_from_file_location(
+            'make_notebook_test', ROOT / 'scripts' / 'kaggle' / 'make_notebook.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        commands = ['GREETING=hi sh -c \'echo "$GREETING there"\'',
+                    'echo one && echo two', 'exit 3']
+        module.main(['--kernel', 'owner/test-kernel', str(self.directory), 'abc123',
+                     'label', *commands])
+        notebook = json.loads((self.directory / 'test-kernel.ipynb').read_text())
+        setup, _, run = (''.join(cell['source']) for cell in notebook['cells'])
+        # The setup cell without its clone and chdir (sh and imports only).
+        namespace = {}
+        exec('\n'.join(line for line in setup.splitlines()
+                       if not line.startswith(('sh(', 'os.chdir('))), namespace)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            exec(run, namespace)
+        lines = [line.split('] ', 1)[-1] for line in output.getvalue().splitlines()]
+        self.assertIn('hi there', lines)
+        self.assertLess(lines.index('one'), lines.index('two'))
+        self.assertEqual(sum(line.startswith('=== OK') for line in lines), 2)
+        self.assertIn('FAILED 3 exit 3', lines)
 
 
 if __name__ == '__main__':

@@ -63,12 +63,20 @@ OS has one; otherwise the CPU count).
 
 ## Training data
 
-Each SPSA iteration draws `--batch-size` puzzles (default 128 for le7 and s8,
-256 for s9) from the database's `train` split with `PuzzleDatabase.sample`.
-For le7 the batch is split over sizes 5, 6 and 7 in the database's 1:5:20
-ratio (largest remainder), and each size runs in its own `runner.run` call.
+Each SPSA iteration draws `--batch-size` puzzles (default 1,024 for le7, 512
+for s8, 256 for s9) from the database's `train` split with
+`PuzzleDatabase.sample`. The data are the committed masked databases
+`puzzle_bank/tuning_data/{le7,s8,s9}.sqlite` (format 3, 100 masks per Latin
+square; s8 and s9 hold 10 million train puzzles each). For le7 the batch is
+split over sizes 5, 6 and 7 in the 1:2:4 ratio of their loss weights
+(`tuning_objective.SIZE_WEIGHTS`, largest remainder; the database holds them
+1:5:20), and each size runs in its own `runner.run` call. A size whose split
+holds fewer puzzles than its share (never the case on the committed
+databases) contributes all of them and the rest is spread over the other
+sizes by weight; a size outside 5 to 9, or a request above the split's
+puzzles, is an error.
 The sweep draws one fixed panel per group at the start of the pass
-(`--s7-panel 2048`, `--s8-panel 1024`, `--s9-panel 2048`) and records the
+(`--s7-panel 16384`, `--s8-panel 8192`, `--s9-panel 4096`) and records the
 references (square id, mask index) of every panel in its sidecar. The draw
 uses NumPy generators seeded from the run's `random.Random(--seed)`, so the
 same seed and database give the same puzzles. Symmetry augmentation is gone:
@@ -102,10 +110,10 @@ measure and for search nodes. The work objective optimizes the time loss
 alone. Nodes-time keeps SPSA's separate time and node gradients
 (normalization, clipping and momentum); the sweep blends
 `w × time + (1 − w) × nodes` with `w` = 0.70 (le7), 0.64 (s8) and 0.66 (s9).
-The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/26, 5/26 and
-20/26, the database ratio, so it equals the mean per-puzzle loss of a
-proportionally drawn panel. Final SPSA winners use SWA over at most the last
-10 iterations.
+The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
+4/7 (`tuning_objective.SIZE_WEIGHTS`), the ratio in which its panels are
+drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA
+winners use SWA over at most the last 10 iterations.
 
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
 parsing, the initial propagation) depends on the tuned parameters too, and
@@ -121,26 +129,39 @@ before this was corrected), and the shift and reference tables call it
 
 Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
 and `tuning_objective.py`. For `max_solutions=2` they come from one
-measurement of the defaults on train-split samples of the format 3
-databases (le7 about 26,000 puzzles in the 1:5:20 ratio, 20,000 size 8,
-15,000 size 9; sampling seed 1, two workers, `nice`, a 20 s CPU watchdog and
-no budget; about one minute in all). Each puzzle ran once on `work_tunable`
-for predicted work and once on `native_tunable` for elapsed native time
-(`setup_ns + solve_ns`) and nodes. The shift is the median and the reference
-the shifted geometric mean (SGM) at that shift, both rounded to two
-significant figures, so each loss starts near zero. Elapsed times come from a
-shared machine and are only indicative.
+measurement of the defaults on train-split samples of the masked format 3
+databases (10,000 puzzles each of sizes 5 and 6, 20,000 each of sizes 7
+and 8, 15,000 of size 9, the script's default counts; sampling seed 1 +
+size, four workers, `nice`, a 20 s CPU watchdog and a 10 s budget that no
+solve reached; about 30 seconds in all on a four-core Intel Xeon @ 2.10GHz
+virtual machine) by
+`python -m skyscraper_tools.tuning.measure_objective_shifts --max-workers 4`.
+Each puzzle ran once on `work_tunable` for predicted work and once on
+`native_tunable` for elapsed native time (`setup_ns + solve_ns`) and nodes.
+The shift is the 75th percentile (p75) of the size and the reference the
+shifted geometric mean (SGM) at that shift, both rounded to two significant
+figures, so each loss starts near zero. A shift at p75 rather than the
+median flattens the log below the harder quarter of the puzzles, so they
+weigh more in the loss than the many easy solves. Each size has its own
+shift, so no size of le7 dominates the group loss through its scale. Predicted work and nodes
+do not depend on the machine; elapsed times come from a shared machine and
+are only indicative. Measure again whenever the work model is recalibrated.
 
-| Size | Work median / SGM / max (s) | Elapsed median / SGM / max (s) | Nodes median / SGM / max |
+| Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.00154 / 0.00152 / 0.0017 | 0.000035 / 0.000038 / 0.00095 | 59 / 58 / 430 |
-| 6 | 0.00228 / 0.00229 / 0.0036 | 0.000136 / 0.000149 / 0.0012 | 201 / 217 / 2,895 |
-| 7 | 0.00311 / 0.00308 / 0.0052 | 0.000260 / 0.000269 / 0.0067 | 215 / 189 / 5,299 |
-| 8 | 0.00537 / 0.00499 / 0.0102 | 0.000745 / 0.000734 / 0.019 | 655 / 441 / 15,620 |
-| 9 | 0.00840 / 0.00805 / 0.32 | 0.00162 / 0.00163 / 0.25 | 1,078 / 879 / 15,980 |
+| 5 | 0.00157 / 0.00152 / 0.00179 | 3.47e-05 / 3.01e-05 / 0.00591 | 72 / 54.5 / 297 |
+| 6 | 0.00236 / 0.00227 / 0.00288 | 9.14e-05 / 7.7e-05 / 0.00584 | 171 / 138 / 616 |
+| 7 | 0.00362 / 0.00296 / 0.00465 | 0.000246 / 0.000164 / 0.00628 | 245 / 146 / 1,143 |
+| 8 | 0.00581 / 0.0049 / 0.00897 | 0.000678 / 0.000494 / 0.00656 | 654 / 369 / 1,700 |
+| 9 | 0.00921 / 0.00794 / 0.074 | 0.00147 / 0.00112 / 0.0307 | 1,093 / 692 / 4,115 |
 
-Predicted work includes the model's 0.5 ms intercept, so it is several times
-the measured elapsed time on these short solves; only ratios matter for the loss.
+Measured on the pruning-schedule solver with the defaults of
+`config/parameters.toml` and the committed work model, the mean of four
+Kaggle calibrations (`docs/work-calibration.md`). Predicted work includes
+that model's 0.5 ms intercept, so it is about 50x the local elapsed SGM at
+size 5 and 7x at size 9 (see [Known limitations](#known-limitations)); only ratios matter for
+the loss. Local elapsed times drift between runs on a shared machine, so the
+elapsed column is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
@@ -187,9 +208,10 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 Budgets are checked only at the existing main-node checkpoints, so a row can
-overshoot its budget until the next one. The defaults are 5 to 10 times the
-slowest measured le7 and s8 default solve (predicted work, or elapsed time for
-the CPU budget) and 3.1 (work) or 4.0 (elapsed) times the slowest s9 one, so
+overshoot its budget until the next one. Against the slowest default solve
+of the [Objective](#objective) measurement, the work budgets are about 11x
+(le7), 11x (s8) and 13.5x (s9) its predicted work, and the CPU budgets about
+8x, 15x and 33x its elapsed time (elapsed maxima drift between runs), so
 no default solve of the measurement timed out; they bound the cost of a bad
 candidate without biting on normal ones.
 
@@ -240,7 +262,7 @@ absolute change and includes only tuned parameters.
 
 ## Directions and sensitivity
 
-The tuner defaults to four perturbation pairs per iteration; `--directions N`
+The tuner defaults to eight perturbation pairs per iteration; `--directions N`
 controls this, and `--directions 1` retains the original single-pair sampling
 and optimizer behavior. Each direction uses a portion of the configured batch,
 with the same instances evaluated at its plus/minus perturbations. For a
@@ -262,13 +284,14 @@ per-parameter absolute sensitivity.
 Unless `--no-compare` is given, SPSA and the sweep compare the tuned
 parameters with the library defaults on one `native_tunable` runner
 (`timing=True`, workers pinned to reduce noise, time = `setup_ns + solve_ns`,
-elapsed native time) on:
-
-- the first 10% of the training puzzles the run drew (capped at
-  `--comparison-count`), per size, and
-- a `val`-split subset of `--comparison-count` puzzles (default 2,000, spread
-  over the group's sizes) drawn with `--comparison-seed` (default 0), so every
-  run of a group compares on the same subset.
+elapsed native time) on a `val`-split subset of `--comparison-count`
+puzzles (default 10,000, spread 1:2:4 over the sizes of le7) drawn with
+`--comparison-seed` (default 271828, `tuning_objective.VALIDATION_SUBSET_SEED`),
+so every run of a group compares on the same subset. A training `--seed`
+equal to the comparison seed is rejected, and drawn seeds never take it.
+`--compare-train` adds the first 10% of the training puzzles the run drew
+(capped at `--comparison-count`), per size; the train split is too large for
+that to say much, so it is off by default.
 
 The comparison runs balanced rounds, baseline/optimized and then
 optimized/baseline (`--comparison-repeats`, a positive even number, default
@@ -288,14 +311,19 @@ file:
 
 ```bash
 python3 -m skyscraper_tools.benchmarking.compare_performance --database puzzle_bank/tuning_data/s8.sqlite \
-  --split val --count 2000 --winners scratch/spsa_winners_s8_0.txt \
+  --split val --winners scratch/spsa_winners_s8_0.txt \
   --max-workers 4 --repeats 4 --warmup 1 --timeout 10 --log scratch/comparison.log
 ```
 
 Flags: `--database`, `--data-dir`, `-s/--size {5..9}`, `--split
-{train,val,benchmark}` (default `val`), `--count` (2000), `--seed` (0),
-`-w/--winners` (`#define NAME VALUE` lines; without it the defaults are
-compared with themselves, an A/A control), `--max-solutions` (2), `-l/--log`,
+{train,val,benchmark}` (default `val`), `--count` (10000), `--seed` (271828, the
+shared validation subset seed),
+`-w/--winners` (`#define NAME VALUE` or `NAME = VALUE` lines, `#`
+comments and the tuners' title lines; any other line or a parameter set
+twice is an error, and `apply_winners`, `aggregate_runs` and
+`analyze_spsa_runs` read the files the same way; without
+it the defaults are compared with themselves, an A/A control),
+`--max-solutions` (2), `-l/--log`,
 `--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),
 `--timeout-penalty` (4), `--win-tolerance` (0.10), `--records`,
 `--report-work-prediction`, `--work-model` and `--no-pin-cpus`.
@@ -350,8 +378,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - Data: SQLite databases with train/val/benchmark splits replace the
   `puzzle_bank/spsa_datasets/*.txt` banks and symmetry augmentation.
 - Objective: `max_solutions=2` replaces the -s 1 / -s 0 mixture and its mode
-  weights; shifts and references are measured for it; le7 sizes are weighted
-  1:5:20.
+  weights; shifts (75th percentiles) and references are measured for it; le7
+  sizes are weighted 1:2:4.
 - Budgets: per-group work and thread-CPU budgets (milliseconds to a second) replace
   the 10-second training limit and the 100,000-node failure fallback.
   INVALID/ERROR rows stop the run instead of being charged.
@@ -363,20 +391,21 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 
 ## Known limitations
 
-- **Work model.** The committed `calibration/work_calibration.model.json`
-  was fitted on CLI subprocess timings and the old `.txt` banks, before this
+- **Work model.** The committed `calibration/work_calibration.model.json`,
+  the mean of four Kaggle calibrations (`docs/work-calibration.md`), was
+  fitted on CLI subprocess timings and the old `.txt` banks, before this
   interface and data. Its intercept (about 0.5 ms) still contains process
-  start-up, so its SGM is about 40x the measured elapsed time at size 5 and
-  5x at size 9 (table above). The objective uses log ratios against
-  references measured with the same model, so tuning still ranks candidates,
-  but absolute work seconds overstate native time and a work budget is
-  stricter than the same elapsed budget. Recalibration on the interface
-  (`docs/work-calibration.md`) and
-  a new tuning round were deferred until the repository restructuring and
-  compiler configuration had settled; they are now tracked in #121.
+  start-up, so its SGM is about 50x the measured elapsed time at size 5 and
+  7x at size 9 (table above). The objective uses log ratios against
+  references measured with the same model, so tuning still ranks
+  candidates, but absolute work seconds overstate native time and a work
+  budget is stricter than the same elapsed budget. The model sampled sizes
+  7 to 9 only, so sizes 5 and 6 of le7 are predicted with coefficients
+  fitted on larger puzzles; calibration samples sizes 5 to 9 since December
+  2026. Recalibration on the interface is tracked in #121.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
-  indicative. Re-measure them together with the recalibration.
+  indicative. Re-measure them after every recalibration.
 - **Clocks.** Nodes-time scores and comparisons use elapsed monotonic time;
   only the `cpu_seconds` budget and the work watchdog use thread CPU time.
   The thread-CPU paths of Windows and macOS are not exercised in CI.
@@ -508,9 +537,9 @@ can merge candidates; the script evaluates each distinct value once. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
 
-The fixed training panels hold `--s7-panel` (2,048) le7, `--s8-panel` (1,024)
-size-8 and `--s9-panel` (2,048) size-9 puzzles from the databases' `train`
-splits, drawn once per pass from the seed; the le7 panel is split 1:5:20 over
+The fixed training panels hold `--s7-panel` (16,384) le7, `--s8-panel` (8,192)
+size-8 and `--s9-panel` (4,096) size-9 puzzles from the databases' `train`
+splits, drawn once per pass from the seed; the le7 panel is split 1:2:4 over
 sizes 5, 6 and 7. A math sweep loads only its own group. The sidecar records
 each panel's references (square id, mask index) and their hash.
 
@@ -552,7 +581,8 @@ parameters are dropped from the runs and listed in the report.
 
 Without `--no-compare`, the sweep runs the post-tuning comparison of each
 swept group (see [Post-tuning comparison](#post-tuning-comparison)): the
-first 10% of its training panel and the seeded val subset. Shared sweeps use
+seeded val subset and, with `--compare-train`, the first 10% of its training
+panel. Shared sweeps use
 separate `_s8` and `_s9` comparison filenames. Comparison repeats, warmup,
 timeout, penalty, count and seed flags match SPSA. The final winner is saved
 before the comparison, so a comparison failure does not discard completed

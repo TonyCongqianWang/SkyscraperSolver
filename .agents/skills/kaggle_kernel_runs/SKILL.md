@@ -20,7 +20,10 @@ micromamba run -n default python3 -m skyscraper_tools.tuning.fetch_kaggle_runs \
   --size 8 --count 10 --workers 2 --dest 'scratch/kaggle_s8/v{version}/{filename}'
 ```
 
-- Default kernel: `tony14587/spsa-tuning`; override with `--kernel` as needed.
+- Name the notebook with `--kernel OWNER/SLUG` or the `KAGGLE_KERNEL`
+  environment variable (the commands above assume it is set). One is required;
+  there is no default kernel. `scripts/kaggle/make_notebook.py` and
+  `scripts/kaggle/status.py` take the same option and variable.
 - For “last N runs,” determine the latest version once and record the exact
   version interval, size/mode commands and included files. Distinguish the latest
   submitted versions from the latest N completed tuning winners. Missing artifacts

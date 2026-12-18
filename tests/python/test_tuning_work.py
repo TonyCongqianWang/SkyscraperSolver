@@ -21,11 +21,11 @@ from skyscraper_tools.tuning import spsa_tune
 from skyscraper_tools.tuning import sweep_tune
 from skyscraper_tools.tuning.spsa_metrics import SGM_SHIFTS, get_sgm_shifts, mean_log_shifted, size_group
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
-                              GROUP_SIZES, REFERENCES, SIZE_WEIGHTS, group_losses,
+                              DEFAULT_BATCH_SIZES, GROUP_SIZES, REFERENCES, SIZE_WEIGHTS, group_losses,
                               size_losses, spsa_components, sweep_score)
 from skyscraper_tools.tuning.tuning_work_runtime import (CPU_TIMEOUTS, DEFAULT_MODEL, WORK_TIMEOUTS, Evaluation,
                                  _available_cpus, apportion, effective_work_budget, load_model,
-                                 model_coefficients, predict_rows, resolve_budget)
+                                 model_coefficients, predict_rows, resolve_budget, size_shares)
 from skyscraper_tools.calibration.calibrate_work import COUNTER_NAMES, SCHEMA
 from skyscraper_tools.tuning.spsa_run_metadata import ROOT_DIR, build_run_metadata, save_run_metadata
 from skyscraper_native.param_metadata import PARAM_METADATA
@@ -159,9 +159,9 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual(spsa_tune.OBJECTIVE_TIME_MEASURE[TIME_NODES], "elapsed")
 
     def test_shifts_and_references_match_the_documented_measurement(self):
-        """SPSA_WORKFLOW.md records the measured median / SGM / max of the defaults;
-        the -s 2 shifts are the medians and the references the SGMs, each to two
-        significant figures."""
+        """SPSA_WORKFLOW.md records the measured p75 / SGM / max of the defaults;
+        the -s 2 shifts are the 75th percentiles and the references the SGMs,
+        each to two significant figures."""
         text = (Path(__file__).resolve().parents[2] / "docs" / "spsa-workflow.md").read_text()
         rows = {int(m[1]): [[float(x.replace(",", "")) for x in cell.split(" / ")]
                             for cell in m.group(2, 3, 4)]
@@ -176,27 +176,27 @@ class ObjectiveTableTests(unittest.TestCase):
             return abs(rounded - measured) <= 0.51 * unit
 
         for size, columns in rows.items():
-            for measure, (median, sgm, _) in zip(("work", "elapsed", "nodes"), columns):
+            for measure, (p75, sgm, _) in zip(("work", "elapsed", "nodes"), columns):
                 with self.subTest(size=size, measure=measure):
-                    self.assertTrue(close(SGM_SHIFTS[(size, 2)][measure], median),
-                                    (SGM_SHIFTS[(size, 2)][measure], median))
+                    self.assertTrue(close(SGM_SHIFTS[(size, 2)][measure], p75),
+                                    (SGM_SHIFTS[(size, 2)][measure], p75))
                     self.assertTrue(close(REFERENCES[(size, 2)][measure], sgm),
                                     (REFERENCES[(size, 2)][measure], sgm))
 
     def test_le7_sizes_contribute_by_documented_weights(self):
         self.assertEqual(GROUP_SIZES[7], (5, 6, 7))
         self.assertAlmostEqual(sum(SIZE_WEIGHTS[7].values()), 1.0)
-        self.assertEqual([SIZE_WEIGHTS[7][s] * 26 for s in (5, 6, 7)], [1, 5, 20])
+        self.assertEqual([round(SIZE_WEIGHTS[7][s] * 7, 12) for s in (5, 6, 7)], [1, 2, 4])
         by_size = {5: ([0.01], [100]), 6: ([0.02], [200]), 7: ([0.03], [300])}
         time_loss, nodes_loss, per_size = group_losses(7, 2, by_size, "elapsed")
         expected = sum(SIZE_WEIGHTS[7][s] * size_losses(s, 2, *by_size[s], "elapsed")[0]
                        for s in by_size)
         self.assertAlmostEqual(time_loss, expected)
-        self.assertAlmostEqual(per_size[6]["weight"], 5 / 26)
+        self.assertAlmostEqual(per_size[6]["weight"], 2 / 7)
         # A panel missing a size renormalises the remaining weights.
         partial = group_losses(7, 2, {6: by_size[6], 7: by_size[7]}, "elapsed")[0]
-        self.assertAlmostEqual(partial, (5 * size_losses(6, 2, *by_size[6], "elapsed")[0]
-                                         + 20 * size_losses(7, 2, *by_size[7], "elapsed")[0]) / 25)
+        self.assertAlmostEqual(partial, (2 * size_losses(6, 2, *by_size[6], "elapsed")[0]
+                                         + 4 * size_losses(7, 2, *by_size[7], "elapsed")[0]) / 6)
 
     def test_budgets_and_apportioning(self):
         self.assertEqual(resolve_budget(WORK_TIMEOUTS, 5), WORK_TIMEOUTS[7])
@@ -207,6 +207,35 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual(sum(apportion(32, [100, 500, 2000])), 32)
         self.assertEqual(apportion(32, [100, 500, 2000]), [1, 6, 25])
         self.assertEqual(apportion(0, [1, 1]), [0, 0])
+
+    def test_size_shares_follow_weights_and_availability(self):
+        class Database:
+            def __init__(self, counts):
+                self.counts = counts
+                self.sizes = sorted(counts)
+
+            def puzzle_count(self, split, size):
+                return self.counts[size]
+
+        plenty = Database({5: 10**6, 6: 10**6, 7: 10**6})
+        # Unchanged 1:2:4 split whenever every size has enough puzzles.
+        self.assertEqual(size_shares(plenty, "train", 1024), {5: 146, 6: 293, 7: 585})
+        self.assertEqual(size_shares(plenty, "val", 10000, [6]), {6: 10000})
+        self.assertEqual(size_shares(plenty, "train", 0), {5: 0, 6: 0, 7: 0})
+        # A short size gives all it has; the rest goes 2:4 to sizes 6 and 7.
+        self.assertEqual(size_shares(Database({5: 50, 6: 10**6, 7: 10**6}), "train", 1400),
+                         {5: 50, 6: 450, 7: 900})
+        # Redistribution can make another size short in turn.
+        self.assertEqual(size_shares(Database({5: 50, 6: 60, 7: 10**6}), "train", 700),
+                         {5: 50, 6: 60, 7: 590})
+        self.assertEqual(size_shares(Database({5: 0, 6: 10, 7: 10}), "train", 20),
+                         {5: 0, 6: 10, 7: 10})
+        with self.assertRaisesRegex(ValueError, "cannot sample 21 train puzzles"):
+            size_shares(Database({5: 0, 6: 10, 7: 10}), "train", 21)
+        with self.assertRaisesRegex(ValueError, r"no loss weight for puzzle size\(s\) \[4\]"):
+            size_shares(Database({4: 100, 5: 100}), "train", 10)
+        with self.assertRaisesRegex(ValueError, r"\[10\]"):
+            size_shares(plenty, "train", 10, [10])
 
     def test_spsa_and_sweep_share_the_group_loss(self):
         class Fake:
@@ -303,13 +332,100 @@ class MetadataTests(unittest.TestCase):
                             work_model=Path(tempfile.gettempdir()) / "no-such-model.json")
 
     def test_directions_must_not_exceed_the_batch_size(self):
-        for argv in (["--size", "8", "--directions", "129"],
-                     ["--size", "9", "--batch-size", "4", "--directions", "5"]):
+        for argv in (["--size", "8", "--directions", "513"],
+                     ["--size", "9", "--batch-size", "4", "--directions", "5"],
+                     ["--size", "9", "--batch-size", "4"]):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr", io.StringIO()) as stderr:
                 spsa_tune.parse_args(argv)
             self.assertIn("batch size", stderr.getvalue())
-        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--directions", "128"]).directions, 128)
+        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--directions", "512"]).directions, 512)
+
+    def test_default_batches_directions_and_validation_subset(self):
+        self.assertEqual(DEFAULT_BATCH_SIZES, {7: 1024, 8: 512, 9: 256})
+        args = spsa_tune.parse_args(["--size", "7"])
+        self.assertEqual(args.directions, 8)
+        self.assertEqual((args.comparison_count, args.comparison_seed), (10000, 271828))
+        self.assertFalse(args.compare_train)
+        self.assertTrue(spsa_tune.parse_args(["--size", "7", "--compare-train"]).compare_train)
+
+    def test_tuners_read_the_masked_tuning_databases(self):
+        from skyscraper_tools.benchmarking import compare_performance
+        from skyscraper_tools.repository import ROOT
+        from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_DATA_DIR
+        self.assertEqual(DEFAULT_DATA_DIR, ROOT / "puzzle_bank" / "tuning_data")
+        for parse, argv in ((spsa_tune.parse_args, ["--size", "8"]),
+                            (sweep_tune.parse_args, ["--mode", "math8"]),
+                            (compare_performance.parse_args, ["--size", "8"])):
+            self.assertEqual(parse(argv).data_dir, DEFAULT_DATA_DIR)
+        # No tuning or comparison module falls back to the retired text banks.
+        modules = [ROOT / "src/python/skyscraper_tools/benchmarking/compare_performance.py",
+                   *sorted((ROOT / "src/python/skyscraper_tools/tuning").glob("*.py"))]
+        for module in modules:
+            self.assertNotIn("spsa_datasets", module.read_text(), module.name)
+
+    def test_shift_measurement_statistics(self):
+        from skyscraper_tools.tuning import measure_objective_shifts as measure
+        stats = measure.summarize([1.0, 2.0, 3.0, 4.0, 5.0], 0.75)
+        self.assertEqual((stats["shift"], stats["median"], stats["max"]), (4.0, 3.0, 5.0))
+        self.assertAlmostEqual(stats["sgm"], math.exp(sum(math.log(x + 4) for x in range(1, 6)) / 5) - 4)
+        self.assertEqual(measure.round_significant(0.000378), 0.00038)
+        self.assertEqual(measure.round_significant(1170.0), 1200.0)
+        with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
+            measure.parse_args(["--quantile", "1"])
+
+    def test_shift_measurement_labels_the_measured_solution_limit(self):
+        """The printed table entries name --max-solutions, not the default."""
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+        from skyscraper_tools.tuning import measure_objective_shifts as measure
+        limits = []
+
+        class FakeEvaluator:
+            build_info = {"variant": "fake"}
+
+            def __init__(self, objective, max_solutions, **options):
+                limits.append(max_solutions)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def evaluate(self, batch):
+                values = np.arange(1.0, 5.0)
+                return SimpleNamespace(timeouts=0, seconds=values / 1000, nodes=values * 10)
+
+        @contextmanager
+        def fake_database(path):
+            yield SimpleNamespace(group=path.stem, sample=lambda *args: None,
+                                  materialize=lambda refs: None)
+
+        with patch.object(measure, "TuningEvaluator", FakeEvaluator), \
+                patch.object(measure, "open_database", fake_database), \
+                patch.object(measure, "database_identity", lambda db: {}), \
+                patch("sys.stdout", io.StringIO()) as stdout, patch("sys.stderr", io.StringIO()):
+            self.assertEqual(measure.main(["--max-solutions", "0"]), 0)
+        self.assertEqual(limits, [0, 0])
+        output = stdout.getvalue()
+        self.assertIn("# SGM_SHIFTS, -s 0 entries", output)
+        self.assertIn("# REFERENCES, -s 0 entries", output)
+        self.assertIn("    (9, 0): {", output)
+        self.assertNotIn("-s 2", output)
+        self.assertNotIn(", 2): {", output)
+
+    def test_training_seed_differs_from_the_validation_seed(self):
+        for parse, argv in ((spsa_tune.parse_args, ["--size", "8"]),
+                            (sweep_tune.parse_args, ["--mode", "math8"])):
+            with self.subTest(parser=parse.__module__), self.assertRaises(SystemExit), \
+                    patch("sys.stderr", io.StringIO()) as stderr:
+                parse([*argv, "--seed", "271828"])
+            self.assertIn("comparison seed", stderr.getvalue())
+            # Another comparison seed frees the value; a drawn seed never collides.
+            self.assertEqual(parse([*argv, "--seed", "271828", "--comparison-seed", "5"]).seed, 271828)
+        with patch("random.SystemRandom.getrandbits", side_effect=[271828, 7]):
+            self.assertEqual(spsa_tune.training_seed(271828), 7)
 
     def test_missing_inputs_exit_2_with_one_line(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -106,6 +106,21 @@ class CalibrationModelTests(unittest.TestCase):
             contrasted["seconds_per_count"]["setup_cell"],
             plain["seconds_per_count"]["setup_cell"])
 
+    def test_relative_weighting_fits_the_many_short_solves(self):
+        # Ten short solves at 1 us per count and one long solve at 2 us per
+        # count: the absolute fit follows the long solve, the relative fit
+        # the short ones.
+        rows = [{"counters": {"setup_cell": n}, "runtime_median_seconds": 1e-6 * n}
+                for n in range(10, 20)]
+        rows.append({"counters": {"setup_cell": 1000}, "runtime_median_seconds": 2e-3})
+        absolute = calibration.fit_nonnegative(rows, ["setup_cell"], weighting="absolute")
+        relative = calibration.fit_nonnegative(rows, ["setup_cell"])
+        self.assertEqual(relative["weighting"], "relative")
+        self.assertGreater(absolute["seconds_per_count"]["setup_cell"], 1.8e-6)
+        self.assertLess(relative["seconds_per_count"]["setup_cell"], 1.2e-6)
+        with self.assertRaisesRegex(ValueError, "weighting"):
+            calibration.fit_nonnegative(rows, ["setup_cell"], weighting="log")
+
     def test_confident_ranking_filters_small_noisy_deltas(self):
         from skyscraper_tools.calibration.work_ranking import ranking_diagnostics
         rows = []
@@ -329,7 +344,7 @@ class CalibrationModelTests(unittest.TestCase):
         kind = "micro" if config["name"] in timed else "work"
 
         def event(**changes):
-            base = {"journal_version": 2, "database": puzzle["database"],
+            base = {"journal_version": calibration.JOURNAL_VERSION, "database": puzzle["database"],
                     "square": puzzle["square"], "mask": puzzle["mask"], "size": 7,
                     "identity": puzzle["identity"], "configuration": config["name"],
                     "parameters": config["parameters"], "kind": kind, "repeat": 0,
@@ -362,11 +377,34 @@ class CalibrationModelTests(unittest.TestCase):
                     (event(kind=other, micro_sections=[]), "unscheduled"),
                     (dict(native, repeat=2), "unscheduled native"),
                     (event(counters={"setup_cell": 1}), "counter schema"),
-                    (event(journal_version=1), "journal version")):
+                    (event(journal_version=1), "journal version"),
+                    (event(journal_version=2), "journal version")):
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                     load(bad)
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 load(good, good)
+
+    def test_resume_rejects_an_older_journal_version_by_name(self):
+        manifest = calibration.journal_manifest(
+            {"library": "x"}, {}, {"journal_version": calibration.JOURNAL_VERSION,
+                                   "puzzles_per_size": {"7": 24000, "8": 12000, "9": 6000}})
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder) / "cal.raw.jsonl"
+            calibration.bind_journal(raw, manifest, False)
+            calibration.bind_journal(raw, manifest, True)
+            # A version 2 journal recorded one puzzle count for every size.
+            old = dict(manifest, journal_version=2,
+                       run_plan=dict(manifest["run_plan"], journal_version=2,
+                                     puzzles_per_size=6000))
+            raw.with_suffix(".build.json").write_text(json.dumps(old))
+            with self.assertRaisesRegex(ValueError, "journal version 2.*version 3 only"):
+                calibration.bind_journal(raw, manifest, True)
+            # The same version with other options is still a manifest mismatch.
+            other = dict(manifest, run_plan=dict(manifest["run_plan"],
+                                                 puzzles_per_size={"7": 1}))
+            raw.with_suffix(".build.json").write_text(json.dumps(other))
+            with self.assertRaisesRegex(ValueError, "manifest mismatch \\(run_plan\\)"):
+                calibration.bind_journal(raw, manifest, True)
 
     def test_split_uses_squares_when_rows_have_them(self):
         rows = [{"size": 8, "identity": f"s:{square}:{mask}", "square_key": f"s:{square}",
@@ -452,7 +490,7 @@ class BudgetDefaultTests(unittest.TestCase):
     def test_model_budgets_are_the_default_and_options_override_them(self):
         model = {"calibration_cpu_seconds_by_size": {"7": 0.5, "9": 3.0}}
         self.assertEqual(calibration.cpu_limits(self.namespace(), model),
-                         {7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
+                         {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
         self.assertEqual(calibration.cpu_limits(self.namespace({9: 1.25}), model)[9], 1.25)
         # Models exported before the budgets were recorded.
         self.assertEqual(calibration.cpu_limits(self.namespace(), {}),
@@ -470,6 +508,17 @@ class BudgetDefaultTests(unittest.TestCase):
         args = parser.parse_args(["--cpu-timeout-size8", "0.75"])
         calibration.check_arguments(parser, args)
         self.assertEqual(args.cpu_limits[8], 0.75)
+
+    def test_puzzle_counts_default_per_size_and_options_override_them(self):
+        parser = calibration.build_parser()
+        args = parser.parse_args([])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.puzzle_counts, calibration.DEFAULT_PUZZLE_COUNTS)
+        args = parser.parse_args(["--puzzles-per-size", "40", "--puzzles-size9", "7"])
+        calibration.check_arguments(parser, args)
+        self.assertEqual(args.puzzle_counts, {5: 40, 6: 40, 7: 40, 8: 40, 9: 7})
+        with self.assertRaises(SystemExit):
+            calibration.check_arguments(parser, parser.parse_args(["--puzzles-size6", "0"]))
 
     def test_benchmark_uses_the_reference_model_budgets(self):
         import skyscraper_tools.calibration.benchmark_work_calibration as bench
@@ -504,9 +553,9 @@ class BudgetDefaultTests(unittest.TestCase):
                     with self.assertRaises(Captured) as caught:
                         bench.main(argv)
                 limits[name] = caught.exception.args[0]
-        self.assertEqual(limits["recorded"], {7: 0.25, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["recorded"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.25, 8: 0.5, 9: 0.75})
         self.assertEqual(limits["old"], calibration.DEFAULT_CPU_LIMITS)
-        self.assertEqual(limits["override"], {7: 2.5, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["override"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 2.5, 8: 0.5, 9: 0.75})
 
 
 class CounterRefreshExclusionTests(unittest.TestCase):

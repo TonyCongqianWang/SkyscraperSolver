@@ -12,7 +12,7 @@ writes every row to a JSONL file.
 
     python -m skyscraper_tools.benchmarking.compare_performance --size 9 --winners scratch/spsa_winners_s9_0.txt
     python -m skyscraper_tools.benchmarking.compare_performance --database puzzle_bank/tuning_data/le7.sqlite \\
-        --split val --count 2000 --winners scratch/sweep_winners_math7_0.txt
+        --split val --count 10000 --winners scratch/sweep_winners_math7_0.txt
 
 Run it with a __main__ guard (as here): the runner's workers use spawn.
 """
@@ -36,34 +36,39 @@ from skyscraper_tools.benchmarking.comparison_statistics import (DEFAULT_TIMEOUT
                                    validate_policy, round_statistics, print_summary)
 from skyscraper_native.param_metadata import PARAM_METADATA, FROZEN_PARAMS  # noqa: E402
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts, shifted_geo_mean, size_group  # noqa: E402
-from skyscraper_tools.tuning.tuning_objective import DEFAULT_MAX_SOLUTIONS, MAX_SOLUTIONS_CHOICES  # noqa: E402
+from skyscraper_tools.tuning.tuning_objective import (DEFAULT_MAX_SOLUTIONS, DEFAULT_VALIDATION_COUNT,  # noqa: E402
+                                                      MAX_SOLUTIONS_CHOICES, VALIDATION_SUBSET_SEED)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, _available_cpus,  # noqa: E402
                                  database_identity, database_path, load_model,
                                  model_coefficients, open_database, refs_identity,
                                  sample_panel)
+from skyscraper_tools.tuning.winners_file import read_winners  # noqa: E402
 
-DEFAULT_COUNT = 2000          # puzzles per comparison database (spread over its sizes)
-DEFAULT_SUBSET_SEED = 0       # fixed: every run compares on the same subset
+DEFAULT_COUNT = DEFAULT_VALIDATION_COUNT       # puzzles per comparison database (spread over its sizes)
+DEFAULT_SUBSET_SEED = VALIDATION_SUBSET_SEED   # fixed: every run compares on the same subset
 ARMS = ('Baseline', 'Optimized')
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 
 
 def load_winners(path, log=print):
-    """Physical parameter values from a winners file (``#define NAME VALUE``).
+    """Physical parameter values from a winners file.
 
-    Names must be known parameters. Frozen parameters keep their defaults,
-    as in apply_winners.py; older files may still list them.
+    Lines are ``#define NAME VALUE`` or ``NAME = VALUE`` with optional ``#``
+    comments, parsed by winners_file.read_winners as in apply_winners.py; any
+    other line and a name set twice are errors. Names must be known
+    parameters, and a file without any parameter is an error. Frozen
+    parameters keep their defaults, as in apply_winners.py; older files may
+    still list them.
     """
     values = {}
-    for line in Path(path).read_text().splitlines():
-        parts = line.split()
-        if len(parts) >= 3 and parts[0] == '#define':
-            name, raw = parts[1], parts[2]
-            if name not in PARAMETERS:
-                raise ValueError(f'{path}: unknown parameter {name}')
-            kind = PARAMETERS[name][4]
-            value = float(raw)
-            values[name] = int(round(value)) if kind is int else value
+    for name, raw in read_winners(path).items():
+        if name not in PARAMETERS:
+            raise ValueError(f'{path}: unknown parameter {name}')
+        kind = PARAMETERS[name][4]
+        value = float(raw)
+        values[name] = int(round(value)) if kind is int else value
+    if not values:
+        raise ValueError(f'{path}: no parameters found')
     frozen = sorted(set(values) & FROZEN_PARAMS)
     if frozen:
         log(f'Warning: keeping frozen parameters at their defaults: {", ".join(frozen)}')
@@ -245,7 +250,8 @@ def _json_default(value):
 def database_tasks(db, split, count, seed, size=None, label=None, identity=None):
     """(label, batch, dataset identity) per size: count puzzles drawn from split.
 
-    Without size, count is spread over the database's sizes by puzzle count.
+    Without size, count is spread over the database's sizes by their loss
+    weights (tuning_work_runtime.size_shares).
     The subset depends only on the database, split, count and seed.
     """
     rng = np.random.default_rng(seed)
@@ -281,7 +287,8 @@ def parse_args(argv=None):
     parser.add_argument('--seed', type=int, default=DEFAULT_SUBSET_SEED,
                         help=f'Subset seed (default: {DEFAULT_SUBSET_SEED}, the same subset every run)')
     parser.add_argument('-w', '--winners', default=None,
-                        help='Winners file (#define NAME VALUE); default: compare defaults with themselves')
+                        help='Winners file (#define NAME VALUE or NAME = VALUE lines); '
+                             'default: compare defaults with themselves')
     parser.add_argument('--max-solutions', type=int, choices=MAX_SOLUTIONS_CHOICES,
                         default=DEFAULT_MAX_SOLUTIONS, help='Solution limit (default: 2)')
     parser.add_argument('-l', '--log', default=None, help='Write the comparison tables to this file')
@@ -333,7 +340,11 @@ def _main_impl(args):
     tuned = None
     if args.winners:
         print(f'Loading tuned parameters from: {args.winners}')
-        tuned = load_winners(args.winners)
+        try:
+            tuned = load_winners(args.winners)
+        except (OSError, ValueError) as error:
+            print(f'Error: {error}', file=sys.stderr)
+            return 2
     workers = min(args.max_workers, _available_cpus())
     with ExitStack() as stack:
         db = stack.enter_context(open_database(args.database))

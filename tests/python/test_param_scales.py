@@ -280,11 +280,45 @@ class FrozenTests(unittest.TestCase):
         text, _ = apply(text, {name: '0.9'}, update_tune=False)
         entry = next(e for e in tomllib.loads(text)['parameter'] if e['name'] == name)
         self.assertEqual((entry['default'], entry['tuning_default']), (0.9, default))
-        text, changes = apply(text, {name: '0.5', 'UNKNOWN': '1'})
+        text, changes = apply(text, {name: '0.5'})
         entry = next(e for e in tomllib.loads(text)['parameter'] if e['name'] == name)
         self.assertEqual(changes, [(name, 0.9, '0.5')])
         self.assertEqual(entry['default'], 0.5)
         self.assertNotIn('tuning_default', entry)
+
+    def test_apply_winners_rejects_unknown_names(self):
+        from skyscraper_tools.parameters import RegistryError
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        with self.assertRaisesRegex(RegistryError, 'unknown parameter.*WEIGHT_TOTAL_SCALE_S99'):
+            apply(text, {'WEIGHT_TOTAL_SCALE_S9': '1500', 'WEIGHT_TOTAL_SCALE_S99': '1'})
+
+    def test_apply_winners_cli_writes_nothing_on_unknown_names(self):
+        frozen, tuned = 'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'WEIGHT_CELL_CONSTR_RATIO_S9'
+        with tempfile.TemporaryDirectory() as folder:
+            registry = Path(folder) / 'parameters.toml'
+            shutil.copy(ROOT / 'config' / 'parameters.toml', registry)
+            before = registry.read_bytes()
+            winners = Path(folder) / 'winners.txt'
+            # A frozen name is still only skipped; the typo fails the run.
+            winners.write_text(f'#define {frozen} 0.5\n#define {tuned} 0.6\n'
+                               f'#define {tuned}X 0.7\n')
+            result = subprocess.run([sys.executable, '-m', 'skyscraper_tools.tuning.apply_winners',
+                                     str(winners), '--registry', str(registry), '--no-generate'],
+                                    cwd=folder, capture_output=True, text=True)
+            self.assertEqual(registry.read_bytes(), before)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'unknown parameter(s) in the winners file: {tuned}X', result.stderr)
+        self.assertNotIn('Saved changes', result.stdout)
+
+    def test_apply_winners_writes_doubles_as_floats(self):
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        # A sweep winner at an integer bound is written as 16 in its file.
+        text, _ = apply(text, {'SEL_PERIOD_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
+        self.assertIs(type(entries['SEL_PERIOD_SCALE_LE7']['default']), float)
+        self.assertIs(type(entries['WEIGHT_TOTAL_SCALE_S9']['default']), float)
 
 
 if __name__ == '__main__':

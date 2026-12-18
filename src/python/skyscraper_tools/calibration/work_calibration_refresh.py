@@ -102,7 +102,7 @@ def refresh(args):
                                        prov.get("ranking_min_delta_seconds", 5e-5))
             allocation["held_out_validation"] = metrics(heldout)
             allocation["held_out_validation_by_size"] = {
-                str(n): metrics([r for r in heldout if r["size"] == n]) for n in (7, 8, 9)}
+                str(n): metrics([r for r in heldout if r["size"] == n]) for n in cal.DEFAULT_SIZES}
         source["pooled_unmerging"] = allocation
         source["controlled_microbenchmark"] = timing
         source["warnings"] = allocation["warnings"]
