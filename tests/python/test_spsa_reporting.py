@@ -95,7 +95,8 @@ class ReportingTests(unittest.TestCase):
         names = [row[0] for row in PARAM_METADATA]
         sent = []
 
-        def build(evaluator, panel, group, objective, max_solutions, active_names):
+        def build(evaluator, panel, group, objective, max_solutions, active_names,
+                  shift_scale=1.0):
             def loss(theta):
                 parameters = tuning.candidate_parameters(theta, active_names)
                 sent.append(parameters)

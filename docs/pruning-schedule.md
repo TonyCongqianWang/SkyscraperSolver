@@ -18,7 +18,8 @@ Each mechanism's parameters carry its prefix: `CP_` for the scheduled
 visibility propagation (constraint propagation, DP above), `LA_` for the
 lookahead and `CHECK_` for the propagation the validity check runs in the
 main search after a grid operation. All are five-knot depth schedules except
-the two clock shares, `CP_CLOCK_LINE_SHARE` and `LA_CLOCK_VALUE_SHARE`.
+the two clock shares, `CP_CLOCK_LINE_SHARE` and `LA_CLOCK_VALUE_SHARE`, and
+the period cap `CP_PERIOD_MAX_SHARE`.
 
 | Role | CP (DP) | LA | Check | Former name |
 | --- | --- | --- | --- | --- |
@@ -27,6 +28,7 @@ the two clock shares, `CP_CLOCK_LINE_SHARE` and `LA_CLOCK_VALUE_SHARE`.
 | Line window, upper bound | `CP_LINE_MAX_ENTROPY_*` | | `CHECK_LINE_MAX_ENTROPY_*` | `CONSTR_LOCAL_MAX_ENTROPY_*`, `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*` |
 | Period | `CP_PERIOD_COEF_SCALE_*` | `LA_PERIOD_COEF_SCALE_*` | | `PERIOD_COEF_SCALE_*` |
 | Clock share (local vs global) | `CP_CLOCK_LINE_SHARE` | `LA_CLOCK_VALUE_SHARE` | | `SCHED_LOCAL_WEIGHT`, `LA_VALUE_LOCAL_WEIGHT` |
+| Period cap (share of the last run's entropy) | `CP_PERIOD_MAX_SHARE` | | | (new, December 2026) |
 | Later rounds | | | `CHECK_CONT_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_*` |
 
 The former names were in use until December 2026. Winners files and run
@@ -74,7 +76,20 @@ progress = (1 − s) · Δglobal + s · (max / max_line) · Δline
 
 with `s = CP_CLOCK_LINE_SHARE` in [0, 1] and `max_line` the empty line's
 entropy, so both terms are in global-entropy units; the line is due once
-the progress exceeds the period. The seed is 0 (global only): 0.5 gained
+the progress exceeds the period.
+
+The progress can never exceed the weighted entropy the line had at its last
+run (`(1 − s) · global + s · (max / max_line) · line`, both read at that run),
+while the period grows without bound as the entropy shrinks. A period above
+that ceiling would close the line for good, a hard gate in disguise, so the
+period is capped at `CP_PERIOD_MAX_SHARE` (in [0, 1]) of it: the line is due
+again at the latest once that share of its entropy is gone. The seed, 1,
+leaves the period as it was. At the uncapped gates of December 2026, 0.5
+changed nothing on the benchmark sets and 0.25 cost up to 0.6 % (s7); 0.1
+cost 3–6 % SGM on s7–s9 and blew up an s9 train puzzle (one of the two
+below) to 1.5 s, with CP running more, not less.
+
+The CP clock share's seed is 0 (global only): 0.5 gained
 1–2 % SGM but delayed DP's second run in two of 15 000 s9 train puzzles past
 the depth where `CP_MIN_ENTROPY_*` closes, and their searches grew from
 39 and 118 to 150 000 main nodes (1.9 s). (Until December 2026 the line term,
@@ -84,6 +99,22 @@ skipped unchanged lines.) Candidate lines are open,
 clued, and within the relative-entropy window: at least
 `CP_LINE_MIN_ENTROPY_*` and at most `CP_LINE_MAX_ENTROPY_*`.
 DP also needs a global entropy of at least `CP_MIN_ENTROPY_*`.
+
+`CP_MIN_ENTROPY_*` is capped at 250000, like `LA_MIN_ENTROPY_*`, so that the
+period decides when DP runs rather than the hard gate (December 2026). Before
+the cap the P00, P25 and P50 knots sat at 1.3–2.3 M and closed DP over most
+of the search; at the s9 depths where it closed, a missed earlier run meant
+no DP for the rest of the search. Capping the knots at the old periods
+cost 9–14 % SGM on every size; the P25 period ×24 and the P50 period ×46
+(the seed: `CP_PERIOD_COEF_SCALE_P25` 139395, `_P50` 1237487) bring that
+down to +1.3 % s9, +3.0 % s8, +2.3 % s7 and +3.7 % on lvl3 SGM, with the
+15 000-puzzle s9 train sample at +1.1 % total and a max of 0.052 s. Longer
+periods (P25 ×64, P50 ×200) blow two of those puzzles up again
+(1.6–2.1 s), and so does a period cap of 0.1, so these blowups follow any
+change to when DP prunes rather than only a closed gate. The P100 period
+had no effect on any set and stays frozen. `SEL_PERIOD_COEF_SQRT` and
+`SEL_PERIOD_COEF_INV` are frozen: the s8/s9 period sweeps pushed them to
+bounds that cost le7 7.7 %, which those sweeps do not score.
 
 At the root DP is due on every line. Line support marks a line, restarting
 its clock, only after it has applied its prunings there (`process_constraint`

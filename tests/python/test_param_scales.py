@@ -50,10 +50,10 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
         self.assertEqual(param_scale(('NOT_A_PARAMETER', 0, 1, 0, float, 1)), LINEAR)
         for name in LOG_NAMES:
-            # Bounds stay physical and unchanged (widened in December 2026
-            # after sweep winners reached them; P1_64 reached them twice).
-            high = 125000000 if name.endswith('_P1_64') else 1250000
-            self.assertEqual(ROWS[name][1:3], (0.025, high))
+            # Bounds stay physical (widened twice in December 2026: after
+            # sweep winners reached them, and when the CP gates were capped
+            # so that the periods carry the gating).
+            self.assertEqual(ROWS[name][1:3], (0.025, 125000000))
 
     def test_round_trips_for_every_parameter(self):
         for name, low, high, default, kind, _ in PARAM_METADATA:
@@ -168,8 +168,8 @@ class OptimizerTests(unittest.TestCase):
             ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
             self.assertAlmostEqual(ratios[0], 1 / factor)
             self.assertAlmostEqual(ratios[1], factor)
-        _, low, high, _, _, scale = ROWS['SEL_PERIOD_COEF_INV']  # linear, same group
-        self.assertAlmostEqual(abs(plus['SEL_PERIOD_COEF_INV'] - start['SEL_PERIOD_COEF_INV']),
+        _, low, high, _, _, scale = ROWS['CP_CLOCK_LINE_SHARE']  # linear, same group
+        self.assertAlmostEqual(abs(plus['CP_CLOCK_LINE_SHARE'] - start['CP_CLOCK_LINE_SHARE']),
                                args.perturb * scale * (high - low))
         # The step is also taken in log coordinates; winners stay physical.
         physical = tuning.get_physical_params(final)

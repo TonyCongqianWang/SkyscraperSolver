@@ -47,7 +47,7 @@ class SweepTests(unittest.TestCase):
             'prune-line': 10,
             'check-main': 15,
             'main-continue': 5,
-            'period-base': 8,
+            'period-base': 9,
             'effective-depth': 6,
             'lookahead-schedule': 6,
         }

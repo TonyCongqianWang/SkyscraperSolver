@@ -18,17 +18,25 @@
 ** entropy left. The line term is scaled by max / line_max so that both terms
 ** move alike when every cell loses the same share of its entropy; the share
 ** CP_CLOCK_LINE_SHARE (clamped to [0, 1]) splits the weight between them.
+** CP_PERIOD_MAX_SHARE is clamped to [0, 1] too.
 */
+static double	clamp_share(double share)
+{
+	if (share < 0)
+		return (0);
+	if (share > 1)
+		return (1);
+	return (share);
+}
+
 void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 {
 	int		line;
 	double	share;
 
-	share = solver_params(node->solver)->cp_clock_line_share;
-	if (share < 0)
-		share = 0;
-	if (share > 1)
-		share = 1;
+	share = clamp_share(solver_params(node->solver)->cp_clock_line_share);
+	sched->max_share = clamp_share(
+			solver_params(node->solver)->cp_period_max_share);
 	sched->open = 0;
 	sched->total = node->domain.remaining_entropy;
 	sched->total_weight = 1.0 - share;
@@ -51,18 +59,31 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 ** never due: it would prune nothing again. After a run that pruned, the
 ** singles it forced may shrink the line beyond what line support saw, so
 ** such a line is not skipped.
+**
+** The drop can never exceed the weighted entropy the line had at its last
+** run, while the period grows without bound as the entropy shrinks. A period
+** above that ceiling would close the line for good, like a hard gate, so the
+** period is capped at CP_PERIOD_MAX_SHARE of it: the line is due again at
+** the latest once that share is gone. A share of 1 leaves the period as is.
 */
 static int	is_line_due(const t_node_state *node, const t_line_sched *s,
 				int line)
 {
 	const t_sched_marks	*m;
+	double				period;
+	double				ceiling;
 
 	m = &node->sched_marks;
 	if (((m->dp_idle >> line) & 1u) && m->dp_line[line] == s->entropy[line])
 		return (0);
+	period = s->period;
+	ceiling = s->max_share * (s->total_weight * m->dp_total[line]
+			+ s->line_weight * m->dp_line[line]);
+	if (period > ceiling)
+		period = ceiling;
 	return (s->total_weight * (m->dp_total[line] - s->total)
 		+ s->line_weight * (m->dp_line[line] - s->entropy[line])
-		> s->period);
+		> period);
 }
 
 unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,

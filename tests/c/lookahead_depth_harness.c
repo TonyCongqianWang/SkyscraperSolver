@@ -195,6 +195,41 @@ static void check_line_schedule(void)
     assert(due_lines(node, &sched, ALL_LINES) == 0);
     params(&puzzle)->cp_clock_line_share
         = solver_params_default()->cp_clock_line_share;
+    /* The period is capped at CP_PERIOD_MAX_SHARE of the line's weighted
+     * entropy at its last run: a period above what the line can still lose
+     * would close it for good. Share 1 leaves the period as is. */
+    params(&puzzle)->cp_clock_line_share = 0.0;
+    params(&puzzle)->cp_period_max_share = 1.0;
+    compute_line_sched(node, &sched);
+    assert(sched.max_share == 1.0);
+    checkpoint_lines(node, &sched, ALL_LINES);
+    sched.period = 1e9;
+    node->sched_marks.dp_total[1] = sched.total + 11;
+    assert(due_lines(node, &sched, ALL_LINES) == 0);
+    params(&puzzle)->cp_period_max_share = 0.5;
+    compute_line_sched(node, &sched);
+    sched.period = 1e9;
+    /* Last-run entropy E against a drop of E - total: due once more than
+     * half is gone, E > 2 * total. */
+    node->sched_marks.dp_total[1] = 2 * sched.total + 1;
+    assert(due_lines(node, &sched, ALL_LINES) == 2u);
+    node->sched_marks.dp_total[1] = 2 * sched.total - 1;
+    assert(due_lines(node, &sched, ALL_LINES) == 0);
+    /* A short period still decides below the ceiling. */
+    sched.period = 0.5;
+    node->sched_marks.dp_total[1] = sched.total + 1;
+    assert(due_lines(node, &sched, ALL_LINES) == 2u);
+    /* Out-of-range shares are clamped. */
+    params(&puzzle)->cp_period_max_share = 7.0;
+    compute_line_sched(node, &sched);
+    assert(sched.max_share == 1.0);
+    params(&puzzle)->cp_period_max_share = -1.0;
+    compute_line_sched(node, &sched);
+    assert(sched.max_share == 0.0);
+    params(&puzzle)->cp_clock_line_share
+        = solver_params_default()->cp_clock_line_share;
+    params(&puzzle)->cp_period_max_share
+        = solver_params_default()->cp_period_max_share;
     free_solution_storage(&puzzle);
 }
 
