@@ -106,7 +106,8 @@ class WorkflowTests(unittest.TestCase):
     def test_training_evaluator_uses_mean_log_for_time_and_nodes(self):
         theta = tuning.project_constraints(tuning.get_default_theta())
         loss = tuning.build_loss_evaluator(FakeEvaluator([0.1, 0.5], [100, 900]),
-                                           {9: FakeBatch(2, 9)}, 9, TIME_NODES, 2)
+                                           {9: FakeBatch(2, 9)}, 9, TIME_NODES, 2,
+                                           shift_scale=1.0)
         loss_time, loss_nodes, info = loss(theta)
         from skyscraper_tools.tuning.tuning_objective import REFERENCES
         time_shift, node_shift = get_sgm_shifts(9, 2, 'elapsed')
