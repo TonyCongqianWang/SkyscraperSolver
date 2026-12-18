@@ -63,8 +63,8 @@ OS has one; otherwise the CPU count).
 
 ## Training data
 
-Each SPSA iteration draws `--batch-size` puzzles (default 1,024 for le7, 512
-for s8, 256 for s9) from the database's `train` split with
+Each SPSA iteration draws `--batch-size` puzzles (default 4,096 for le7,
+4,096 for s8, 8,192 for s9; see "Shift scale") from the database's `train` split with
 `PuzzleDatabase.sample`. The data are the committed masked databases
 `puzzle_bank/tuning_data/{le7,s8,s9}.sqlite` (format 3, 100 masks per Latin
 square; s8 and s9 hold 10 million train puzzles each). For le7 the batch is
@@ -150,8 +150,8 @@ are only indicative. Measure again whenever the work model is recalibrated.
 ### Shift scale
 
 The training loss multiplies these shifts by a shift scale (`--shift-scale`;
-`tuning_objective.SWEEP_SHIFT_SCALE` = 30 for the sweep,
-`SPSA_SHIFT_SCALE` = 1 for SPSA). The reported SGMs, the references and the
+`tuning_objective.SWEEP_SHIFT_SCALE` and `SPSA_SHIFT_SCALE`, both 30). The
+reported SGMs, the references and the
 comparisons keep the measured shifts. Once the shift is well above typical
 solve times, `log(x + shift)` ≈ `log(shift) + x / shift`, so a larger scale
 moves the loss from a geometric towards an arithmetic mean and lets rare
@@ -179,9 +179,29 @@ than at scale 1. The sweep scores predicted work, which is deterministic, so
 it still ranks small gains, but a 1% gain is now worth about one 0.3 s
 outlier. A loss this close to the mean only sees outliers in its panel.
 The size 9 panel is therefore 16,384 puzzles, which holds about two such
-puzzles. SPSA keeps scale 1 by default: it splits its batch over the
-perturbation directions (32 size 9 puzzles each), too few for a mean-like
-loss.
+puzzles.
+
+SPSA splits its batch over the perturbation directions, so each direction's
+loss difference rests on batch / directions puzzles. Measured on six random
+strategy-mode directions (perturbation 0.03, seed of e256a3a), with the
+per-puzzle work of the 15,000-puzzle s8 and s9 train samples at θ ± cΔ:
+
+- **Size 8** has no blowups. With 1,024 puzzles per direction the sign of the
+  direction's loss difference matches the full sample in 70–100% of draws at
+  scale 10 or 30 (81–100% with 4,096).
+- **Size 9:** half of the probes (6 of 12) blow one or two of the 15,000
+  puzzles up to 1.6 s, and at scale 30 those decide the full-sample sign. A
+  batch without them reports the sign of the typical puzzles, the opposite,
+  so in five of the six directions 256–1,024 puzzles per direction match the
+  full sample in only 11–20% of draws, 4,096 in 26–49%. At scale 1 the
+  typical puzzles decide, and 256 puzzles match in 88–95%.
+
+The defaults (le7 4,096, s8 4,096, s9 8,192 with 8 directions; 1,024 size 9
+puzzles per direction) are a compromise with cost: an iteration evaluates
+16,384 size 9 puzzles, about 10 s on four Kaggle cores. Blowups therefore
+enter the size 9 gradient as rare spikes, which the relative gradient
+clipping (`--grad-clip`, 2.5× the running gradient norm) shrinks; momentum
+averages them over about ten iterations.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|

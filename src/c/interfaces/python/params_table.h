@@ -66,7 +66,6 @@ static const struct param_entry {
     {"SEL_PERIOD_COEF_SQRT", 0, 0.0, 15000.0, offsetof(t_solver_params, sel_period_coef_sqrt)},
     {"SEL_PERIOD_COEF_INV", 0, 0.0, 50000.0, offsetof(t_solver_params, sel_period_coef_inv)},
     {"CP_CLOCK_LINE_SHARE", 0, 0.0, 1.0, offsetof(t_solver_params, cp_clock_line_share)},
-    {"CP_PERIOD_MAX_SHARE", 0, 0.0, 1.0, offsetof(t_solver_params, cp_period_max_share)},
     {"CP_PERIOD_COEF_SCALE_P00", 0, 0.025, 125000000, offsetof(t_solver_params, cp_period_coef_scale_p00)},
     {"CP_LINE_MIN_ENTROPY_P00", 0, 0.0, 1.0, offsetof(t_solver_params, cp_line_min_entropy_p00)},
     {"CP_LINE_MAX_ENTROPY_P00", 0, 0.0, 1.0, offsetof(t_solver_params, cp_line_max_entropy_p00)},

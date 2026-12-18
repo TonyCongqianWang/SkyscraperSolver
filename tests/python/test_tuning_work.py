@@ -173,7 +173,7 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual(group_losses(9, 2, {9: (seconds, nodes)}, "work", 10.0)[0], scaled[0])
         with self.assertRaises(ValueError):
             size_losses(9, 2, seconds, nodes, "work", 0.0)
-        self.assertEqual(spsa_tune.parse_args(["--size", "9"]).shift_scale, 1.0)
+        self.assertEqual(spsa_tune.parse_args(["--size", "9"]).shift_scale, 30.0)
         self.assertEqual(spsa_tune.parse_args(["--size", "9", "--shift-scale", "10"]).shift_scale, 10.0)
         self.assertEqual(spsa_tune.objective_metadata(9, WORK, 2, 10.0)["shift_scale"], 10.0)
 
@@ -370,7 +370,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(spsa_tune.parse_args(["--size", "8", "--directions", "512"]).directions, 512)
 
     def test_default_batches_directions_and_validation_subset(self):
-        self.assertEqual(DEFAULT_BATCH_SIZES, {7: 1024, 8: 512, 9: 256})
+        self.assertEqual(DEFAULT_BATCH_SIZES, {7: 4096, 8: 4096, 9: 8192})
         args = spsa_tune.parse_args(["--size", "7"])
         self.assertEqual(args.directions, 8)
         self.assertEqual((args.comparison_count, args.comparison_seed), (10000, 271828))

@@ -32,11 +32,13 @@ OBJECTIVE_TIME_MEASURE = {WORK: "work", TIME_NODES: "elapsed"}
 DEFAULT_MAX_SOLUTIONS = 2
 MAX_SOLUTIONS_CHOICES = (0, 1, 2)
 
-# SPSA puzzles per iteration. max_solutions=2 solves take a median of about
-# 0.26 ms (size 7), 0.75 ms (size 8) and 1.6 ms (size 9) elapsed with the
-# defaults; the masked tuning databases are large enough that larger batches
-# cut gradient noise and cover more of the train split.
-DEFAULT_BATCH_SIZES = {7: 1024, 8: 512, 9: 256}
+# SPSA puzzles per iteration, split over the perturbation directions. With
+# the mean-like loss (SPSA_SHIFT_SCALE) a size 9 direction must see enough
+# puzzles to hold the rare blowups that decide its sign: 1024 per direction
+# at the default 8 directions (docs/spsa-workflow.md, "Shift scale"). An
+# iteration then evaluates 16384 size 9 puzzles, about 10 s on four Kaggle
+# cores.
+DEFAULT_BATCH_SIZES = {7: 4096, 8: 4096, 9: 8192}
 # SPSA perturbation pairs per iteration.
 DEFAULT_DIRECTIONS = 8
 
@@ -78,12 +80,10 @@ for _size in (5, 6, 7, 8, 9):
         REFERENCES[(_size, _max_solutions)] = {
             "work": _seconds, "elapsed": _seconds, "nodes": _nodes}
 
-# Multiplier of the spsa_metrics shifts in the training loss. The sweep
-# defaults to SWEEP_SHIFT_SCALE; SPSA keeps 1 by default, because its batch
-# is split over the perturbation directions (32 size 9 puzzles each by
-# default), too few for a mean-like loss.
+# Multiplier of the spsa_metrics shifts in the training loss, for the sweep
+# and for SPSA (with the larger SPSA batches above).
 SWEEP_SHIFT_SCALE = 30.0
-SPSA_SHIFT_SCALE = 1.0
+SPSA_SHIFT_SCALE = 30.0
 
 # nodes-time sweeps score fraction * time + (1 - fraction) * nodes.
 SWEEP_TIME_WEIGHTS = {7: 0.7, 8: 0.64, 9: 0.66}

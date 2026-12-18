@@ -18,9 +18,7 @@
 /*
 ** Visibility propagation's line schedule for one pruning step: per line its
 ** entropy, the open lines, the global entropy, the weights of the global
-** and the line term (CP_CLOCK_LINE_SHARE), the period of the node and the
-** largest share of a line's weighted entropy at its last run that the
-** period may ask for (CP_PERIOD_MAX_SHARE).
+** and the line term (CP_CLOCK_LINE_SHARE), and the period of the node.
 */
 typedef struct s_line_sched
 {
@@ -30,7 +28,6 @@ typedef struct s_line_sched
 	double			total_weight;
 	double			line_weight;
 	double			period;
-	double			max_share;
 }	t_line_sched;
 
 void			compute_line_sched(const t_node_state *node,

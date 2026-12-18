@@ -70,7 +70,6 @@ static const t_solver_params	g_default_params = {
 	.sel_period_coef_sqrt = 4451.31265435425,
 	.sel_period_coef_inv = 28410.3821602732,
 	.cp_clock_line_share = 0.0,
-	.cp_period_max_share = 1.0,
 	.cp_period_coef_scale_p00 = 2.55852157419649,
 	.cp_line_min_entropy_p00 = 0.736022556709541,
 	.cp_line_max_entropy_p00 = 0.802378309576188,

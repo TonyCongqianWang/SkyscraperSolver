@@ -598,16 +598,6 @@ perturb = 2.0
 group = "strategy:period-base"
 
 [[parameter]]
-name = "CP_PERIOD_MAX_SHARE"
-member = "cp_period_max_share"
-type = "double"
-default = 1.0
-min = 0.0
-max = 1.0
-perturb = 2.0
-group = "strategy:period-base"
-
-[[parameter]]
 name = "CP_PERIOD_COEF_SCALE_P00"
 member = "cp_period_coef_scale_p00"
 type = "double"
