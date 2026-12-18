@@ -355,7 +355,7 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('math8', result.stdout)
             # Arguments are validated by the tuner before any build.
-            result = subprocess.run(['bash', script, '--size', '8', '--directions', '999'],
+            result = subprocess.run(['bash', script, '--size', '8', '--directions', '4097'],
                                     cwd=elsewhere, text=True, capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn('batch size', result.stderr)

@@ -273,7 +273,8 @@ class ObjectiveTableTests(unittest.TestCase):
                                   budget=1.0)
         panel = {8: SimpleNamespace(size=8, seconds=[.004, .009], nodes=[500, 900])}
         theta = spsa_tune.project_constraints(spsa_tune.get_default_theta())
-        spsa_loss = spsa_tune.build_loss_evaluator(Fake(), panel, 8, WORK, 2)(theta)
+        spsa_loss = spsa_tune.build_loss_evaluator(Fake(), panel, 8, WORK, 2,
+                                                   shift_scale=1.0)(theta)
         sweep_loss = sweep_tune.PanelObjective({8: panel}, Fake(), WORK, 2, names=[],
                                                shift_scale=1.0)(
             sweep_tune.default_values(), [8])[8]
@@ -360,14 +361,14 @@ class MetadataTests(unittest.TestCase):
                             work_model=Path(tempfile.gettempdir()) / "no-such-model.json")
 
     def test_directions_must_not_exceed_the_batch_size(self):
-        for argv in (["--size", "8", "--directions", "513"],
+        for argv in (["--size", "8", "--directions", "4097"],
                      ["--size", "9", "--batch-size", "4", "--directions", "5"],
                      ["--size", "9", "--batch-size", "4"]):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr", io.StringIO()) as stderr:
                 spsa_tune.parse_args(argv)
             self.assertIn("batch size", stderr.getvalue())
-        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--directions", "512"]).directions, 512)
+        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--directions", "4096"]).directions, 4096)
 
     def test_default_batches_directions_and_validation_subset(self):
         self.assertEqual(DEFAULT_BATCH_SIZES, {7: 4096, 8: 4096, 9: 8192})
