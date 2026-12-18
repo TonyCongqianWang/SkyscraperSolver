@@ -149,18 +149,21 @@ are only indicative. Measure again whenever the work model is recalibrated.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.00157 / 0.00152 / 0.00179 | 3.47e-05 / 3.01e-05 / 0.00591 | 72 / 54.5 / 297 |
-| 6 | 0.00236 / 0.00227 / 0.00288 | 9.14e-05 / 7.7e-05 / 0.00584 | 171 / 138 / 616 |
-| 7 | 0.00362 / 0.00296 / 0.00465 | 0.000246 / 0.000164 / 0.00628 | 245 / 146 / 1,143 |
-| 8 | 0.00581 / 0.0049 / 0.00897 | 0.000678 / 0.000494 / 0.00656 | 654 / 369 / 1,700 |
-| 9 | 0.00921 / 0.00794 / 0.074 | 0.00147 / 0.00112 / 0.0307 | 1,093 / 692 / 4,115 |
+| 5 | 4.18e-05 / 3.55e-05 / 0.000308 | 2.78e-05 / 2.45e-05 / 0.00594 | 7 / 4.55 / 193 |
+| 6 | 0.000195 / 0.000111 / 0.000811 | 0.00013 / 8.28e-05 / 0.00522 | 83 / 32.2 / 480 |
+| 7 | 0.000526 / 0.000369 / 0.00236 | 0.000331 / 0.000234 / 0.00848 | 214 / 146 / 1,127 |
+| 8 | 0.00114 / 0.000765 / 0.00906 | 0.000835 / 0.000575 / 0.0167 | 366 / 224 / 1,488 |
+| 9 | 0.00288 / 0.00236 / 0.133 | 0.00223 / 0.00167 / 0.104 | 926 / 798 / 69,127 |
 
-Measured on the pruning-schedule solver with the defaults of
-`config/parameters.toml` and the committed work model, the mean of four
-Kaggle calibrations (`docs/work-calibration.md`). Predicted work includes
-that model's 0.5 ms intercept, so it is about 50x the local elapsed SGM at
-size 5 and 7x at size 9 (see [Known limitations](#known-limitations)); only ratios matter for
-the loss. Local elapsed times drift between runs on a shared machine, so the
+Measured with the defaults of `config/parameters.toml` and the committed
+work model, the mean of five Kaggle calibrations
+(`docs/work-calibration.md`). Predicted work is in the Kaggle machines'
+seconds (the model's intercept is 3.2 µs): its p75 and SGM are 1.3x to 1.6x
+the local elapsed ones at every size (see
+[Known limitations](#known-limitations)); only ratios matter for the loss.
+Predicted work and nodes were identical in a repeat run. Local elapsed times
+drift between runs on a shared machine: in a run just before, without
+`nice`, the size 8 elapsed p75 was 0.00066 s rather than 0.00084 s, so the
 elapsed column is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
@@ -208,12 +211,11 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 Budgets are checked only at the existing main-node checkpoints, so a row can
-overshoot its budget until the next one. Against the slowest default solve
-of the [Objective](#objective) measurement, the work budgets are about 11x
-(le7), 11x (s8) and 13.5x (s9) its predicted work, and the CPU budgets about
-8x, 15x and 33x its elapsed time (elapsed maxima drift between runs), so
-no default solve of the measurement timed out; they bound the cost of a bad
-candidate without biting on normal ones.
+overshoot its budget until the next one. The defaults are 21 (le7), 11 (s8)
+and 7.5 (s9) times the slowest measured default solve in predicted work, and
+about 6, 6 and 10 times the slowest in elapsed time (the CPU budget; one run,
+so indicative), so no default solve of the measurement timed out; they bound
+the cost of a bad candidate without biting on normal ones.
 
 A TIMEOUT row from the work, CPU or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
 4, PAR-4; at least 1) seconds and its nodes at the trip × the penalty, and is
@@ -391,18 +393,17 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 
 ## Known limitations
 
-- **Work model.** The committed `calibration/work_calibration.model.json`,
-  the mean of four Kaggle calibrations (`docs/work-calibration.md`), was
-  fitted on CLI subprocess timings and the old `.txt` banks, before this
-  interface and data. Its intercept (about 0.5 ms) still contains process
-  start-up, so its SGM is about 50x the measured elapsed time at size 5 and
-  7x at size 9 (table above). The objective uses log ratios against
-  references measured with the same model, so tuning still ranks
-  candidates, but absolute work seconds overstate native time and a work
-  budget is stricter than the same elapsed budget. The model sampled sizes
-  7 to 9 only, so sizes 5 and 6 of le7 are predicted with coefficients
-  fitted on larger puzzles; calibration samples sizes 5 to 9 since December
-  2026. Recalibration on the interface is tracked in #121.
+- **Work model.** The committed `calibration/work_calibration.model.json`
+  is the mean of five interface calibrations (relative-error fit on sizes
+  5 to 9, the format 3 databases) on Kaggle Intel Xeon @ 2.20GHz machines
+  (#121, `docs/work-calibration.md`). Its predicted work is in those
+  machines' seconds, 1.3x to 1.6x the local elapsed p75 and SGM at every
+  size (table above), so a work budget is somewhat stricter than the same
+  elapsed budget on this machine. The objective uses log ratios against
+  references measured with the same model, so only ratios matter. Its
+  per-size held-out scores and fit metadata are one seed's, and the
+  per-seed runs are not in the repository, so the model cannot be rebuilt
+  from it alone.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
   indicative. Re-measure them after every recalibration.
