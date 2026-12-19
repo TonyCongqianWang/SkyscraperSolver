@@ -65,7 +65,7 @@ PARAMETERS = (
     ('CP_LINE_MIN_ENTROPY_P00', 'cp_line_min_entropy_p00', 'double', 0.736022556709541, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
     ('CP_LINE_MAX_ENTROPY_P00', 'cp_line_max_entropy_p00', 'double', 0.802378309576188, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
     ('CP_PERIOD_COEF_SCALE_P1_64', 'cp_period_coef_scale_p1_64', 'double', 1250000.0, None, 0.025, 125000000, 'log', 0.381, False, 'strategy:period-base'),
-    ('CP_PERIOD_COEF_SCALE_P25', 'cp_period_coef_scale_p25', 'double', 139395.44659887074, None, 0.025, 125000000, 'log', 0.48, False, 'strategy:period-base'),
+    ('CP_PERIOD_COEF_SCALE_P25', 'cp_period_coef_scale_p25', 'double', 139395.44659887074, None, 0.025, 125000000, 'log', 0.48, True, 'strategy:period-base'),
     ('CP_PERIOD_COEF_SCALE_P50', 'cp_period_coef_scale_p50', 'double', 1237486.6196052437, None, 0.025, 125000000, 'log', 0.2402, False, 'strategy:period-base'),
     ('CP_PERIOD_COEF_SCALE_P100', 'cp_period_coef_scale_p100', 'double', 7.07779070719603, None, 0.025, 125000000, 'log', 0.2402, True, 'strategy:period-base'),
     ('CP_LINE_MIN_ENTROPY_P1_64', 'cp_line_min_entropy_p1_64', 'double', 0.0729422132285165, None, 0.0, 1.0, 'linear', 0.8, False, 'strategy:prune-line'),

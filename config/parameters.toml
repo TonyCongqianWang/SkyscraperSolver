@@ -650,6 +650,7 @@ min = 0.025
 max = 125000000
 scale = "log"
 perturb = 0.48
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
