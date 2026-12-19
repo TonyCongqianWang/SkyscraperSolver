@@ -168,8 +168,8 @@ class OptimizerTests(unittest.TestCase):
             ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
             self.assertAlmostEqual(ratios[0], 1 / factor)
             self.assertAlmostEqual(ratios[1], factor)
-        _, low, high, _, _, scale = ROWS['CP_CLOCK_LINE_SHARE']  # linear, same group
-        self.assertAlmostEqual(abs(plus['CP_CLOCK_LINE_SHARE'] - start['CP_CLOCK_LINE_SHARE']),
+        _, low, high, _, _, scale = ROWS['CP_LINE_MIN_ENTROPY_P25']  # linear, strategy mode
+        self.assertAlmostEqual(abs(plus['CP_LINE_MIN_ENTROPY_P25'] - start['CP_LINE_MIN_ENTROPY_P25']),
                                args.perturb * scale * (high - low))
         # The step is also taken in log coordinates; winners stay physical.
         physical = tuning.get_physical_params(final)
