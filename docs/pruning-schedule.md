@@ -81,7 +81,14 @@ can never exceed the weighted entropy the line had at its last run, so a
 long enough period closes the line for good. This is intended: the period is
 a soft gate that can act as a hard one.
 
-The CP clock share's seed is 0 (global only): 0.5 gained
+The CP clock share is 1 (line only, frozen; experiment branch
+`claude/exp-cp-line-clock`, December 2026): line support depends only on the
+line's own position masks, so the global drop does not predict what it
+finds. At share 1 the CP period knots were halved; periods at the share-0
+values or longer never make a line due again after its first run. Every
+line-only setting (periods from x1 down to x1/2048, open CP gates) sends s9
+train puzzle 430 of the 2026 sample from 39 to 147 295 main nodes, the same
+search each time; share 0 avoids it. Before this, the seed was 0 (global only): 0.5 gained
 1–2 % SGM but delayed DP's second run in two of 15 000 s9 train puzzles past
 the depth where `CP_MIN_ENTROPY_*` closes, and their searches grew from
 39 and 118 to 150 000 main nodes (1.9 s). (Until December 2026 the line term,
