@@ -187,6 +187,20 @@ class OptimizerTests(unittest.TestCase):
         self.assertFalse(FROZEN_PARAMS & set(sidecar['active_parameters']))
         self.assertFalse(FROZEN_PARAMS & set(winners))
 
+    def test_step_is_capped_at_the_perturbation(self):
+        # A huge learning rate: the step cap (in perturbation widths) binds.
+        start = tuning.project_constraints(tuning.get_default_theta())
+        widths = {name: 0.03 * ROWS[name][5] for name in ROWS}
+        _, capped, _ = self.run_spsa(self.args(lr=100.0, step_cap=1.0))
+        moves = {name: abs(capped[i] - start[i]) for name, i in ROW_INDEX.items()}
+        for name, move in moves.items():
+            self.assertLessEqual(move, widths[name] + 1e-12, name)
+        self.assertTrue(any(abs(move - widths[name]) < 1e-12 for name, move in moves.items()))
+        # Without the cap the same step goes further.
+        _, free, _ = self.run_spsa(self.args(lr=100.0, step_cap=0.0))
+        self.assertTrue(any(abs(free[i] - start[i]) > widths[name] + 1e-9
+                            for name, i in ROW_INDEX.items()))
+
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()
         for name in TUNED_LOG_NAMES:

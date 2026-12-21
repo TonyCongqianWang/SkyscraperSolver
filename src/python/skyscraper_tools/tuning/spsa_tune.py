@@ -44,6 +44,8 @@ DEFAULT_COMPARISON_SEED = VALIDATION_SUBSET_SEED
 
 # Globals
 LOG_FILE_HANDLE = None
+# Largest step per iteration, in perturbation widths of the parameter.
+DEFAULT_STEP_CAP = 1.0
 RUN_METADATA = None
 
 
@@ -428,6 +430,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
     beta = args.beta
     grad_clip_ratio = args.grad_clip
     mom_clip_ratio = args.mom_clip
+    step_cap = getattr(args, 'step_cap', DEFAULT_STEP_CAP)
 
     mom_time = [0.0] * len(theta)
     mom_nodes = [0.0] * len(theta)
@@ -524,14 +527,19 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
             mom_nodes = [m * (mom_clip_ratio / mom_nodes_norm) for m in mom_nodes]
 
         # 5. Parameter Step: strictly controlled by lr (ak)
-        # Average step is ~ ak / sqrt(D), maximum step strictly <= ak * mom_clip_ratio
+        # Average step is ~ ak / sqrt(D), maximum step strictly <= ak * mom_clip_ratio,
+        # and never more than step_cap of the parameter's own perturbation
+        # (ck * perturb_scale): the step stays within what the probes saw.
         theta_next = []
         for i in range(len(theta)):
-            name, pmin, pmax, _, _, _ = PARAM_METADATA[i]
+            name, pmin, pmax, _, _, scale = PARAM_METADATA[i]
             is_active = (pmax > pmin) and (name in active_names)
             if is_active:
                 v_i = 0.5 * (mom_time[i] + mom_nodes[i])
                 step = ak * v_i
+                if step_cap > 0:
+                    limit = step_cap * ck * scale
+                    step = max(-limit, min(limit, step))
                 val = max(0.0, min(1.0, theta[i] - step))
             else:
                 val = theta[i]
@@ -641,6 +649,9 @@ def parse_args(argv=None):
                         help=f"Perturbation pairs per iteration (1 uses a single direction; default: {DEFAULT_DIRECTIONS})")
     parser.add_argument("--grad-clip", type=float, default=2.5, help="Relative gradient norm clipping threshold (multiple of running gradient norm)")
     parser.add_argument("--mom-clip", type=float, default=1.5, help="Momentum buffer norm ceiling factor")
+    parser.add_argument("--step-cap", type=float, default=DEFAULT_STEP_CAP,
+                        help="Largest step of a parameter per iteration, in its own perturbation "
+                             f"widths (perturb x perturb_scale); 0 disables the cap (default: {DEFAULT_STEP_CAP:g})")
     parser.add_argument("--beta", type=float, default=0.90, help="Momentum decay coefficient (beta)")
     parser.add_argument("--max-workers", type=int, default=4, help="Interface runner worker processes")
     parser.add_argument("--tune-mode", choices=["all", "strategy", "math", "effective-depth"], default="all", help="Tune all parameters, shared strategy parameters (including effective depth), size-specific math constants, or only effective-depth coefficients")
@@ -674,6 +685,8 @@ def parse_args(argv=None):
         parser.error('main node limit must be non-negative')
     if not args.shift_scale > 0:
         parser.error('--shift-scale must be positive')
+    if not args.step_cap >= 0:
+        parser.error('--step-cap must be non-negative')
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
     batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]
