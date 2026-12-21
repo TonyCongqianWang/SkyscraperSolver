@@ -188,6 +188,7 @@ class OptimizerTests(unittest.TestCase):
         self.assertFalse(FROZEN_PARAMS & set(winners))
 
     def test_step_is_capped_at_the_perturbation(self):
+        self.assertEqual(tuning.DEFAULT_STEP_CAP, 0.25)
         # A huge learning rate: the step cap (in perturbation widths) binds.
         start = tuning.project_constraints(tuning.get_default_theta())
         widths = {name: 0.03 * ROWS[name][5] for name in ROWS}

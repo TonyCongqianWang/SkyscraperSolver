@@ -45,7 +45,7 @@ DEFAULT_COMPARISON_SEED = VALIDATION_SUBSET_SEED
 # Globals
 LOG_FILE_HANDLE = None
 # Largest step per iteration, in perturbation widths of the parameter.
-DEFAULT_STEP_CAP = 1.0
+DEFAULT_STEP_CAP = 0.25
 RUN_METADATA = None
 
 

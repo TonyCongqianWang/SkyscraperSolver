@@ -115,10 +115,11 @@ The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
 drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA
 winners use SWA over at most the last 10 iterations.
 
-Each iteration's step of a parameter is at most `--step-cap` (default 1) of
-its own perturbation width, `--perturb × perturb_scale` in tuning
+Each iteration's step of a parameter is at most `--step-cap` (default 0.25)
+of its own perturbation width, `--perturb × perturb_scale` in tuning
 coordinates, so SPSA never steps further than its probes reached: a cliff in
-the loss shows up in a probe before a step can cross it. Before December 2026
+the loss shows up in a probe before a step can cross it, and a step stays
+well inside the region the probes measured. Before December 2026
 the step was capped only by `--lr × --mom-clip` (0.015), twice the width of
 a parameter with `perturb_scale` 0.24 (0.0072); waves then stepped onto
 settings past cliffs their probes had not seen. `--step-cap 0` disables the
