@@ -14,7 +14,8 @@
 #include "params_config.h"
 
 /*
-** The global entropy, every line's entropy and the open lines: those with
+** The global entropy, every line's schedule entropy (its cells and its
+** digits' positions, see sched_line_entropy) and the open lines: those with
 ** entropy left. The line term is scaled by max / line_max so that both terms
 ** move alike when every cell loses the same share of its entropy; the share
 ** CP_CLOCK_LINE_SHARE (clamped to [0, 1]) splits the weight between them.
@@ -33,11 +34,11 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 	sched->total = node->domain.remaining_entropy;
 	sched->total_weight = 1.0 - share;
 	sched->line_weight = share * node->solver->run.max_entropy
-		/ line_max_entropy(node);
+		/ sched_line_max_entropy(node);
 	line = -1;
 	while (++line < 2 * node->size)
 	{
-		sched->entropy[line] = line_entropy(node, line);
+		sched->entropy[line] = sched_line_entropy(node, line);
 		if (sched->entropy[line] > 0)
 			sched->open |= 1u << line;
 	}

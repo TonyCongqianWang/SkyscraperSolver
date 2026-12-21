@@ -38,6 +38,8 @@ void			checkpoint_lines(t_node_state *node,
 					const t_line_sched *sched, unsigned int lines);
 int				line_entropy(const t_node_state *node, int line);
 int				line_max_entropy(const t_node_state *node);
+int				sched_line_entropy(const t_node_state *node, int line);
+int				sched_line_max_entropy(const t_node_state *node);
 void			mark_line_run(t_node_state *node, int line, int changed);
 
 #endif

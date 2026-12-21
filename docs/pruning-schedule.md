@@ -74,7 +74,15 @@ progress = (1 − s) · Δglobal + s · (max / max_line) · Δline
 
 with `s = CP_CLOCK_LINE_SHARE` in [0, 1] and `max_line` the empty line's
 entropy, so both terms are in global-entropy units; the line is due once
-the progress exceeds the period.
+the progress exceeds the period. A line's entropy here is its share of the
+global entropy: the cell entropy of its N cells plus the entropy of its N
+digits' position masks (`sched_line_entropy`). Every candidate the line
+loses lowers it, so "unchanged entropy" above means an unchanged line.
+(Until December 2026 it counted the position masks alone. Their weight is
+about 2 units per digit with `WEIGHT_CELL_CONSTR_RATIO` at 0.998, so a digit
+counted 3 from 9 down to 3 positions, 2 at two and 0 at one: the line clock
+moved in steps of about 1/27 of the whole puzzle's entropy, and an idle line
+that lost candidates could look unchanged and was skipped.)
 
 The period grows without bound as the entropy shrinks, while the progress
 can never exceed the weighted entropy the line had at its last run, so a

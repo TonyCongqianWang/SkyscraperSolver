@@ -187,7 +187,7 @@ static void check_line_schedule(void)
      * same share of its entropy. */
     params(&puzzle)->cp_clock_line_share = 1.0;
     compute_line_sched(node, &sched);
-    unit = (double)puzzle.run.max_entropy / line_max_entropy(node);
+    unit = (double)puzzle.run.max_entropy / sched_line_max_entropy(node);
     assert(sched.total_weight == 0.0 && sched.line_weight == unit);
     sched.period = unit - 0.5;
     assert(due_lines(node, &sched, ALL_LINES) == 2u);
@@ -272,7 +272,7 @@ static void check_dp_run_resets_clock(void)
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     puzzle.run.constraint_pairs[1].fwd_val = 4;
-    before = line_entropy(puzzle.run.cur_node, 1);
+    before = sched_line_entropy(puzzle.run.cur_node, 1);
     for (v = 0; v < 4; ++v)
         marks[v] = puzzle.run.cur_node->sched_marks.val_entropy[v];
     limits.global_min_entropy = INT_MAX;
@@ -280,7 +280,7 @@ static void check_dp_run_resets_clock(void)
     assert(puzzle.run.cur_node->sched_marks.dp_total[1] == SCHED_MARK_UNSET);
     limits.global_min_entropy = 0;
     process_constraint(&puzzle, 1, 4, &limits);
-    assert(line_entropy(puzzle.run.cur_node, 1) < before);
+    assert(sched_line_entropy(puzzle.run.cur_node, 1) < before);
     assert(puzzle.run.cur_node->sched_marks.dp_total[1]
            == puzzle.run.cur_node->domain.remaining_entropy);
     compute_line_sched(puzzle.run.cur_node, &sched);
