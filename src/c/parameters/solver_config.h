@@ -32,6 +32,7 @@ typedef struct s_depth_tables
 	int		main_continue_min_entropy[DEPTH_ARRAY_SIZE];
 	int		main_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
 	double	period_coef_scale[DEPTH_ARRAY_SIZE];
+	double	line_period_coef_scale[DEPTH_ARRAY_SIZE];
 	double	constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 	double	constr_local_max_entropy[DEPTH_ARRAY_SIZE];
 	double	main_constr_local_min_entropy[DEPTH_ARRAY_SIZE];

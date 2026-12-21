@@ -76,9 +76,10 @@ class EffectiveDepthTests(unittest.TestCase):
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAM_MEMBERS))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
-        # 9 threshold and period schedules plus the lookahead's period
-        # schedule (LA_PERIOD_COEF_SCALE).
-        self.assertEqual(len(schedule_names), 10 * 5)
+        # 9 threshold and period schedules, propagation's line period
+        # (CP_LINE_PERIOD_COEF_SCALE) and the lookahead's period schedule
+        # (LA_PERIOD_COEF_SCALE).
+        self.assertEqual(len(schedule_names), 11 * 5)
         grid_thresholds = {name for name in physical
                            if name.startswith('CHECK_MIN_ENTROPY_')}
         kinds = {row[0]: row[4] for row in PARAM_METADATA}

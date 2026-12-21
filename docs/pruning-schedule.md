@@ -18,15 +18,16 @@ Each mechanism's parameters carry its prefix: `CP_` for the scheduled
 visibility propagation (constraint propagation, DP above), `LA_` for the
 lookahead and `CHECK_` for the propagation the validity check runs in the
 main search after a grid operation. All are five-knot depth schedules except
-the two clock shares, `CP_CLOCK_LINE_SHARE` and `LA_CLOCK_VALUE_SHARE`.
+the lookahead's clock share, `LA_CLOCK_VALUE_SHARE`.
 
 | Role | CP (DP) | LA | Check | Former name |
 | --- | --- | --- | --- | --- |
 | Global entropy gate | `CP_MIN_ENTROPY_*` | `LA_MIN_ENTROPY_*` | `CHECK_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_CONSTR_*`, `PRUNE_MIN_ENTROPY_D1_*`, `PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_*` |
 | Line window, lower bound | `CP_LINE_MIN_ENTROPY_*` | | `CHECK_LINE_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*`, `PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_*` |
 | Line window, upper bound | `CP_LINE_MAX_ENTROPY_*` | | `CHECK_LINE_MAX_ENTROPY_*` | `CONSTR_LOCAL_MAX_ENTROPY_*`, `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*` |
-| Period | `CP_PERIOD_COEF_SCALE_*` | `LA_PERIOD_COEF_SCALE_*` | | `PERIOD_COEF_SCALE_*` |
-| Clock share (local vs global) | `CP_CLOCK_LINE_SHARE` | `LA_CLOCK_VALUE_SHARE` | | `SCHED_LOCAL_WEIGHT`, `LA_VALUE_LOCAL_WEIGHT` |
+| Period (CP: global tier) | `CP_PERIOD_COEF_SCALE_*` | `LA_PERIOD_COEF_SCALE_*` | | `PERIOD_COEF_SCALE_*` |
+| Line period (CP: line tier) | `CP_LINE_PERIOD_COEF_SCALE_*` | | | |
+| Clock share (local vs global) | | `LA_CLOCK_VALUE_SHARE` | | `SCHED_LOCAL_WEIGHT`, `LA_VALUE_LOCAL_WEIGHT`, `CP_CLOCK_LINE_SHARE` (removed) |
 | Later rounds | | | `CHECK_CONT_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_*` |
 
 The former names were in use until December 2026. Winners files and run
@@ -50,63 +51,77 @@ the same node.
 
 | Method | Knots | Sweep group |
 | --- | --- | --- |
-| DP | `CP_PERIOD_COEF_SCALE_*` | `period-base` |
+| DP, global tier | `CP_PERIOD_COEF_SCALE_*` | `period-base` |
+| DP, line tier | `CP_LINE_PERIOD_COEF_SCALE_*` | `period-base` |
 | Lookahead | `LA_PERIOD_COEF_SCALE_*` | `lookahead-schedule` |
 
 A per-set-cell term (`PERIOD_COEF_UNSET_*`, `LA_PERIOD_COEF_UNSET_*`) was
 removed in December 2026: setting it to 0 left every benchmark set within
 ±0.1 %.
 
-## Visibility propagation: lines
+## Visibility propagation: two tiers
+
+DP is scheduled in two tiers (December 2026, experiment branch
+`claude/exp-cp-two-tier`):
+
+1. **Global tier: whether DP runs at all.** DP is due only once the global
+   entropy has dropped by more than the global period
+   (`CP_PERIOD_COEF_SCALE_*`) since the node's global mark. The mark moves
+   to the global entropy right after a DP run that executed at least one
+   line; when no line passes the line tier the mark stays, so the next step
+   checks the lines again. The root's mark is unset, so DP runs there.
+2. **Line tier: which lines.** Among the candidate lines, DP runs on those
+   whose own entropy dropped by more than the line period
+   (`CP_LINE_PERIOD_COEF_SCALE_*`) since DP last ran there.
+
+A line's entropy here is its share of the global entropy: the cell entropy
+of its N cells plus the entropy of its N digits' position masks
+(`sched_line_entropy`). One unit of it counts `max / max_line` in global
+entropy (`max_line` the empty line's), so both periods are in the same units:
+a line that loses the same share of its entropy as the grid moves its clock
+as far as the global one. Every candidate the line loses lowers its entropy.
 
 A line where line support last pruned nothing (it is idle) and whose
-entropy has not changed since is never due: line support depends only on
-the line's position masks and would prune nothing again. After a run that
-pruned, the singles it forced may shrink the line beyond what line support
-saw, so that line is not skipped. A skipped line keeps its clock (a run that
-pruned nothing would have restarted it), so later runs can shift slightly:
-on 16 000 puzzles two searches changed by 2–3 main nodes. Otherwise
-the line's progress mixes the global and the line's own entropy drop,
+entropy has not changed since is never due, whatever the period: line
+support depends only on the line's position masks and would prune nothing
+again. After a run that pruned, the singles it forced may shrink the line
+beyond what line support saw, so that line is not skipped. Every line-support
+run, scheduled or from a validity check, restarts its line's clock once its
+prunings and their singles are applied; only a scheduled run moves the
+global mark.
 
-```
-progress = (1 − s) · Δglobal + s · (max / max_line) · Δline
-```
+The seed keeps the global knots at the tuned share-0 periods and sets the
+line knots to a quarter of the best line-only (share-1) periods, an eighth of
+the global ones. Against the share-0 schedule (predicted work, s9 val and
+train 2026 samples of 4 000 and 15 000, lvl1–lvl3), SGM fell 3–7 % on sizes
+7–9 and every level; s9 train puzzle 430 takes 4 027 nodes (0.057 s). Of the
+shrink factors tried (global, line: 1 and 1, 1/2 and 1/2, 1/4 and 1/4, 1/4
+and 1, 1 and 1/4, 1 and 0), the line period decides the tail: unshrunk
+line periods leave puzzle 430 at 147 295 nodes whatever the global period,
+a quarter of them solves it, and shrinking the global period only costs SGM.
 
-with `s = CP_CLOCK_LINE_SHARE` in [0, 1] and `max_line` the empty line's
-entropy, so both terms are in global-entropy units; the line is due once
-the progress exceeds the period. A line's entropy here is its share of the
-global entropy: the cell entropy of its N cells plus the entropy of its N
-digits' position masks (`sched_line_entropy`). Every candidate the line
-loses lowers it, so "unchanged entropy" above means an unchanged line.
-(Until December 2026 it counted the position masks alone. Their weight is
-about 2 units per digit with `WEIGHT_CELL_CONSTR_RATIO` at 0.998, so a digit
-counted 3 from 9 down to 3 positions, 2 at two and 0 at one: the line clock
-moved in steps of about 1/27 of the whole puzzle's entropy, and an idle line
-that lost candidates could look unchanged and was skipped.)
-
-The period grows without bound as the entropy shrinks, while the progress
-can never exceed the weighted entropy the line had at its last run, so a
-long enough period closes the line for good. This is intended: the period is
-a soft gate that can act as a hard one.
-
-The CP clock share is 1 (line only, frozen; experiment branch
-`claude/exp-cp-line-clock`, December 2026): line support depends only on the
-line's own position masks, so the global drop does not predict what it
-finds. At share 1 the CP period knots were halved; periods at the share-0
-values or longer never make a line due again after its first run. With the
-digit-only line entropy, every line-only setting (periods from x1 down to
-x1/2048, open CP gates) sent s9 train puzzle 430 of the 2026 sample from 39
-to 147 295 main nodes; share 0 avoided it. With the cells counted, the
-halved periods still do (they rarely make a line due again), but a quarter
-of them (`P1_64`, `P25`, `P50`) solves it in 1 080 nodes at +2.9 % s9 train
-SGM, and a sixteenth costs +15 %: shorter periods now trade SGM for tails
-smoothly, so the knots need retuning against this measure. Before this, the seed was 0 (global only): 0.5 gained
-1–2 % SGM but delayed DP's second run in two of 15 000 s9 train puzzles past
-the depth where `CP_MIN_ENTROPY_*` closes, and their searches grew from
-39 and 118 to 150 000 main nodes (1.9 s). (Until December 2026 the line term,
+The two tiers replace one clock per line that mixed the global and the line
+drop by a share, `CP_CLOCK_LINE_SHARE`. Neither end worked. At share 0 (global
+only) the global drop made every changed line due at once: it batched the
+runs, but it ran lines that had barely changed. At share 1 (line only) the
+line clock alone rarely made a line due again after its first run; every
+setting near the tuned periods sent s9 train puzzle 430 of the 2026 sample
+from 39 to 147 295 main nodes, and shorter periods traded about 3 % SGM for
+the tails. Until December 2026 the line entropy also counted the position
+masks alone. Their weight is about 2 units per digit with
+`WEIGHT_CELL_CONSTR_RATIO` at 0.998, so a digit counted 3 from 9 down to 3
+positions, 2 at two and 0 at one: the line clock moved in steps of about
+1/27 of the whole puzzle's entropy, and an idle line that lost candidates
+could look unchanged and was skipped. (Before that, the line term,
 `SCHED_LOCAL_WEIGHT`, was an unbounded weight added to an always-on global
 term; it sat at 0 and was confounded with the period scale, and nothing
-skipped unchanged lines.) Candidate lines are open,
+skipped unchanged lines.)
+
+The periods grow without bound as the entropy shrinks, so a long enough
+period closes DP for good. This is intended: a period is a soft gate that can
+act as a hard one.
+
+Candidate lines are open,
 clued, and within the relative-entropy window: at least
 `CP_LINE_MIN_ENTROPY_*` and at most `CP_LINE_MAX_ENTROPY_*`.
 DP also needs a global entropy of at least `CP_MIN_ENTROPY_*`.

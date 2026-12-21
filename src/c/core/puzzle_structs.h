@@ -161,7 +161,7 @@ typedef struct s_tree_context
 */
 typedef struct s_sched_marks
 {
-	int				dp_total[MAX_N_CONSTR_PAIRS];
+	int				dp_global;
 	int				dp_line[MAX_N_CONSTR_PAIRS];
 	unsigned int	dp_idle;
 	int				val_total[MAX_SIZE];

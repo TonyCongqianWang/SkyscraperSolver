@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 114
+# define PARAM_COUNT 118
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -79,7 +79,6 @@ typedef struct s_solver_params
 	double	depth_warp_2_s9;
 	double	sel_period_coef_sqrt;
 	double	sel_period_coef_inv;
-	double	cp_clock_line_share;
 	double	cp_period_coef_scale_p00;
 	double	cp_line_min_entropy_p00;
 	double	cp_line_max_entropy_p00;
@@ -87,6 +86,11 @@ typedef struct s_solver_params
 	double	cp_period_coef_scale_p25;
 	double	cp_period_coef_scale_p50;
 	double	cp_period_coef_scale_p100;
+	double	cp_line_period_coef_scale_p00;
+	double	cp_line_period_coef_scale_p1_64;
+	double	cp_line_period_coef_scale_p25;
+	double	cp_line_period_coef_scale_p50;
+	double	cp_line_period_coef_scale_p100;
 	double	cp_line_min_entropy_p1_64;
 	double	cp_line_min_entropy_p25;
 	double	cp_line_min_entropy_p50;

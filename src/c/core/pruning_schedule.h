@@ -16,20 +16,19 @@
 # include "puzzle_structs.h"
 
 /*
-** Visibility propagation's line schedule for one pruning step: per line its
-** entropy, the open lines, the global entropy, the weights of the global
-** and the line term (CP_CLOCK_LINE_SHARE), and the period of the node.
+** Visibility propagation's line filter for one pruning step: per line its
+** schedule entropy, the open lines, the global-entropy value of one unit of
+** line entropy, and the line period of the node.
 */
 typedef struct s_line_sched
 {
 	int				entropy[MAX_N_CONSTR_PAIRS];
 	unsigned int	open;
-	int				total;
-	double			total_weight;
-	double			line_weight;
+	double			line_unit;
 	double			period;
 }	t_line_sched;
 
+int				cp_globally_due(const t_node_state *node, double period);
 void			compute_line_sched(const t_node_state *node,
 					t_line_sched *sched);
 unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,

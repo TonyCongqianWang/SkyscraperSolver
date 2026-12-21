@@ -45,8 +45,11 @@ static double	calc_period(const t_solver_state *puzzle,
 }
 
 /*
-** Visibility propagation on the lines where it is due (see due_lines), with
-** the period of CP_PERIOD_COEF_SCALE.
+** Visibility propagation, in two tiers (see cp_globally_due): once the global
+** entropy dropped by the global period, on the lines whose entropy dropped by
+** the line period. The global mark moves to the entropy right after a run
+** that executed at least one line; with no line due it stays, so the next
+** step checks the lines again.
 */
 static int	dp_step(t_solver_state *puzzle, int b)
 {
@@ -58,16 +61,19 @@ static int	dp_step(t_solver_state *puzzle, int b)
 
 	node = puzzle->run.cur_node;
 	init_prune_cfg(&cfg, node, PRUNE_CONSTR, b);
-	if (node->domain.remaining_entropy < cfg.min_entropy)
-		return (0);
 	t = depth_tables(puzzle);
+	if (node->domain.remaining_entropy < cfg.min_entropy
+		|| !cp_globally_due(node, calc_period(puzzle, node,
+				t->period_coef_scale[b])))
+		return (0);
 	compute_line_sched(node, &sched);
-	sched.period = calc_period(puzzle, node, t->period_coef_scale[b]);
+	sched.period = calc_period(puzzle, node, t->line_period_coef_scale[b]);
 	lines = due_lines(node, &sched, constr_lines(puzzle, &cfg, sched.open));
 	if (lines == 0)
 		return (0);
 	checkpoint_lines(node, &sched, lines);
 	run_pruning_routine(puzzle, &cfg, PRUNE_CONSTR, lines);
+	node->sched_marks.dp_global = node->domain.remaining_entropy;
 	return (1);
 }
 
