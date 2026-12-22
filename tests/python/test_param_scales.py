@@ -202,6 +202,21 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(any(abs(free[i] - start[i]) > widths[name] + 1e-9
                             for name, i in ROW_INDEX.items()))
 
+    def test_step_is_taken_in_perturbation_widths(self):
+        # The fake loss is sum(theta): with one direction every coordinate's
+        # gradient per width has the same magnitude, so every free parameter
+        # moves the same number of its own perturbation widths.
+        start = tuning.project_constraints(tuning.get_default_theta())
+        _, final, path = self.run_spsa(self.args(lr=0.1, step_cap=0.0))
+        moves = [abs(final[i] - start[i]) / (0.03 * ROWS[name][5])
+                 for name, i in ROW_INDEX.items()
+                 if final[i] != start[i] and 0.0 < final[i] < 1.0]
+        self.assertGreater(len(moves), 10)
+        for move in moves:
+            self.assertAlmostEqual(move, moves[0], places=6)
+        sidecar = json.loads(path.with_suffix('.json').read_text())
+        self.assertEqual(sidecar['optimizer'], 'spsa_widths')
+
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()
         for name in TUNED_LOG_NAMES:

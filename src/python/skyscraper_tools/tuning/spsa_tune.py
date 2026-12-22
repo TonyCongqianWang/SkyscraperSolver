@@ -46,6 +46,11 @@ DEFAULT_COMPARISON_SEED = VALIDATION_SUBSET_SEED
 LOG_FILE_HANDLE = None
 # Largest step per iteration, in perturbation widths of the parameter.
 DEFAULT_STEP_CAP = 0.25
+# a, in perturbation widths: steps are taken in width coordinates (see the step).
+DEFAULT_LR = 1.0
+# Sidecar 'optimizer' of SPSA runs that step in perturbation widths; runs
+# without the key stepped in range units (aggregate_runs.py).
+SPSA_OPTIMIZER = 'spsa_widths'
 RUN_METADATA = None
 
 
@@ -410,6 +415,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
     RUN_METADATA = build_run_metadata(
         args, datasets, PARAM_METADATA, active_names,
         max_workers, initial_values)
+    RUN_METADATA['optimizer'] = SPSA_OPTIMIZER
     RUN_METADATA['objective_mode'] = objective
     RUN_METADATA['max_solutions'] = max_solutions
     RUN_METADATA['batch_size'] = batch_size
@@ -474,7 +480,9 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
                 if isinstance(info, dict):
                     for key in counts:
                         counts[key] += int(info.get(key, 0))
-            # Preserve the existing perturb_scale gradient convention.
+            # The gradient per perturbation width: the probes sit at
+            # +-ck * perturb_scale * delta, so dividing by ck * delta (not by the
+            # unit displacement) gives the derivative per width, the step's unit.
             weight = part / batch_size
             for i in active_indices:
                 grad_time[i] += weight * (loss_time_plus - loss_time_minus) / (2.0 * ck * delta[i])
@@ -526,10 +534,12 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         if mom_nodes_norm > mom_clip_ratio:
             mom_nodes = [m * (mom_clip_ratio / mom_nodes_norm) for m in mom_nodes]
 
-        # 5. Parameter Step: strictly controlled by lr (ak)
-        # Average step is ~ ak / sqrt(D), maximum step strictly <= ak * mom_clip_ratio,
-        # and never more than step_cap of the parameter's own perturbation
-        # (ck * perturb_scale): the step stays within what the probes saw.
+        # 5. Parameter Step, in perturbation widths (ck * perturb_scale): the
+        # gradient is measured per width (the probes move theta by +-width), so
+        # the step is taken in the same coordinates. ak is in widths: the average
+        # step is ~ ak / sqrt(D) widths, the largest ak * mom_clip_ratio, and
+        # never more than step_cap widths, so the step stays within what the
+        # probes saw, equally for every parameter.
         theta_next = []
         for i in range(len(theta)):
             name, pmin, pmax, _, _, scale = PARAM_METADATA[i]
@@ -538,9 +548,8 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
                 v_i = 0.5 * (mom_time[i] + mom_nodes[i])
                 step = ak * v_i
                 if step_cap > 0:
-                    limit = step_cap * ck * scale
-                    step = max(-limit, min(limit, step))
-                val = max(0.0, min(1.0, theta[i] - step))
+                    step = max(-step_cap, min(step_cap, step))
+                val = max(0.0, min(1.0, theta[i] - step * ck * scale))
             else:
                 val = theta[i]
             theta_next.append(val)
@@ -638,7 +647,9 @@ def parse_args(argv=None):
     parser.add_argument("--iterations", type=int, default=1000, help="Number of SPSA tuning iterations")
     parser.add_argument("--log", default=None, help="Optional file path to log terminal outputs")
     parser.add_argument("--no-compare", action="store_true", help="Deactivate calling the compare solvers routine at the end of SPSA automatically")
-    parser.add_argument("--lr", type=float, default=0.01, help="SPSA initial learning rate step size (a)")
+    parser.add_argument("--lr", type=float, default=DEFAULT_LR,
+                        help="SPSA initial learning rate (a), in perturbation widths "
+                             f"(perturb x perturb_scale) per unit of normalized momentum (default: {DEFAULT_LR:g})")
     parser.add_argument("--alpha", type=float, default=0.0, help="SPSA learning rate decay exponent (alpha)")
     parser.add_argument("--perturb", type=float, default=0.03, help="SPSA initial perturbation step size (c)")
     parser.add_argument("--gamma", type=float, default=0.0, help="SPSA perturbation decay exponent (gamma)")

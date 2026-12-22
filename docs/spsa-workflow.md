@@ -115,15 +115,27 @@ The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
 drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA
 winners use SWA over at most the last 10 iterations.
 
-Each iteration's step of a parameter is at most `--step-cap` (default 0.25)
-of its own perturbation width, `--perturb × perturb_scale` in tuning
-coordinates, so SPSA never steps further than its probes reached: a cliff in
-the loss shows up in a probe before a step can cross it, and a step stays
-well inside the region the probes measured. Before December 2026
-the step was capped only by `--lr × --mom-clip` (0.015), twice the width of
-a parameter with `perturb_scale` 0.24 (0.0072); waves then stepped onto
-settings past cliffs their probes had not seen. `--step-cap 0` disables the
-cap.
+SPSA steps in **perturbation widths**: a parameter's width is
+`--perturb × perturb_scale` in tuning coordinates `u`, the distance its probes
+move it. The gradient is measured per width (the loss difference divided by
+`2 × c × delta`), and the step is taken in the same unit, so a parameter's
+step is `lr × momentum` of its own widths and the step in `u` is that times
+its width. `--lr` (default 1.0) is in widths per unit of normalized momentum
+(the momentum's norm is at most `--mom-clip`), and each iteration's step of a
+parameter is at most `--step-cap` (default 0.25) widths, so SPSA never steps
+further than its probes reached: a cliff in the loss shows up in a probe
+before a step can cross it, and a step stays well inside the region the
+probes measured. `--step-cap 0` disables the cap.
+
+Before December 2026 the step was taken in range units `u`: `--lr` 0.01 per
+unit of momentum, capped only by `--lr × --mom-clip` (0.015). The step was
+therefore the same in `u` for every parameter while the gradient was per
+width, so a parameter moved `1 / (c × perturb_scale)` widths per unit of
+step: SEL_POWER_CELL_S9 (perturb_scale 0.0084) up to 60 widths per
+iteration, LA_CLOCK_VALUE_SHARE (2.0) at most a quarter of one. Waves then
+stepped onto settings past cliffs their probes had not seen; the old lr 0.01
+is about 1.4 widths for a CP period (perturb_scale 0.24). Sidecars of
+width-stepping runs record `optimizer: spsa_widths`.
 
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
 parsing, the initial propagation) depends on the tuned parameters too, and
@@ -636,14 +648,17 @@ their mean displacement towards the start with positive-part James-Stein and
 writes one winner file plus a JSON report. Displacements are measured in tuning
 coordinates `u` (below) in each optimizer's own step unit: perturbation widths
 `(u(value) − u(start)) / perturb_scale` for sweeps (sidecar
-`optimizer: coordinate_sweep`) and range units `u(value) − u(start)`
-for SPSA (sidecar without `optimizer`). For a linear parameter these are
+`optimizer: coordinate_sweep`) and for SPSA runs that step in widths
+(`optimizer: spsa_widths`), and range units `u(value) − u(start)` for older
+SPSA runs (sidecar without `optimizer`). James-Stein shrinks the whole
+displacement vector by one factor, so its unit decides how much each
+parameter counts: in widths, every coordinate's noise is about the same. For a linear parameter these are
 `(value − start) / ((max − min) × perturb_scale)` and
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
 were linear, and sidecars without a `perturb_scale` used 0.285 for
 `CP_PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
-others. A mode that mixes sweep and SPSA runs, or runs with different scales
+others. A mode that mixes these optimizers, or runs with different scales
 or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
@@ -673,7 +688,9 @@ registry's `scale`; unlisted parameters are linear):
 
 SPSA's theta, its perturbations, steps and clipping, the sweep grid, the work
 calibration perturbations and `aggregate_runs.py` all use `u`, so a step of a
-log parameter is a constant factor rather than a constant amount.
+log parameter is a constant factor rather than a constant amount. SPSA's
+steps and the aggregation measure moves in each parameter's perturbation
+width within `u` (above).
 `perturb_scale` stays a fraction of the range in `u`. `from_unit` rounds
 integer parameters. Winner files, sidecar values, `apply_winners.py` and the
 Python interface still use physical values; each sidecar records every
