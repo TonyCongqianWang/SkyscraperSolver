@@ -100,6 +100,15 @@ and 1, 1 and 1/4, 1 and 0), the line period decides the tail: unshrunk
 line periods leave puzzle 430 at 147 295 nodes whatever the global period,
 a quarter of them solves it, and shrinking the global period only costs SGM.
 
+Two SPSA waves from the seed (December 2026, 10 runs each; step caps of 1
+and 0.25 perturbation widths) moved the same way: every run shortened the
+global P1_64 period 2–165×, size 9 runs also shortened the global P50 period,
+size 8 runs lengthened it, and `CP_MIN_ENTROPY_P1_64` rose from 37 into the
+thousands. No winner beat the seed by more than 0.5 % SGM; the defaults are
+the best of them (seed 7906: −0.1 to −0.5 % SGM on every set, lvl3 total
+−1.9 %). Shortening the global P50 period 5× or more sends puzzle 430 back to
+about 390 000 nodes, a single-puzzle cliff the SPSA loss does not see.
+
 The two tiers replace one clock per line that mixed the global and the line
 drop by a share, `CP_CLOCK_LINE_SHARE`. Neither end worked. At share 0 (global
 only) the global drop made every changed line due at once: it batched the
