@@ -223,7 +223,11 @@ puzzles per direction) are a compromise with cost: an iteration evaluates
 16,384 size 9 puzzles, about 10 s on four Kaggle cores. Blowups therefore
 enter the size 9 gradient as rare spikes, which the relative gradient
 clipping (`--grad-clip`, 2.5× the running gradient norm) shrinks; momentum
-averages them over about ten iterations.
+averages them over about ten iterations. The running norm is an exponential
+average (decay 0.9) that is bias-corrected like Adam's, so it equals the
+first iteration's norm from the start. Before December 2026 it started at
+1.0, far above the real norms (about 1e-3 at size 9), so the normalized steps
+stayed tiny for the first ~60 iterations (wave 10 lost a fifth of its 300).
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|

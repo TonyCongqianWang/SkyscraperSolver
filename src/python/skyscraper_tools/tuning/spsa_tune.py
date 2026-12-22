@@ -51,6 +51,8 @@ DEFAULT_LR = 1.0
 # Sidecar 'optimizer' of SPSA runs that step in perturbation widths; runs
 # without the key stepped in range units (aggregate_runs.py).
 SPSA_OPTIMIZER = 'spsa_widths'
+# Decay of the running gradient-norm scale that normalizes the gradients.
+EMA_BETA = 0.90
 RUN_METADATA = None
 
 
@@ -213,6 +215,11 @@ def report_parameter_values(initial_values, final_values, active_names):
     for name in names:
         start, end = initial_values[name], final_values[name]
         log_print(f"{name:<{width}} | {start:>14.10g} | {end:>14.10g} | {abs(end - start):>14.10g}")
+
+
+def bias_corrected(ema_sum, beta, k):
+    """The mean of an exponential average started at zero, after k updates."""
+    return ema_sum / (1.0 - beta ** k)
 
 
 def log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm,
@@ -441,9 +448,14 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
     mom_time = [0.0] * len(theta)
     mom_nodes = [0.0] * len(theta)
 
-    ema_time_norm = 1.0
-    ema_nodes_norm = 1.0
-    ema_beta = 0.90
+    # Running gradient-norm scale, bias-corrected like Adam: the sums start at
+    # zero and are divided by 1 - beta^k, so the first iteration already uses
+    # its own norm. Starting the average at 1.0 instead (before December 2026)
+    # left it far above the real norms (~1e-3), so the normalized steps were
+    # tiny for the first ~60 iterations, until the start value decayed.
+    ema_time_sum = 0.0
+    ema_nodes_sum = 0.0
+    ema_beta = EMA_BETA
 
     for k in range(1, iterations + 1):
         ak = a / ((k + A) ** alpha)
@@ -503,8 +515,10 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         grad_nodes_norm = math.sqrt(sum(g**2 for g in grad_nodes))
 
         # 1. Update running gradient scale
-        ema_time_norm = ema_beta * ema_time_norm + (1 - ema_beta) * max(1e-5, grad_time_norm)
-        ema_nodes_norm = ema_beta * ema_nodes_norm + (1 - ema_beta) * max(1e-5, grad_nodes_norm)
+        ema_time_sum = ema_beta * ema_time_sum + (1 - ema_beta) * max(1e-5, grad_time_norm)
+        ema_nodes_sum = ema_beta * ema_nodes_sum + (1 - ema_beta) * max(1e-5, grad_nodes_norm)
+        ema_time_norm, ema_nodes_norm = (bias_corrected(ema_time_sum, ema_beta, k),
+                                         bias_corrected(ema_nodes_sum, ema_beta, k))
 
         # 2. Relative Gradient Norm Clipping (caps outlier batches relative to running scale)
         max_time_norm = grad_clip_ratio * ema_time_norm

@@ -143,12 +143,13 @@ class OptimizerTests(unittest.TestCase):
         values.update(overrides)
         return argparse.Namespace(**values)
 
-    def run_spsa(self, args):
+    def run_spsa(self, args, loss_scale=1.0):
         """One seeded SPSA iteration with a fake loss; returns the probed physical values."""
         probes = []
         def loss(theta):
             probes.append(tuning.get_physical_params(theta))
-            return sum(theta), sum(theta), {'rows': 2, 'timeouts': 0, 'limits': 0}
+            value = loss_scale * sum(theta)
+            return value, value, {'rows': 2, 'timeouts': 0, 'limits': 0}
         path = self.folder / 'winner.txt'
         random.seed(args.seed)
         with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
@@ -216,6 +217,20 @@ class OptimizerTests(unittest.TestCase):
             self.assertAlmostEqual(move, moves[0], places=6)
         sidecar = json.loads(path.with_suffix('.json').read_text())
         self.assertEqual(sidecar['optimizer'], 'spsa_widths')
+
+    def test_gradient_scale_is_bias_corrected_from_the_first_iteration(self):
+        # The gradient-norm average starts at zero and is bias-corrected, so the
+        # normalized gradient, and with it every step, does not depend on the
+        # loss's scale, even in the first iterations. An average started at 1.0
+        # made steps from losses with small gradients (~1e-3) almost vanish.
+        self.assertAlmostEqual(tuning.bias_corrected(0.1 * 0.002, 0.9, 1), 0.002)
+        args = self.args(lr=0.1, step_cap=0.0, iterations=3)
+        _, unit, _ = self.run_spsa(args)
+        _, small, _ = self.run_spsa(args, loss_scale=1e-3)
+        start = tuning.project_constraints(tuning.get_default_theta())
+        self.assertTrue(any(abs(u - s) > 1e-6 for u, s in zip(unit, start)))
+        for u, s in zip(unit, small):
+            self.assertAlmostEqual(u, s, places=9)
 
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()
