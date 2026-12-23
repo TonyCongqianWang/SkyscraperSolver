@@ -2,8 +2,8 @@
 
 This change updates the work model, the parameter defaults tuned against
 it, and the `-s 2` SGM shifts and references of the tuning objective
-(`spsa_metrics.SGM_SHIFTS`, `tuning_objective.REFERENCES`), re-measured with
-both ([spsa-workflow.md](spsa-workflow.md), "Objective"). It changes no
+(`spsa_metrics.SGM_SHIFTS`, `tuning_objective.REFERENCES`)
+([spsa-workflow.md](spsa-workflow.md), "Objective"). It changes no
 solver code. The solver structure comes from the
 [pruning-schedule change](pruning-schedule.md) and the tools from the
 tuning-tools change. The workflow is in [spsa-workflow.md](spsa-workflow.md)
@@ -16,18 +16,20 @@ split. The 10k comparisons use 10,000 puzzles per size group (seed 271828);
 ## Work model
 
 `calibration/work_calibration.model.json` averages five Kaggle calibrations
-(seeds 7331 to 7335). All ran on Intel Xeon @ 2.20 GHz. Changes from the
-previous model:
+(seeds 7441 to 7445). All ran on Intel Xeon @ 2.20 GHz, on the solver with
+value probing instead of the lookahead.
 
 - Calibration samples sizes 5 to 9, and doubles the sample for each smaller
-  size (6,000 size-9 puzzles up to 96,000 of size 5).
-- The fit weights errors by 1/runtime² (`weighting: relative`). With the
-  absolute fit, the larger sample left size-5 R² at 0.36 to 0.73, and the
-  model misranked 1 to 3% of the noise-clear pairs on sizes 7 to 9.
+  size (6,000 size-9 puzzles up to 96,000 of size 5). The fit weights errors
+  by 1/runtime² (`weighting: relative`).
 - On the pooled held-out rows, clear-ranking accuracy is 0.995 to 0.998 for
-  sizes 7 to 9. Median relative error per size is 0.04 to 0.08, down from
-  0.06 to 0.43.
-- The machine factors were 0.94 to 1.07, within the seed-to-seed spread, so
+  sizes 7 to 9, and the median relative error is 0.04 to 0.08 per size.
+- It replaces the average of seeds 7331 to 7335, with the same settings but
+  fitted before value probing. On the same rows that model misranked 1.1 to
+  1.3% of the noise-clear pairs on sizes 8 and 9 (now 0.2 to 0.5%) and
+  under-predicted sizes 7 to 9 by 6 to 10%. The parameter values below were
+  tuned with it, or with models before it.
+- The machine factors were 0.955 to 1.005, within the seed-to-seed spread, so
   no seed was rescaled.
 
 `src/c/instrumentation/work_calibration_coefficients.h` is generated from
@@ -166,32 +168,36 @@ solver, same puzzles, this work model (`scripts/kaggle/tail_check.py`):
 
 | Set | Puzzles | SGM | Total | p99 (ms) | Max (s) | Max nodes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| train s9 (seed 2026) | 15,000 | −48 % | −50 % | 3.42 → 1.77 | 0.104 → 0.057 | 11,047 → 4,027 |
-| val s5 | 4,000 | −9 % | −10 % | 0.08 → 0.05 | 0.0002 → 0.0001 | 47 → 13 |
-| val s6 | 4,000 | −17 % | −19 % | 0.22 → 0.13 | 0.0006 → 0.0002 | 142 → 26 |
-| val s7 | 4,000 | −31 % | −33 % | 0.56 → 0.27 | 0.0008 → 0.0005 | 97 → 85 |
-| val s8 | 4,000 | −44 % | −45 % | 1.52 → 0.74 | 0.0020 → 0.0036 | 166 → 590 |
-| val s9 | 4,000 | −49 % | −50 % | 3.36 → 1.46 | 0.016 → 0.011 | 2,554 → 580 |
-| `size9_lvl1` | 9,864 | −59 % | −59 % | 4.57 → 2.73 | 0.029 → 0.014 | 2,567 → 1,454 |
-| `size9_lvl2` | 2,216 | −58 % | −58 % | 4.42 → 2.65 | 0.006 → 0.008 | 353 → 622 |
-| `size9_lvl3` | 800 | −54 % | −48 % | 4.55 → 14.79 | 0.017 → 0.025 | 150 → 554 |
+| train s9 (seed 2026) | 15,000 | −42 % | −43 % | 3.05 → 1.90 | 0.109 → 0.065 | 11,047 → 4,027 |
+| val s5 | 4,000 | −7 % | −9 % | 0.09 → 0.05 | 0.0002 → 0.0001 | 47 → 13 |
+| val s6 | 4,000 | −16 % | −18 % | 0.23 → 0.14 | 0.0006 → 0.0002 | 142 → 26 |
+| val s7 | 4,000 | −28 % | −30 % | 0.55 → 0.28 | 0.0007 → 0.0006 | 97 → 85 |
+| val s8 | 4,000 | −39 % | −40 % | 1.43 → 0.79 | 0.0017 → 0.0039 | 166 → 590 |
+| val s9 | 4,000 | −42 % | −44 % | 2.98 → 1.58 | 0.017 → 0.012 | 2,554 → 580 |
+| `size9_lvl1` | 9,864 | −52 % | −52 % | 4.10 → 2.91 | 0.029 → 0.015 | 2,567 → 1,454 |
+| `size9_lvl2` | 2,216 | −52 % | −51 % | 3.86 → 2.87 | 0.006 → 0.009 | 353 → 622 |
+| `size9_lvl3` | 800 | −48 % | −40 % | 3.96 → 15.67 | 0.016 → 0.026 | 150 → 554 |
 
 No puzzle timed out. The size 9 train and val tails are better. The
-calibrated hard sets trade the other way: `size9_lvl3` p99 is 3.3 times
+calibrated hard sets trade the other way: `size9_lvl3` p99 is 4.0 times
 higher, and the maxima of `size9_lvl2`, `size9_lvl3` and val s8 are higher.
 
 The values were tuned with the lookahead that value probing replaced. They
-carry over: on the new solver their SGM is 0–5 % lower on every set. SPSA
-round 20 (5 runs from these values, old solver) was not applied: on the new
-solver it costs 0.8 % SGM on train s9 and 4.9 % on `size9_lvl3`.
+carry over: on the new solver their SGM is 0–5 % lower on every set (both
+comparisons here use the previous work model). SPSA round 20 (5 runs from
+these values, old solver) was not applied: on the new solver it costs 0.8 %
+SGM on train s9 and 4.9 % on `size9_lvl3`.
 
-The objective's `-s 2` shifts and references are still those measured with
-the first carried-over defaults. These defaults have about a third of that
-p75 (size 9: 0.00092 s of work against 0.0029 s), so re-measuring would also
-cut the shift of the training loss (30 × p75) to a third and let blowups
-count less. Re-measure them together with the shift scale, not on their own.
+The objective's `-s 2` shifts and references are still those measured with the
+first carried-over defaults and the previous work model. The new model
+predicts 6 to 10 % more work on sizes 7 to 9, so against it the shifts are
+that much smaller, which hardly changes the loss. These defaults have about a
+third of that p75 (size 9: 0.00092 s of work against 0.0029 s), so
+re-measuring would also cut the shift of the training loss (30 × p75) to a
+third and let blowups count less. Re-measure them together with the shift
+scale, not on their own.
 
 ## Next
 
-Continue SPSA on size 9 from these values, then sizes 8 and le7. Recalibrate
-the work model if the probe mix changes much.
+Continue SPSA on size 9 from these values with the new work model, then
+sizes 8 and le7.
