@@ -7,7 +7,7 @@ parameter configurations with three library variants of the interface
 (skyscraper_native.runner):
 
 - native_tunable, timing=True: native runtime (setup_ns + solve_ns);
-- work_tunable, work=True: the 43 deterministic work counters;
+- work_tunable, work=True: the deterministic work counters;
 - work_timing_tunable, micro=True: the same counters plus sampled section
   timing, for one configuration of each antithetic pair.
 
@@ -238,7 +238,7 @@ def movable_indices(size):
     """The coordinates a block of this size perturbs and sends: its active
     parameters with a nonempty range. The others keep the library defaults,
     so the projection must not move them either."""
-    active_names = get_active_param_names("all", size)
+    active_names = get_active_param_names(size)
     return [i for i, (name, low, high, *_) in enumerate(PARAM_METADATA)
             if name in active_names and high > low]
 
@@ -1575,7 +1575,7 @@ def main(argv=None):
         "perturbation_c": args.perturb,
         "perturbation_radius_multiplier": args.perturb_radius,
         "active_parameters_by_size": {
-            str(size): sorted(get_active_param_names("all", size)) for size in sizes},
+            str(size): sorted(get_active_param_names(size)) for size in sizes},
         "counter_schema": list(COUNTER_NAMES),
         "perturbations_enabled": not args.no_perturb,
     }

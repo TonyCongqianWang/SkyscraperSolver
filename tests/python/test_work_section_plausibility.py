@@ -5,7 +5,7 @@ import numpy as np
 
 import skyscraper_tools.calibration.calibrate_work as calibration
 from skyscraper_tools.calibration.work_section_plausibility import (
-    TIMED_SECTIONS, ATOMIC_SECTIONS, micro_sections_from_array,
+    TIMED_SECTIONS, micro_sections_from_array,
     summarize_plausibility,
 )
 
@@ -15,8 +15,8 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         names = calibration.COUNTER_NAMES
         return {
             "seconds_per_count": {name: (
-                2e-6 if name == "cache_pair_copy_call"
-                else 3e-7 if name == "cache_pair_copy" else 0.0)
+                2e-6 if name == "constraint_check_call"
+                else 3e-7 if name == "constraint_check_cell" else 0.0)
                 for name in names},
             "collinearity": {"groups": [
                 {"name": name, "members": [name],
@@ -27,15 +27,15 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
     def test_micro_array_maps_to_timed_sections(self):
         names = calibration.COUNTER_NAMES
         micro = np.zeros((len(names), 4), np.uint64)
-        i = names.index("cache_pair_copy_call")
+        i = names.index("constraint_check_call")
         micro[i] = (128, 2, 5000, 18)
         rows = micro_sections_from_array(micro, names, 1_000_000_000)
         self.assertEqual({r["section"] for r in rows},
-                         set(TIMED_SECTIONS) | set(ATOMIC_SECTIONS))
-        record = next(r for r in rows if r["section"] == "cache_pair_copy_call")
+                         set(TIMED_SECTIONS))
+        record = next(r for r in rows if r["section"] == "constraint_check_call")
         self.assertEqual((record["calls"], record["samples"], record["sampled_volume"]),
                          (128, 2, 18))
-        self.assertEqual(record["volume_counter"], "cache_pair_copy")
+        self.assertEqual(record["volume_counter"], "constraint_check_cell")
         self.assertAlmostEqual(record["sampled_seconds"], 5e-6)
         bad = micro.copy()
         bad[i] = (1, 2, 5000, 18)
@@ -56,7 +56,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         for samples, volume in [(1, 8), (3, 9), (5, 24), (9, 60)]:
             expected = 2e-6 * samples + 3e-7 * volume
             rows.append({"micro_sections": [{
-                "section": "cache_pair_copy_call",
+                "section": "constraint_check_call",
                 "samples": samples,
                 "sampled_volume": volume,
                 "sampled_seconds": expected * 1.4,
@@ -64,11 +64,11 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         result = summarize_plausibility(rows, model, calibration.COUNTER_NAMES)
         self.assertAlmostEqual(result["plausibility_score"], 1.0)
         self.assertEqual(result["scored_sections"], 1)
-        section = result["sections"]["cache_pair_copy_call"]
+        section = result["sections"]["constraint_check_call"]
         self.assertAlmostEqual(section["pearson_r"], 1.0)
         self.assertAlmostEqual(section["measured_to_model_ratio"], 1.4)
         self.assertEqual(section["total_sampled_packages"], 18)
-        self.assertIsNone(result["sections"]["index_copy_call"]["pearson_r"])
+        self.assertIsNone(result["sections"]["selection_call"]["pearson_r"])
 
     def test_timed_affine_cost_split_is_identifiable_across_sizes(self):
         from skyscraper_tools.calibration.work_section_plausibility import timed_affine_fit
@@ -89,16 +89,16 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
 
     def test_zero_coefficients_and_timing_do_not_fake_correlation(self):
         model = self._model()
-        model["seconds_per_count"]["cache_pair_copy_call"] = 0.0
-        model["seconds_per_count"]["cache_pair_copy"] = 0.0
+        model["seconds_per_count"]["constraint_check_call"] = 0.0
+        model["seconds_per_count"]["constraint_check_cell"] = 0.0
         rows = [
             {"micro_sections": [{
-                "section": "cache_pair_copy_call", "samples": i,
+                "section": "constraint_check_call", "samples": i,
                 "sampled_volume": 8 * i, "sampled_seconds": i * 0.1,
             }]} for i in (1, 2, 3)]
         result = summarize_plausibility(rows, model, calibration.COUNTER_NAMES)
         self.assertIsNone(result["plausibility_score"])
-        self.assertIsNone(result["sections"]["cache_pair_copy_call"]["pearson_r"])
+        self.assertIsNone(result["sections"]["constraint_check_call"]["pearson_r"])
 
     def test_micro_timed_variant_matches_work_counters(self):
         from calibration_fixtures import missing_libraries

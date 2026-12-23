@@ -13,9 +13,7 @@ from skyscraper_tools.calibration.work_section_plausibility import TIMED_SECTION
 
 # Controlled-only affine experiments; do not change WORK_MICRO protocol.
 CONTROLLED_SECTIONS = {**TIMED_SECTIONS,
-    "dp_init_call": "dp_init_write",
-    "dp_candidate_check": "dp_prefix_candidate_scan",
-    "dp_suffix_candidate_scan": "propagate_dp_update",
+    "assignment": "domain_invalidation",
 }
 
 
@@ -182,16 +180,6 @@ def _solve_ratios(members, controlled_costs, section_summary):
                                    controlled_costs[right] / controlled_costs[left],
                                    "controlled_micro", 4.0))
     edges.extend(_section_edges(section_summary, set(members)))
-    # Independently sampled per-operation timers contribute a second cost
-    # estimate for every pair where both members have measurable sections.
-    sections = section_summary.get("sections", {})
-    for i, left in enumerate(members):
-        for right in members[i + 1:]:
-            a = sections.get(left, {}).get("timed_unit_seconds")
-            b = sections.get(right, {}).get("timed_unit_seconds")
-            if _positive(a) and _positive(b):
-                edges.append(_edge(left, right, b / a,
-                                   "solver_section", 1.0))
     edges = [edge for edge in edges if edge is not None]
     if len(members) == 1:
         return {reference: 1.0}, edges

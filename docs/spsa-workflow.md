@@ -44,7 +44,7 @@ instead of a traceback.
 ## Running
 
 ```bash
-python3 -m skyscraper_tools.tuning.spsa_tune --size 8 --tune-mode math \
+python3 -m skyscraper_tools.tuning.spsa_tune --size 8 \
   --iterations 500 --seed 42 --log scratch/tune_s8.log
 python3 -m skyscraper_tools.tuning.spsa_tune --size 7 --nodes-time --iterations 500 --seed 42
 python3 -m skyscraper_tools.tuning.sweep_tune --mode math9 --seed 42
@@ -610,46 +610,18 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode math7 --seed 42 --no-compare
 ./setup_and_tune.sh --sweep --mode math8 --seed 42 --no-compare
 ./setup_and_tune.sh --sweep --mode math9 --seed 42 --no-compare
-./setup_and_tune.sh --sweep --mode strategy --seed 42
-./setup_and_tune.sh --sweep --mode effective-depth --seed 42
-./setup_and_tune.sh --sweep --mode prune-line --seed 42
-./setup_and_tune.sh --sweep --mode check-main --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
-./setup_and_tune.sh --sweep --mode check-main --families --factors 0.4,0.7,1.4,2.5 --confirm
+./setup_and_tune.sh --sweep --mode math8 --mode math9 --seed 42
+./setup_and_tune.sh --sweep --mode math9 --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
+./setup_and_tune.sh --sweep --mode math9 --factors 0.4,0.7,1.4,2.5 --confirm
 ```
 
-`math7`, `math8` and `math9` each tune only the size-specific math parameters: 12 per size, plus the size dependence of the entropy weight and thresholds
-(`math7`: the linear and quadratic terms of `WEIGHT_TOTAL_SCALE_*_LE7` and the threshold multiplier
-`MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
-`src/c/parameters/params_size_poly.c`), less the frozen ones (see
-[Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 11 for `math7`, 9 for `math8` and 8 for `math9`.
-`math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
-The le7 dataset is loaded only for `math7`; shared strategy sweeps
-(including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 12, of which 2 are frozen, so 10
-are swept. For shorter tuning sessions, select a disjoint strategy subsection
-with `--mode` (counts are of swept parameters, frozen ones excluded):
-
-| Sweep mode | Parameters | Scope |
-| --- | ---: | --- |
-| `check-main` | 4 | Entropy thresholds (one schedule) that switch a touched line from the clue-bound check to line support |
-| `prune-line` | 1 | The line width that switches from exact line support to the interval relaxation |
-| `effective-depth` | 5 | Effective-depth coefficients |
-
-The subsections are the `strategy:<subgroup>` groups of
-[`config/parameters.toml`](../config/parameters.toml) (read through
-`param_metadata.py`), alongside the `effective-depth` group, and
-cover every strategy parameter exactly once. A subsection
-sweep holds all other parameters at their current defaults: only the swept
-parameters are sent to the library, as in SPSA, so the others keep its
-compiled values (the `PARAM_METADATA` defaults equal them unless the
-registry records a separate `tuning_default`, see [parameters.md](parameters.md)). It does not automatically inherit winners from another sweep. Apply desired winners before
-starting a later session. Each mode writes its own uniquely named winner files.
-Repeating `--mode` sweeps the union of several groups that tune the same sizes.
-
-The SPSA `--tune-mode strategy` also includes effective depth;
-`--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
-only size-specific math parameters.
+Each mode tunes the parameters of its sizes: `math7` those of sizes 5 to 7 on the
+mixed le7 dataset, `math8` and `math9` those of sizes 8 and 9. At present that is
+one branching weight per mode. Repeating `--mode` sweeps several size groups in
+one pass; a parameter shared by all sizes is then scored on every group. SPSA
+(`--size`) tunes the same parameters of its size group. All others stay at the
+library's compiled values. Winners of one sweep are not inherited by the next;
+apply them first. Each mode writes its own uniquely named winner files.
 
 Each invocation performs one pass in a seeded random parameter order, accepting
 the best value before moving to the next parameter. The candidate grid is the
@@ -664,11 +636,8 @@ can merge candidates; the script evaluates each distinct value once. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
 
-Three options generalize the pass:
+Two options generalize the pass:
 
-- `--families` moves all depth knots of a schedule (`_P00` to `_P100`)
-  together, as one coordinate. Single knots often have no measurable effect
-  where the whole schedule has one.
 - `--factors 0.4,0.7,1.4,2.5` tries multiples of the current value instead of
   offsets in perturbation widths. A parameter at 0 is left alone. This suits
   thresholds and scales far from the middle of their range.
@@ -676,9 +645,6 @@ Three options generalize the pass:
   it also improves the score there. The best of many candidates is partly luck
   on its own panel; a second panel filters most of that at the cost of one
   extra evaluation per proposed change.
-
-With `--families` a history entry's `start`, `selected` and trial values are
-`{parameter: value}` maps; `perturb_scales.py` skips those entries.
 
 The fixed training panels hold `--s7-panel` (16,384) le7, `--s8-panel` (8,192)
 size-8 and `--s9-panel` (16,384) size-9 puzzles from the databases' `train`
@@ -757,29 +723,13 @@ integer parameters. Winner files, sidecar values, `apply_winners.py` and the
 Python interface still use physical values; each sidecar records every
 parameter's `scale` in `parameter_metadata`.
 
-`MIN_ENTROPY_SCALE_LE7` and `MIN_ENTROPY_SCALE_S8` are log-scaled.
+No parameter is log-scaled at the moment.
 
-`FROZEN_PARAMS` (`frozen = true` in the registry) first listed parameters that sit at a natural bound, within about
-one sweep step of a hard limit, so their perturbations were clipped and wasted:
+`FROZEN_PARAMS` (`frozen = true` in the registry) are parameters that stay for
+the structure although tuning them gains nothing, for example because they sit
+at a bound. None is frozen at the moment.
 
-| Parameter | Default | Bound |
-|---|---:|---|
-| `SEL_WEIGHT_CELL_CONSTR_RATIO_LE7` | 0.0038 | 0 |
-| `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
-| `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
-
-In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
-added every parameter whose curve never rose by 0.002 over its whole sweep
-range, where it belongs to a family that is live elsewhere: a depth knot of a
-live schedule (for example `CHECK_MIN_ENTROPY_P00`), a size variant (for
-example `DEPTH_WARP_1_S9`), a warp knot, or a term of the effective-depth
-polynomial (`EFFECTIVE_DEPTH_CDD`). They stay for the structure. Families
-inert as a whole were removed instead. The same pass set each `perturb` so
-that SPSA's probe moves a parameter about half the distance at which its loss
-rises by 0.01.
-
-They keep their current defaults (the compiled values do not change) and are
-left out of every `--tune-mode` and sweep mode, of SPSA and sweep winner files
+Frozen parameters keep their defaults and are left out of SPSA and every sweep mode, of SPSA and sweep winner files
 and of the work-calibration perturbations. `get_active_param_names(...,
 include_frozen=True)` still gives the earlier membership, which
 `analyze_spsa_runs.py` uses for historical runs without metadata. Tuning a
@@ -789,12 +739,3 @@ frozen parameters in older winner files with a warning. Frozen is tuning
 policy only: the native interface still accepts any value within the bounds.
 To tune one again, remove its `frozen = true` from `config/parameters.toml`
 and run `make generate`.
-
-## Branch selection
-
-Every branching step scores all open transitions anew (`node_scoring.c`), so
-there are no selection periods to tune; the `SEL_PERIOD_*` and `SEL_CACHE_*`
-parameters of the former candidate cache are gone. The score adds the
-candidates left in the cell, the places left for the value in both lines and
-the entropy left in both lines, weighted by `SEL_LINE_ENTROPY_WEIGHT_*`. Ties
-go to the cell closer to the edge, then to the higher value.

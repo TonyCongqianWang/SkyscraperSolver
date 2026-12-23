@@ -22,9 +22,7 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 		|| !init_solution_storage(puzzle, max_sols))
 		return (0);
 	search_stop_init(&puzzle->stop);
-	puzzle->run.clued_lines = 0;
-	memset(puzzle->run.constraint_pairs, 0,
-		sizeof(puzzle->run.constraint_pairs));
+	memset(puzzle->run.clues, 0, sizeof(puzzle->run.clues));
 	memset(puzzle->run.given_grid, 0, sizeof(puzzle->run.given_grid));
 	return (init_puzzle_bound(puzzle, size));
 }
@@ -32,8 +30,8 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 /* Compatibility allocation path for CLI, WASM and existing C callers. */
 int	init_solution_storage(t_solver_state *puzzle, t_sol_count max_sols)
 {
-	t_node_state	*storage;
-	size_t			bytes;
+	t_solution	*storage;
+	size_t		bytes;
 
 	puzzle->run.solutions = NULL;
 	puzzle->run.solutions_owned = 0;
@@ -41,16 +39,16 @@ int	init_solution_storage(t_solver_state *puzzle, t_sol_count max_sols)
 	if (!bytes)
 		return (0);
 	if (max_sols <= 1)
-		storage = &puzzle->run.sol_node_storage;
+		storage = &puzzle->run.single_solution;
 	else
 		storage = malloc(bytes);
 	if (!bind_solution_storage(puzzle, max_sols, storage, bytes))
 	{
-		if (storage != &puzzle->run.sol_node_storage)
+		if (storage != &puzzle->run.single_solution)
 			free(storage);
 		return (0);
 	}
-	puzzle->run.solutions_owned = (storage != &puzzle->run.sol_node_storage);
+	puzzle->run.solutions_owned = (storage != &puzzle->run.single_solution);
 	return (1);
 }
 

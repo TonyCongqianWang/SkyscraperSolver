@@ -170,35 +170,6 @@ jobs:
           make
           make test
 
-  verify-eager-support:
-    name: Verify eager line support
-    needs: changes
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      # With a zero threshold every dirty line runs line support; the defaults
-      # leave some to the clue-bound check. The generator writes the zeros
-      # into the generated defaults and leaves config/parameters.toml alone.
-      - name: Build normal solver with line support at every entropy
-        env:
-          PYTHONPATH: src/python
-        run: |
-          python -m skyscraper_tools.parameters write --set 'CHECK_MIN_ENTROPY_*=0'
-          make
-      - name: Verify Python solver datasets with the normal solver
-        run: |
-          for dataset in benchmark_sets/benchmarkSet7_python20.txt \
-                         benchmark_sets/benchmarkSet8_python20.txt \
-                         benchmark_sets/benchmarkSet9_minimal20.txt; do
-            counts="benchmark_sets/_num_solutions_$(basename "$dataset")"
-            make test VERIFY_ARGS="$dataset --expected $counts"
-          done
-
   python-solver-verification:
     name: Verify Python solver (${{ matrix.backend }})
     needs: changes
@@ -354,7 +325,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, generated-files, norminette-formatting, verify-correctness, verify-eager-support, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
+    needs: [changes, generated-files, norminette-formatting, verify-correctness, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all selected checks to pass

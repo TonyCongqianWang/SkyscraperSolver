@@ -1,0 +1,74 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   singles.c                                          :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/12/23 00:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/23 00:00:00 by towang           ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
+
+#include "candidates.h"
+#include "bit_ops.h"
+
+/* The digit has its place in the cell's column (side 0) or row (side 1). */
+static inline void	clear_line(t_solver_state *puzzle, const t_cell *at,
+						int side, int digit)
+{
+	t_u16	*places;
+	int		others;
+	int		place;
+	int		crossing;
+
+	places = &puzzle->run.cur_node->places[at->lines[side]][digit];
+	others = *places & ~(1 << at->places[side]);
+	*places = 1 << at->places[side];
+	crossing = (1 - side) * puzzle->run.size;
+	while (others)
+	{
+		place = lowest_bit(others);
+		others &= others - 1;
+		shrink_cell(puzzle,
+			puzzle->tables.line_cells[at->lines[side]][place], 1 << digit);
+		remove_place(puzzle, crossing + place, digit, at->places[1 - side]);
+		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
+	}
+}
+
+static inline void	place_single(t_solver_state *puzzle, t_choice single)
+{
+	t_node_state	*node;
+	const t_cell	*at;
+	int				others;
+
+	node = puzzle->run.cur_node;
+	at = &puzzle->tables.cells[single.cell];
+	node->fixed[single.cell / 64] |= 1ULL << (single.cell % 64);
+	node->num_unset--;
+	node->dirty_lines |= at->line_bits;
+	others = node->cells[single.cell] & ~(1 << single.digit);
+	if (others)
+		remove_digits(puzzle, single.cell, others);
+	clear_line(puzzle, at, 0, single.digit);
+	clear_line(puzzle, at, 1, single.digit);
+	work_add(&puzzle->work, WORK_ASSIGNMENT, 1);
+}
+
+int	place_singles(t_solver_state *puzzle)
+{
+	const t_node_state	*node;
+	t_choice			single;
+
+	node = puzzle->run.cur_node;
+	while (puzzle->run.single_count && !puzzle->run.is_invalid)
+	{
+		single = puzzle->run.singles[--puzzle->run.single_count];
+		if (!(node->cells[single.cell] >> single.digit & 1))
+			puzzle->run.is_invalid = 1;
+		else if (!(node->fixed[single.cell / 64] >> (single.cell % 64) & 1))
+			place_single(puzzle, single);
+	}
+	return (!puzzle->run.is_invalid);
+}

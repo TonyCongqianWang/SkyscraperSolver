@@ -29,6 +29,7 @@ from skyscraper_tools.tuning.spsa_run_metadata import build_run_metadata, clue_i
 import skyscraper_tools.tuning.spsa_tune as tuning
 from skyscraper_tools.tuning.tuning_objective import TIME_NODES
 from skyscraper_tools.tuning.tuning_work_runtime import Evaluation
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
 
 
 class FakeEvaluator:
@@ -128,8 +129,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(analysis.parameter_statistics([4.0], 1.0)['signal'], 'INSUFFICIENT RUNS')
 
     def test_cohorts_preserve_historical_baselines_and_missing_sample_counts(self):
-        key, other = 'WEIGHT_TOTAL_SCALE_S8', 'UNKNOWN_WEIGHT_S8'
-        metadata = {'size': 8, 'tune_mode': 'math', 'defaults': {key: 100, other: 0.05},
+        key, other = 'WEIGHT_S8', 'UNKNOWN_WEIGHT_S8'
+        metadata = {'size': 8, 'defaults': {key: 100, other: 0.05},
                     'active_parameters': [key, other], 'complete': True, 'seed': 1}
         one = self.winner('one.txt', {key: 110, other: 0.04}, metadata)
         two = self.winner('two.txt', {key: 112}, dict(metadata, seed=2))
@@ -144,7 +145,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(len(analysis.analyze_files([one, two, three, four, five])), 4)
 
     def test_provenance_round_trip_contains_seed_revision_defaults_and_dataset(self):
-        args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None, batch_size=None)
+        args = argparse.Namespace(size=8, seed=42, log=None, batch_size=None)
         parameters = [('X', 0, 10, 2, int, 0.5)]
         metadata = build_run_metadata(args, {'train': ['a', 'b']}, parameters, {'X'}, 2, {'X': 2})
         self.assertEqual(metadata['seed'], 42)
@@ -232,7 +233,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(observed[0], observed[1])
 
     def test_optimizer_saves_analyzable_winner_with_original_defaults(self):
-        args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
+        args = argparse.Namespace(size=8, seed=42, log=None,
                                   batch_size=2, iterations=1, alpha=0.0, gamma=0.0,
                                   perturb=0.03, lr=0.0001, max_solutions=2)
         path = self.directory / 'integrated.txt'
@@ -255,14 +256,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(evaluation, {'iteration': 1, 'rows': 4, 'timeouts': 2, 'limits': 4})
         self.assertEqual(sidecar['timeouts_total'], 2)
         size, mode, _ = analysis.parse_run_file(path)
-        self.assertEqual((size, mode), (8, 'math'))
+        self.assertEqual((size, mode), (8, 'all'))
         report = analysis.analyze_files([str(path)])[0]
         self.assertEqual(len(report['parameters']),
-                         len(tuning.get_active_param_names('math', 8)))
+                         len(tuning.get_active_param_names(8)))
         self.assertEqual(report['baseline_source'], 'run metadata')
 
     def test_balanced_order_fixed_workers_and_persistent_records(self):
-        tuned = {'WEIGHT_TOTAL_SCALE_S8': 1500.0}
+        tuned = {'WEIGHT_S8': 1500.0}
 
         def fake_batch(runner, batch, parameters=None, **kwargs):
             return [{'index': i, 'square_id': i, 'mask_index': 0,
@@ -296,7 +297,7 @@ class WorkflowTests(unittest.TestCase):
                              'status': status if tuned else 'ok'}]
                 with patch.object(comparison, 'measure_batch', side_effect=fake_batch):
                     report = comparison.evaluate_set(
-                        FakeRunner(), FakeBatch(1), 'dataset', {'WEIGHT_TOTAL_SCALE_S8': 1.0},
+                        FakeRunner(), FakeBatch(1), 'dataset', {'WEIGHT_S8': 1.0},
                         log_print=lambda *args: None)
                 self.assertFalse(report['valid'])
                 self.assertNotIn('summary', report)
@@ -304,12 +305,12 @@ class WorkflowTests(unittest.TestCase):
     def test_winners_file_loads_typed_values_and_skips_frozen(self):
         from skyscraper_native.param_metadata import FROZEN_PARAMS
         frozen = sorted(FROZEN_PARAMS)[0]
-        path = self.winner('w.txt', {'WEIGHT_TOTAL_SCALE_S8': 1234.5,
-                                     'CHECK_MIN_ENTROPY_P25': 140000.0, frozen: 0.5})
+        path = self.winner('w.txt', {'WEIGHT_S8': 1234.5,
+                                     'COUNT_A': 140000.0, frozen: 0.5})
         output = io.StringIO()
         values = comparison.load_winners(path, log=lambda message: print(message, file=output))
-        self.assertEqual(values, {'WEIGHT_TOTAL_SCALE_S8': 1234.5, 'CHECK_MIN_ENTROPY_P25': 140000})
-        self.assertIsInstance(values['CHECK_MIN_ENTROPY_P25'], int)
+        self.assertEqual(values, {'WEIGHT_S8': 1234.5, 'COUNT_A': 140000})
+        self.assertIsInstance(values['COUNT_A'], int)
         self.assertIn(frozen, output.getvalue())
         bad = self.winner('bad.txt', {'NOT_A_PARAMETER': 1})
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):
@@ -317,8 +318,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_winners_file_accepts_assignments_and_rejects_empty_files(self):
         path = self.directory / 'assign.txt'
-        path.write_text('# selected\nWEIGHT_TOTAL_SCALE_S8 = 1234.5\n')
-        self.assertEqual(comparison.load_winners(path), {'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+        path.write_text('# selected\nWEIGHT_S8 = 1234.5\n')
+        self.assertEqual(comparison.load_winners(path), {'WEIGHT_S8': 1234.5})
         empty = self.directory / 'empty.txt'
         empty.write_text('# nothing selected\n')
         with self.assertRaisesRegex(ValueError, 'no parameters'):
@@ -327,57 +328,57 @@ class WorkflowTests(unittest.TestCase):
     def test_winners_file_strips_trailing_comments(self):
         """A trailing comment no longer drops a NAME = VALUE line."""
         path = self.directory / 'commented.txt'
-        path.write_text('WEIGHT_TOTAL_SCALE_LE7 = 16  # sweep winner\n'
-                        'WEIGHT_TOTAL_SCALE_S9 = 1500\n'
-                        '#define WEIGHT_TOTAL_SCALE_S8 1234.5 # spsa\n')
+        path.write_text('WEIGHT_LE7 = 16  # sweep winner\n'
+                        'WEIGHT_S9 = 1500\n'
+                        '#define WEIGHT_S8 1234.5 # spsa\n')
         self.assertEqual(comparison.load_winners(path), {
-            'WEIGHT_TOTAL_SCALE_LE7': 16, 'WEIGHT_TOTAL_SCALE_S9': 1500,
-            'WEIGHT_TOTAL_SCALE_S8': 1234.5})
+            'WEIGHT_LE7': 16, 'WEIGHT_S9': 1500,
+            'WEIGHT_S8': 1234.5})
 
     def test_winners_file_reads_the_tuners_own_files(self):
         from skyscraper_tools.tuning.winners_file import parse_winners_text
         text = ('SPSA WINNING PARAMETERS FOR SIZE 8 (Final SWA; mode=math)\n'
                 '==============================================\n'
-                '#define WEIGHT_TOTAL_SCALE_S8 1234.5\n\n'
+                '#define WEIGHT_S8 1234.5\n\n'
                 'SWEEP WINNING PARAMETERS (math8; Final)\n'
                 '# a comment\n'
-                '  #define WEIGHT_TOTAL_SCALE_S9   1500  \n'
+                '  #define WEIGHT_S9   1500  \n'
                 'JAMES-STEIN AGGREGATED WINNERS\n'
-                '#define WEIGHT_TOTAL_SCALE_LE7 3000\n'
+                '#define WEIGHT_LE7 3000\n'
                 'SPSA WINNING GENERALIZED HYPERPARAMETERS (SWA)\n'
-                '#define SEL_POWER_CONSTR_S8 0.5\n')
-        self.assertEqual(parse_winners_text(text), {'WEIGHT_TOTAL_SCALE_S8': '1234.5',
-                                                    'WEIGHT_TOTAL_SCALE_S9': '1500',
-                                                    'WEIGHT_TOTAL_SCALE_LE7': '3000',
-                                                    'SEL_POWER_CONSTR_S8': '0.5'})
+                '#define POWER_S8 0.5\n')
+        self.assertEqual(parse_winners_text(text), {'WEIGHT_S8': '1234.5',
+                                                    'WEIGHT_S9': '1500',
+                                                    'WEIGHT_LE7': '3000',
+                                                    'POWER_S8': '0.5'})
 
     def test_winners_file_rejects_other_lines_and_duplicates(self):
         from skyscraper_tools.tuning.winners_file import parse_winners_text
         for text, message in (
-                ('WEIGHT_TOTAL_SCALE_S8 1234.5\n', r'w\.txt:1: expected'),
-                ('#define WEIGHT_TOTAL_SCALE_S8\n', 'expected "#define NAME VALUE"'),
-                ('#define WEIGHT_TOTAL_SCALE_S8 1 2\n', 'expected "#define NAME VALUE"'),
-                ('WEIGHT_TOTAL_SCALE_S8 = 1 2\n', 'expected "NAME = VALUE"'),
-                ('WEIGHT_TOTAL_SCALE_S8 =\n', 'expected "NAME = VALUE"'),
-                ('WEIGHT_TOTAL_SCALE_S8 = fast\n', 'not a number'),
+                ('WEIGHT_S8 1234.5\n', r'w\.txt:1: expected'),
+                ('#define WEIGHT_S8\n', 'expected "#define NAME VALUE"'),
+                ('#define WEIGHT_S8 1 2\n', 'expected "#define NAME VALUE"'),
+                ('WEIGHT_S8 = 1 2\n', 'expected "NAME = VALUE"'),
+                ('WEIGHT_S8 =\n', 'expected "NAME = VALUE"'),
+                ('WEIGHT_S8 = fast\n', 'not a number'),
                 ('1BAD = 3\n', 'invalid parameter name'),
-                ('WEIGHT_TOTAL_SCALE_S8 = 1\n#define WEIGHT_TOTAL_SCALE_S8 2\n',
-                 r'w\.txt:2: WEIGHT_TOTAL_SCALE_S8 is set twice \(first on line 1\)')):
+                ('WEIGHT_S8 = 1\n#define WEIGHT_S8 2\n',
+                 r'w\.txt:2: WEIGHT_S8 is set twice \(first on line 1\)')):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, message):
                 parse_winners_text(text, 'w.txt')
         bad = self.directory / 'bad_line.txt'
-        bad.write_text('WEIGHT_TOTAL_SCALE_S8 = 1\nselected by hand\n')
+        bad.write_text('WEIGHT_S8 = 1\nselected by hand\n')
         with self.assertRaisesRegex(ValueError, 'bad_line.txt:2'):
             comparison.load_winners(bad)
 
     def test_apply_winners_uses_the_same_parser(self):
         import skyscraper_tools.tuning.apply_winners as apply_winners
         path = self.directory / 'apply.txt'
-        path.write_text('WEIGHT_TOTAL_SCALE_LE7 = 16  # sweep winner\n'
-                        '#define WEIGHT_TOTAL_SCALE_S9 1500\n')
+        path.write_text('WEIGHT_LE7 = 16  # sweep winner\n'
+                        '#define WEIGHT_S9 1500\n')
         self.assertEqual(apply_winners.parse_winners(str(path)),
-                         {'WEIGHT_TOTAL_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
-        path.write_text('WEIGHT_TOTAL_SCALE_LE7 = 16\nWEIGHT_TOTAL_SCALE_LE7 = 17\n')
+                         {'WEIGHT_LE7': '16', 'WEIGHT_S9': '1500'})
+        path.write_text('WEIGHT_LE7 = 16\nWEIGHT_LE7 = 17\n')
         with patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit) as exit_:
             apply_winners.parse_winners(str(path))
         self.assertEqual(exit_.exception.code, 1)

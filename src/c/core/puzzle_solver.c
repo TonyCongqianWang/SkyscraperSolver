@@ -11,22 +11,17 @@
 /* ************************************************************************** */
 
 #include "puzzle_solver.h"
+#include "propagation.h"
+#include "root_domain.h"
 #include "search_timeout.h"
 #include "tree_search.h"
-#include "search_context.h"
-#include "root_domain.h"
-#include "check_node_validity.h"
 
-int	solve_puzzle(t_solver_state *puzzle, int max_depth)
+void	solve_puzzle(t_solver_state *puzzle)
 {
 	search_timeout_init(&puzzle->timeout, &puzzle->work, &puzzle->work_model);
 	init_root_domain(puzzle);
-	check_node_validity(puzzle);
-	if (puzzle->run.cur_node->domain.is_invalid)
-		return (0);
-	if (max_depth >= 0)
-		set_search_bounds(puzzle->run.cur_node, max_depth,
-			puzzle->run.squared_size - max_depth);
+	if (!propagate(puzzle))
+		return ;
+	puzzle->run.nodes_visited++;
 	tree_search(puzzle);
-	return (puzzle->run.solutions_found);
 }

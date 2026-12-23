@@ -2,8 +2,8 @@
 
 ## Current counter and output schema
 
-The single supported solver counter schema is `WORK_COUNTERS v3`, with
-43 fixed-count / variable-volume event counters. The counter names in
+The single supported solver counter schema is `WORK_COUNTERS v4`, with
+8 fixed-count / variable-volume event counters. The counter names in
 `src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_names.c`
 (printed by the CLI's `src/c/cli/print_work.c`), and
 `src/python/skyscraper_tools/calibration/calibrate_work.py` must agree exactly; the interface's
@@ -11,8 +11,8 @@ The single supported solver counter schema is `WORK_COUNTERS v3`, with
 variants do not count work. Only `work_timing_tunable` (the CLI's
 `WORK_MICRO_TIMING` build) has section timers.
 
-The sole supported compact model schema is `v1`, with format
-`skyscraper-work-model` version 1. A fully allocated 44-counter pooled model is committed at
+The sole supported compact model schema is `v4`, with format
+`skyscraper-work-model` version 1. A fully allocated 8-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
 A model with `averaged_calibration_seeds` is the mean of several seeds'
@@ -25,7 +25,7 @@ models: its `seconds_per_count`, `intercept_seconds` and
 because refreshing it would replace the average with that one seed's fit;
 refresh the per-seed models and average them instead. Benchmark training
 overlap for such a model is the union of all its seeds' training splits.
-The previous 33-counter fit is obsolete. The work tuning objective uses **seconds**
+Models of earlier schemas are obsolete. The work tuning objective uses **seconds**
 and fails if the model is missing or incompatible. No obsolete-model fallback is used.
 The measured **time + nodes** objective remains separately available.
 
@@ -97,12 +97,11 @@ Puzzles are grouped into blocks of `--puzzles-per-pair` (default **1**)
 same-size puzzles in sample order, and each block receives **one
 independently seeded antithetic plus/minus pair** of parameter sets. With
 the default every puzzle has its own pair, as before. Every parameter
-active for the size (`param_metadata.get_active_param_names("all", size)`)
-is perturbed, including the shared strategy parameters and the math
-parameters of that size; other-size and frozen parameters
+active for the size (`param_metadata.get_active_param_names(size)`)
+is perturbed; other-size and frozen parameters
 (`FROZEN_PARAMS`) keep the library defaults. The direction is drawn from an
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
-the log-scaled `MIN_ENTROPY_SCALE_*` move multiplicatively, see
+log-scaled parameters move multiplicatively, see
 `docs/spsa-workflow.md`) and scaled by each parameter's
 perturbation scale. Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
@@ -122,7 +121,7 @@ batches that several workers can share (see Workers).
 
 For each block and configuration, in this order:
 
-1. **Counters (b), one run.** The 43 work counters come from
+1. **Counters (b), one run.** The 8 work counters come from
    `work_tunable` with `work=True`, or, for the section-timed member of the
    pair, from `work_timing_tunable` with `work=True, micro=True`. Counters
    are deterministic and identical in both variants (checked by the
@@ -134,7 +133,7 @@ For each block and configuration, in this order:
 2. **Section micro timing (c).** The timed run also returns, per counter,
    calls, samples, sampled clock ticks and sampled volume
    (`RunResult.micro`, `micro_ticks_per_second`); the sections in
-   `work_section_plausibility.TIMED_SECTIONS` and `ATOMIC_SECTIONS` feed the
+   `work_section_plausibility.TIMED_SECTIONS` feed the
    section plausibility check and the allocation of merged coefficients,
    exactly as the CLI's `WORK_MICRO` lines did. Section timing never enters
    the regression.
@@ -144,16 +143,15 @@ For each block and configuration, in this order:
    (`CLOCK_MONOTONIC`, `QueryPerformanceCounter` on Windows) around the
    native reset, initialization and search, without Python, IPC or output
    copies. Setup is
-   included because the counters include setup work (`setup_cell`,
-   `setup_cache_slot`); it is 1-3% of the runtime. The repeats run in
+   included because the counters include setup work (`setup_cell`). The repeats run in
    **ABBA** order across configurations (repeat 0: plus then minus; repeat
    1: minus then plus; ...), so slow drift cancels in the pair comparison.
    Two kinds of discarded solves keep cold-start costs out of the timed
    rows:
    - **Primer.** Setting parameters that differ from a worker's current
-     ones invalidates the solver's depth-schedule tables, and the next
-     solve of a size rebuilds them inside its `setup_ns`: about 0.25 ms at
-     size 7 and 0.75 ms at size 9, invisible to the counters. With the ABBA
+     ones used to make the solver rebuild its depth schedules, invisible to
+     the counters. It no longer has any, but the first solve still pays for
+     cold caches and, after a change of size, for the size's tables. With the ABBA
      order every native call changes the parameters, so before the timed
      rows of each call, after its parameters are applied, every worker
      solves a trivial puzzle (no clues, every cell given) of the block's
@@ -313,10 +311,8 @@ tuning model. A separate evaluation reports the allocated model's held-out
 ranking and prediction drift only if every split is resolved.
 
 The controlled microbenchmark covers the previously merged groups plus
-additional genuine operations including `base_score`,
-`rel_entropy_value`, and representative node/solution copies, successful
-domain invalidation, and line scoring. Missing or unidentifiable counters remain visible in
-the 43-counter coverage report instead of being silently assumed timed.
+every other counter. Missing or unidentifiable counters remain visible in
+the 8-counter coverage report instead of being silently assumed timed.
 The `counter_diagnostics` reason distinguishes `not_benchmarked`,
 `insufficient_timing_evidence`, and `unstable`. These are diagnostic
 states, not calibration-fatal errors.
@@ -328,18 +324,13 @@ The controlled microbenchmark uses actual C operations, repeated under
 section-timing check uses `val`-split puzzles and never changes
 coefficients.
 Timing disagreements and their source measurements remain visible.
-The controlled harness now also measures real successful `assignment`
-operations. It constructs a consistent seven-by-seven state and resets
-that state before each operation. The paired control performs the same
-18 invalidations and two dirty-constraint enqueues, but no assignment;
-the instrumented build checks these exact counter increments for both
-paths. The reported assignment-only cost is the difference between the
-full assignment time and this matched nested-work control. Both gross
-and control times are retained in the raw benchmark records. The
-difference is an approximate residual, not a guarantee of independently
-identifying an instruction-level exclusive cost: near-zero or negative
-estimates remain visible, are flagged as unstable, and never silently
-converted to positive coefficients.
+It runs line support, the choice of a branch and assignments on states of sizes
+3 to 9. Each is an affine experiment: the fixed cost per call and the cost per
+cell (for assignments: per removed digit) follow from how the time grows with
+the size. Assignments change the state, so their time is the difference to a
+loop that only restores it. A difference near zero or below stays visible, is
+flagged as unstable and never becomes a positive coefficient. The instrumented
+build checks the exact counter increments of every experiment.
 
 ## Output artifacts
 
@@ -422,45 +413,24 @@ repository restructuring (see "Known limitations" in
 
 ## Work-counter terminology and constraint-checking coverage
 
-The `dp_*` and `propagate_dp_update` counters now measure the **exact line
-support** kernel that replaced the visibility DP (#85). The names are kept so
-the 44-counter schema and model file stay valid; the default model is
-calibrated for the kernel:
-`dp_init_call`/`dp_init_write` count one setup per line and its one
-position-set write per height (read straight from the node's line position
-masks), `dp_candidate_check` and `dp_prefix_candidate_scan`
-count position sets expanded and placements in the forward pass,
-`propagate_dp_update` and `dp_suffix_candidate_scan` count sets written and
-placements in the backward pass, and `dp_prune_value_scan` counts heights
-scanned for unsupported positions (once per line, and again for each
-position that lost a candidate) when removals are applied. Both passes
-visit the same sets whenever the backward pass runs (it is skipped only
-when the forward pass already finds the line infeasible), so
-`dp_candidate_check` and `propagate_dp_update` are nearly collinear and the
-regression merges them; the controlled microbenchmark times each pass as an
-affine experiment over line sizes 2-9 (sets against placements) so the
-merged coefficient can be split. The kernel is unrelated to the
-removed all-different subset pruning (#68). `dp_candidate_check` also
-counts rows of the interval relaxation and row operations of the line
-tables, and `base_score` counts cells scored for branching. Schema v3 dropped
-`probe_scan` together with value probing; its fitted coefficient was 0, so the
-predictions of the bundled model did not change. The counters of the former candidate cache
-(`cache_*`, `compact_*`, `transition_*`, `rel_entropy_value`) keep their
-schema slots and stay 0. These label-only changes preserve existing fitted
-coefficients.
+| Counter | Counts |
+|---|---|
+| `setup_cell` | cells of the root set up |
+| `constraint_check_call`, `constraint_check_cell` | runs of line support, and the cells of their lines |
+| `selection_call`, `selection_cell` | branches chosen, each entering a new node, and the cells of their grids |
+| `assignment` | cells placed |
+| `domain_invalidation` | digits removed from cells |
+| `solution_copy` | solutions stored |
 
-`assignment` counts one event regardless of puzzle size, whereas its
-candidate invalidation attempts and the ordinary clue-bound checks that
-follow are size dependent. Successful domain invalidations are counted
-separately. `check_line_clues` reads a dirty line's cells once and scans
-away from each clue; it counts one `constraint_check_call` per clue
-scanned, one `constraint_check_cell` per cell scanned and one
-`constraint_check_unset_cell` per scanned cell whose domain still has more
-than one candidate. Pending singles are drained before a dirty line is
-checked, so these are exactly the unplaced cells; placed and unplaced cells
-take the same path.
+The deployed model is a small provisional calibration (200 puzzles per size, seed 1).
 
-The deployed model is the mean of five Kaggle calibrations (seeds 7331 to
+## The previous model
+
+_This and the averaging notes below describe the schema v3 model that the
+rewritten solver ([solver-speedups.md](solver-speedups.md)) made obsolete. It is
+in the repository's history._
+
+The model was the mean of five Kaggle calibrations (seeds 7331 to
 7335, commit `7c0277a`, `--perturb 0.06`, relative-error fit, 96,000 /
 48,000 / 24,000 / 12,000 / 6,000 puzzles of sizes 5 to 9), all on Intel Xeon
 @ 2.20GHz machines. Each seed's machine factor, the median actual/predicted
@@ -520,29 +490,11 @@ How this model was put together, as far as the repository records it:
   seeds' choices. Nothing reads this field: it is metadata only and does
   not affect predictions.
 
-## Recalibration required after adding work counters
-
-The 15 new counters capture clue-bound checking calls and actual per-line
-positions, unset-cell bounds processing, dirty-entry dequeue/enqueue,
-failed-or-successful domain invalidation attempts, cell-bound skips,
-cache-build cell traversal, candidate selection and resumption scans,
-next-valid-value probes, pruning line traversal, and DP prefix/suffix/prune
-candidate loop probes. The existing successful `domain_invalidation` counter
-remains distinct, and `assignment` remains one fixed event.
-
-All previous 33-counter coefficients were fitted without these operations,
-so they must **not** be reused as a tuning cost model. Full recalibration
-produces the replacement model at `scratch/work_calibration.model.json`.
-The new counters are counted in instrumentation without modifying solver
-logic. The controlled microbenchmark must also independently time every
-member of any new collinear group before coefficient allocation can complete;
-calibration fails closed when this is not possible.
-
-### Adaptive controlled timing and zero-weight groups
+## Adaptive controlled timing and zero-weight groups
 
 A zero merged coefficient is allocated exactly to all-zero member weights, without inventing timing ratios; missing timing diagnostics remain recorded. Positive groups still require stable independent evidence. Controlled DP initialization varies actual table size; suffix DP timing varies candidate density at fixed scan volume, with instrumented shadow checks of counts. The constraint checker also has a zero-cell call measurement. `--micro-repeats` starts each independent timing batch and `--micro-max-repeats` (default 4000000) bounds doubling retries for insufficient or unstable evidence in positive merged groups. Accepted estimates retain their first complete independent batch; raw attempts are recorded. The regression is never refitted during allocation. Default controlled timing starts at 400000 repetitions and five rounds.
 
-### Validate or refresh a fixed regression
+## Validate or refresh a fixed regression
 
 `python3 -m skyscraper_tools.calibration.benchmark_work_calibration --model scratch/work_calibration.model.json --model calibration/work_calibration.model.json` compares models on identical fresh native timings and counter traces, measured with the same interface layer as calibration (counters from `work_tunable`, `--native-repeats` 3 warm, ABBA-ordered native runs with the same primer and warm-up solves, the same timeout exclusion, the first model's recorded limits unless `--row-timeout-sizeN` overrides them (older models: the calibration defaults), `--max-solutions` from the first model or 2). It never fits coefficients. By default (`--source holdout`) the puzzles are a seeded subset (`--puzzles-per-size`, default 100) of the first model's own calibration holdout, rebuilt from its `calibration_seed`, `calibration_puzzles_per_size`, `calibration_validation_fraction`, `calibration_sizes` and `puzzle_databases` (`--seed`, `--population-per-size` and `--validation-fraction` override them); the databases must have the recorded SHA-256. `--source val` or `--source benchmark` samples that database split instead, on the first model's `calibration_sizes`, else its `training_sizes` (sizes 7 to 9 for the committed model), else sizes 7 to 9; this also works when the first model predates the interface calibration. Training overlap is decided per model by **(database, square, mask)**: each model's training sample is rebuilt from its own metadata (every seed in `averaged_calibration_seeds` for an averaged model). Reports keep the matched all-puzzle scores, label unknown or overlapping training membership, and add per-model and common nontraining-subset scores when the training samples can be rebuilt. Models without interface metadata, such as the committed model, are labelled unknown, not assumed independent. The report records the database identities, `build_info`, the CPU budgets, the benchmark puzzles and the timeout exclusions.
 

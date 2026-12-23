@@ -217,15 +217,15 @@ class ConcurrencyTests(unittest.TestCase):
                 pass
             return original(vector, count)
 
-        updates = ({"SEL_POWER_CONSTR_LE7": 1.5}, {"SEL_POWER_CONSTR_S8": 0.5})
+        updates = ({"SEL_CANDIDATE_WEIGHT_LE7": 1.5}, {"SEL_CANDIDATE_WEIGHT_S8": 0.5})
         dll.sky_check_parameters = check
         try:
             self.run_threads([lambda u=u: solver.set_parameters(u) for u in updates])
         finally:
             dll.sky_check_parameters = original
         parameters = solver.get_parameters()
-        self.assertEqual(parameters["SEL_POWER_CONSTR_LE7"], 1.5)
-        self.assertEqual(parameters["SEL_POWER_CONSTR_S8"], 0.5)
+        self.assertEqual(parameters["SEL_CANDIDATE_WEIGHT_LE7"], 1.5)
+        self.assertEqual(parameters["SEL_CANDIDATE_WEIGHT_S8"], 0.5)
 
     def test_build_info_reports_one_configuration(self):
         solver = self.solver("work_tunable")

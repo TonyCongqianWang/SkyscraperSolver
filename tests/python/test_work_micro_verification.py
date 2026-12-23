@@ -26,9 +26,9 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertEqual(details["insufficient"]["reason"],
                          "insufficient_timing_evidence")
 
-    def test_domain_scan_dependency_is_resolved_when_benchmarked(self):
+    def test_assignment_dependency_is_resolved_when_benchmarked(self):
         from skyscraper_tools.calibration.work_micro_constraints import allocate_merged_coefficients
-        group = "index_copy_call+index_copy_pair+domain_scan"
+        group = "constraint_check_call+constraint_check_cell+assignment"
         model = {"collinearity": {"groups": [{
             "name": group, "members": group.split("+"),
             "aggregation": "sum_raw_counts"}]},
@@ -38,53 +38,53 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             {"kind": "individual", "counter": name, "round": rd,
              "units": 1000, "seconds": cost}
             for rd in range(3)
-            for name, cost in (("index_copy_call", .002),
-                               ("index_copy_pair", .001),
-                               ("domain_scan", .004))]}
+            for name, cost in (("constraint_check_call", .002),
+                               ("constraint_check_cell", .001),
+                               ("assignment", .004))]}
         result = allocate_merged_coefficients(model, rows, benchmark,
                                                {"sections": {}})
         self.assertTrue(result["all_merged_groups_resolved"])
-        self.assertGreater(result["seconds_per_count"]["domain_scan"], 0)
+        self.assertGreater(result["seconds_per_count"]["assignment"], 0)
 
     def test_equal_weight_merged_split_is_checked_not_assumed(self):
         summary = {"sections": {
-            "index_copy_call": {
-                "volume_counter": "index_copy_pair",
+            "constraint_check_call": {
+                "volume_counter": "constraint_check_cell",
                 "timed_affine_fit": {
                     "identifiable": True,
                     "seconds_per_volume_relative_to_call": 1.2,
                 },
             },
-            "line_score": {
-                "volume_counter": "line_score_value",
+            "selection_call": {
+                "volume_counter": "selection_cell",
                 "timed_affine_fit": {
                     "identifiable": False,
                 },
             },
         }}
         model = {"seconds_per_count": {
-            "index_copy_call": 0.000001, "index_copy_pair": 0.000001,
-            "line_score": 0.0, "line_score_value": 0.0,
+            "constraint_check_call": 0.000001, "constraint_check_cell": 0.000001,
+            "selection_call": 0.0, "selection_cell": 0.0,
         }}
         collinearity = {"merged_groups": [{
-            "name": "index_copy_call+index_copy_pair",
-            "members": ["index_copy_call", "index_copy_pair"],
+            "name": "constraint_check_call+constraint_check_cell",
+            "members": ["constraint_check_call", "constraint_check_cell"],
         }]}
         result = verify_splits(summary, collinearity, model)
         self.assertEqual(result["consistent_splits"], 1)
         self.assertEqual(result["unresolved_splits"], 1)
-        self.assertTrue(result["splits"]["index_copy_call"]["merged_together"])
-        summary["sections"]["index_copy_call"]["timed_affine_fit"][
+        self.assertTrue(result["splits"]["constraint_check_call"]["merged_together"])
+        summary["sections"]["constraint_check_call"]["timed_affine_fit"][
             "seconds_per_volume_relative_to_call"] = 4.0
         result = verify_splits(summary, collinearity, model)
         self.assertEqual(result["disagreeing_splits"], 1)
-        self.assertEqual(result["splits"]["index_copy_call"][
+        self.assertEqual(result["splits"]["constraint_check_call"][
             "ratio_disagreement_factor"], 4.0)
 
     def test_zero_weight_never_counts_as_success(self):
         summary = {"sections": {
-            "index_copy_call": {
-                "volume_counter": "index_copy_pair",
+            "constraint_check_call": {
+                "volume_counter": "constraint_check_cell",
                 "timed_affine_fit": {
                     "identifiable": True,
                     "seconds_per_volume_relative_to_call": 1.5,
@@ -93,8 +93,8 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         }}
         results = verify_splits(summary, {"merged_groups": []},
                                 {"seconds_per_count": {
-                                    "index_copy_call": 0.0,
-                                    "index_copy_pair": 0.0,
+                                    "constraint_check_call": 0.0,
+                                    "constraint_check_cell": 0.0,
                                 }})
         self.assertEqual(results["checked_splits"], 0)
         self.assertEqual(results["unresolved_splits"], 1)
@@ -120,25 +120,25 @@ class IndependentMicroVerificationTests(unittest.TestCase):
 
     def test_both_timing_sources_contribute_to_split(self):
         from skyscraper_tools.calibration.work_micro_constraints import allocate_merged_coefficients
-        model = {"seconds_per_count": {"index_copy_call+index_copy_pair": 1.0},
+        model = {"seconds_per_count": {"constraint_check_call+constraint_check_cell": 1.0},
                  "collinearity": {"groups": [{
-                     "name": "index_copy_call+index_copy_pair",
-                     "members": ["index_copy_call", "index_copy_pair"],
+                     "name": "constraint_check_call+constraint_check_cell",
+                     "members": ["constraint_check_call", "constraint_check_cell"],
                      "aggregation": "sum_raw_counts"}]}}
-        rows = [{"counters": {"index_copy_call": 10, "index_copy_pair": 80}}]
+        rows = [{"counters": {"constraint_check_call": 10, "constraint_check_cell": 80}}]
         benchmark = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": name, "round": rnd,
              "units": 10000, "seconds": cost}
             for rnd in range(3) for name, cost in (
-                ("index_copy_call", 0.01), ("index_copy_pair", 0.03))]}
-        section = {"sections": {"index_copy_call": {
+                ("constraint_check_call", 0.01), ("constraint_check_cell", 0.03))]}
+        section = {"sections": {"constraint_check_call": {
             "observations": 20, "timed_affine_fit": {
                 "identifiable": True,
                 "seconds_per_volume_relative_to_call": 9.0}}}}
         allocated = allocate_merged_coefficients(
             model, rows, benchmark, section)
         coeff = allocated["seconds_per_count"]
-        ratio = coeff["index_copy_pair"] / coeff["index_copy_call"]
+        ratio = coeff["constraint_check_cell"] / coeff["constraint_check_call"]
         self.assertGreater(ratio, 3.0)
         self.assertLess(ratio, 9.0)
         sources = {e["source"] for e in allocated["groups"][0]["timing_evidence"]}
@@ -218,24 +218,24 @@ class IndependentMicroVerificationTests(unittest.TestCase):
 
     def test_unresolved_split_still_retains_timing_observations(self):
         summary = {"sections": {
-            "index_copy_call": {
-                "volume_counter": "index_copy_pair",
+            "constraint_check_call": {
+                "volume_counter": "constraint_check_cell",
                 "timed_affine_fit": {
                     "identifiable": True,
                     "seconds_per_volume_relative_to_call": 5.0,
                 },
             },
         }}
-        group = "index_copy_call+index_copy_pair"
+        group = "constraint_check_call+constraint_check_cell"
         collinearity = {"merged_groups": [{
-            "name": group, "members": ["index_copy_call", "index_copy_pair"]}]}
+            "name": group, "members": ["constraint_check_call", "constraint_check_cell"]}]}
         model = {"seconds_per_count": {
-            "index_copy_call": 0.01, "index_copy_pair": 0.01}}
+            "constraint_check_call": 0.01, "constraint_check_cell": 0.01}}
         result = verify_splits(summary, collinearity, model,
                                unresolved_groups=[group])
         self.assertEqual(result["checked_splits"], 0)
         self.assertEqual(result["unresolved_splits"], 1)
-        split = result["splits"]["index_copy_call"]
+        split = result["splits"]["constraint_check_call"]
         self.assertEqual(split["timed_volume_per_call_cost_ratio"], 5.0)
         self.assertIsNone(split["modeled_volume_per_call_cost_ratio"])
         self.assertEqual(split["verdict"], "unresolved")
@@ -255,8 +255,8 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             model_path.write_text(json.dumps({
                 "status": "incomplete", "usable_for_tuning": False}))
             col_path.write_text(json.dumps({
-                "counter_schema": "v3", "merged_groups": []}))
-            diagnostic_model = {"fit": "pooled", "counter_schema": "v3",
+                "counter_schema": "v4", "merged_groups": []}))
+            diagnostic_model = {"fit": "pooled", "counter_schema": "v4",
                                 "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.5)}
             opened, closed, measured = self._patched_measurement()
             with opened, closed, measured as measure, \
@@ -290,9 +290,9 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             col_path = folder / "col.json"
             target = folder / "micro.json"
             model_path.write_text(json.dumps({
-                "counter_schema": "v3", "fit": "pooled",
+                "counter_schema": "v4", "fit": "pooled",
                 "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.0)}))
-            col_path.write_text(json.dumps({"counter_schema": "v3"}))
+            col_path.write_text(json.dumps({"counter_schema": "v4"}))
             opened, closed, measured = self._patched_measurement(
                 rows=[{"size": 8, "identity": "s8:1:0"}])
             with opened, closed, measured, \
@@ -317,37 +317,19 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         from skyscraper_tools.calibration.work_micro_probe import controlled_microbench
         report = controlled_microbench(repeats=1000, rounds=1)
         self.assertEqual(set(report["sections"]), {
-            "cache_pair_copy_call", "index_copy_call",
-            "constraint_check_call", "dp_init_call", "dp_candidate_check",
-            "dp_suffix_candidate_scan"})
-        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 13)
-        assignment = [r for r in report["raw_measurements"]
-                      if r.get("counter") == "assignment"]
-        self.assertEqual(len(assignment), 1)
-        self.assertEqual(assignment[0]["timing_scope"], "paired_residual")
-        self.assertGreater(assignment[0]["gross_seconds"], 0)
-        self.assertGreater(assignment[0]["nested_seconds"], 0)
-        self.assertAlmostEqual(
-            assignment[0]["gross_seconds"]
-            - assignment[0]["nested_seconds"],
-            assignment[0]["seconds"], delta=1e-9)
-        self.assertEqual(assignment[0]["nested_invalidation_attempts_per_unit"], 0)
-        self.assertEqual(assignment[0]["nested_dirty_enqueues_per_unit"], 2)
-        self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 28)
-        counters = {r.get("counter") for r in report["raw_measurements"]
-                    if r["kind"] == "individual"}
-        self.assertTrue({"base_score", "node_copy",
-                         "solution_copy",
-                         "domain_invalidation"} <= counters)
-        self.assertEqual(report["coverage"]["expected_counters"], 43)
-        for name in ("dp_init_call", "dp_init_write", "propagate_dp_update"):
-            self.assertNotIn(name, report["coverage"]["not_benchmarked"])
-        self.assertTrue(all(r["seconds"] > 0
-                            for r in report["raw_measurements"]
-                            if r.get("counter") != "assignment"))
-        # The paired residual may be indistinguishable from zero or
-        # negative due to noise; preserve the raw timing instead of failing.
-        self.assertTrue(report["sections"]["index_copy_call"][
+            "constraint_check_call", "selection_call", "assignment"})
+        individual = [r["counter"] for r in report["raw_measurements"]
+                      if r["kind"] == "individual"]
+        self.assertEqual(sorted(individual), ["setup_cell", "solution_copy"])
+        # Sizes 3 to 9 of every section.
+        self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 21)
+        self.assertEqual(report["coverage"]["expected_counters"], 8)
+        self.assertEqual(report["coverage"]["not_benchmarked"], [])
+        # Assignments are timed as the difference to a copy loop, which noise
+        # can bring to zero; the raw timing is kept instead of failing.
+        self.assertTrue(all(r["seconds"] > 0 for r in report["raw_measurements"]
+                            if r.get("section") != "assignment"))
+        self.assertTrue(report["sections"]["constraint_check_call"][
             "timed_affine_fit"]["identifiable"])
 
 

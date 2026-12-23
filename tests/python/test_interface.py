@@ -183,7 +183,7 @@ class InterfaceTests(unittest.TestCase):
                       _pointer(clues), _Buffer(), _pointer(results), _Buffer(), _Buffer(), _Buffer())
         bad = [
             ("scratch", _Buffer(args.scratch.data, args.scratch.bytes - 1)),
-            ("scratch", _Buffer(args.scratch.data + 1, args.scratch.bytes)),
+            ("workspace", _Buffer(args.workspace.data + 1, args.workspace.bytes)),
             ("results", _Buffer(args.results.data, args.results.bytes - 1)),
             ("clues", _Buffer(None, 8)),
             ("count", C.c_size_t(-1).value),
@@ -259,12 +259,12 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(s.build_info()["parameters"][key], value)
             self.assertEqual(same.get_parameters()[key], defaults[key])
             self.assertEqual(other.get_parameters()[key], defaults[key])
-        for name, value in (("WEIGHT_TOTAL_SCALE_S9", float("nan")),
-                            ("CHECK_MIN_ENTROPY_P25", 10.1),
-                            ("WEIGHT_TOTAL_SCALE_S8", 2e9),
+        for name, value in (("SEL_CANDIDATE_WEIGHT_S9", float("nan")),
+                            ("SEL_CANDIDATE_WEIGHT_LE7", -0.1),
+                            ("SEL_CANDIDATE_WEIGHT_S8", 2e9),
                             ("UNKNOWN", 0)):
             with self.assertRaises((ValueError, KeyError)):
-                s.set_parameters({"WEIGHT_TOTAL_SCALE_S9": 7000, name: value})
+                s.set_parameters({"SEL_CANDIDATE_WEIGHT_S9": 0.7, name: value})
             self.assertEqual(solve(), changed)
         same.set_parameters(CHANGE)
         self.assertEqual(solve(same), changed)
@@ -282,38 +282,30 @@ class InterfaceTests(unittest.TestCase):
         dll = s._library.dll
         a, b = s.make_workspace(), s.make_workspace()
         count = dll.sky_parameter_count()
-        index = s._library.parameters["WEIGHT_TOTAL_SCALE_S9"][0]
+        index = s._library.parameters["SEL_CANDIDATE_WEIGHT_S9"][0]
         values = (C.c_double * count)(*(dll.sky_parameter_default(i) for i in range(count)))
         self.assertEqual(dll.sky_check_parameters(values, count), 0)
         self.assertEqual(dll.sky_check_parameters(values, count - 1), -1)
-        values[index] = 7000
+        values[index] = 0.75
         self.assertEqual(dll.sky_set_parameters(a._address, values, count), 0)
-        self.assertEqual(dll.sky_parameter_value(a._address, index), 7000)
+        self.assertEqual(dll.sky_parameter_value(a._address, index), 0.75)
         self.assertEqual(dll.sky_parameter_value(b._address, index),
                          dll.sky_parameter_default(index))
         values[index] = float("nan")
         self.assertEqual(dll.sky_check_parameters(values, count), -1)
         self.assertEqual(dll.sky_set_parameters(a._address, values, count), -1)
-        self.assertEqual(dll.sky_parameter_value(a._address, index), 7000)
+        self.assertEqual(dll.sky_parameter_value(a._address, index), 0.75)
         self.assertEqual(dll.sky_reset_parameters(a._address), 0)
         self.assertEqual(dll.sky_parameter_value(a._address, index),
                          dll.sky_parameter_default(index))
         fixed = self.solver()._library.dll
         self.assertEqual(fixed.sky_reset_parameters(self.solver().make_workspace()._address), -1)
 
-    def test_defaults_come_from_the_registry_and_frozen_values_stay_settable(self):
-        from skyscraper_native.param_metadata import COMPILED_DEFAULTS, FROZEN_PARAMS
+    def test_defaults_come_from_the_registry(self):
+        from skyscraper_native.param_metadata import COMPILED_DEFAULTS
         s = self.solver("native_tunable")
-        self.addCleanup(s.reset_parameters)
         self.assertEqual(s.get_default_parameters(), COMPILED_DEFAULTS)
         self.assertEqual(self.solver().get_parameters(), COMPILED_DEFAULTS)
-        # Frozen is tuning policy: an in-range value is still valid.
-        name = next(n for n in sorted(FROZEN_PARAMS) if isinstance(COMPILED_DEFAULTS[n], float)
-                    and COMPILED_DEFAULTS[n])
-        s.set_parameters({name: COMPILED_DEFAULTS[name] / 2})
-        self.assertEqual(s.get_parameters()[name], COMPILED_DEFAULTS[name] / 2)
-        s.reset_parameters()
-        self.assertEqual(s.get_parameters(), COMPILED_DEFAULTS)
 
     def test_lazy_parameter_mapping_can_read_parameters(self):
         subprocess.run([sys.executable, "-c", """
@@ -323,7 +315,7 @@ import sys
 from skyscraper_native import Solver
 
 solver = Solver("native_tunable", library_dir=sys.argv[1])
-name = "WEIGHT_TOTAL_SCALE_S9"
+name = "SEL_CANDIDATE_WEIGHT_S9"
 original = solver.get_parameters()[name]
 
 class ParameterUpdate(Mapping):
@@ -343,12 +335,12 @@ assert solver.get_parameters()[name] == original / 2
     def test_environment_is_ignored(self):
         env = dict(os.environ)
         env.update({"SOLVER_MAIN_NODE_LIMIT": "1",
-                    "WEIGHT_TOTAL_SCALE_S9": "12000"})
+                    "SEL_CANDIDATE_WEIGHT_S9": "1.2"})
         subprocess.run([sys.executable, "-c", """
 from skyscraper_native import Solver, Status
 import sys
 solver = Solver("native_tunable", library_dir=sys.argv[1])
-assert solver.get_parameters()["WEIGHT_TOTAL_SCALE_S9"] != 12000
+assert solver.get_parameters()["SEL_CANDIDATE_WEIGHT_S9"] != 1.2
 assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
 """, str(LIBRARIES)], cwd=ROOT, env=env, check=True, timeout=15)
 

@@ -15,6 +15,7 @@
 # include <stdint.h>
 
 /* Bitmasks and counters. */
+typedef uint8_t				t_u8;
 typedef uint16_t			t_u16;
 typedef int16_t				t_s16;
 typedef uint32_t			t_u32;

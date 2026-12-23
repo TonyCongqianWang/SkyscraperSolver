@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 import skyscraper_tools.tuning.spsa_tune as tuning
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
 
 
 class ReportingTests(unittest.TestCase):
@@ -18,21 +19,20 @@ class ReportingTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name)
 
-    def test_sparse_winners_for_each_mode_and_size(self):
+    def test_sparse_winners_for_each_size(self):
         theta = tuning.project_constraints(tuning.get_default_theta())
         physical = tuning.get_physical_params(theta)
         for size in (7, 8, 9):
-            for mode in ('math', 'strategy', 'all'):
-                with self.subTest(size=size, mode=mode):
-                    active = tuning.get_active_param_names(mode, size)
-                    path = self.folder / 'winner.txt'
-                    with patch.object(tuning, 'RUN_METADATA', None):
-                        tuning.save_winners(path, theta, 'Intermediate', size, active)
-                    values = {line.split()[1]: line.split()[2]
-                              for line in path.read_text().splitlines() if line.startswith('#define')}
-                    self.assertEqual(set(values), active)
-                    for name in active:
-                        self.assertEqual(values[name], str(physical[name]))
+            with self.subTest(size=size):
+                active = tuning.get_active_param_names(size)
+                path = self.folder / 'winner.txt'
+                with patch.object(tuning, 'RUN_METADATA', None):
+                    tuning.save_winners(path, theta, 'Intermediate', size, active)
+                values = {line.split()[1]: line.split()[2]
+                          for line in path.read_text().splitlines() if line.startswith('#define')}
+                self.assertEqual(set(values), active)
+                for name in active:
+                    self.assertEqual(values[name], str(physical[name]))
 
     def test_optimizer_skips_fixed_range_parameters_and_reports_final_swa_change(self):
         # FIXED_RANGE has min == max, so it is not tunable even when requested.
@@ -41,10 +41,10 @@ class ReportingTests(unittest.TestCase):
                       ('ACTIVE_INT', 0, 10, 5, int, 1),
                       ('FIXED_RANGE', 3, 3, 3, float, 1),
                       ('INACTIVE', 0, 10, 5, float, 1)]
-        args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
+        args = argparse.Namespace(size=8, seed=42, log=None,
                                   batch_size=2, iterations=3, alpha=0, gamma=0,
                                   perturb=.03, lr=.01, max_solutions=2)
-        metadata = dict(tune_mode='math')
+        metadata = {}
         output = io.StringIO()
         path = self.folder / 'winner.txt'
         evaluations = []
@@ -85,8 +85,7 @@ class ReportingTests(unittest.TestCase):
         """After a run with an SWA tail, only active parameters are sent, and
         every other coordinate is bit-identical to the start."""
         from skyscraper_native.param_metadata import FROZEN_PARAMS, PARAM_METADATA
-        # strategy pairs active *_MIN_ENTROPY_P25 with frozen *_MAX_ENTROPY_P25.
-        args = argparse.Namespace(size=8, tune_mode='strategy', seed=7, log=None,
+        args = argparse.Namespace(size=8, seed=7, log=None,
                                   batch_size=8, iterations=12, alpha=0.0, gamma=0.0,
                                   perturb=0.03, lr=0.05, max_solutions=2, directions=2)
         start = tuning.get_default_theta()
@@ -128,7 +127,7 @@ class ReportingTests(unittest.TestCase):
     def test_projection_moves_only_movable_coordinates(self):
         from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        low, high = 'NUM_SET_WARP_0_S8', 'NUM_SET_WARP_1_S8'
+        low, high = 'KNOT_0_S8', 'KNOT_1_S8'
         i, j = index[low], index[high]
         theta = tuning.get_default_theta()
         theta[i] = to_unit(low, 0.9)
@@ -145,7 +144,7 @@ class ReportingTests(unittest.TestCase):
         hold come back clipped; every other coordinate stays bit-identical."""
         from skyscraper_native.param_metadata import PARAM_METADATA
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        low, high = 'NUM_SET_WARP_0_S8', 'NUM_SET_WARP_0_S9'
+        low, high = 'KNOT_0_S8', 'KNOT_0_S9'
         i, j = index[low], index[high]
         theta = tuning.get_default_theta()
         theta[i], theta[j] = -0.25, -0.5
@@ -160,18 +159,17 @@ class ReportingTests(unittest.TestCase):
     def test_tuned_set_must_be_able_to_satisfy_the_constraints(self):
         from skyscraper_native.param_metadata import InfeasibleConstraints, PARAM_METADATA, to_unit
         for size in (7, 8, 9):
-            for mode in ('math', 'strategy', 'all'):
-                tuning.require_feasible_start(mode, size)
-        # Freeze NUM_SET_WARP_1_S8 at its lower bound 0.02: NUM_SET_WARP_0_S8
+            tuning.require_feasible_start(size)
+        # Freeze KNOT_1_S8 at its lower bound 0.02: KNOT_0_S8
         # would need to be at most 0.02 - 0.02, below its own bound.
         theta = tuning.get_default_theta()
-        fixed = 'NUM_SET_WARP_1_S8'
+        fixed = 'KNOT_1_S8'
         theta[[row[0] for row in PARAM_METADATA].index(fixed)] = to_unit(fixed, 0.02)
         with patch.object(tuning, 'get_default_theta', return_value=theta), \
-             patch.object(tuning, 'get_active_param_names', return_value={'NUM_SET_WARP_0_S8'}):
+             patch.object(tuning, 'get_active_param_names', return_value={'KNOT_0_S8'}):
             with self.assertRaises(InfeasibleConstraints) as raised:
-                tuning.require_feasible_start('all', 8)
-            self.assertIn('NUM_SET_WARP_0_S8 <= NUM_SET_WARP_1_S8 (fixed)', str(raised.exception))
+                tuning.require_feasible_start(8)
+            self.assertIn('KNOT_0_S8 <= KNOT_1_S8 (fixed)', str(raised.exception))
             # The CLI fails with that message before it opens the database.
             stderr = io.StringIO()
             with patch.object(tuning, 'open_database', side_effect=AssertionError('opened')), \
@@ -180,13 +178,13 @@ class ReportingTests(unittest.TestCase):
                                     '--no-compare', '--max-workers', '1'])
             self.assertEqual(code, 2)
             self.assertIn('SPSA, size 8', stderr.getvalue())
-            self.assertIn('NUM_SET_WARP_1_S8 (fixed)', stderr.getvalue())
+            self.assertIn('KNOT_1_S8 (fixed)', stderr.getvalue())
 
     def test_projection_keeps_full_warp_gaps(self):
         """Five pairwise passes left gaps of about .0194 instead of .02."""
         from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        warps = [f'NUM_SET_WARP_{k}_S8' for k in range(3)]
+        warps = [f'KNOT_{k}_S8' for k in range(3)]
         for start in ((.98, .98, .98), (.5, .4, .41), (.8, .5, .2)):
             with self.subTest(start=start):
                 theta = tuning.get_default_theta()
@@ -199,9 +197,9 @@ class ReportingTests(unittest.TestCase):
                         self.assertGreaterEqual(values[high] - values[low], .02 - 1e-12)
 
     def test_absolute_change_is_unsigned_and_uses_physical_units(self):
-        active = {'WEIGHT_TOTAL_SCALE_S8', 'SEL_POWER_CELL_S8'}
-        initial = {'WEIGHT_TOTAL_SCALE_S8': 1400, 'SEL_POWER_CELL_S8': -.52}
-        final = {'WEIGHT_TOTAL_SCALE_S8': 1350, 'SEL_POWER_CELL_S8': -.51}
+        active = {'WEIGHT_S8', 'POWER_S8'}
+        initial = {'WEIGHT_S8': 1400, 'POWER_S8': -.52}
+        final = {'WEIGHT_S8': 1350, 'POWER_S8': -.51}
         output = io.StringIO()
         count = len(tuning.PARAM_METADATA)
         with redirect_stdout(output):
@@ -209,10 +207,10 @@ class ReportingTests(unittest.TestCase):
             tuning.report_sensitivity_analysis([2.] * count, [4.] * count, 2,
                                               directions=2, active_names=active,
                                               initial_values=initial, final_values=final)
-        rows = [line for line in output.getvalue().splitlines() if line.startswith('WEIGHT_TOTAL_SCALE_S8')]
+        rows = [line for line in output.getvalue().splitlines() if line.startswith('WEIGHT_S8')]
         self.assertEqual(float(rows[0].split('|')[-1]), 50)
         self.assertEqual(float(rows[1].split('|')[-1]), 50)
-        self.assertNotIn('WEIGHT_TOTAL_SCALE_S9', output.getvalue())
+        self.assertNotIn('WEIGHT_S9', output.getvalue())
 
 
 if __name__ == '__main__':

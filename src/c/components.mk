@@ -35,73 +35,27 @@ SKY_NORM_DIRS = \
 # Solver core: search, propagation, selection and solution storage.
 SKY_CORE_SRCS = \
 	src/c/core/bit_ops.c \
-	src/c/core/cell_bounds.c \
-	src/c/core/cell_distance.c \
-	src/c/core/check_node_validity.c \
-	src/c/core/constraint_checking.c \
-	src/c/core/entropy.c \
-	src/c/core/entropy_charge.c \
-	src/c/core/entropy_delta.c \
-	src/c/core/entropy_weights.c \
-	src/c/core/fixed_cells.c \
-	src/c/core/grid_availability.c \
-	src/c/core/grid_interface.c \
-	src/c/core/grid_manipulation.c \
-	src/c/core/grid_update.c \
-	src/c/core/line_interval.c \
-	src/c/core/line_interval_bwd.c \
-	src/c/core/line_interval_fwd.c \
-	src/c/core/line_masks.c \
+	src/c/core/candidates.c \
 	src/c/core/line_support.c \
-	src/c/core/line_support_bwd.c \
-	src/c/core/line_support_counts.c \
-	src/c/core/line_support_fwd.c \
-	src/c/core/line_table.c \
-	src/c/core/line_table_build.c \
-	src/c/core/line_table_classes.c \
-	src/c/core/line_table_match.c \
-	src/c/core/math_log.c \
-	src/c/core/math_pow.c \
-	src/c/core/node_init.c \
-	src/c/core/node_scoring.c \
+	src/c/core/line_sweep.c \
 	src/c/core/node_selection.c \
-	src/c/core/prune_check_constr.c \
-	src/c/core/prune_check_constr_evaluate.c \
-	src/c/core/prune_check_constr_propagate.c \
-	src/c/core/push_dirty_constraints.c \
+	src/c/core/propagation.c \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \
 	src/c/core/puzzle_solver.c \
 	src/c/core/puzzle_text.c \
 	src/c/core/root_domain.c \
-	src/c/core/root_singles.c \
 	src/c/core/rule_checking.c \
-	src/c/core/search_context.c \
-	src/c/core/search_leaf.c \
-	src/c/core/search_result.c \
-	src/c/core/search_transition.c \
-	src/c/core/selection_lut.c \
-	src/c/core/singles_queue.c \
+	src/c/core/score_rows.c \
+	src/c/core/singles.c \
 	src/c/core/size_tables.c \
-	src/c/core/solution_info.c \
-	src/c/core/solution_registration.c \
 	src/c/core/solution_storage.c \
-	src/c/core/tree_search.c \
-	src/c/core/tree_search_checks.c \
-	src/c/core/tree_search_frame.c \
-	src/c/core/tree_search_transition.c
+	src/c/core/tree_search.c
 
-# Instance configuration: algorithm parameters and their derived depth tables.
+# Instance configuration: the algorithm parameters.
 SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_config.c \
-	src/c/parameters/params_defaults.c \
-	src/c/parameters/params_depth_arrays.c \
-	src/c/parameters/params_depth_cubic.c \
-	src/c/parameters/params_effective_depth.c \
-	src/c/parameters/params_math_getters.c \
-	src/c/parameters/params_size_poly.c \
-	src/c/parameters/params_math_getters_depth.c \
-	src/c/parameters/params_math_getters_sel.c
+	src/c/parameters/params_defaults.c
 
 # Search stop requests and budgets.
 SKY_SEARCH_CONTROL_SRCS = \

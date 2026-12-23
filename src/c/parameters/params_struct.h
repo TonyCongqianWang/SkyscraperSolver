@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 54
+# define PARAM_COUNT 3
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -26,60 +26,9 @@
 */
 typedef struct s_solver_params
 {
-	double	num_set_warp_0_le7;
-	double	num_set_warp_1_le7;
-	double	num_set_warp_2_le7;
-	double	num_set_warp_0_s8;
-	double	num_set_warp_1_s8;
-	double	num_set_warp_2_s8;
-	double	num_set_warp_0_s9;
-	double	num_set_warp_1_s9;
-	double	num_set_warp_2_s9;
-	double	effective_depth_c0;
-	double	effective_depth_cd;
-	double	effective_depth_cs;
-	double	effective_depth_cdd;
-	double	effective_depth_cds;
-	double	effective_depth_css;
-	double	weight_cell_constr_ratio_le7;
-	double	weight_cell_constr_ratio_s8;
-	double	weight_cell_constr_ratio_s9;
-	double	weight_total_scale_le7;
-	double	weight_total_scale_s8;
-	double	weight_total_scale_s9;
-	double	sel_weight_cell_constr_ratio_le7;
-	double	sel_weight_cell_constr_ratio_s8;
-	double	sel_weight_cell_constr_ratio_s9;
-	double	sel_power_cell_le7;
-	double	sel_power_cell_s8;
-	double	sel_power_cell_s9;
-	double	sel_power_constr_le7;
-	double	sel_power_constr_s8;
-	double	sel_power_constr_s9;
-	double	depth_warp_0_le7;
-	double	depth_warp_0_s8;
-	double	depth_warp_0_s9;
-	double	depth_warp_1_le7;
-	double	depth_warp_1_s8;
-	double	depth_warp_1_s9;
-	double	depth_warp_2_le7;
-	double	depth_warp_2_s8;
-	double	depth_warp_2_s9;
-	int		check_min_entropy_p00;
-	int		check_min_entropy_p1_64;
-	int		check_min_entropy_p25;
-	int		check_min_entropy_p50;
-	int		check_min_entropy_p100;
-	double	weight_total_scale_lin_le7;
-	double	weight_total_scale_quad_le7;
-	double	min_entropy_scale_le7;
-	double	min_entropy_scale_lin_le7;
-	double	min_entropy_scale_quad_le7;
-	double	min_entropy_scale_s8;
-	double	sel_line_entropy_weight_le7;
-	double	sel_line_entropy_weight_s8;
-	double	sel_line_entropy_weight_s9;
-	double	cp_interval_min_width;
+	double	sel_candidate_weight_le7;
+	double	sel_candidate_weight_s8;
+	double	sel_candidate_weight_s9;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

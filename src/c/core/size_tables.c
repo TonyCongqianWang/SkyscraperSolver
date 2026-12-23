@@ -11,88 +11,107 @@
 /* ************************************************************************** */
 
 #include "size_tables.h"
-#include "cell_distance.h"
-#include "entropy.h"
-#include "line_masks.h"
-#include "line_table.h"
+#include "bit_ops.h"
+#include "line_support.h"
 #include "node_selection.h"
 #include "params_config.h"
-#include "params_depth_arrays.h"
 #include <string.h>
 
-static void	init_line_cells(t_size_tables *tables, int size)
+static void	init_cells(t_size_tables *tables, int size)
 {
-	int	line;
-	int	pos;
 	int	cell;
+	int	col;
+	int	row;
 
-	line = -1;
-	while (++line < 2 * size)
+	cell = -1;
+	while (++cell < size * size)
 	{
-		pos = -1;
-		while (++pos < size)
+		col = cell % size;
+		row = cell / size;
+		tables->cells[cell].lines[0] = col;
+		tables->cells[cell].lines[1] = size + row;
+		tables->cells[cell].places[0] = row;
+		tables->cells[cell].places[1] = col;
+		tables->cells[cell].line_bits = 1u << col | 1u << (size + row);
+		tables->line_cells[col][row] = cell;
+		tables->line_cells[size + row][col] = cell;
+	}
+}
+
+/* The entries by set of digits or places, for sizes up to MAX_SIZE. */
+static void	init_set_tables(t_size_tables *tables)
+{
+	int	set;
+	int	count;
+	int	i;
+
+	set = -1;
+	while (++set < DIGIT_SET_COUNT)
+	{
+		count = bit_count(set);
+		tables->place_counts[set] = count;
+		tables->place_squares[set] = count * count;
+		i = -1;
+		while (++i < RATED_CELLS)
 		{
-			cell = line_cell_idx(line, pos, size);
-			tables->line_cells[line][pos] = cell;
-			tables->cell_lines[cell][line / size] = line;
+			tables->place_gaps[set][i] = 255;
+			if (count > 1 && set >> i & 1)
+				tables->place_gaps[set][i] = 0;
 		}
+		tables->digit_states[set] = 0;
+		i = -1;
+		while (++i < 8)
+			if (set >> i & 1)
+				tables->digit_states[set] |= 0xffULL << 8 * i;
 	}
 }
 
 /*
-** At most dist buildings are seen in front of a cell dist cells behind a
-** clue, and behind the cell only the taller ones can be, so
-** clue <= dist + 1 + size - value. A clue of 1 keeps the tallest building at
-** its end.
+** Runs line support on column 0 of an empty grid with every pair of clues.
+** The column's clues are zero before and after.
 */
-static int	clue_values(int size, int clue, int dist)
+static void	init_clue_digits(t_solver_state *puzzle, int size)
 {
-	int	highest;
+	t_line_support	line;
+	t_u8			*clues;
+	int				pair;
+	int				i;
 
-	highest = size;
-	if (clue == 1 && dist > 0)
-		highest = size - 1;
-	else if (clue > dist + 1)
-		highest = size + 1 + dist - clue;
-	return ((1 << highest) - 1);
-}
-
-static void	init_clue_values(t_size_tables *tables, int size)
-{
-	int	clue;
-	int	dist;
-
-	clue = -1;
-	while (++clue <= size)
+	puzzle->run.cur_node = &puzzle->run.nodes[0];
+	clues = puzzle->run.clues[0];
+	i = -1;
+	while (++i < size)
+		puzzle->run.cur_node->cells[i * size] = (1 << size) - 1;
+	puzzle->run.cur_node->places[0][size - 1] = (1 << size) - 1;
+	pair = -1;
+	while (++pair < (size + 1) * (size + 1))
 	{
-		dist = -1;
-		while (++dist < size)
-			tables->clue_values[clue][dist]
-				= (t_u16)clue_values(size, clue, dist);
+		clues[0] = pair / (size + 1);
+		clues[1] = pair % (size + 1);
+		if (!find_line_support(puzzle, 0, &line))
+			memset(line.support, 0, sizeof(line.support));
+		i = -1;
+		while (++i < size)
+			puzzle->tables.clue_digits[clues[0]][clues[1]][i]
+				= line.support[i];
 	}
+	memset(clues, 0, 2);
 }
 
 /* config.prepared_size is 0 after a change of the parameters. */
 void	prepare_size_tables(t_solver_state *puzzle)
 {
-	t_line_support	*ls;
-	int				size;
+	int	size;
 
 	solver_config_ensure(&puzzle->config);
 	size = puzzle->run.size;
 	if (puzzle->tables.size == size && puzzle->config.prepared_size == size)
 		return ;
-	ensure_depth_arrays(puzzle);
+	puzzle->config.prepared_size = size;
 	puzzle->tables.size = size;
-	init_line_cells(&puzzle->tables, size);
-	init_clue_values(&puzzle->tables, size);
-	init_cell_distance_order(puzzle, size);
-	puzzle->tables.max_entropy = compute_max_entropy(solver_params(puzzle),
-			size);
-	init_entropy_deltas(puzzle, size);
-	init_selection_lut(puzzle, size);
-	ls = &puzzle->line_support;
-	ls->exact_max = (int)(solver_params(puzzle)->cp_interval_min_width * size);
-	memset(ls->fwd, 0, sizeof(ls->fwd));
-	init_line_table(&ls->table, size);
+	init_cells(&puzzle->tables, size);
+	init_set_tables(&puzzle->tables);
+	init_clue_digits(puzzle, size);
+	puzzle->tables.candidate_weight = (int)(SCORE_UNIT
+			* get_sel_candidate_weight(solver_params(puzzle), size) + 0.5);
 }

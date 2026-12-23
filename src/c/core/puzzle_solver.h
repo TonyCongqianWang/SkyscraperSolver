@@ -14,6 +14,10 @@
 # define PUZZLE_SOLVER_H
 # include "puzzle_structs.h"
 
-int	solve_puzzle(t_solver_state *puzzle, int max_depth);
+/*
+** Solves the puzzle set up in run (puzzle_init.h) up to its solution limit
+** and budget.
+*/
+void	solve_puzzle(t_solver_state *puzzle);
 
 #endif

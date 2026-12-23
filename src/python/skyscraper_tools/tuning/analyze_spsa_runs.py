@@ -15,7 +15,7 @@ from skyscraper_tools.repository import ROOT
 
 ROOT_DIR = str(ROOT)
 
-from skyscraper_native.param_metadata import PARAM_METADATA, get_active_param_names
+from skyscraper_native.param_metadata import PARAM_METADATA
 from skyscraper_tools.tuning.winners_file import parse_winners_text
 from skyscraper_tools.tuning.spsa_statistics import TUNING_SCREEN_P, binomial_sign_test, adjust_direction_tests
 
@@ -30,18 +30,14 @@ def parse_run_file(filepath):
     """
     with open(filepath) as source:
         text = source.read()
-    size, mode = None, 'unknown'
+    size, mode = None, 'all'
     for line in text.splitlines():
         header = re.search(r'SIZE\s+(\d+)', line, re.I)
         if header and size is None:
             size = int(header[1])
-        declared_mode = re.search(r'\bmode=(all|strategy|math|effective-depth)\b', line)
+        declared_mode = re.search(r'\bmode=([\w-]+)', line)  # runs up to December 2026
         if declared_mode:
             mode = declared_mode[1]
-        elif 'strategy' in line.lower():
-            mode = 'strategy'
-        elif 'math' in line.lower():
-            mode = 'math'
     values = {}
     for name, raw in parse_winners_text(text, filepath).items():
         value = float(raw)
@@ -73,7 +69,7 @@ def load_run_metadata(filepath):
                 if os.path.exists(manifest):
                     with open(manifest) as source:
                         command = json.load(source).get('command', '')
-                    mode = re.search(r'--tune-mode\s+(all|strategy|math|effective-depth)\b', command)
+                    mode = re.search(r'--tune-mode\s+([\w-]+)', command)
                     if mode:
                         metadata['tune_mode'] = mode[1]
                 return metadata, 'historical defaults snapshot'
@@ -153,9 +149,6 @@ def analyze_files(files, size_filter=None, alpha=0.05):
                 if not (size != 7 and key.endswith('_LE7'))
                 and not any(key.endswith(f'_S{other}') for other in (7, 8, 9) if other != size)]
         active = runs[0][2].get('active_parameters')
-        if active is None and mode in ('math', 'strategy', 'all', 'effective-depth'):
-            # Historical runs without metadata predate FROZEN_PARAMS.
-            active = get_active_param_names(mode, size, include_frozen=True)
         if active is not None:
             keys = [key for key in keys if key in active]
         baseline = runs[0][2].get('initial_parameters') or runs[0][2].get('defaults', DEFAULTS)

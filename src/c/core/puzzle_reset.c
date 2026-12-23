@@ -17,13 +17,11 @@
 /*
 ** Starts a new puzzle on the instance, member by member (puzzle_structs.h):
 ** clears the per-puzzle state and the budget (none until the caller sets
-** one). The node storage is written before it is read, so only the root is
-** cleared. The pending stop request is kept, so a concurrent request survives
-** setup.
+** one). The nodes are written before they are read, so they are left alone.
+** The pending stop request is kept, so a concurrent request survives setup.
 */
 void	reset_instance_state(t_solver_state *puzzle)
 {
-	memset(&puzzle->run, 0, offsetof(t_puzzle_run, sol_node_storage));
-	memset(&puzzle->run.node_stack[0], 0, sizeof(puzzle->run.node_stack[0]));
+	memset(&puzzle->run, 0, offsetof(t_puzzle_run, single_solution));
 	memset(&puzzle->timeout, 0, sizeof(puzzle->timeout));
 }

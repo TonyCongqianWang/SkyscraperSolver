@@ -65,7 +65,7 @@ class WorkModelTests(unittest.TestCase):
         self.assertFalse(model.get("unresolved_groups"))
         self.assertEqual(DEFAULT_MODEL.parent.name, "calibration")
         self.assertEqual(model["fit"], "pooled")
-        self.assertEqual(len(model["seconds_per_count"]), 43)
+        self.assertEqual(len(model["seconds_per_count"]), 8)
         self.assertEqual(len(sha), 64)
 
     def test_unavailable_fresh_calibration_is_rejected(self):
@@ -338,7 +338,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(effective_work_budget(0.3, [9]), 0.3)
         for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", "1.0"]),
                             (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", "0.05"]),
-                            (sweep_tune.parse_args, ["--mode", "strategy", "--work-watchdog", "0.5"])):
+                            (sweep_tune.parse_args, ["--mode", "math8", "--mode", "math9", "--work-watchdog", "0.5"])):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr", io.StringIO()) as stderr:
                 parse(argv)

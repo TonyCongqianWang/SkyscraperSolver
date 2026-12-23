@@ -34,13 +34,11 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_MODEL, BadStatu
                                  WatchdogError, database_identity, load_model,
                                  open_database, refs_identity)
 
-PARAMETER = 'WEIGHT_TOTAL_SCALE_LE7'
-# Its default lies inside its range, so a sweep can step both ways.
-SWEPT = 'SEL_POWER_CELL_LE7'
+PARAMETER = 'SEL_CANDIDATE_WEIGHT_LE7'
 
 
 def spsa_args(**overrides):
-    values = dict(size=7, tune_mode='math', seed=5, log=None, batch_size=12, iterations=1,
+    values = dict(size=7, seed=5, log=None, batch_size=12, iterations=1,
                   alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01, directions=2, objective=WORK, max_solutions=2,
                   comparison_count=2000, compare_train=True)
     values.update(overrides)
@@ -121,7 +119,7 @@ class TuningInterfaceTests(unittest.TestCase):
     def test_spsa_main_end_to_end_with_comparison(self):
         log = self.folder / 'spsa.log'
         path = self.folder / 'winners.txt'
-        argv = ['--size', '7', '--tune-mode', 'math', '--iterations', '1', '--batch-size', '20',
+        argv = ['--size', '7', '--iterations', '1', '--batch-size', '20',
                 '--directions', '2', '--max-workers', '1', '--data-dir', str(self.data),
                 '--seed', '17', '--comparison-count', '26', '--log', str(log),
                 '--report-work-prediction', '--compare-train']
@@ -150,19 +148,19 @@ class TuningInterfaceTests(unittest.TestCase):
     def test_sweep_candidate_evaluation_on_the_interface(self):
         db = self.database()
         panels = sweep.sample_panels({7: db}, [7], {7: 26}, random.Random(3))
-        objective = sweep.PanelObjective(panels, self.evaluator(WORK), WORK, 2, names=[SWEPT])
+        objective = sweep.PanelObjective(panels, self.evaluator(WORK), WORK, 2, names=[PARAMETER])
         values = sweep.default_values()
         start = objective(values, [7])[7]
         self.assertEqual(objective(values, [7])[7], start)  # deterministic
         self.assertEqual(start['rows'], 26)
         final, results, history = sweep.coordinate_sweep(
-            values, [SWEPT], [7], objective, random.Random(1), .03,
+            values, [PARAMETER], [7], objective, random.Random(1), .03,
             log=lambda *_: None, multipliers=(-1, 0, 1))
         self.assertEqual(len(history[0]['trials']), 3)
         self.assertEqual(results[7]['score'], min(t['score'] for t in history[0]['trials']))
         self.assertEqual(objective.rows, 26 * 5)  # two checks, the start and two candidates
         best = min(history[0]['trials'], key=lambda t: t['score'])
-        self.assertEqual(final[SWEPT], best['value'])
+        self.assertEqual(final[PARAMETER], best['value'])
 
     # -- budgets and statuses -------------------------------------------------
 
@@ -226,7 +224,7 @@ class TuningInterfaceTests(unittest.TestCase):
             run = runner.run  # a node limit stands in for the timeout
             runner.run = lambda *args, **options: run(*args, **{**options, 'main_node_limit': 2})
             reports = comparison.run_comparison(
-                runner, tasks, {'WEIGHT_TOTAL_SCALE_S9': 3000.0}, repeats=2, warmup=1,
+                runner, tasks, {'SEL_CANDIDATE_WEIGHT_S9': 0.5}, repeats=2, warmup=1,
                 timeout=1e-9, timeout_penalty=4.0, records_path=str(records))
         self.assertEqual(len(reports), 1)
         report = reports[0]
@@ -256,7 +254,7 @@ class TuningInterfaceTests(unittest.TestCase):
         train_refs = {7: db.refs('train', 7, 0, 3)}
         with redirect_stdout(io.StringIO()):
             paths = tuning.run_post_tuning_comparison(args, db, database_identity(db), train_refs,
-                                                      {PARAMETER: 3000.0})
+                                                      {PARAMETER: 0.5})
         train = json.loads(Path(paths['train']).read_text())
         val = json.loads(Path(paths['val']).read_text())
         self.assertEqual([r['dataset']['refs']['count'] for r in train], [3])
@@ -268,12 +266,12 @@ class TuningInterfaceTests(unittest.TestCase):
         args.log = str(self.folder / 'val_only.log')
         with redirect_stdout(io.StringIO()):
             paths = tuning.run_post_tuning_comparison(args, db, database_identity(db), {},
-                                                      {PARAMETER: 3000.0})
+                                                      {PARAMETER: 0.5})
         self.assertEqual(set(paths), {'val'})
 
     def test_comparison_cli_on_a_database(self):
         winners = self.folder / 'winners.txt'
-        winners.write_text(f'#define {PARAMETER} 3000\n')
+        winners.write_text(f'#define {PARAMETER} 0.5\n')
         records = self.folder / 'cli.jsonl'
         with redirect_stdout(io.StringIO()):
             status = comparison.main(['--database', str(self.data / 'le7.sqlite'), '--size', '6',
@@ -282,7 +280,7 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(status, 0)
         report = json.loads(records.with_name('cli_summary.json').read_text())[0]
         self.assertEqual((report['size'], report['dataset']['refs']['count']), (6, 6))
-        self.assertEqual(report['metadata']['tuned_parameters'], {PARAMETER: 3000.0})
+        self.assertEqual(report['metadata']['tuned_parameters'], {PARAMETER: 0.5})
         with self.assertRaisesRegex(FileNotFoundError, 'puzzle_data generate'):
             open_database(self.folder / 'missing.sqlite')
 

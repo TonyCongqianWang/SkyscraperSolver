@@ -45,7 +45,7 @@ class NumpyFreeModuleTests(unittest.TestCase):
             import skyscraper_native, skyscraper_native.build, skyscraper_native.components
             assert skyscraper_native.Solver
             model, digest = work_model.load_model()
-            assert len(work_counters.COUNTER_NAMES) == 43
+            assert len(work_counters.COUNTER_NAMES) == 8
             assert "getenv" in cli_overrides.runtime_override_source()
             print("ok", digest[:8])
         """)
@@ -55,23 +55,18 @@ class NumpyFreeModuleTests(unittest.TestCase):
         result = run_without_numpy("""
             import test_interface
             import test_budgets
-            import test_effective_depth
+            import test_parameter_registry
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_reexports_and_effective_depth_helpers_agree(self):
+    def test_reexports_agree(self):
         from skyscraper_tools.calibration import calibrate_work
-        from skyscraper_tools.tuning import spsa_tune
         from skyscraper_tools.tuning import tuning_work_runtime
         from skyscraper_tools.calibration import work_counters
         from skyscraper_tools.calibration import work_model
-        import test_effective_depth as native
         self.assertIs(calibrate_work.COUNTER_NAMES, work_counters.COUNTER_NAMES)
         self.assertIs(tuning_work_runtime.load_model, work_model.load_model)
         self.assertEqual(tuning_work_runtime.DEFAULT_MODEL, work_model.DEFAULT_MODEL)
-        theta = native.get_default_theta()
-        self.assertEqual(theta, spsa_tune.get_default_theta())
-        self.assertEqual(native.get_physical_params(theta), spsa_tune.get_physical_params(theta))
 
 
 if __name__ == "__main__":

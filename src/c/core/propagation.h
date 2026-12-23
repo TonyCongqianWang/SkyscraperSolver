@@ -1,30 +1,23 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   prune_check_constr_propagate.c                     :+:      :+:    :+:   */
+/*   propagation.h                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/06/26 13:00:00 by towang            #+#    #+#             */
-/*   Updated: 2026/12/08 12:00:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/23 00:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/23 00:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "work_instrumentation.h"
-#include "prune_check_constr.h"
+#ifndef PROPAGATION_H
+# define PROPAGATION_H
+# include "puzzle_structs.h"
 
-void	copy_indices(t_work_state *work, int *grid, const int *cells, int size)
-{
-	int	i;
+/*
+** Places the queued singles and runs line support on the lines they touch
+** until nothing changes; 0 on a contradiction.
+*/
+int	propagate(t_solver_state *puzzle);
 
-	work_micro_begin(work, WORK_INDEX_COPY_CALL);
-	work_add(work, WORK_INDEX_COPY_CALL, 1);
-	work_add(work, WORK_INDEX_COPY_PAIR, size);
-	i = 0;
-	while (i < size)
-	{
-		grid[i] = cells[i];
-		i++;
-	}
-	work_micro_end(work, WORK_INDEX_COPY_CALL);
-}
+#endif

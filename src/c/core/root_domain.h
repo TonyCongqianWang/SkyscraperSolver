@@ -14,7 +14,11 @@
 # define ROOT_DOMAIN_H
 # include "puzzle_structs.h"
 
+/*
+** Sets up the root: the digits left in each cell by its given and by what
+** the clues rule out whatever the rest of the line holds. Queues the
+** singles among them and marks the lines with clues as dirty.
+*/
 void	init_root_domain(t_solver_state *puzzle);
-void	queue_root_singles(t_node_state *node);
 
 #endif

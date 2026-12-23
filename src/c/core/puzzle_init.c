@@ -12,8 +12,7 @@
 
 #include "puzzle_init.h"
 #include "size_tables.h"
-#include "entropy.h"
-#include "node_init.h"
+#include <string.h>
 
 /* Allocation-free initialization; storage must already be bound. */
 int	init_puzzle_bound(t_solver_state *puzzle, int size)
@@ -24,32 +23,19 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	puzzle->run.squared_size = size * size;
 	prepare_size_tables(puzzle);
 	puzzle->run.nodes_visited = 0;
-	puzzle->run.main_nodes_visited = 0;
-	puzzle->run.pending_count = 0;
-	puzzle->run.node_stack_top = 0;
-	puzzle->run.cur_node = &puzzle->run.node_stack[0];
-	puzzle->run.cur_node->solver = puzzle;
-	init_root_node(puzzle->run.cur_node, size);
-	init_grid_entropy(puzzle->run.cur_node);
+	memset(puzzle->run.failures, 0, sizeof(puzzle->run.failures));
+	puzzle->run.is_invalid = 0;
+	puzzle->run.single_count = 0;
 	return (1);
 }
 
+/* index: the clues in input order, above, below, left, right of the grid. */
 void	set_puzzle_clue(t_solver_state *puzzle, int index, int value)
 {
-	int	pair;
 	int	size;
+	int	side;
 
 	size = puzzle->run.size;
-	pair = index - (index / size / 2) * size;
-	if ((index / size) % 2 == 0)
-		puzzle->run.constraint_pairs[pair].fwd_val = value;
-	else
-	{
-		pair -= size;
-		puzzle->run.constraint_pairs[pair].bwd_val = value;
-	}
-	puzzle->run.clued_lines &= ~(1u << pair);
-	if (puzzle->run.constraint_pairs[pair].fwd_val
-		|| puzzle->run.constraint_pairs[pair].bwd_val)
-		puzzle->run.clued_lines |= 1u << pair;
+	side = index / size;
+	puzzle->run.clues[side / 2 * size + index % size][side % 2] = value;
 }

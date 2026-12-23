@@ -14,56 +14,26 @@
 # define WORK_INSTRUMENTATION_H
 
 /*
-** Version 3: the counter of the former value probing is gone. The counters
-** of the former candidate cache are never incremented. WORK_BASE_SCORE
-** counts cells scored for branching and WORK_DP_CANDIDATE_CHECK sets of the
-** exact DP, rows of the interval DP and row operations of the line tables.
+** Version 4: the operations of the solver without line tables, entropies and
+** schedules.
+**   SETUP_CELL             cells of the root set up
+**   CONSTRAINT_CHECK_CALL  runs of line support, and _CELL their cells
+**   SELECTION_CALL         branches chosen, each in a new node, and _CELL
+**                          the cells of their grids
+**   ASSIGNMENT             cells placed
+**   DOMAIN_INVALIDATION    digits removed from cells
+**   SOLUTION_COPY          solutions stored
 */
 typedef enum e_work_counter
 {
 	WORK_SETUP_CELL,
-	WORK_SETUP_CACHE_SLOT,
-	WORK_CACHE_STATE_COPY,
-	WORK_CACHE_PAIR_COPY,
-	WORK_CACHE_PAIR_COPY_CALL,
-	WORK_CACHE_BUILD_CANDIDATE,
-	WORK_COMPACT_CHECK,
-	WORK_COMPACT_MOVE,
-	WORK_TRANSITION_COMPARE,
-	WORK_TRANSITION_SHIFT,
-	WORK_LINE_COPY,
-	WORK_LINE_SCORE,
-	WORK_LINE_SCORE_VALUE,
-	WORK_LINE_COMPARE,
-	WORK_LINE_SHIFT,
-	WORK_BASE_SCORE,
-	WORK_PROPAGATE_DP_UPDATE,
-	WORK_DP_INIT_CALL,
-	WORK_DP_INIT_WRITE,
-	WORK_INDEX_COPY_CALL,
-	WORK_INDEX_COPY_PAIR,
-	WORK_DP_CANDIDATE_CHECK,
-	WORK_ASSIGNMENT,
-	WORK_DOMAIN_INVALIDATION,
-	WORK_NODE_COPY,
-	WORK_SOLUTION_COPY,
-	WORK_REL_ENTROPY_VALUE,
-	WORK_DOMAIN_SCAN,
 	WORK_CONSTRAINT_CHECK_CALL,
 	WORK_CONSTRAINT_CHECK_CELL,
-	WORK_CONSTRAINT_CHECK_UNSET_CELL,
-	WORK_DIRTY_CONSTRAINT_ENTRY,
-	WORK_DIRTY_CONSTRAINT_ENQUEUE,
-	WORK_DOMAIN_INVALIDATION_ATTEMPT,
-	WORK_CELL_BOUND_SKIP,
-	WORK_CACHE_BUILD_CELL_SCAN,
-	WORK_CACHE_NEXT_SCAN,
-	WORK_CACHE_RESUME_SCAN,
-	WORK_NEXT_VALUE_SCAN,
-	WORK_PRUNE_LINE_SCAN,
-	WORK_DP_PREFIX_CANDIDATE_SCAN,
-	WORK_DP_SUFFIX_CANDIDATE_SCAN,
-	WORK_DP_PRUNE_VALUE_SCAN,
+	WORK_SELECTION_CALL,
+	WORK_SELECTION_CELL,
+	WORK_ASSIGNMENT,
+	WORK_DOMAIN_INVALIDATION,
+	WORK_SOLUTION_COPY,
 	WORK_COUNT
 }	t_work_counter;
 
@@ -102,12 +72,9 @@ void				work_micro_reset(t_work_state *work);
 void				work_micro_get(const t_work_state *work,
 						t_work_counter counter, unsigned long long values[4]);
 const char			*work_counter_name(t_work_counter counter);
-void				work_dp_init(t_work_state *work, int size);
 void				work_reset(t_work_state *work);
 void				work_add(t_work_state *work, t_work_counter counter,
 						unsigned long long amount);
-void				work_sort_shift(t_work_state *work, t_work_counter compare,
-						t_work_counter shift);
 unsigned long long	work_get(const t_work_state *work, t_work_counter counter);
 
 # if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)

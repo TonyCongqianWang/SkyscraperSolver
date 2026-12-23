@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import skyscraper_tools.calibration.calibrate_work as calibration
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
 
 
 def fake_blocks(per_block=1, sizes=(7, 8, 9), count=2):
@@ -35,11 +36,10 @@ class CalibrationModelTests(unittest.TestCase):
     def test_work_counter_names_describe_current_operations(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL
         actual = set(calibration.COUNTER_NAMES)
-        self.assertIn("dp_candidate_check", actual)
-        self.assertIn("cache_build_candidate", actual)
-        self.assertFalse({"gac_check", "cache_build_check", "rollback", "probe_scan"} & actual)
+        self.assertIn("constraint_check_call", actual)
+        self.assertFalse({"dp_candidate_check", "cache_build_candidate", "base_score"} & actual)
         self.assertEqual(DEFAULT_MODEL.name, "work_calibration.model.json")
-        self.assertEqual(len(actual), 43)
+        self.assertEqual(len(actual), 8)
 
     def test_refresh_rejects_averaged_model(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL
@@ -63,16 +63,16 @@ class CalibrationModelTests(unittest.TestCase):
         samples = []
         for a, b in [(0, 1), (1, 1), (2, 2), (3, 0), (4, 3), (7, 1)]:
             samples.append({
-                "counters": {"setup_cell": a, "cache_pair_copy": b},
+                "counters": {"setup_cell": a, "constraint_check_cell": b},
                 "runtime_median_seconds": 0.3 + 0.2 * a + 0.1 * b,
             })
         model = calibration.fit_nonnegative(
-            samples, ("setup_cell", "cache_pair_copy"))
+            samples, ("setup_cell", "constraint_check_cell"))
         for name, weight in model["seconds_per_count"].items():
             self.assertGreaterEqual(weight, 0.0, name)
         self.assertAlmostEqual(model["intercept_seconds"], 0.3, places=5)
         self.assertAlmostEqual(model["seconds_per_count"]["setup_cell"], 0.2, places=5)
-        self.assertAlmostEqual(model["seconds_per_count"]["cache_pair_copy"], 0.1, places=5)
+        self.assertAlmostEqual(model["seconds_per_count"]["constraint_check_cell"], 0.1, places=5)
 
     def test_ridge_shrinks_coefficients_without_penalizing_intercept(self):
         data = [{"counters": {"setup_cell": n},
@@ -147,16 +147,16 @@ class CalibrationModelTests(unittest.TestCase):
         for index in range(12):
             for variant in (0, 1, 2):
                 counts = {name: 0 for name in calibration.COUNTER_NAMES}
-                counts["base_score"] = index ** 2 + variant
-                counts["cache_pair_copy"] = index + 3 * variant
+                counts["domain_invalidation"] = index ** 2 + variant
+                counts["constraint_check_cell"] = index + 3 * variant
                 rows.append({
                     "identity": str(index), "dataset": "fixture",
                     "line": index, "size": 8,
                     "configuration": str(variant),
                     "counters": counts,
                     "runtime_median_seconds":
-                        0.02 + 0.00002 * counts["base_score"]
-                        + 0.00001 * counts["cache_pair_copy"],
+                        0.02 + 0.00002 * counts["domain_invalidation"]
+                        + 0.00001 * counts["constraint_check_cell"],
                     "native_times_seconds": [0.01, 0.011, 0.009],
                 })
         choice = calibration.choose_regularization(
@@ -203,15 +203,15 @@ class CalibrationModelTests(unittest.TestCase):
         rows = []
         for idx in range(16):
             counts = {name: 0 for name in calibration.COUNTER_NAMES}
-            counts["cache_pair_copy"] = 3 * idx + 2
-            counts["cache_state_copy"] = 2 * counts["cache_pair_copy"]
-            counts["base_score"] = idx * idx
+            counts["constraint_check_cell"] = 3 * idx + 2
+            counts["assignment"] = 2 * counts["constraint_check_cell"]
+            counts["domain_invalidation"] = idx * idx
             rows.append({"counters": counts,
                          "runtime_median_seconds": idx + 1})
         analysis = analyze_and_merge(rows, calibration.COUNTER_NAMES)
         groups = [g["members"] for g in analysis["groups"]]
         self.assertTrue(any(
-            set(["cache_pair_copy", "cache_state_copy"]).issubset(set(g))
+            set(["constraint_check_cell", "assignment"]).issubset(set(g))
             for g in groups))
         self.assertEqual(analysis["rank_after"]["effective_rank"], 2)
         self.assertIn("setup_cell", analysis["constant_counters"])
@@ -222,15 +222,15 @@ class CalibrationModelTests(unittest.TestCase):
             for i in range(8):
                 for config, amount in (("baseline", 1), ("variant", 2)):
                     counts = {name: 0 for name in calibration.COUNTER_NAMES}
-                    counts["base_score"] = n * i + amount
-                    counts["cache_pair_copy"] = i * i + amount
+                    counts["domain_invalidation"] = n * i + amount
+                    counts["constraint_check_cell"] = i * i + amount
                     rows.append({
                         "size": n, "dataset": str(n), "line": i,
                         "identity": str(n) + ":" + str(i),
                         "configuration": config, "counters": counts,
                         "runtime_median_seconds":
-                            0.05 + 0.001 * counts["base_score"]
-                            + 0.0001 * counts["cache_pair_copy"],
+                            0.05 + 0.001 * counts["domain_invalidation"]
+                            + 0.0001 * counts["constraint_check_cell"],
                     })
         train, validation = calibration.split(rows, 0.25, 72)
         for n in (7, 8, 9):
@@ -278,7 +278,7 @@ class CalibrationModelTests(unittest.TestCase):
             self.assertEqual((plus["block"], minus["block"]), (block["name"],) * 2)
             self.assertEqual((plus["name"], minus["name"]),
                              (block["name"] + "_plus", block["name"] + "_minus"))
-            active = get_active_param_names("all", block["size"])
+            active = get_active_param_names(block["size"])
             self.assertFalse(active & FROZEN_PARAMS)
             for variant in (plus, minus):
                 self.assertEqual(set(variant["parameters"]), active)
@@ -300,7 +300,7 @@ class CalibrationModelTests(unittest.TestCase):
         for name in plus["parameters"]:
             up = to_unit(name, plus["parameters"][name]) - default[name]
             down = default[name] - to_unit(name, minus["parameters"][name])
-            if 0.02 < default[name] < 0.98 and abs(up) < 0.02:
+            if 0.02 < default[name] < 0.98 and abs(up) < 0.2:
                 symmetric += abs(up - down) < 1e-6
         self.assertGreater(symmetric, 5)
 
@@ -422,7 +422,7 @@ class CalibrationModelTests(unittest.TestCase):
         from skyscraper_native.param_metadata import (
             FROZEN_PARAMS, PARAM_CONSTRAINTS, from_unit, to_unit)
         names = [row[0] for row in calibration.PARAM_METADATA]
-        low, high = "DEPTH_WARP_0_S9", "DEPTH_WARP_1_S9"
+        low, high = "KNOT_0_S9", "KNOT_1_S9"
         self.assertIn(high, FROZEN_PARAMS)
         # Put the frozen side low enough that the perturbed side violates it.
         theta = calibration.default_theta()
@@ -444,13 +444,13 @@ class CalibrationModelTests(unittest.TestCase):
         calibration.require_feasible_sizes((7, 8, 9), True)
         theta = calibration.default_theta()
         names = [row[0] for row in calibration.PARAM_METADATA]
-        theta[names.index("NUM_SET_WARP_1_S8")] = to_unit("NUM_SET_WARP_1_S8", 0.02)
+        theta[names.index("KNOT_1_S8")] = to_unit("KNOT_1_S8", 0.02)
         with patch.object(calibration, "default_theta", return_value=theta), \
              patch.object(calibration, "get_active_param_names",
-                          return_value={"NUM_SET_WARP_0_S8"}):
+                          return_value={"KNOT_0_S8"}):
             calibration.require_feasible_sizes((8,), False)
             with self.assertRaisesRegex(InfeasibleConstraints,
-                                        r"calibration, size 8: .*NUM_SET_WARP_1_S8 \(fixed\)"):
+                                        r"calibration, size 8: .*KNOT_1_S8 \(fixed\)"):
                 calibration.require_feasible_sizes((8,), True)
             # main fails before it opens a database.
             with patch.object(calibration, "open_databases",
@@ -460,7 +460,7 @@ class CalibrationModelTests(unittest.TestCase):
 
     def test_constraint_projection_matches_spsa(self):
         from skyscraper_tools.tuning import spsa_tune
-        theta = [0.9 if "SPLIT0" in row[0] or "_MIN_ENTROPY" in row[0] else 0.1
+        theta = [0.9 if "KNOT_0" in row[0] else 0.1
                  for row in calibration.PARAM_METADATA]
         if hasattr(spsa_tune, "project_constraints"):
             self.assertEqual(calibration.project_constraints(theta),

@@ -17,17 +17,18 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 
 import skyscraper_native.param_metadata as meta
-from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_SCALES, FROZEN_PARAMS, LINEAR, LOG,
-                            from_unit, offset_value, param_scale, to_unit)
+from skyscraper_native.param_metadata import (LINEAR, LOG, from_unit, offset_value,
+                            param_scale, to_unit)
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
+from sample_parameters import (FROZEN_PARAMS, PARAM_METADATA, PARAM_SCALES, REGISTRY,  # noqa: E402
+                               ROWS)
 import skyscraper_tools.tuning.spsa_tune as tuning
 import skyscraper_tools.tuning.sweep_tune as sweep
 
-ROWS = {row[0]: row for row in PARAM_METADATA}
-ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
-# The threshold multipliers are the log-scaled parameters.
-LOG_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
-LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
-INTEGER = 'CHECK_MIN_ENTROPY_P25'
+ALL_LOG_NAMES = sorted(PARAM_SCALES)
+LOG_NAMES = ['FACTOR_LE7', 'FACTOR_S8']
+LINEAR_FLOAT = 'WEIGHT_S8'
+INTEGER = 'COUNT_A'
 
 
 class TransformTests(unittest.TestCase):
@@ -102,7 +103,7 @@ class TransformTests(unittest.TestCase):
 
     def test_invalid_declarations_are_rejected(self):
         name = LOG_NAMES[0]
-        for bad in ({name: 'sqrt'}, {INTEGER: LOG}, {'SEL_WEIGHT_CELL_CONSTR_RATIO_S9': LOG}):
+        for bad in ({name: 'sqrt'}, {INTEGER: LOG}, {'FROZEN_RATIO_S9': LOG}):
             with self.subTest(bad=bad), patch.dict(meta.PARAM_SCALES, bad), \
                  self.assertRaises(ValueError):
                 meta._validate_scales()
@@ -119,7 +120,7 @@ class OptimizerTests(unittest.TestCase):
         self.folder = Path(temporary.name)
 
     def args(self, **overrides):
-        values = dict(size=8, tune_mode='strategy', seed=7, log=None, batch_size=2,
+        values = dict(size=8, seed=7, log=None, batch_size=2,
                       iterations=1, alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01,
                       max_solutions=2, directions=1)
         values.update(overrides)
@@ -142,12 +143,12 @@ class OptimizerTests(unittest.TestCase):
         return probes, final, path
 
     def test_spsa_probes_log_parameters_multiplicatively(self):
-        args = self.args(size=7, tune_mode='all')
+        args = self.args(size=7)
         probes, final, path = self.run_spsa(args)
         self.assertEqual(len(probes), 2)
         plus, minus = probes
         start = tuning.get_physical_params(tuning.project_constraints(tuning.get_default_theta()))
-        tuned = [n for n in LOG_NAMES if n in meta.get_active_param_names(args.tune_mode, args.size)]
+        tuned = [n for n in LOG_NAMES if n in meta.get_active_param_names(args.size)]
         self.assertTrue(tuned)
         for name in tuned:
             _, low, high, _, _, scale = ROWS[name]
@@ -155,8 +156,8 @@ class OptimizerTests(unittest.TestCase):
             ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
             self.assertAlmostEqual(ratios[0], 1 / factor)
             self.assertAlmostEqual(ratios[1], factor)
-        _, low, high, _, _, scale = ROWS['EFFECTIVE_DEPTH_CD']  # linear, strategy mode
-        self.assertAlmostEqual(abs(plus['EFFECTIVE_DEPTH_CD'] - start['EFFECTIVE_DEPTH_CD']),
+        _, low, high, _, _, scale = ROWS['SHARED']  # linear
+        self.assertAlmostEqual(abs(plus['SHARED'] - start['SHARED']),
                                args.perturb * scale * (high - low))
         # The step is also taken in log coordinates; winners stay physical.
         physical = tuning.get_physical_params(final)
@@ -261,7 +262,7 @@ class OptimizerTests(unittest.TestCase):
         # A trust radius of half a width keeps the culprit at the cliff, so its
         # high probe keeps blowing up.
         start = tuning.project_constraints(tuning.get_default_theta())
-        culprit = ROW_INDEX['CHECK_MIN_ENTROPY_P1_64']
+        culprit = ROW_INDEX['COUNT_B']
         rng = random.Random(3)
         def cliff(theta):
             value = -sum(theta)
@@ -272,9 +273,9 @@ class OptimizerTests(unittest.TestCase):
                                                  batch_size=16, trust_radius=0.5), fake_loss=cliff)
         blowups = json.loads(path.with_suffix('.json').read_text())['blowups']
         self.assertGreaterEqual(blowups['spikes'], 5)
-        self.assertEqual(blowups['flagged'].get('CHECK_MIN_ENTROPY_P1_64'), 'high')
+        self.assertEqual(blowups['flagged'].get('COUNT_B'), 'high')
         side = blowups['side']
-        self.assertEqual(max(side, key=lambda name: abs(side[name])), 'CHECK_MIN_ENTROPY_P1_64')
+        self.assertEqual(max(side, key=lambda name: abs(side[name])), 'COUNT_B')
         self.assertLessEqual(final[culprit], start[culprit] + 1e-12)
 
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
@@ -305,41 +306,36 @@ ROW_INDEX = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
 
 
 class FrozenTests(unittest.TestCase):
-    def test_frozen_set_contains_issue_110_and_keeps_defaults(self):
-        # Inert parameters found by the sweeps are frozen on top of these.
-        self.assertLessEqual({
-            'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
-            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9'},
-            FROZEN_PARAMS)
+    def test_frozen_parameters_keep_their_defaults(self):
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
             self.assertAlmostEqual(defaults[name], ROWS[name][3])
 
     def test_no_active_set_contains_a_frozen_parameter(self):
         for size in (7, 8, 9):
-            for mode in ('all', 'strategy', 'math', 'effective-depth'):
-                with self.subTest(size=size, mode=mode):
-                    active = meta.get_active_param_names(mode, size)
-                    self.assertFalse(active & FROZEN_PARAMS)
-                    historical = meta.get_active_param_names(mode, size, include_frozen=True)
-                    self.assertEqual(historical - FROZEN_PARAMS, active)
-        self.assertTrue(meta.get_active_param_names('all', 8, include_frozen=True) & FROZEN_PARAMS)
+            with self.subTest(size=size):
+                active = meta.get_active_param_names(size)
+                self.assertFalse(active & FROZEN_PARAMS)
+                everything = meta.get_active_param_names(size, include_frozen=True)
+                self.assertEqual(everything - FROZEN_PARAMS, active)
+                self.assertTrue(everything & FROZEN_PARAMS)
+        self.assertEqual(meta.get_active_param_names(5), meta.get_active_param_names(7))
         for mode in sweep.SWEEP_MODES:
             with self.subTest(mode=mode):
                 self.assertFalse(set(sweep.active_parameters(mode)) & FROZEN_PARAMS)
 
     def test_explicit_requests_fail(self):
-        frozen = 'CHECK_MIN_ENTROPY_P00'
+        frozen = 'FROZEN_COUNT'
         with self.assertRaisesRegex(ValueError, frozen):
-            meta.require_tunable(['CHECK_MIN_ENTROPY_P25', frozen])
-        meta.require_tunable(['CHECK_MIN_ENTROPY_P25'])
+            meta.require_tunable(['COUNT_A', frozen])
+        meta.require_tunable(['COUNT_A'])
         values = sweep.default_values()
         with self.assertRaisesRegex(ValueError, 'Frozen'):
             sweep.candidate_values(frozen, values, .03)
         with self.assertRaisesRegex(ValueError, 'Frozen'):
-            sweep.coordinate_sweep(values, ['CHECK_MIN_ENTROPY_P25', frozen], [8, 9],
+            sweep.coordinate_sweep(values, ['COUNT_A', frozen], [8, 9],
                                    lambda *_: {}, random.Random(1), .03, log=lambda *_: None)
-        args = argparse.Namespace(size=8, tune_mode='strategy', batch_size=2, iterations=1,
+        args = argparse.Namespace(size=8, batch_size=2, iterations=1,
                                   directions=1, perturb=.03, lr=.01, alpha=0, gamma=0)
         with patch.object(tuning, 'get_active_param_names', return_value={frozen}), \
              patch.object(tuning, 'build_loss_evaluator') as evaluator, \
@@ -348,10 +344,10 @@ class FrozenTests(unittest.TestCase):
         evaluator.assert_not_called()
 
     def test_apply_winners_keeps_frozen_defaults(self):
-        frozen, tuned = 'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'WEIGHT_CELL_CONSTR_RATIO_S9'
+        frozen, tuned = 'FROZEN_RATIO_S9', 'RATIO_S9'
         with tempfile.TemporaryDirectory() as folder:
             registry = Path(folder) / 'parameters.toml'
-            shutil.copy(ROOT / 'config' / 'parameters.toml', registry)
+            shutil.copy(REGISTRY, registry)
             winners = Path(folder) / 'winners.txt'
             winners.write_text(f'#define {frozen} 0.5\n#define {tuned} 0.6\n')
             result = subprocess.run([sys.executable, '-m', 'skyscraper_tools.tuning.apply_winners',
@@ -368,8 +364,8 @@ class FrozenTests(unittest.TestCase):
 
     def test_apply_winners_updates_tuning_start(self):
         from skyscraper_tools.tuning.apply_winners import apply
-        text = (ROOT / 'config' / 'parameters.toml').read_text()
-        name = 'WEIGHT_CELL_CONSTR_RATIO_S9'
+        text = REGISTRY.read_text()
+        name = 'RATIO_S9'
         default = meta.COMPILED_DEFAULTS[name]
         # --no-update-tune records the old start; a later full update drops it.
         text, _ = apply(text, {name: '0.9'}, update_tune=False)
@@ -384,15 +380,15 @@ class FrozenTests(unittest.TestCase):
     def test_apply_winners_rejects_unknown_names(self):
         from skyscraper_tools.parameters import RegistryError
         from skyscraper_tools.tuning.apply_winners import apply
-        text = (ROOT / 'config' / 'parameters.toml').read_text()
-        with self.assertRaisesRegex(RegistryError, 'unknown parameter.*WEIGHT_TOTAL_SCALE_S99'):
-            apply(text, {'WEIGHT_TOTAL_SCALE_S9': '1500', 'WEIGHT_TOTAL_SCALE_S99': '1'})
+        text = REGISTRY.read_text()
+        with self.assertRaisesRegex(RegistryError, 'unknown parameter.*WEIGHT_S99'):
+            apply(text, {'WEIGHT_S9': '1500', 'WEIGHT_S99': '1'})
 
     def test_apply_winners_cli_writes_nothing_on_unknown_names(self):
-        frozen, tuned = 'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'WEIGHT_CELL_CONSTR_RATIO_S9'
+        frozen, tuned = 'FROZEN_RATIO_S9', 'RATIO_S9'
         with tempfile.TemporaryDirectory() as folder:
             registry = Path(folder) / 'parameters.toml'
-            shutil.copy(ROOT / 'config' / 'parameters.toml', registry)
+            shutil.copy(REGISTRY, registry)
             before = registry.read_bytes()
             winners = Path(folder) / 'winners.txt'
             # A frozen name is still only skipped; the typo fails the run.
@@ -409,11 +405,11 @@ class FrozenTests(unittest.TestCase):
     def test_apply_winners_keeps_a_pair_at_its_constraint(self):
         from skyscraper_tools.parameters import RegistryError
         from skyscraper_tools.tuning.apply_winners import apply
-        text = (ROOT / 'config' / 'parameters.toml').read_text()
-        low, high = 'NUM_SET_WARP_1_LE7', 'NUM_SET_WARP_2_LE7'
+        text = REGISTRY.read_text()
+        low, high = 'KNOT_1_LE7', 'KNOT_2_LE7'
         # A sweep left the warps at the 0.02 minimum gap; 15 digits would
         # round the low one up by an ulp past it.
-        winners = {'NUM_SET_WARP_0_LE7': '0.1', low: '0.26910999999999996',
+        winners = {'KNOT_0_LE7': '0.1', low: '0.26910999999999996',
                    high: '0.28910999999999998'}
         text, _ = apply(text, winners)
         entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
@@ -424,12 +420,12 @@ class FrozenTests(unittest.TestCase):
 
     def test_apply_winners_writes_doubles_as_floats(self):
         from skyscraper_tools.tuning.apply_winners import apply
-        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        text = REGISTRY.read_text()
         # A sweep winner at an integer bound is written as 16 in its file.
-        text, _ = apply(text, {'SEL_POWER_CONSTR_LE7': '1', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        text, _ = apply(text, {'POWER_LE7': '1', 'WEIGHT_S9': '1500'})
         entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
-        self.assertIs(type(entries['SEL_POWER_CONSTR_LE7']['default']), float)
-        self.assertIs(type(entries['WEIGHT_TOTAL_SCALE_S9']['default']), float)
+        self.assertIs(type(entries['POWER_LE7']['default']), float)
+        self.assertIs(type(entries['WEIGHT_S9']['default']), float)
 
 
 if __name__ == '__main__':

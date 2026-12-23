@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """One randomized coordinate-sweep pass on fixed training panels.
 
-A coordinate is one parameter, or with --families all depth knots of one
-schedule, which then move together. --factors tries multiples of the current
-value instead of offsets in perturbation widths. --confirm draws a second
+A coordinate is one parameter. --factors tries multiples of the current value
+instead of offsets in perturbation widths. --confirm draws a second
 panel and keeps a change only if it also improves the score there, so a pass
 over many coordinates does not collect lucky draws of the first panel.
 
@@ -16,16 +15,13 @@ import contextlib
 import math
 from pathlib import Path
 import random
-import re
 import sys
 from types import SimpleNamespace
 
 import skyscraper_tools.tuning.spsa_tune as spsa
 from skyscraper_tools.benchmarking.comparison_statistics import validate_policy
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
-                            MATH_PARAM_GROUPS, STRATEGY_PARAM_NAMES,
-                            STRATEGY_PARAM_GROUPS,
-                            FROZEN_PARAMS, offset_value, require_tunable)
+                            get_active_param_names, offset_value, require_tunable)
 from skyscraper_tools.tuning.tuning_objective import (TIME_NODES, WORK, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
                               GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
                               SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, SWEEP_SHIFT_SCALE, group_losses,
@@ -45,29 +41,19 @@ TIME_WEIGHTS = SWEEP_TIME_WEIGHTS
 PANEL_SIZES = {7: 16384, 8: 8192, 9: 16384}
 
 
-SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', *STRATEGY_PARAM_GROUPS)
-
-
-def mode_names(mode):
-    if mode in ('math7', 'math8', 'math9'):
-        return MATH_PARAM_GROUPS[mode[-1]]
-    if mode == 'strategy':
-        return STRATEGY_PARAM_NAMES | MATH_PARAM_GROUPS['all']
-    return STRATEGY_PARAM_GROUPS[mode]
-
-
-def active_parameters(mode):
-    """A '+'-joined mode sweeps the union of its groups, without frozen parameters."""
-    names = set().union(*(mode_names(m) for m in mode.split('+'))) - FROZEN_PARAMS
-    return sorted(n for n in names if PARAMETERS[n][2] > PARAMETERS[n][1])
+# The size groups whose parameters a mode sweeps; math7 is le7.
+SWEEP_MODES = {'math7': 7, 'math8': 8, 'math9': 9}
 
 
 def mode_sizes(mode):
-    """Sizes a mode tunes; every part of a '+'-joined mode must agree."""
-    sizes = {(int(m[-1]),) if m.startswith('math') else (8, 9) for m in mode.split('+')}
-    if len(sizes) > 1:
-        raise ValueError(f'Combined modes must tune the same sizes: {mode}')
-    return list(sizes.pop())
+    """Size groups a '+'-joined mode sweeps."""
+    return sorted({SWEEP_MODES[part] for part in mode.split('+')})
+
+
+def active_parameters(mode):
+    """The parameters of a mode's sizes, without frozen parameters."""
+    names = set().union(*map(get_active_param_names, mode_sizes(mode)))
+    return sorted(n for n in names if PARAMETERS[n][2] > PARAMETERS[n][1])
 
 
 def affected_sizes(name, sizes):
@@ -116,20 +102,6 @@ def coordinate_bounds(name, values):
     return low, high
 
 
-def knot_family(name):
-    """The schedule of a depth knot (CHECK_MIN_ENTROPY_P25 ->
-    CHECK_MIN_ENTROPY_P*); any other parameter is its own family."""
-    return re.sub(r'_P(00|1_64|25|50|100)$', '_P*', name)
-
-
-def coordinates(names, families=False):
-    """{label: parameters that move together}, in the order of names."""
-    groups = {}
-    for name in names:
-        groups.setdefault(knot_family(name) if families else name, []).append(name)
-    return groups
-
-
 def candidate_factors(name, values, factors):
     """{value: [factors]} of the current value times each factor, within the
     bounds and constraints. A parameter at 0 has no multiples."""
@@ -141,20 +113,6 @@ def candidate_factors(name, values, factors):
             value = min(high, max(low, values[name] * factor))
             grid.setdefault(int(round(value)) if kind is int else value, []).append(factor)
     return grid
-
-
-def candidate_moves(members, values, steps, candidates):
-    """[(steps, {name: value})]: the members' distinct joint moves.
-
-    candidates(name, values, steps) is the grid of one member; every member
-    takes the same step, clipped on its own.
-    """
-    moves = {}
-    for step in steps:
-        move = tuple(next(iter(value for value in candidates(name, values, (step,))
-                               if value != values[name]), values[name]) for name in members)
-        moves.setdefault(move, []).append(step)
-    return [(taken, dict(zip(members, move))) for move, taken in moves.items()]
 
 
 def sample_panels(databases, sizes, counts, rng):
@@ -241,65 +199,55 @@ def combined_score(results):
 
 def coordinate_sweep(initial, names, sizes, evaluate, rng, perturb,
                      log=print, checkpoint=lambda *_: None, *, multipliers=MULTIPLIERS,
-                     families=False, factors=None, confirm=None):
-    """One pass over the coordinates of names, in random order.
+                     factors=None, confirm=None):
+    """One pass over the parameters of names, in random order.
 
     confirm(values, sizes) scores a second panel: the best candidate then
-    replaces the current values only if it improves that score as well.
+    replaces the current value only if it improves that score as well.
     """
     require_tunable(names)
-    groups = coordinates(names, families)
-    steps = factors or multipliers
-
-    def candidates(name, current, chosen):
-        if factors:
-            return candidate_factors(name, current, chosen)
-        return candidate_values(name, current, perturb, chosen)
-
     values = dict(initial)
-    order = list(groups)
+    order = list(names)
     rng.shuffle(order)
     results = evaluate(values, sizes)
     confirmed = confirm(values, sizes) if confirm else None
     initial_results = {s: dict(r) for s, r in results.items()}
     history = []
     checkpoint(values, results, history, order, initial_results)
-    for index, label in enumerate(order, 1):
-        members = groups[label]
-        shown = lambda move: move[members[0]] if members == [label] else dict(move)
-        start = {name: values[name] for name in members}
-        best_move, best_results = start, results
+    for index, name in enumerate(order, 1):
+        start = values[name]
+        best_value, best_results = start, results
         best_score = combined_score(results)
-        moves = candidate_moves(members, values, steps, candidates)
-        kept = sorted({0.0 if factors is None else 1.0,
-                       *(step for taken, move in moves if move == start for step in taken)})
-        moves = [(taken, move) for taken, move in moves if move != start]
-        rng.shuffle(moves)
-        trials = [dict(value=shown(start), multipliers=kept, results=results,
+        grid = (candidate_factors(name, values, factors) if factors
+                else candidate_values(name, values, perturb, multipliers))
+        kept = grid.pop(start)
+        candidates = list(grid.items())
+        rng.shuffle(candidates)
+        trials = [dict(value=start, multipliers=kept, results=results,
                        score=best_score, cached=True)]
-        affected = affected_sizes(members[0], sizes)
-        log(f'Parameter {index}/{len(order)}: {label}; start={shown(start)}; score={best_score:.10g}')
-        for taken, move in moves:
-            candidate_results = {**results, **evaluate({**values, **move}, affected)}
+        affected = affected_sizes(name, sizes)
+        log(f'Parameter {index}/{len(order)}: {name}; start={start}; score={best_score:.10g}')
+        for value, taken in candidates:
+            candidate_results = {**results, **evaluate({**values, name: value}, affected)}
             score = combined_score(candidate_results)
-            trials.append(dict(value=shown(move), multipliers=taken, results=candidate_results,
+            trials.append(dict(value=value, multipliers=taken, results=candidate_results,
                                score=score, cached=False))
-            log(f'  candidate={shown(move)} multipliers={taken} score={score:.10g} losses={candidate_results}')
+            log(f'  candidate={value} multipliers={taken} score={score:.10g} losses={candidate_results}')
             if score < best_score - 1e-12:
-                best_move, best_results, best_score = move, candidate_results, score
-        entry = dict(parameter=label, start=shown(start), trials=trials)
-        if confirm and best_move != start:
-            again = {**confirmed, **confirm({**values, **best_move}, affected)}
+                best_value, best_results, best_score = value, candidate_results, score
+        entry = dict(parameter=name, start=start, trials=trials)
+        if confirm and best_value != start:
+            again = {**confirmed, **confirm({**values, name: best_value}, affected)}
             entry['confirmation'] = dict(start=combined_score(confirmed), selected=combined_score(again))
             log(f'  confirmation: {combined_score(confirmed):.10g} -> {combined_score(again):.10g}')
             if combined_score(again) < combined_score(confirmed) - 1e-12:
                 confirmed = again
             else:
-                best_move, best_results, best_score = start, results, combined_score(results)
-        values.update(best_move)
+                best_value, best_results, best_score = start, results, combined_score(results)
+        values[name] = best_value
         results = best_results
-        history.append(dict(entry, selected=shown(best_move)))
-        log(f'  selected={shown(best_move)}; score={best_score:.10g}')
+        history.append(dict(entry, selected=best_value))
+        log(f'  selected={best_value}; score={best_score:.10g}')
         checkpoint(values, results, history, order, initial_results)
     return values, results, history
 
@@ -326,8 +274,8 @@ def save_checkpoint(path, values, names, metadata, label):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=SWEEP_MODES, required=True, action='append',
-                        help='Repeat to sweep the union of several groups in one pass')
+    parser.add_argument('--mode', choices=tuple(SWEEP_MODES), required=True, action='append',
+                        help='Repeat to sweep several sizes in one pass')
     parser.add_argument('--nodes-time', action='store_const', dest='objective',
                         const=TIME_NODES, help='Tune with elapsed native time (setup + solve, '
                                                'pinned workers) + search nodes instead of '
@@ -361,8 +309,6 @@ def parse_args(argv=None):
                         help='Comma-separated offsets in perturbation widths '
                              '(default: -4,-2,-1,-0.5,0,0.5,1,2,4). '
                              'Use --sweep-grid=... for negative offsets; zero is automatic.')
-    parser.add_argument('--families', action='store_true',
-                        help='Move all depth knots (_P00.._P100) of a schedule together')
     parser.add_argument('--factors', metavar='FACTORS',
                         help='Comma-separated multiples of the current value to try instead of '
                              '--sweep-grid, e.g. 0.25,0.6,1.6,4')
@@ -395,10 +341,7 @@ def parse_args(argv=None):
                         help='Also report predicted work in the post-sweep comparisons')
     args = parser.parse_args(argv)
     args.mode = '+'.join(dict.fromkeys(args.mode))
-    try:
-        sizes = mode_sizes(args.mode)
-    except ValueError as error:
-        parser.error(str(error))
+    sizes = mode_sizes(args.mode)
     if args.sweep_grid is None:
         args.sweep_grid = MULTIPLIERS
     else:
@@ -482,7 +425,7 @@ def _main_impl(argv=None, library_dir=None):
                 size=sizes[0] if len(sizes) == 1 else None, sizes=sizes,
                 batch_size=None, panels=panel_identities(panels),
                 confirmation_panels=panel_identities(second) if second else None,
-                multipliers=args.sweep_grid, factors=args.factors, families=args.families,
+                multipliers=args.sweep_grid, factors=args.factors,
                 objective_mode=args.objective, max_solutions=args.max_solutions,
                 evaluation=description, build_info=description['build_info'],
                 work_model_sha256=description['work_model_sha256'],
@@ -524,7 +467,6 @@ def _main_impl(argv=None, library_dir=None):
                 final, results, history = coordinate_sweep(values, names, sizes, objective, rng,
                                                           args.perturb, log, checkpoint,
                                                           multipliers=args.sweep_grid,
-                                                          families=args.families,
                                                           factors=args.factors, confirm=confirm)
                 metadata.update(timeouts_total=sum(e.timeouts for e in scored),
                                     evaluated_rows=sum(e.rows for e in scored))

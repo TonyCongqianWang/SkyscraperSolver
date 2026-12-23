@@ -31,7 +31,7 @@ typedef struct s_case
 
 typedef struct s_job
 {
-    int scaled;           /* round 0 sets WEIGHT_TOTAL_SCALE_S9 */
+    int scaled;           /* round 0 sets SEL_CANDIDATE_WEIGHT_S9 */
     int model;            /* a work model and a work budget per row */
     uint64_t node_limit;  /* main-node budget per row, 0 for none */
     size_t offset;        /* first case of the job's rotation */
@@ -124,7 +124,7 @@ static void configure(t_job *job, int round)
     for (i = 0; i < count; i++)
         values[i] = sky_parameter_default(i);
     if (job->scaled && round == 0)
-        values[g_scale_index] = 7000;
+        values[g_scale_index] = 0.5;
     if (sky_set_parameters(job->workspace, values, count))
         fail("set parameters");
     if (!job->model)
@@ -217,7 +217,7 @@ static void setup(void)
     for (i = 0; i < sky_parameter_count(); i++)
     {
         name = sky_parameter_name(i);
-        if (name && strcmp(name, "WEIGHT_TOTAL_SCALE_S9") == 0)
+        if (name && strcmp(name, "SEL_CANDIDATE_WEIGHT_S9") == 0)
             g_scale_index = i;
     }
 }

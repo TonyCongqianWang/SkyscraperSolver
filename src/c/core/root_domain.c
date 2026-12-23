@@ -11,86 +11,83 @@
 /* ************************************************************************** */
 
 #include "root_domain.h"
-#include "grid_availability.h"
-#include "singles_queue.h"
+#include "candidates.h"
 #include "bit_ops.h"
 #include <string.h>
 
-/*
-** The values each line leaves its cells by its clue bounds and by the values
-** given in it, then the given cells' own values.
-*/
-static void	limit_line(const t_solver_state *puzzle, int line, int *values)
+/* The digits the clues of both lines and the given leave a cell. */
+static int	root_digits(const t_solver_state *puzzle, int cell)
 {
-	const t_constraint_pair	*pair;
-	const int				*cells;
-	int						given;
-	int						i;
+	const t_cell	*at;
+	const t_u8		*clues;
+	int				digits;
 
-	pair = &puzzle->run.constraint_pairs[line];
-	cells = puzzle->tables.line_cells[line];
-	given = 0;
-	i = -1;
-	while (++i < puzzle->run.size)
-		given |= 1 << puzzle->run.given_grid[cells[i]];
-	given >>= 1;
-	i = -1;
-	while (++i < puzzle->run.size)
-	{
-		if (puzzle->run.given_grid[cells[i]])
-			values[cells[i]] &= 1 << (puzzle->run.given_grid[cells[i]] - 1);
-		else
-			values[cells[i]] &= ~given;
-		values[cells[i]] &= puzzle->tables.clue_values[pair->fwd_val][i]
-			& puzzle->tables.clue_values[pair->bwd_val][
-			puzzle->run.size - 1 - i];
-	}
+	at = &puzzle->tables.cells[cell];
+	clues = puzzle->run.clues[at->lines[0]];
+	digits = puzzle->tables.clue_digits[clues[0]][clues[1]][at->places[0]];
+	clues = puzzle->run.clues[at->lines[1]];
+	digits &= puzzle->tables.clue_digits[clues[0]][clues[1]][at->places[1]];
+	if (puzzle->run.given_grid[cell])
+		digits &= 1 << (puzzle->run.given_grid[cell] - 1);
+	return (digits);
 }
 
-static void	set_root_cell(t_node_state *node, int cell, int values)
+static void	set_root_cell(t_solver_state *puzzle, int cell)
 {
-	int	col;
-	int	row;
-	int	val;
-
-	col = cell % node->size;
-	row = cell / node->size;
-	node->domain.valid_val_bmps[cell] = values;
-	node->domain.remaining_entropy
-		+= node->solver->tables.cell_entropy_cum[bit_count(values)];
-	while (values)
-	{
-		val = lowest_bit_idx(values);
-		values &= values - 1;
-		node->domain.constrs.positions[col][val] |= 1 << row;
-		node->domain.constrs.positions[node->size + row][val] |= 1 << col;
-	}
-}
-
-/*
-** The domain before the search, written at once: the candidates left by the
-** givens and by what each clue rules out whatever the rest of its line
-** holds. The singles among them, the givens included, are then placed.
-*/
-void	init_root_domain(t_solver_state *puzzle)
-{
-	int				values[MAX_CELL_COUNT];
+	const t_cell	*at;
 	t_node_state	*node;
-	int				i;
+	int				digits;
+	int				digit;
 
 	node = puzzle->run.cur_node;
-	memset(&node->domain.constrs, 0, sizeof(node->domain.constrs));
-	memset(node->domain.digit_entropy, 0, sizeof(node->domain.digit_entropy));
-	node->domain.remaining_entropy = 0;
+	at = &puzzle->tables.cells[cell];
+	digits = root_digits(puzzle, cell);
+	node->cells[cell] = digits;
+	if (!digits)
+		puzzle->run.is_invalid = 1;
+	else if (!(digits & (digits - 1)))
+		queue_single(puzzle, cell, lowest_bit(digits));
+	while (digits)
+	{
+		digit = lowest_bit(digits);
+		digits &= digits - 1;
+		node->places[at->lines[0]][digit] |= 1 << at->places[0];
+		node->places[at->lines[1]][digit] |= 1 << at->places[1];
+	}
+	work_add(&puzzle->work, WORK_SETUP_CELL, 1);
+}
+
+static void	queue_line_singles(t_solver_state *puzzle, int line)
+{
+	int	digit;
+	int	places;
+
+	digit = -1;
+	while (++digit < puzzle->run.size)
+	{
+		places = puzzle->run.cur_node->places[line][digit];
+		if (!places)
+			puzzle->run.is_invalid = 1;
+		else if (!(places & (places - 1)))
+			queue_single(puzzle, puzzle->tables.line_cells[line][
+				lowest_bit(places)], digit);
+	}
+	if (puzzle->run.clues[line][0] || puzzle->run.clues[line][1])
+		puzzle->run.cur_node->open_lines |= 1u << line;
+}
+
+void	init_root_domain(t_solver_state *puzzle)
+{
+	int	i;
+
+	puzzle->run.cur_node = &puzzle->run.nodes[0];
+	memset(puzzle->run.cur_node, 0, sizeof(*puzzle->run.cur_node));
+	puzzle->run.cur_node->num_unset = puzzle->run.squared_size;
 	i = -1;
 	while (++i < puzzle->run.squared_size)
-		values[i] = (1 << node->size) - 1;
+		set_root_cell(puzzle, i);
 	i = -1;
-	while (++i < 2 * node->size)
-		limit_line(puzzle, i, values);
-	i = -1;
-	while (++i < puzzle->run.squared_size)
-		set_root_cell(node, i, values[i]);
-	queue_root_singles(node);
-	drain_singles(node);
+	while (++i < 2 * puzzle->run.size)
+		queue_line_singles(puzzle, i);
+	puzzle->run.cur_node->dirty_lines = puzzle->run.cur_node->open_lines;
 }

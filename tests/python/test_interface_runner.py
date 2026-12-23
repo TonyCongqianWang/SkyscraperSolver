@@ -103,7 +103,7 @@ def test_results_do_not_depend_on_worker_count(pools):
             assert result.equal_results(reference)
             assert len(result) == len(CLUES_7) and not result.cancelled
             assert set(result.worker.tolist()) <= set(range(max(1, workers)))
-    assert result.work_names == pools[3].work_names and result.work.shape == (12, 43)
+    assert result.work_names == pools[3].work_names and result.work.shape == (12, 8)
     assert result.grids.shape == (12, 2, 49)
 
 
@@ -158,11 +158,11 @@ def test_parameters_apply_and_are_cached(pools):
     # keeps the pool usable.
     chunks = sum(s["chunks"] for s in pool.worker_stats())
     with pytest.raises(ValueError, match="range"):
-        pool.run(CLUES_7, parameters={"WEIGHT_TOTAL_SCALE_S9": 1e9})
+        pool.run(CLUES_7, parameters={"SEL_CANDIDATE_WEIGHT_S9": 1e9})
     with pytest.raises(KeyError):
         pool.run(CLUES_7, parameters={"NOT_A_PARAMETER": 1.0})
     with pytest.raises(TypeError):
-        pool.run(CLUES_7, parameters={"WEIGHT_TOTAL_SCALE_S9": "1"})
+        pool.run(CLUES_7, parameters={"SEL_CANDIDATE_WEIGHT_S9": "1"})
     assert sum(s["chunks"] for s in pool.worker_stats()) == chunks
     assert pool.parameters == pool.default_parameters
     assert_same(defaults, run_mixed(pool))
@@ -173,7 +173,7 @@ def test_fixed_variant_rejects_parameters():
         with InterfaceRunner("native_fixed", workers=workers) as runner:
             assert not runner.tunable
             with pytest.raises(ValueError, match="fixed parameters"):
-                runner.run(CLUES_7, parameters={"WEIGHT_TOTAL_SCALE_S9": 2000.0})
+                runner.run(CLUES_7, parameters={"SEL_CANDIDATE_WEIGHT_S9": 0.5})
             with pytest.raises(ValueError, match="work variant"):
                 runner.set_work_model(MODEL)
             with pytest.raises(ValueError, match="work variant"):
@@ -221,7 +221,7 @@ def test_work_model_and_work_seconds(pools):
 def test_outputs_timing_and_micro():
     with InterfaceRunner("work_timing_tunable", workers=0) as runner:
         result = runner.run(CLUES_7[:3], max_solutions=1, micro=True, timing=True)
-        assert result.micro.shape == (3, 43, 4) and result.micro.any()
+        assert result.micro.shape == (3, 8, 4) and result.micro.any()
         assert result.micro_ticks_per_second == runner.micro_ticks_per_second
         assert (result.solve_ns > 0).all() and result.work is None and result.grids is None
         untimed = runner.run(CLUES_7[:3], max_solutions=1)

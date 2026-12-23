@@ -12,12 +12,8 @@ from skyscraper_native.build import HERE, ROOT
 SCRATCH = ROOT / "scratch"
 LIBRARIES = Path(os.environ.get("SKY_TEST_LIBRARIES", HERE / "build"))
 # A runtime change that alters the search on the size-9 interface fixture
-# and the size-7 runner puzzles: branching values far from the tuned
-# defaults. The high total weight keeps the size-9 benchmark
-# puzzles cheap (at most about 500 nodes); its lower bound makes them take
-# millions, too slow for the unbudgeted concurrency jobs.
-CHANGE = {"SEL_POWER_CONSTR_LE7": -3.0, "SEL_POWER_CONSTR_S9": -2.0,
-          "WEIGHT_TOTAL_SCALE_S9": 20000.0}
+# and the size-7 runner puzzles, and keeps both cheap.
+CHANGE = {"SEL_CANDIDATE_WEIGHT_LE7": 0.0, "SEL_CANDIDATE_WEIGHT_S9": 0.5}
 
 
 def signature(row):
@@ -33,7 +29,7 @@ def read_cli(stdout):
                    for name in ("Solutions found", "Nodes visited", "Main nodes visited"))
     grid = bytes(int(value) for line in stdout.splitlines()
                  if re.fullmatch(r"\d(?: \d)*", line) for value in line.split())
-    counter_line = re.search(r"^WORK_COUNTERS v2 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)
+    counter_line = re.search(r"^WORK_COUNTERS v4 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)
     counters = dict((name, int(value)) for name, value in
                     (entry.split("=") for entry in counter_line[1].split()))
     return totals, grid, counters

@@ -3,7 +3,6 @@
 #include "puzzle_solver.h"
 #include "solution_storage.h"
 #include "rule_checking.h"
-#include "fixed_cells.h"
 #include "search_timeout.h"
 #include "params_config.h"
 #include "monotonic_clock.h"
@@ -52,7 +51,7 @@ uint32_t sky_max_size(void) { return MAX_SIZE; }
 size_t sky_workspace_size(void) { return sizeof(t_solver_state); }
 size_t sky_workspace_alignment(void) { return _Alignof(t_solver_state); }
 size_t sky_scratch_size(uint64_t limit) { return solution_storage_size(limit); }
-size_t sky_scratch_alignment(void) { return _Alignof(t_node_state); }
+size_t sky_scratch_alignment(void) { return _Alignof(t_solution); }
 size_t sky_result_size(void) { return sizeof(sky_result); }
 size_t sky_batch_size(void) { return sizeof(sky_batch); }
 size_t sky_budget_size(void) { return sizeof(sky_budget); }
@@ -163,7 +162,6 @@ int sky_workspace_init(void *workspace, size_t bytes)
     solver_config_ensure(&puzzle->config);
     memset(&puzzle->work_model, 0, sizeof(puzzle->work_model));
     puzzle->tables.size = 0;
-    puzzle->line_support.table.size = 0;
     return 0;
 }
 
@@ -192,7 +190,7 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
     scratch = sky_scratch_size(b->max_solutions);
     if (!scratch)
         return 0;
-    slots = scratch / sizeof(t_node_state);
+    slots = scratch / sizeof(t_solution);
     if (!product(slots, cells, grid_stride))
         return 0;
     const sky_buffer buffers[] = {descriptor, progress, b->workspace, b->scratch,
@@ -206,7 +204,7 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
             if (!budget_ok(b->workspace.data,
                     ((const sky_budget *)b->budgets.data)[row]))
                 return 0;
-    return buffer_ok(b->scratch, 1, scratch, _Alignof(t_node_state), 0)
+    return buffer_ok(b->scratch, 1, scratch, _Alignof(t_solution), 0)
         && buffer_ok(b->clues, b->count, 4 * b->size, 1, 0)
         && buffer_ok(b->givens, b->count, cells, 1, 1)
         && buffer_ok(b->results, b->count, sizeof(sky_result),
@@ -248,15 +246,6 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
     if (givens)
         memcpy(p->run.given_grid, givens, n * n);
     return !check_rule_violations(p);
-}
-
-/* Solved cells are singleton domains; read each value from its domain. */
-static void copy_grid(uint8_t *out, const t_node_state *node, int cells)
-{
-    int j;
-
-    for (j = 0; j < cells; ++j)
-        out[j] = (uint8_t)get_cell_value(node, j);
 }
 
 static void snapshot(const t_solver_state *p, const sky_batch *b, size_t row)
@@ -323,7 +312,7 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
     }
     search_timeout_set_budget(&p->timeout, &budget);
     setup_end = b->timing ? now_ns() : 0;
-    solve_puzzle(p, -1);
+    solve_puzzle(p);
     solve_end = b->timing ? now_ns() : 0;
     r->status = row_status(p);
     if (start == UINT64_MAX || setup_end == UINT64_MAX || solve_end == UINT64_MAX
@@ -340,13 +329,14 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
 #endif
     r->solutions_found = p->run.solutions_found;
     r->nodes = p->run.nodes_visited;
-    r->main_nodes = p->run.main_nodes_visited;
+    r->main_nodes = p->run.nodes_visited;
     r->stored = p->run.max_solutions == 0 && p->run.solutions_found > 0
         ? 1 : p->run.solutions_found;
     if (b->grids.data)
         for (i = 0; i < r->stored; ++i)
-            copy_grid((uint8_t *)b->grids.data + row * grid_stride
-                + i * p->run.squared_size, &p->run.solutions[i], p->run.squared_size);
+            memcpy((uint8_t *)b->grids.data + row * grid_stride
+                + i * p->run.squared_size, p->run.solutions[i].values,
+                p->run.squared_size);
     snapshot(p, b, row);
     p->run.solutions = NULL;
 }

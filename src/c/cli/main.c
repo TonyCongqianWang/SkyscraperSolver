@@ -34,7 +34,7 @@ static int	run_single_puzzle(int argc, char **argv)
 		free_solution_storage(&puzzle);
 		return (parsing_retcode);
 	}
-	solve_puzzle(&puzzle, -1);
+	solve_puzzle(&puzzle);
 	print_solver_result(&puzzle);
 	free_solution_storage(&puzzle);
 	return (0);

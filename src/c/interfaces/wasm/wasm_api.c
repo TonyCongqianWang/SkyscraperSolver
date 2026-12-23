@@ -15,7 +15,7 @@
 #define WEB_MAX_SOLUTIONS 100
 
 static t_solver_state web_workspace;
-static t_node_state web_scratch[WEB_MAX_SOLUTIONS];
+static t_solution web_scratch[WEB_MAX_SOLUTIONS];
 static unsigned char web_grids[WEB_MAX_SOLUTIONS * MAX_CELL_COUNT];
 static int web_workspace_ready;
 static char result[512];

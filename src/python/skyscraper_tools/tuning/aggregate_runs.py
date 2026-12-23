@@ -71,7 +71,7 @@ def load_run(path):
     if missing:
         raise ValueError(f'{path}: winner lacks active parameters {missing}')
     start = {n: float(metadata['initial_parameters'][n]) for n in active}
-    mode = metadata.get('mode') or f"{metadata.get('tune_mode')}-s{metadata.get('size')}"
+    mode = metadata.get('mode') or f"{metadata.get('tune_mode', 'all')}-s{metadata.get('size')}"
     optimizer = metadata.get('optimizer', SPSA)
     if optimizer not in UNITS:
         raise ValueError(f'{path}: unknown optimizer {optimizer!r}')

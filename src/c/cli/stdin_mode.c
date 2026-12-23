@@ -38,7 +38,7 @@ static void	process_stdin_instance(t_solver_state *puzzle, int argc,
 		free_solution_storage(puzzle);
 		return ;
 	}
-	solve_puzzle(puzzle, -1);
+	solve_puzzle(puzzle);
 	print_solver_result(puzzle);
 	printf("--- END_OF_INSTANCE ---\n");
 	fflush(stdout);

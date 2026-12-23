@@ -90,21 +90,21 @@ def project_constraints(theta, movable=None):
     return project_theta(theta, movable)
 
 
-def tuned_indices(tune_mode, size):
+def tuned_indices(size):
     """Indices of the coordinates SPSA moves: the requested parameters with a
     nonempty range. Raises ValueError for a frozen or unknown request."""
-    requested_names = get_active_param_names(tune_mode, size)
+    requested_names = get_active_param_names(size)
     require_tunable(requested_names)
     return [i for i, (name, pmin, pmax, *_) in enumerate(PARAM_METADATA)
             if pmax > pmin and name in requested_names]
 
 
-def require_feasible_start(tune_mode, size):
+def require_feasible_start(size):
     """Fail before any work if the tuned coordinates cannot satisfy the bounds
     and constraints with the others fixed at their starting values: every
     projection of the run would raise."""
-    require_feasible(get_default_theta(), set(tuned_indices(tune_mode, size)),
-                     f'SPSA, size {size}, tune mode {tune_mode}')
+    require_feasible(get_default_theta(), set(tuned_indices(size)),
+                     f'SPSA, size {size}')
 
 
 def log_print(*args, **kwargs):
@@ -216,8 +216,7 @@ def resolve_winners_filename(size):
 def save_winners(filename, theta_vals, label, size, active_names):
     phys = get_physical_params(theta_vals)
     with open(filename, "w") as f:
-        mode = RUN_METADATA['tune_mode'] if RUN_METADATA else 'unknown'
-        f.write(f"SPSA WINNING PARAMETERS FOR SIZE {size} ({label}; mode={mode})\n")
+        f.write(f"SPSA WINNING PARAMETERS FOR SIZE {size} ({label})\n")
         f.write("==============================================\n")
         for name, val in phys.items():
             if name not in active_names:
@@ -451,7 +450,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         raise ValueError("directions must be between 1 and the batch size")
     log_print(f"SPSA Batch Size configured: {batch_size}; directions: {directions}")
 
-    active_indices = tuned_indices(args.tune_mode, args.size)
+    active_indices = tuned_indices(args.size)
     active_names = {PARAM_METADATA[i][0] for i in active_indices}
     active_index_set = set(active_indices)
     # Only active coordinates move, also in the constraint projections.
@@ -740,7 +739,6 @@ def parse_args(argv=None):
                         help="Largest step of a parameter per iteration, in its own perturbation "
                              f"widths (perturb x perturb_scale); 0 disables the cap (default: {DEFAULT_STEP_CAP:g})")
     parser.add_argument("--max-workers", type=int, default=4, help="Interface runner worker processes")
-    parser.add_argument("--tune-mode", choices=["all", "strategy", "math", "effective-depth"], default="all", help="Tune all parameters, shared strategy parameters (including effective depth), size-specific math constants, or only effective-depth coefficients")
     parser.add_argument('--seed', type=int, default=None, help='RNG seed; generated and recorded if omitted')
     parser.add_argument('--comparison-count', type=int, default=DEFAULT_COMPARISON_COUNT,
                         help='Val puzzles in the post-tuning comparison, and the cap on the '
@@ -809,7 +807,7 @@ def _main_impl(argv=None):
         args.seed = training_seed(args.comparison_seed)
     random.seed(args.seed)
     max_workers = min(_available_cpus(), args.max_workers)
-    require_feasible_start(args.tune_mode, args.size)
+    require_feasible_start(args.size)
 
     global LOG_FILE_HANDLE
     if args.log:

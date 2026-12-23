@@ -24,7 +24,7 @@ static void	print_solver_summary(t_solver_state *puzzle)
 	print_value("Max solutions", puzzle->run.max_solutions);
 	print_value("Solutions found", puzzle->run.solutions_found);
 	print_value("Nodes visited", puzzle->run.nodes_visited);
-	print_value("Main nodes visited", puzzle->run.main_nodes_visited);
+	print_value("Main nodes visited", puzzle->run.nodes_visited);
 	print_work_counters(&puzzle->work, puzzle->run.solutions_found,
 		puzzle->run.nodes_visited);
 	fflush(stdout);
@@ -47,8 +47,8 @@ void	print_solver_result(t_solver_state *puzzle)
 	{
 		append_nl = solution_idx < puzzle->run.solutions_found - 1;
 		append_nl &= solution_idx < puzzle->run.max_solutions - 1;
-		puzzle->run.cur_node = puzzle->run.solutions + solution_idx;
-		print_solution_grid(puzzle, append_nl);
+		print_solution_grid(puzzle->run.solutions + solution_idx,
+			puzzle->run.size, append_nl);
 		solution_idx++;
 	}
 }

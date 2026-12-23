@@ -13,6 +13,8 @@ from skyscraper_native.build import HERE, ROOT, VARIANTS
 from skyscraper_native.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
 from native_helpers import LIBRARIES, MODEL, load_puzzles
 
+WORK_COUNT = 8  # the work counters of schema v4
+
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)
 WORK_SECONDS = (0.00001, 0.0002, 0.0004, 0.0006, 0.001, 0.1)
@@ -263,12 +265,12 @@ class BudgetTests(unittest.TestCase):
             solver.set_work_model(42)
         dll = solver._library.dll
         workspace = solver._workspace._address
-        vector = (C.c_double * 43)(*([1e-9] * 43))
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 42, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 43, float("nan")), -1)
+        vector = (C.c_double * WORK_COUNT)(*([1e-9] * WORK_COUNT))
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, WORK_COUNT - 1, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, WORK_COUNT, float("nan")), -1)
         vector[3] = -1.0
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 43, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(None, vector, 43, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, WORK_COUNT, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(None, vector, WORK_COUNT, 0.0), -1)
         # A rejected call keeps the previous model.
         self.assertEqual(summary(solver.solve(clues, givens=givens, work_seconds=0.005), 0),
                          summary(from_path, 0))
@@ -307,10 +309,10 @@ class BudgetTests(unittest.TestCase):
                 self.assertIsNone(info["work_model_sha256"])
         solver = self.model_solver()
         self.addCleanup(solver.reset_parameters)
-        solver.set_parameters({"WEIGHT_TOTAL_SCALE_S9": 12000.0})
+        solver.set_parameters({"SEL_CANDIDATE_WEIGHT_S9": 1.2})
         info = solver.build_info()
         self.assertEqual(info["work_model_sha256"], self.model_sha)
-        self.assertEqual(info["parameters"]["WEIGHT_TOTAL_SCALE_S9"], 12000.0)
+        self.assertEqual(info["parameters"]["SEL_CANDIDATE_WEIGHT_S9"], 1.2)
 
 
 class EnvironmentIsolationTests(unittest.TestCase):

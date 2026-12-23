@@ -1,15 +1,12 @@
-/* The branching choice against its definition: every valid transition of an
- * unset cell scores by the candidates of its cell, the places of its value
- * in both lines and both lines' entropies; the best one is chosen, ties going
- * to the earlier cell in cell_order and then to the higher value. The solver
- * computes the same sums in 16 bits, several values at a time. */
+/* The branching choice against its definition (node_selection.h): the best
+ * score over every candidate of a cell that is not placed, ties going to the
+ * lowest cell and then to the highest digit. The solver computes the scores
+ * in 16 bits, a row at a time. */
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
-#include "solution_storage.h"
+#include "candidates.h"
+#include "root_domain.h"
 #include "node_selection.h"
-#include "grid_availability.h"
-#include "grid_interface.h"
-#include "fixed_cells.h"
 #include "bit_ops.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,65 +22,76 @@ static int next_rand(int limit)
     return (int)(g_rng % (unsigned int)limit);
 }
 
-static int line_score(const t_node_state *node, int line, int val)
+static int line_score(int line, int digit)
 {
-    const t_selection_lut *lut = &g_puzzle.tables.selection_lut;
+    const t_u16 *places = g_puzzle.run.cur_node->places[line];
+    int count, candidates = 0, i;
 
-    return lut->line_scores[bit_count(
-            node->domain.constrs.positions[line][val - 1])]
-        - (int)(lut->entropy_scale * node->domain.digit_entropy[line]);
+    for (i = 0; i < g_puzzle.run.size; i++)
+        candidates += bit_count(places[i]);
+    count = bit_count(places[digit]);
+    return g_puzzle.tables.candidate_weight * candidates
+        + SCORE_UNIT * (g_puzzle.run.failures[line] - count * count);
 }
 
-static void check(t_node_state *node, int size)
+static void check(int size)
 {
-    t_node_transition best = {0}, next;
-    int i, cell, val, score, best_score = 0, found = 0;
+    const t_node_state *node = g_puzzle.run.cur_node;
+    int cell, digit, score, best = 0, best_cell = -1, best_digit = 0;
+    t_choice choice;
 
-    for (i = 0; i < size * size; i++)
-        for (val = size; val > 0; val--)
+    for (cell = 0; cell < size * size; cell++)
+        for (digit = size - 1; digit >= 0; digit--)
         {
-            cell = g_puzzle.tables.cell_order[i];
-            if (is_cell_fixed(node, cell) || !is_valid_value(node, cell, val))
+            if (node->fixed[cell / 64] >> (cell % 64) & 1
+                || !(node->cells[cell] >> digit & 1))
                 continue;
-            score = g_puzzle.tables.selection_lut.cell_scores[
-                    get_cell_num_valids(node, cell)]
-                + line_score(node, cell % size, val)
-                + line_score(node, size + cell / size, val);
-            if (found && score <= best_score)
+            score = line_score(cell % size, digit)
+                + line_score(size + cell / size, digit);
+            if (best_cell >= 0 && score <= best)
                 continue;
-            found = 1;
-            best_score = score;
-            best.cell_idx = cell;
-            best.cell_val = val;
+            best = score;
+            best_cell = cell;
+            best_digit = digit;
         }
-    init_node_transition(&next);
-    if (try_select_transition(&g_puzzle, &next) != found
-        || (found && (next.cell_idx != best.cell_idx
-                || next.cell_val != best.cell_val)))
+    choice = select_choice(&g_puzzle);
+    if (choice.cell != best_cell || choice.digit != best_digit)
     {
-        fprintf(stderr, "size %d: chose cell %d value %d, expected %d %d\n",
-                size, (int)next.cell_idx, (int)next.cell_val,
-                (int)best.cell_idx, (int)best.cell_val);
+        fprintf(stderr, "size %d: chose cell %d digit %d, expected %d %d\n",
+            size, choice.cell, choice.digit, best_cell, best_digit);
         exit(1);
     }
 }
 
 int main(void)
 {
-    t_node_state *node;
-    int size, run;
+    int size, run, line, cell, digit;
 
     for (size = 2; size <= MAX_SIZE; size++)
-        for (run = 0; run < 300; run++)
+        for (run = 0; run < 120; run++)
         {
             if (!init_puzzle(&g_puzzle, size, 1))
                 return 2;
-            node = g_puzzle.run.cur_node;
-            while (!node->domain.is_invalid && !node->domain.is_complete)
+            /* The largest weight the registry allows, and none. */
+            if (run % 4 < 2)
+                g_puzzle.tables.candidate_weight = run % 4 * 2 * SCORE_UNIT;
+            g_puzzle.config.prepared_size = 0;
+            init_root_domain(&g_puzzle);
+            for (line = 0; line < 2 * size; line++)
+                g_puzzle.run.failures[line] = next_rand(3)
+                    ? 0 : next_rand(MAX_FAILURES + 1);
+            check(size);
+            while (g_puzzle.run.cur_node->num_unset)
             {
-                check(node, size);
-                set_cell_invalid(&g_puzzle, next_rand(size * size),
-                                 1 + next_rand(size));
+                cell = next_rand(size * size);
+                digit = next_rand(size);
+                if (!(g_puzzle.run.cur_node->cells[cell] >> digit & 1))
+                    continue;
+                remove_digits(&g_puzzle, cell, 1 << digit);
+                if (!place_singles(&g_puzzle))
+                    break;
+                if (g_puzzle.run.cur_node->num_unset)
+                    check(size);
             }
             free_solution_storage(&g_puzzle);
         }

@@ -45,22 +45,6 @@ the default flags are unchanged. See [docs/performance.md](docs/performance.md).
 After every assignment the solver checks the clued lines it touched and removes
 the candidates their clues rule out ([docs/line-support.md](docs/line-support.md)).
 
-CI also verifies a build that runs line support on every touched line: with
-zero thresholds (`CHECK_MIN_ENTROPY_*`) it never falls back to the cheaper
-clue-bound check. To reproduce in a separate checkout:
-
-```sh
-PYTHONPATH=src/python python3 -m skyscraper_tools.parameters write \
-  --set 'CHECK_MIN_ENTROPY_*=0'
-make re
-for dataset in benchmark_sets/benchmarkSet7_python20.txt \
-               benchmark_sets/benchmarkSet8_python20.txt \
-               benchmark_sets/benchmarkSet9_minimal20.txt; do
-  counts="benchmark_sets/_num_solutions_$(basename "$dataset")"
-  make test VERIFY_ARGS="$dataset --expected $counts"
-done
-```
-
 CI verifies all 20 puzzles in each Python solver dataset, including exhaustive and
 finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
 
@@ -68,9 +52,9 @@ finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
 default of `NAME` replaced, without changing `config/parameters.toml`; `make`
 then builds with it, and `make check-generated` reports the files as out of
 date until `make generate` restores them. `NAME` may be a glob such as
-`'CHECK_MIN_ENTROPY_*'`. An unknown name, a glob without a match, an invalid
+`'SEL_CANDIDATE_WEIGHT_*'`. An unknown name, a glob without a match, an invalid
 number and a value outside the parameter's `[min, max]` are errors; only
-`--allow-out-of-bounds` admits the last, for test builds like the one above.
+`--allow-out-of-bounds` admits the last.
 
 Run the solver with a space-separated list of clues:
 

@@ -75,7 +75,7 @@ class EndToEndTests(unittest.TestCase):
         model = json.loads(path.read_text())
         # Everything load_model checks besides the allocation status.
         self.assertEqual((model["format"], model["format_version"], model["fit"],
-                          model["counter_schema"]), (FORMAT, FORMAT_VERSION, "pooled", "v3"))
+                          model["counter_schema"]), (FORMAT, FORMAT_VERSION, "pooled", "v4"))
         self.assertEqual(set(model["seconds_per_count"]), set(cal.COUNTER_NAMES))
         for name, value in model["seconds_per_count"].items():
             if value is None:

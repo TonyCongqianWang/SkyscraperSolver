@@ -18,254 +18,130 @@
 # include "work_instrumentation.h"
 # include "solver_config.h"
 
-# define MAX_N_CONSTR_PAIRS 18
-# define MAX_CELL_COUNT 81
-# define FIXED_WORDS 2
-# if MAX_CELL_COUNT > 64 * FIXED_WORDS
-#  error "FIXED_WORDS cannot hold MAX_CELL_COUNT bits"
-# endif
 # define MAX_SIZE 9
-# define C_PAIRS_PER_CELL 2
-# define MAX_PENDING_SINGLES 256
-
-typedef struct s_solver_state		t_solver_state;
-
-typedef struct s_node_transition
-{
-	int	cell_idx;
-	int	cell_val;
-}		t_node_transition;
-
-# define MAX_STACK_DEPTH 128
-
-typedef struct s_constrs_state
-{
-	t_u16		positions[MAX_N_CONSTR_PAIRS][MAX_SIZE];
-}		t_constrs_state;
+# define MAX_CELL_COUNT 81
+# define MAX_LINE_COUNT 18
+# define FIXED_WORDS 2
+# define DIGIT_SET_COUNT 512
+# define MAX_SINGLES 256
+# define MAX_FAILURES 60
+/* A child places at least one cell, so a path has at most this many nodes. */
+# define MAX_NODE_COUNT 82
 
 /*
-** digit_entropy: per line, the entropy of its digits' positions;
-** remaining_entropy counts every cell and every line digit of the grid once.
-** exact_lines: lines whose position masks have not changed since line
-** support last found nothing more to remove there, so it is not run again.
+** Lines are the columns 0 .. size - 1 from left to right, then the rows from
+** top to bottom; places count from the top or the left. A digit is a value
+** minus 1, so that sets of digits and of places are masks from bit 0 on.
 */
-typedef struct s_domain_state
-{
-	int				num_unset;
-	int				is_complete;
-	int				is_invalid;
-	int				remaining_entropy;
-	unsigned int	exact_lines;
-	int				digit_entropy[MAX_N_CONSTR_PAIRS];
-	t_u64			fixed[FIXED_WORDS];
-	short			valid_val_bmps[MAX_CELL_COUNT];
-	t_constrs_state	constrs;
-}		t_domain_state;
-
-typedef struct s_search_limits
-{
-	int						max_depth;
-	int						target_nunset;
-	t_sol_count				max_solutions;
-}		t_search_limits;
 
 /*
-** support_min_entropy: a dirty line runs line support while the grid has at
-** least this entropy left (check_node_validity.c).
+** One node of the search. cells holds the candidate digits of each cell and
+** places the same candidates by line and digit. fixed marks the cells that
+** were placed. dirty_lines gained a placed cell since line support last ran
+** on them; open_lines have clues that are not yet sure to be met.
 */
-typedef struct s_search_policy
-{
-	t_search_limits			limits;
-	int						support_min_entropy;
-}		t_search_policy;
-
-typedef struct s_tree_context
-{
-	int		depth;
-}		t_tree_context;
-
 typedef struct s_node_state
 {
-	int						size;
-	t_tree_context			tree;
-	t_search_policy			search_policy;
-	t_domain_state			domain;
-	unsigned int			dirty_lines;
-	t_solver_state			*solver;
+	t_u16	cells[MAX_CELL_COUNT];
+	t_u16	places[MAX_LINE_COUNT][MAX_SIZE];
+	t_u64	fixed[FIXED_WORDS];
+	t_u32	dirty_lines;
+	t_u32	open_lines;
+	int		num_unset;
 }		t_node_state;
 
-/* -1 is valid for an invalid root; unset means no contribution yet. */
-# define VALID_DEPTH_UNSET -2
-
-typedef struct s_sol_info
+/* A cell and one of its digits: a single to place or the choice of a node. */
+typedef struct s_choice
 {
-	int						min_valid_depth;
-	int						exhausted;
-	t_sol_count				solutions_registered;
-}		t_sol_info;
+	t_u8	cell;
+	t_u8	digit;
+}		t_choice;
 
-typedef struct s_constraint_pair
+/* The values of a solved grid, row by row. */
+typedef struct s_solution
 {
-	int				fwd_val;
-	int				bwd_val;
-}		t_constraint_pair;
+	t_u8	values[MAX_CELL_COUNT];
+}		t_solution;
 
 /*
-** Scores of a transition's parts by candidate count, in units of
-** 1 / SCORE_UNIT: its cell and its value in a line; and the factor of the
-** line's digit entropy.
-*/
-# define SCORE_UNIT 16384
-
-typedef struct s_selection_lut
-{
-	int		cell_scores[MAX_SIZE + 1];
-	int		line_scores[MAX_SIZE + 1];
-	float	entropy_scale;
-}		t_selection_lut;
-
-/* The 64-bit count tables (at most (N + 3)^2 / 4 bits) assume N <= 9. */
-# if MAX_SIZE > 9
-#  error "line_support needs wider count tables above 9"
-# endif
-
-# define LINE_TABLE_MAX_SIZE 8
-# define LINE_TABLE_POOL 60372
-# define LINE_CLASS_WORDS 48
-# define LINE_CLASS_SMALL 2
-
-/*
-** Permutations by clue pair (line_table.h). words is the length of a row, 0
-** for a class without rows; placements and rows are offsets into the pool,
-** which holds every class of a size 8 table.
-*/
-typedef struct s_line_class
-{
-	int	count;
-	int	words;
-	int	placements;
-	int	rows;
-	int	next;
-	int	stride;
-}	t_line_class;
-
-typedef struct s_line_table
-{
-	int				size;
-	t_u64			first_positions;
-	t_line_class	classes[MAX_SIZE + 1][MAX_SIZE + 1];
-	t_u64			pool[LINE_TABLE_POOL];
-}	t_line_table;
-
-# define INTERVAL_LANES 8
-# define INTERVAL_BLOCK 4
-
-/* Interval relaxation of a line (line_interval.h). */
-typedef struct s_interval_row
-{
-	t_u32	pairs[INTERVAL_LANES + INTERVAL_BLOCK];
-	t_u32	via_left[INTERVAL_LANES];
-	t_u32	via_right[INTERVAL_LANES];
-	t_u32	hidden[INTERVAL_LANES];
-}	t_interval_row;
-
-/*
-** Workspace of the line support (line_support.h). It lives in the
-** solver state, so each solver instance owns one. pos_of[h] and supp[h]
-** are position sets of height h (bit p = position p of the line); queue
-** lists the reached position sets, level k from first[k] on. steps shifts
-** the packed counts for a height seen from neither side, the left or the
-** right. Lines with more than exact_max candidates use the relaxation in
-** interval instead. work is the instance's work counters, set before each use.
-*/
-typedef struct s_line_support
-{
-	t_u64			fwd[1 << MAX_SIZE];
-	t_u64			bwd[1 << MAX_SIZE];
-	short			queue[(1 << MAX_SIZE) + 1];
-	int				first[MAX_SIZE + 2];
-	int				pos_of[MAX_SIZE + 1];
-	int				supp[MAX_SIZE + 1];
-	t_u64			left_ok[MAX_SIZE];
-	t_u64			right_ok[MAX_SIZE];
-	int				steps[3];
-	int				size;
-	int				has_clue;
-	int				impossible;
-	int				exact_max;
-	t_line_table	table;
-	t_interval_row	interval[MAX_SIZE + 1][MAX_SIZE];
-	t_work_state	*work;
-}	t_line_support;
-
-/*
-** Per-puzzle state of one solve. reset_instance_state clears it before each
-** puzzle; init_puzzle and the argument parser then fill it. The members from
-** sol_node_storage on are written before they are read; the reset skips them
-** except for the root node.
+** Per-puzzle state of one solve. reset_instance_state clears the members up
+** to single_solution, which is written before it is read like those after
+** it. clues[line] holds the clue at the line's first place, then the one at
+** its last; failures[line] how often the line could not be completed, up to
+** MAX_FAILURES.
 */
 typedef struct s_puzzle_run
 {
-	int						size;
-	int						squared_size;
-	char					given_grid[MAX_CELL_COUNT];
-	t_sol_count				max_solutions;
-	t_sol_count				solutions_found;
-	t_node_count			nodes_visited;
-	t_node_count			main_nodes_visited;
-	t_constraint_pair		constraint_pairs[MAX_N_CONSTR_PAIRS];
-	unsigned int			clued_lines;
-	t_node_state			*cur_node;
-	t_node_state			*solutions;
-	int						solutions_owned;
-	int						node_stack_top;
-	short					pending_singles[MAX_PENDING_SINGLES];
-	int						pending_count;
-	t_node_state			sol_node_storage;
-	t_node_state			node_stack[MAX_STACK_DEPTH];
+	int				size;
+	int				squared_size;
+	char			given_grid[MAX_CELL_COUNT];
+	t_u8			clues[MAX_LINE_COUNT][2];
+	t_u8			failures[MAX_LINE_COUNT];
+	t_sol_count		max_solutions;
+	t_sol_count		solutions_found;
+	t_node_count	nodes_visited;
+	t_solution		*solutions;
+	int				solutions_owned;
+	int				is_invalid;
+	int				single_count;
+	t_node_state	*cur_node;
+	t_solution		single_solution;
+	t_choice		singles[MAX_SINGLES];
+	t_choice		choices[MAX_NODE_COUNT];
+	t_node_state	nodes[MAX_NODE_COUNT];
 }		t_puzzle_run;
 
+/* A cell's column and row, and its place in each of them. */
+typedef struct s_cell
+{
+	t_u8	lines[2];
+	t_u8	places[2];
+	t_u32	line_bits;
+}		t_cell;
+
+/* 16 cells of a row are rated at a time (node_selection.h). */
+# define RATED_CELLS 16
+
 /*
-** What only depends on the size and the parameters. cell_order lists the
-** cells by distance from the grid's edge; clue_values holds the values a
-** clue allows a cell by the cell's distance from it, whatever the rest of
-** the line holds; the entropies are by candidate count (entropy_delta.c).
+** What only depends on the size and the parameters. clue_digits holds what
+** line support leaves of an empty line by its clues, digit_states a set of
+** digits as line support states (line_support.h). The others are for
+** the selection, by a digit's places in a line: how many there are, their
+** square, and 255 for every place that is not a candidate to branch on.
 */
 typedef struct s_size_tables
 {
-	int				size;
-	int				max_entropy;
-	int				cell_entropy_cum[MAX_SIZE + 1];
-	int				constr_entropy_cum[MAX_SIZE + 1];
-	t_selection_lut	selection_lut;
-	int				cell_lines[MAX_CELL_COUNT][C_PAIRS_PER_CELL];
-	int				line_cells[MAX_N_CONSTR_PAIRS][MAX_SIZE];
-	t_u16			clue_values[MAX_SIZE + 1][MAX_SIZE];
-	int				cell_order[MAX_CELL_COUNT];
+	int		size;
+	int		candidate_weight;
+	t_cell	cells[MAX_CELL_COUNT];
+	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
+	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
+	t_u64	digit_states[DIGIT_SET_COUNT];
+	t_u8	place_counts[DIGIT_SET_COUNT];
+	t_u8	place_squares[DIGIT_SET_COUNT];
+	t_u8	place_gaps[DIGIT_SET_COUNT][RATED_CELLS];
 }		t_size_tables;
 
 /*
 ** One solver instance (the native workspace), grouped by lifetime:
-**   run           per puzzle; cleared by reset_instance_state.
-**   tables        kept while the size and the parameters stay the same.
-**   line_support  workspace of the line support; its tables are kept.
-**   config        parameters and prepared tables (solver_config.h); kept.
-**   timeout       search budget and run state; cleared (no budget).
-**   work          work counters and micro-timing (instrumented builds);
-**                 cleared by the caller with work_reset before each solve.
-**   work_model    runtime work model for work budgets; kept.
-**   stop          pending stop request; kept, so a stop survives setup.
+**   run         per puzzle; cleared by reset_instance_state.
+**   tables      kept while the size and the parameters stay the same.
+**   config      parameters (solver_config.h); kept.
+**   timeout     search budget and run state; cleared (no budget).
+**   work        work counters and micro-timing (instrumented builds);
+**               cleared by the caller with work_reset before each solve.
+**   work_model  runtime work model for work budgets; kept.
+**   stop        pending stop request; kept, so a stop survives setup.
 */
 typedef struct s_solver_state
 {
-	t_puzzle_run			run;
-	t_size_tables			tables;
-	t_line_support			line_support;
-	t_solver_config			config;
-	t_search_timeout		timeout;
-	t_work_state			work;
-	t_work_model			work_model;
-	t_search_stop			stop;
+	t_puzzle_run		run;
+	t_size_tables		tables;
+	t_solver_config		config;
+	t_search_timeout	timeout;
+	t_work_state		work;
+	t_work_model		work_model;
+	t_search_stop		stop;
 }		t_solver_state;
 
 #endif

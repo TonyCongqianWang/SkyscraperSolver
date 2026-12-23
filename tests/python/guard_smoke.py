@@ -10,15 +10,10 @@ import sys
 
 from skyscraper_native import Cancellation, Solver, Status
 from skyscraper_native.build import VARIANTS
-from skyscraper_native.param_metadata import PARAM_METADATA
 from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
-# Dirty lines run line support at every entropy.
-OPEN_GATES = {row[0]: 0 for row in PARAM_METADATA
-              if row[0].startswith("CHECK_MIN_ENTROPY_")}
-# A 9x9 puzzle whose clue of 1 places the 9 before the search, so the root
-# already runs line support.
+# A 9x9 puzzle with a clue at every column, so the root runs line support.
 TOP_CLUES = bytes([1]) + bytes([2] * 8) + bytes(27)
 
 
@@ -57,18 +52,19 @@ def main(directory):
         assert timed.rows[0].status == Status.TIMEOUT
         if variant == "work_timing_tunable":
             dll.guard_mode(-2, storage.data)
-            assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
+            # Enough nodes that the sampled sections read the clock.
+            broken = solver.solve(TOP_CLUES, max_solutions=0, micro=True,
+                                  main_node_limit=1000, workspace=workspace)
+            assert broken.rows[0].status == Status.ERROR
             # Signal during an instrumented line support run. The work done
             # after the signal must reach the next existing outer DFS
             # checkpoint; a node limit ends the enumeration should no line
             # run (a TIMEOUT instead of a hang).
-            solver.set_parameters(OPEN_GATES)
             dll.guard_mode(-1, storage.data)
             hard = solver.solve(TOP_CLUES, max_solutions=0, micro=True, work=True,
                                 main_node_limit=100000, workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
-            line_work = sum(hard.work[solver.work_names.index(name)]
-                             for name in ("dp_candidate_check", "dp_prune_value_scan"))
+            line_work = hard.work[solver.work_names.index("constraint_check_call")]
             assert dll.guard_at_stop() < line_work
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
@@ -76,7 +72,6 @@ def main(directory):
             raced = solver.solve(TOP_CLUES, max_solutions=0, main_node_limit=2,
                                  workspace=workspace)
             assert raced.rows[0].status == Status.CANCELLED
-            solver.reset_parameters()
         if variant.startswith("work"):
             check_late_stop(solver, workspace, dll, storage)
         assert solver.solve(bytes(8)).rows[0].status == Status.LIMIT

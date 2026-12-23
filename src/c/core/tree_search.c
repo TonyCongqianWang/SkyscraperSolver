@@ -5,58 +5,75 @@
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2025/01/25 11:55:42 by towang            #+#    #+#             */
-/*   Updated: 2026/06/18 16:17:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/23 00:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/23 00:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "tree_search.h"
-#include "search_timeout.h"
+#include "candidates.h"
 #include "node_selection.h"
-#include "solution_info.h"
+#include "propagation.h"
+#include "search_timeout.h"
 #include "solution_storage.h"
 
-/* Stop only in the outermost search. */
-static int	stop_search_run(t_solver_state *puzzle, int start_d,
-		t_search_frame *frame)
+static t_choice	timed_select_choice(t_solver_state *puzzle)
 {
-	if (start_d == 0 && !solution_limit_reached(puzzle)
-		&& search_timeout_check(&puzzle->timeout,
-			puzzle->run.main_nodes_visited, &puzzle->stop))
-	{
-		frame->node_sols.exhausted = 0;
-		frame->node_sols.solutions_registered = puzzle->run.solutions_found;
-		return (1);
-	}
-	return (0);
+	t_choice	choice;
+
+	work_micro_begin(&puzzle->work, WORK_SELECTION_CALL);
+	choice = select_choice(puzzle);
+	work_add(&puzzle->work, WORK_SELECTION_CALL, 1);
+	work_add(&puzzle->work, WORK_SELECTION_CELL, puzzle->run.squared_size);
+	work_micro_end(&puzzle->work, WORK_SELECTION_CALL);
+	return (choice);
 }
 
-/*
-** Searches below the current node, within its limits, and returns at it. The
-** node may lie below the root of an enclosing search.
-*/
-t_sol_info	tree_search(t_solver_state *puzzle)
+/* A child of the current node in which the choice is placed. */
+static int	enter_child(t_solver_state *puzzle, t_choice choice)
 {
-	t_search_frame	frames[MAX_STACK_DEPTH];
-	int				d;
-	int				start_d;
-
 	puzzle->run.nodes_visited++;
-	puzzle->run.main_nodes_visited++;
-	if (has_reached_terminal_state(puzzle->run.cur_node))
-		return (handle_leaf_node(puzzle));
-	start_d = puzzle->run.node_stack_top;
-	d = start_d;
-	init_sol_info(&frames[d].node_sols, 1, 0);
-	frames[d].registered_start = puzzle->run.solutions_found;
-	init_node_transition(&frames[d].next);
-	while (1)
+	puzzle->run.cur_node[1] = puzzle->run.cur_node[0];
+	puzzle->run.cur_node++;
+	queue_single(puzzle, choice.cell, choice.digit);
+	return (propagate(puzzle));
+}
+
+/* Back to the parent, whose choice has been searched and is removed. */
+static int	leave_child(t_solver_state *puzzle, t_choice choice)
+{
+	puzzle->run.cur_node--;
+	puzzle->run.is_invalid = 0;
+	puzzle->run.single_count = 0;
+	remove_digits(puzzle, choice.cell, 1 << choice.digit);
+	return (propagate(puzzle));
+}
+
+void	tree_search(t_solver_state *puzzle)
+{
+	int	depth;
+	int	is_open;
+
+	depth = 0;
+	is_open = 1;
+	while (!search_timeout_check(&puzzle->timeout, puzzle->run.nodes_visited,
+			&puzzle->stop))
 	{
-		if (stop_search_run(puzzle, start_d, &frames[start_d]))
-			break ;
-		if (process_search_frame(puzzle, &d, start_d, frames)
-			== SEARCH_TERMINATE)
-			break ;
+		if (is_open && !puzzle->run.cur_node->num_unset)
+		{
+			store_solution(puzzle);
+			if (solution_limit_reached(puzzle))
+				return ;
+			is_open = 0;
+		}
+		if (is_open)
+		{
+			puzzle->run.choices[depth] = timed_select_choice(puzzle);
+			is_open = enter_child(puzzle, puzzle->run.choices[depth++]);
+		}
+		else if (depth-- == 0)
+			return ;
+		else
+			is_open = leave_child(puzzle, puzzle->run.choices[depth]);
 	}
-	return (frames[start_d].node_sols);
 }

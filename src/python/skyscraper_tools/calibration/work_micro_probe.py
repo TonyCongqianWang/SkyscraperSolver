@@ -34,7 +34,7 @@ def validate_model(model):
     if model.get("usable_for_tuning") is False:
         raise ValueError("Incomplete work model: unresolved merged group allocation")
     if model.get("fit") != "pooled" or model.get("counter_schema") != SCHEMA:
-        raise ValueError("Independent micro check requires the pooled v1 model")
+        raise ValueError("Independent micro check requires a pooled model of the current schema")
     if set(model.get("seconds_per_count", {})) != set(COUNTER_NAMES):
         raise ValueError("Model counter schema does not match solver")
 
@@ -266,7 +266,7 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                    + sources + ["-o", str(binary)])
         subprocess.run(command, check=True, cwd=ROOT, capture_output=True,
                        text=True)
-        # Check the reported DP scan units against the real counters on
+        # Check the reported work units against the real counters on
         # every invocation of the controlled benchmark. Keep instrumentation
         # out of the actual timing binary.
         checked_binary = Path(temp) / ("controlled_micro_checked" + suffix)
@@ -292,24 +292,11 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                     if int(fields["round"]) != round_number:
                         raise ValueError("Controlled microbenchmark round mismatch")
                     if fields["kind"] == "individual":
-                        record = {
+                        records.append({
                             "kind": "individual", "counter": fields["counter"],
                             "round": round_number, "units": int(fields["units"]),
                             "seconds": float(fields["seconds"]),
-                        }
-                        if fields.get("timing_scope") == "paired_residual":
-                            record.update({
-                                "timing_scope": fields["timing_scope"],
-                                "gross_seconds": float(fields["gross_seconds"]),
-                                "nested_seconds": float(fields["nested_seconds"]),
-                                "nested_invalidation_attempts_per_unit": int(
-                                    fields["nested_invalidation_attempts_per_unit"]),
-                                "nested_domain_invalidations_per_unit": int(
-                                    fields["nested_domain_invalidations_per_unit"]),
-                                "nested_dirty_enqueues_per_unit": int(
-                                    fields["nested_dirty_enqueues_per_unit"]),
-                            })
-                        records.append(record)
+                        })
                     elif fields["kind"] == "affine":
                         section = fields["section"]
                         if section not in CONTROLLED_SECTIONS:

@@ -10,7 +10,7 @@
  * own configuration (t_solver_state.config): values are read from it with
  * solver_params(), and tunable builds (SKY_MUTABLE_PARAMETERS) replace it
  * between solves with solver_config_set(), which also marks the
- * workspace's prepared depth tables stale. Builds with fixed parameters
+ * workspace's prepared size tables stale. Builds with fixed parameters
  * read the compiled defaults for every workspace.
  */
 
@@ -76,7 +76,7 @@ int sky_check_parameters(const double *values, size_t count)
 
 #ifdef SKY_MUTABLE_PARAMETERS
 /*
- * The workspace takes the values exactly (integers through int). Its depth
+ * The workspace takes the values exactly (integers through int). Its size
  * tables go stale only when a member's bytes change, so reapplying the
  * configuration a workspace already holds costs nothing. Bindings that
  * keep the old rule of assigning only values that compare unequal (0.0

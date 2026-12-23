@@ -11,8 +11,10 @@ from unittest.mock import patch
 import skyscraper_tools.tuning.aggregate_runs as agg
 import skyscraper_tools.tuning.apply_winners as apply_winners
 from skyscraper_tools.tuning.winners_file import read_winners
-from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
-                            param_scale)
+from skyscraper_native.param_metadata import LINEAR, LOG, param_scale
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
+from sample_parameters import (FROZEN_PARAMS, PARAM_CONSTRAINTS, PARAM_METADATA,  # noqa: E402
+                               PARAM_SCALES)
 
 # Linear, perturb_scale < 1 so that perturbation widths and range units differ,
 # a default away from the bounds (the middle 70 % of the range) so that no test move is clipped
@@ -21,7 +23,7 @@ from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
 CONSTRAINED = {name for row in PARAM_CONSTRAINTS for name in row[:2]}
 ALL_FLOATS = [row for row in PARAM_METADATA
               if row[4] is float and row[2] > row[1] and row[5] < 1.0
-              and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS
+              and row[0] not in PARAM_SCALES and row[0] not in FROZEN_PARAMS
               and row[0] not in CONSTRAINED
               and 0.15 <= (row[3] - row[1]) / (row[2] - row[1]) <= 0.85][:8]
 assert len(ALL_FLOATS) == 8, 'not enough tunable linear floats for the aggregate tests'
@@ -211,7 +213,7 @@ class AggregateTests(unittest.TestCase):
                 self.assertLessEqual(values[left], values[right] + eps, (left, right, values))
 
     def test_projection_keeps_warp_chains_ordered_within_bounds(self):
-        warps = [f'DEPTH_WARP_{k}_S9' for k in range(3)]
+        warps = [f'KNOT_{k}_S9' for k in range(3)]
         cases = (
             # One pairwise pass gave (.44, .425, .445): not monotone.
             ((.5, .4, .41), (.5 - .25 / 3, .5 - .25 / 3 + .02, .5 - .25 / 3 + .04)),
@@ -243,9 +245,8 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(agg.project(dict(values)), values)
 
 
-# The MIN_ENTROPY_SCALE_* threshold multipliers.
 LOG_ROWS = [row for row in PARAM_METADATA
-            if param_scale(row) == LOG and row[0] not in FROZEN_PARAMS]
+            if row[0] in PARAM_SCALES and row[0] not in FROZEN_PARAMS]
 
 
 class LogScaleTests(unittest.TestCase):
@@ -391,13 +392,13 @@ class SharedParserTests(unittest.TestCase):
             folder = Path(folder)
             theta = spsa.project_constraints(spsa.get_default_theta())
             spsa_path = folder / 'spsa_winners_s8_0.txt'
-            with patch.object(spsa, 'RUN_METADATA', {'tune_mode': 'math'}), \
+            with patch.object(spsa, 'RUN_METADATA', {'seed': 1}), \
                  patch.object(spsa, 'save_run_metadata'):
                 spsa.save_winners(spsa_path, theta, 'Final', 8,
-                                  spsa.get_active_param_names('math', 8))
+                                  spsa.get_active_param_names(8))
             sweep_path = folder / 'sweep_winners_prune-line_0.txt'
             with patch.object(sweep, 'save_run_metadata'):
-                sweep.save_checkpoint(sweep_path, DEFAULTS, NAMES, {'mode': 'prune-line'}, 'Final')
+                sweep.save_checkpoint(sweep_path, DEFAULTS, NAMES, {'mode': 'math8'}, 'Final')
             runs = [write_run(folder, i, 'prune-line', [1.0, -1.0, 0.0, 2.0], optimizer=optimizer)
                     for i, optimizer in enumerate((agg.SWEEP, agg.SWEEP, agg.SPSA))]
             aggregated = folder / 'out.txt'
@@ -409,7 +410,7 @@ class SharedParserTests(unittest.TestCase):
                     self.assertTrue(shared)
                     self.assertEqual(agg.parse_winner_values(path), shared)
                     self.assertEqual(analysis.parse_run_file(str(path))[2], shared)
-            self.assertEqual(analysis.parse_run_file(str(spsa_path))[:2], (8, 'math'))
+            self.assertEqual(analysis.parse_run_file(str(spsa_path))[:2], (8, 'all'))
             # A line the shared parser rejects fails both readers.
             broken = folder / 'broken.txt'
             broken.write_text(sweep_path.read_text() + f'{NAMES[0]} 1.5\n')

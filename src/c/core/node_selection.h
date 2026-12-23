@@ -5,8 +5,8 @@
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2025/01/25 11:55:42 by towang            #+#    #+#             */
-/*   Updated: 2026/06/10 11:03:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/23 00:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/23 00:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,27 +14,45 @@
 # define NODE_SELECTION_H
 # include "puzzle_structs.h"
 
-/* Scores are computed SCORE_BLOCK values at a time. */
-# define SCORE_BLOCK 8
-# define LOWEST_SCORE -32768
+/*
+** The digit to try next, in a cell that is not placed. The score of a digit
+** in a cell prefers digits with few places left in the cell's lines, lines
+** with many candidates left and lines that often could not be completed. For
+** each of the cell's two lines it adds
+**
+**   weight * (candidates) + (failures) - (places of the digit)^2
+**
+** The failures lead the search back to the lines that contradict an early
+** choice, which would otherwise be refuted again and again below it.
+** The best score wins, then the lowest cell, then the highest digit. Scores
+** are in units of 1 / SCORE_UNIT.
+*/
+# define SCORE_UNIT 64
 
-typedef struct s_line_scores
+/*
+** The part of the scores that comes from the columns: squares[digit][column]
+** and the columns' own terms.
+*/
+typedef struct s_column_scores
 {
-	t_s16	scores[MAX_N_CONSTR_PAIRS][2 * SCORE_BLOCK];
-}	t_line_scores;
+	t_u8	squares[MAX_SIZE][RATED_CELLS];
+	t_s16	weights[RATED_CELLS];
+}	t_column_scores;
 
-/* node_scoring.c */
-void	score_lines(const t_node_state *node, t_line_scores *lines);
-int		score_cell(const t_node_state *node, const t_line_scores *lines,
-			int cell);
-int		best_value(const t_node_state *node, const t_line_scores *lines,
-			int cell);
+/* The best score of each cell of the row line, and the row's best. */
+typedef struct s_row_scores
+{
+	t_s16	scores[RATED_CELLS];
+	t_s16	best;
+	int		line;
+}	t_row_scores;
 
+/* score_rows.c */
+void		rate_columns(const t_solver_state *puzzle,
+				t_column_scores *columns);
+void		rate_row(const t_solver_state *puzzle,
+				const t_column_scores *columns, t_row_scores *row);
 /* node_selection.c */
-void	init_node_transition(t_node_transition *tr);
-int		try_select_transition(t_solver_state *puzzle, t_node_transition *next);
-
-/* selection_lut.c; needs the entropy tables */
-void	init_selection_lut(t_solver_state *puzzle, int size);
+t_choice	select_choice(const t_solver_state *puzzle);
 
 #endif

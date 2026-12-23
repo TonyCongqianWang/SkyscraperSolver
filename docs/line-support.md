@@ -1,67 +1,77 @@
-# Line support
+# Propagation: singles and line support
 
-An assignment changes the candidates of its row and column, and the singles it
-forces change more lines. Every changed line is queued once (it is *dirty*).
-Before the search branches, `check_node_validity` empties the queue. Each dirty
-line with a clue gets one of two checks:
+A node of the search holds the candidates of every cell and, for each line and
+digit, the places left (`t_node_state`). `propagate` empties two queues:
 
-- **Line support:** find every candidate that occurs in some permutation of the
-  line that fits both clues and the other candidates, and remove the rest. The
-  removals make further lines dirty, so this runs to a fixed point.
-- **Clue-bound check:** only test that the clues can still be met.
+- **Singles** (`singles.c`). A cell with one digit left, or a digit with one
+  place left in a line, is placed. This removes the digit from the rest of the
+  row and column and may create more singles.
+- **Line support** (`line_support.c`, `line_sweep.c`). Every clued line that
+  changed is queued once. Its clues then rule out digits, which may change more
+  lines.
 
-A line that did not change is never checked again: line support would find
-nothing new. There is no other schedule.
+Both run until nothing is left to do. A line that did not change is never
+checked again: line support would find nothing new.
 
-## Which check
+## The relaxation
 
-A line runs line support if the node's remaining entropy is at least
-`CHECK_MIN_ENTROPY_*` (a schedule over the
-[effective depth](effective-depth.md)), or if its clue pair leaves at most 128
-permutations, where the table lookup costs no more than the clue-bound check. At
-the root the threshold is 0. Near the leaves, singles alone finish most nodes
-and line support on long permutation lists no longer pays.
+Line support asks which digits a cell can hold in some completion of the line
+that fits both clues. The exact answer needs the set of buildings already used,
+which is up to 512 sets at size 9. The solver keeps less:
 
-## How it is computed
+1. Try the line's tallest building at each of its places. It hides everything
+   behind it, so each clue only concerns its own side.
+2. Walk from the clue to the tallest building. All that is remembered of the
+   cells passed is the tallest building so far and how many are visible.
+3. Walk back and keep, for each cell, the digits that lie on a walk ending with
+   the right count.
 
-All three ways take the same inputs and never remove a valid candidate:
+A state is a pair (tallest, count). With the tallest building left out there are
+at most 8 × 8, so a set of states is one 64-bit word, and one step along the line
+is a few shifts. The cost does not depend on how many permutations are left.
 
-- **Line table** (`line_table.h`), sizes up to 8: lines whose clue pair leaves
-  at most 3072 permutations look their support up in a table of those
-  permutations. Exact.
-- **Interval relaxation** (`line_interval.h`): lines with more than
-  `CP_INTERVAL_MIN_WIDTH` × size candidates. It keeps the occupied interval
-  instead of the occupied positions, so it can keep a candidate that has no
-  support and can miss an infeasible line. Its cost depends only on the size.
-- **Position-set DP** (`line_support.h`): everything else. Exact.
+The price: the used buildings are forgotten, so a walk may use one twice. The
+result can keep a digit that no permutation has. It never drops one that some
+permutation has, and a line with one candidate per cell is checked exactly.
+`tests/c/line_support_harness.c` compares it with an independent state-by-state
+version and with all permutations.
 
-`CP_INTERVAL_MIN_WIDTH` is the tuning parameter between the exact and the
-approximate DP. At its maximum, 9, the DP is always exact, which costs 45% more
-time at size 9 and 10% at size 8; 3 costs 4% at size 9 and lengthens the tail.
+## Closed lines
 
-The root domain (`init_root_domain`) already leaves out the candidates that a
-line's clues rule out whatever the rest of the line holds, and those that clash
-with the givens.
+Some lines cannot violate their clues any more, whatever completes them. They
+are dropped from the open lines for the rest of the subtree, and later changes
+do not queue them.
+
+## The root
+
+The clues of an empty line rule out digits by position alone: with clue c, the
+cell k places from the edge holds at most n − c + 1 + k. These masks are
+tabulated per size (`size_tables.c`), combined with the givens, and followed by
+the same propagation as every other node. Contradictory givens and clues are
+found there or by the search.
+
+## Branching
+
+`select_choice` scores every open digit of every open cell. For both lines of
+the cell it adds
+
+    weight × (candidates left in the line) + (failures of the line) − (places left for the digit)²
+
+and takes the best score. `weight` is the only tuning parameter
+(`SEL_CANDIDATE_WEIGHT_*`). The failures count how often propagation found the
+line impossible, up to 60. They lead the search back to the lines that contradict
+an early choice; without them that contradiction is found again and again
+below it. A size 9 puzzle that took 352 ms without this term takes under 2 ms.
+
+After the chosen digit fails, it is removed from the cell and the node is
+propagated and scored again, so the next choice may be in another cell.
 
 ## What was removed
 
-Until December 2026 two scheduled passes ran between the check and the
-branching: visibility propagation with a global and a line clock (`CP_*`) and
-value probing (`PROBE_*`), which tested one candidate against the clues of its
-row and column. Once line support ran on every dirty line, neither helped:
-
-- Without probing the solver visited the same nodes on the training puzzles
-  and took between 0.8% less and 0.3% more time. Exact line support on
-  both lines of a cell removes everything a probe of that cell can.
-- Without the scheduled pass size 9 took 4–9% less time and sizes 5 to 8
-  changed by less than 2%.
-- The line windows and the threshold for later rounds (`CHECK_LINE_*`,
-  `CHECK_CONT_*`) made about 1% difference in either direction.
-
-This removed about 1,500 lines of C and half of the parameters (105 to 54).
-
-A DP over two crossing lines at once, or over two parallel ones, was not tried.
-It would prune more than iterated line support, because it sees combinations
-that each line alone allows, but its state is the product of two line states.
-Size 9 needs about 26 nodes (geometric mean), so there is little left to prune for that
-price.
+| Removed | Why |
+|---|---|
+| Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | Line support on both lines of a cell removes everything a probe can. |
+| Line tables, the exact position-set DP and its interval relaxation | The one-word relaxation replaces all three. |
+| The clue-bound check and its entropy thresholds (`CHECK_MIN_ENTROPY_*`) | Line support is now cheap enough for every changed line. |
+| Line entropies | Candidate counts score as well. |
+| Effective depth, warps and depth schedules | No setting that depends on the depth was faster ([solver-speedups.md](solver-speedups.md)). |

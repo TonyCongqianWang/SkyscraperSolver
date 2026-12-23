@@ -5,62 +5,60 @@
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2025/01/25 11:55:42 by towang            #+#    #+#             */
-/*   Updated: 2026/06/10 11:03:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/23 00:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/23 00:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "node_selection.h"
-#include "bit_ops.h"
-#include "fixed_cells.h"
-#include "work_instrumentation.h"
 #include <limits.h>
 
-void	init_node_transition(t_node_transition *tr)
+/* The best digit of the row's best cell. */
+static inline t_choice	choose_in_row(const t_solver_state *puzzle,
+							const t_column_scores *columns,
+							const t_row_scores *row)
 {
-	tr->cell_idx = -1;
-	tr->cell_val = 1;
-}
+	t_choice	choice;
+	int			col;
+	int			lowest;
+	int			digit;
+	int			sum;
 
-/*
-** The valid transition with the highest score. Ties go to the cell closer
-** to the edge (cell_distance.c), then to the higher value.
-*/
-static int	select_branch(t_solver_state *puzzle, t_node_transition *next)
-{
-	const t_node_state	*node;
-	t_line_scores		lines;
-	int					best;
-	int					score;
-	int					i;
-
-	node = puzzle->run.cur_node;
-	score_lines(node, &lines);
-	init_node_transition(next);
-	best = INT_MIN;
-	i = -1;
-	while (++i < puzzle->run.squared_size)
+	col = 0;
+	while (row->scores[col] != row->best)
+		col++;
+	choice.cell = puzzle->tables.line_cells[row->line][col];
+	lowest = INT_MAX;
+	digit = puzzle->run.size;
+	while (--digit >= 0)
 	{
-		if (is_cell_fixed(node, puzzle->tables.cell_order[i]))
-			continue ;
-		work_add(&puzzle->work, WORK_BASE_SCORE, 1);
-		score = score_cell(node, &lines, puzzle->tables.cell_order[i]);
-		if (score <= best)
-			continue ;
-		best = score;
-		next->cell_idx = puzzle->tables.cell_order[i];
+		sum = columns->squares[digit][col] + puzzle->tables.place_squares[
+			puzzle->run.cur_node->places[row->line][digit]];
+		if (puzzle->run.cur_node->cells[choice.cell] >> digit & 1
+			&& sum < lowest)
+		{
+			lowest = sum;
+			choice.digit = digit;
+		}
 	}
-	if (next->cell_idx >= 0)
-		next->cell_val = best_value(node, &lines, next->cell_idx);
-	return (next->cell_idx >= 0);
+	return (choice);
 }
 
-int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)
+t_choice	select_choice(const t_solver_state *puzzle)
 {
-	t_node_state	*node;
+	t_column_scores	columns;
+	t_row_scores	row;
+	t_row_scores	best;
 
-	node = puzzle->run.cur_node;
-	if (node->domain.is_complete || node->domain.is_invalid)
-		return (0);
-	return (select_branch(puzzle, next));
+	rate_columns(puzzle, &columns);
+	row.line = puzzle->run.size;
+	rate_row(puzzle, &columns, &row);
+	best = row;
+	while (++row.line < 2 * puzzle->run.size)
+	{
+		rate_row(puzzle, &columns, &row);
+		if (row.best > best.best)
+			best = row;
+	}
+	return (choose_in_row(puzzle, &columns, &best));
 }

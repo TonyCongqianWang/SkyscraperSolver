@@ -36,13 +36,13 @@ static int	count_visible(const t_solver_state *puzzle, int from, int step)
 /* Whether the line repeats a value or is full and misses one of its clues. */
 static int	is_line_violated(const t_solver_state *puzzle, int line)
 {
-	const t_constraint_pair	*pair;
-	const int				*cells;
+	const t_u8				*clues;
+	const t_u8				*cells;
 	int						seen;
 	int						bit;
 	int						i;
 
-	pair = &puzzle->run.constraint_pairs[line];
+	clues = puzzle->run.clues[line];
 	cells = puzzle->tables.line_cells[line];
 	seen = 0;
 	i = -1;
@@ -55,9 +55,9 @@ static int	is_line_violated(const t_solver_state *puzzle, int line)
 	}
 	i--;
 	return (!(seen & 1)
-		&& ((pair->fwd_val && pair->fwd_val != count_visible(puzzle, cells[0],
+		&& ((clues[0] && clues[0] != count_visible(puzzle, cells[0],
 					(cells[i] - cells[0]) / (i + !i)))
-			|| (pair->bwd_val && pair->bwd_val != count_visible(puzzle,
+			|| (clues[1] && clues[1] != count_visible(puzzle,
 					cells[i], (cells[0] - cells[i]) / (i + !i)))));
 }
 

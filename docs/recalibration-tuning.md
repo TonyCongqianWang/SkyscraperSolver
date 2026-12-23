@@ -1,5 +1,9 @@
 # Recalibration and retuning, December 2026
 
+_Historical. The warps, schedules and all parameters named here were removed
+later ([solver-speedups.md](solver-speedups.md)), and the work model was fitted
+anew._
+
 This change updates the work model, the parameter defaults tuned against
 it, and the `-s 2` SGM shifts and references of the tuning objective
 (`spsa_metrics.SGM_SHIFTS`, `tuning_objective.REFERENCES`), re-measured with

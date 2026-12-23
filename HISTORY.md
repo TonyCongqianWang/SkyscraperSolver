@@ -2,33 +2,30 @@
 
 ### Unreleased
 
-- Finding up to two solutions takes about 70% less time on the training puzzles
-  of every size from 5 to 9 (shifted geometric mean, 69.9% to 73.5%). The gain
-  comes from lookup tables and an interval relaxation for line support, direct
-  scoring of the branching candidates, less setup per puzzle and new tuning.
-  Enumerating all solutions gains less, and a few size 9 puzzles get slower. See
+- Finding up to two solutions takes about 80% to 93% less time on the training
+  puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
+  size). The solver core is rewritten: one line-support relaxation that fits a
+  machine word, direct scoring of the branching candidates and small nodes. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
+- Removed the effective depth, its warps and all depth schedules. Settings that
+  depend on the depth gained nothing. Three parameters are left of 105, one
+  branching weight per size group (`SEL_CANDIDATE_WEIGHT_*`). Winners files that
+  name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
   `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 5.
 - Removed the CLI's `SOLVER_CPU_TIMEOUT`, `SOLVER_WORK_TIMEOUT` and
   `SOLVER_MAIN_NODE_LIMIT` variables, its SEARCH_STATUS line and the
   `WORK_TIMEOUT` build.
-- Removed value probing and the scheduled propagation pass with their
-  parameters (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`, `CP_MIN_ENTROPY_*`,
-  `CHECK_LINE_*`, `CHECK_CONT_*`): 54 parameters are left of 105. Line support
-  on changed lines makes them redundant. See
+- Removed value probing, the scheduled propagation pass, the clue-bound check
+  and the line entropies. Every changed line runs line support. See
   [docs/line-support.md](docs/line-support.md).
-- The work counter schema is `WORK_COUNTERS v3`, without `probe_scan`.
-- The coordinate sweep can move whole schedules (`--families`), try multiples
-  (`--factors`) and confirm changes on a second panel (`--confirm`).
-- New parameter `CP_INTERVAL_MIN_WIDTH`: lines with more candidates than this
-  times the size get the interval relaxation instead of exact line support.
-- Removed the parameters of the former candidate cache: `SEL_PERIOD_SCALE_*`,
-  `SEL_PERIOD_COEF_*` and `SEL_CACHE_*`. Winners files that name them are
-  rejected as having unknown parameters.
-- The committed work model and the reference times for tuning predate these
-  changes and need recalibration.
+- The work counter schema is `WORK_COUNTERS v4` with 8 counters. Work models of
+  earlier schemas are rejected; the committed one is recalibrated.
+- The coordinate sweep can try multiples (`--factors`) and confirm changes on a
+  second panel (`--confirm`). Its modes are `math7`, `math8` and `math9`, which
+  can be combined. SPSA's `--tune-mode` is gone.
+- The reference times of the tuning objective predate these changes.
 - Work calibration samples 6000 size 9 puzzles and doubles the count for every
   smaller size, so `calibrate_work --sizes 7 8 9` now draws 24,000, 12,000 and
   6000 puzzles instead of 6000 each. The default `--sizes` is now `5 6 7 8 9`
