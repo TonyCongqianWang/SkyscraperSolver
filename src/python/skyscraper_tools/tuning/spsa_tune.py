@@ -278,7 +278,7 @@ def log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_
     if spikes is not None:
         suffix += f" | Spikes: {spikes}"
     log_print(f"Iter {k:3d} | "
-              f"GradNormClipped(T/N): {grad_time_norm:.4f}/{grad_nodes_norm:.4f} | "
+              f"GradNorm(T/N): {grad_time_norm:.4f}/{grad_nodes_norm:.4f} | "
               f"GradEMA(T/N): {ema_time_norm:.4f}/{ema_nodes_norm:.4f} | "
               f"GradNormalized(T/N): {normalized_time:.4f}/{normalized_nodes:.4f}{suffix}")
 
