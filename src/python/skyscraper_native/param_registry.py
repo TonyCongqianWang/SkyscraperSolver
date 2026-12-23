@@ -67,7 +67,7 @@ PARAMETERS = (
     ('CP_PERIOD_COEF_SCALE_P25', 'cp_period_coef_scale_p25', 'double', 139395.44659887074, None, 0.025, 125000000, 'log', 0.48, True, 'strategy:period-base'),
     ('CP_PERIOD_COEF_SCALE_P50', 'cp_period_coef_scale_p50', 'double', 2441148.90243155, None, 0.025, 125000000, 'log', 0.2402, False, 'strategy:period-base'),
     ('CP_PERIOD_COEF_SCALE_P100', 'cp_period_coef_scale_p100', 'double', 7.07779070719603, None, 0.025, 125000000, 'log', 0.2402, True, 'strategy:period-base'),
-    ('CP_LINE_PERIOD_COEF_SCALE_P00', 'cp_line_period_coef_scale_p00', 'double', 0.965273664899949, None, 0.025, 125000000, 'log', 0.2402, False, 'strategy:period-base'),
+    ('CP_LINE_PERIOD_COEF_SCALE_P00', 'cp_line_period_coef_scale_p00', 'double', 0.965273664899948, None, 0.025, 125000000, 'log', 0.2402, False, 'strategy:period-base'),
     ('CP_LINE_PERIOD_COEF_SCALE_P1_64', 'cp_line_period_coef_scale_p1_64', 'double', 3726810.58752018, None, 0.025, 125000000, 'log', 0.381, False, 'strategy:period-base'),
     ('CP_LINE_PERIOD_COEF_SCALE_P25', 'cp_line_period_coef_scale_p25', 'double', 17424.43082, None, 0.025, 125000000, 'log', 0.48, True, 'strategy:period-base'),
     ('CP_LINE_PERIOD_COEF_SCALE_P50', 'cp_line_period_coef_scale_p50', 'double', 378998.622611918, None, 0.025, 125000000, 'log', 0.2402, False, 'strategy:period-base'),
