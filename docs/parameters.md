@@ -107,7 +107,6 @@ vector order. Append new parameters; never reorder or rename them.
 | `src/c/parameters/params_defaults.c` | the compiled defaults and the accessors |
 | `src/c/interfaces/python/params_table.h` | names, types, bounds and member offsets for `sky_parameter_*` |
 | `src/python/skyscraper_native/param_registry.py` | the registry as Python tuples, read through `param_metadata` |
-| `src/c/instrumentation/work_calibration_coefficients.h` | the default work model for `make INSTRUMENT=1 WORK_TIMEOUT=1` (from `calibration/work_calibration.model.json`) |
 
 - The generated files are deterministic: no timestamps, and the fixed date
   in their 42 headers.
@@ -118,8 +117,7 @@ vector order. Append new parameters; never reorder or rename them.
 | `make generate` | Regenerate every file. |
 | `make check-generated` | Fail if any file differs from its input. CI runs this check in the `generated-files` job. |
 | `python -m skyscraper_tools.parameters write` / `check` | The same for the parameter files only. |
-| `python -m skyscraper_tools.parameters write --set NAME=VALUE` | Generate the parameter files with overridden defaults for a one-off build; `config/parameters.toml` is unchanged, so `check` then fails until a plain `write`. `NAME` may be a glob (`'PROBE_PERIOD_COEF_*=0'`). An unknown name, a glob without a match, an invalid number or a value outside `[min, max]` is an error; `--allow-out-of-bounds` admits the last (the CI eager-probing build). |
-| `make INSTRUMENT=1 WORK_TIMEOUT=1 WORK_MODEL=path` | Generate a header for another model into `generated/` (ignored by git), which takes precedence. |
+| `python -m skyscraper_tools.parameters write --set NAME=VALUE` | Generate the parameter files with overridden defaults for a one-off build; `config/parameters.toml` is unchanged, so `check` then fails until a plain `write`. `NAME` may be a glob (`'CHECK_MIN_ENTROPY_*=0'`). An unknown name, a glob without a match, an invalid number or a value outside `[min, max]` is an error; `--allow-out-of-bounds` admits the last. |
 
 The normal CLI build (`make`, every variant) never runs Python.
 

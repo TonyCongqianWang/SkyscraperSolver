@@ -91,26 +91,19 @@ counts as progress. The redundant full-domain initialization scan and its
 helpers are removed; an independent scan remains in tests as a reference.
 This simplification preserves the previous initialization values.
 
-Each pruning method has its own threshold schedule:
-`CP_MIN_ENTROPY_*` (visibility propagation over scheduled lines),
-and `PROBE_MIN_ENTROPY_*` (value probing). Below its threshold a method is not scheduled at all. Visibility
-propagation also skips lines whose relative entropy lies outside
-`CP_LINE_MIN_ENTROPY_*` .. `CP_LINE_MAX_ENTROPY_*`.
-
-The validity check after a grid operation in the main search can also
-propagate visibility on the lines it checks, with
-the `CHECK_*` parameters: `CHECK_MIN_ENTROPY_*` is the entropy below which
-the check does not propagate, `CHECK_LINE_MIN_ENTROPY_*` and
-`CHECK_LINE_MAX_ENTROPY_*` bound the relative line entropy, and
-`CHECK_CONT_MIN_ENTROPY_*` decides whether rounds after the first keep
-propagating. (Until December 2026 these were `PRUNE_MIN_ENTROPY_MAIN_PROP_*`
-and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`.)
+One threshold schedule is left, `CHECK_MIN_ENTROPY_*`: at or above it a
+touched line runs line support, below it only the clue-bound check (see
+[line-support.md](line-support.md)). The schedules of the former scheduled
+propagation (`CP_*`), value probing (`PROBE_*`) and line windows (`CHECK_LINE_*`,
+`CHECK_CONT_*`) are gone. A constant threshold of 600000 solves the training
+puzzles as fast as the tuned schedule, so the effective depth currently buys
+no speed.
 
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`
 (coordinate 1/64). The `.25`, `.50`, and `1` parameters retain their names and
 values. Apply this mapping simultaneously, so a former root value is not moved
-twice. All 18 schedules have these five knots. The former root
+twice. All schedules had these five knots. The former root
 parameters are now ordinary zero-knot ordinates; the root-specific routine and
 metadata names are removed. The migration preserves the remaining parameter
 count, and every knot remains available in the existing joint tuning mode. The ordinate values are

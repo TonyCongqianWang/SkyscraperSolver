@@ -5,7 +5,7 @@ it, and the `-s 2` SGM shifts and references of the tuning objective
 (`spsa_metrics.SGM_SHIFTS`, `tuning_objective.REFERENCES`), re-measured with
 both ([spsa-workflow.md](spsa-workflow.md), "Objective"). It changes no
 solver code. The solver structure comes from the
-[pruning-schedule change](pruning-schedule.md) and the tools from the
+pruning-schedule change (since removed, see [solver-speedups.md](solver-speedups.md)) and the tools from the
 tuning-tools change. The workflow is in [spsa-workflow.md](spsa-workflow.md)
 and [scripts/kaggle](../scripts/kaggle/README.md).
 
@@ -30,8 +30,7 @@ previous model:
 - The machine factors were 0.94 to 1.07, within the seed-to-seed spread, so
   no seed was rescaled.
 
-`src/c/instrumentation/work_calibration_coefficients.h` is generated from
-the model (`make generate`). [work-calibration.md](work-calibration.md)
+[work-calibration.md](work-calibration.md)
 describes the model and how it was averaged
 (`scripts/kaggle/average_models.py`).
 
@@ -157,7 +156,7 @@ shipped values. The warps were retuned later
 
 The sections above record the values as first carried over. The defaults have
 since been retuned on the two-tier propagation schedule
-([pruning-schedule.md](pruning-schedule.md)): sweep waves for every group,
+(since removed): sweep waves for every group,
 the warps included, then SPSA waves up to seed 7906, which the defaults hold.
 SPSA rounds 12 to 18 after it were undone: they gained nothing on train or
 val and cost 3.4 % SGM on `size9_lvl3`.

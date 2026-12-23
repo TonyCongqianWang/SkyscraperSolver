@@ -42,17 +42,16 @@ browser solver with Emscripten.
 with AVX2 and BMI2 (2013 onwards) into its own object directory and binary;
 the default flags are unchanged. See [docs/performance.md](docs/performance.md).
 
-Pruning steps propagate the clued lines and probe values: a probe tests one
-candidate against the clues of its row and column, in place, and removes it if
-they can no longer be met ([docs/pruning-schedule.md](docs/pruning-schedule.md)).
+After every assignment the solver checks the clued lines it touched and removes
+the candidates their clues rule out ([docs/line-support.md](docs/line-support.md)).
 
-CI also verifies a build that probes as often as possible: with zero probing
-periods (`PROBE_PERIOD_COEF_*`) a value is due once the entropy dropped since
-its last run. To reproduce in a separate checkout:
+CI also verifies a build that runs line support on every touched line: with
+zero thresholds (`CHECK_MIN_ENTROPY_*`) it never falls back to the cheaper
+clue-bound check. To reproduce in a separate checkout:
 
 ```sh
 PYTHONPATH=src/python python3 -m skyscraper_tools.parameters write \
-  --set 'PROBE_PERIOD_COEF_*=0' --allow-out-of-bounds
+  --set 'CHECK_MIN_ENTROPY_*=0'
 make re
 for dataset in benchmark_sets/benchmarkSet7_python20.txt \
                benchmark_sets/benchmarkSet8_python20.txt \
@@ -69,7 +68,7 @@ finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
 default of `NAME` replaced, without changing `config/parameters.toml`; `make`
 then builds with it, and `make check-generated` reports the files as out of
 date until `make generate` restores them. `NAME` may be a glob such as
-`'PROBE_PERIOD_COEF_*'`. An unknown name, a glob without a match, an invalid
+`'CHECK_MIN_ENTROPY_*'`. An unknown name, a glob without a match, an invalid
 number and a value outside the parameter's `[min, max]` are errors; only
 `--allow-out-of-bounds` admits the last, for test builds like the one above.
 

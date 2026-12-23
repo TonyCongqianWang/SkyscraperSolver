@@ -83,8 +83,8 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   `max_solutions=2` (sidecar `max_solutions`; CLI-era runs mixed -s 1 and -s 0
   and are a different cohort). The default `work` objective scores predicted
   work on `work_tunable`; `--nodes-time` scores elapsed (monotonic) native
-  time (`setup_ns + solve_ns`, workers pinned to reduce noise; not CPU time)
-  and nodes, under a thread-CPU budget. Older sidecars call that measure
+  time (`setup_ns + solve_ns`, workers pinned to reduce noise)
+  and nodes, under a wall-clock limit. Older sidecars call that measure
   `cpu_seconds_setup_plus_solve`; it was elapsed time all along. Read the
   sidecar's `evaluation` (variant, budgets, penalty, `build_info`, work model
   hash), `datasets` (database identity) and `timeouts_total` before comparing
@@ -113,7 +113,7 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   [--winners FILE]`.
 - Comparisons default to two balanced AB/BA rounds, fixed worker settings and
   one unmeasured warmup per worker/arm. Current comparison timeout is **10 s**
-  of thread CPU per puzzle (the timings themselves are elapsed native time);
+  of wall-clock time per puzzle;
   **PAR-4** assigns each timeout **40 s** in timing summaries. These are configurable
   with standalone `--timeout`/`--timeout-penalty` or tuning
   `--comparison-timeout`/`--comparison-timeout-penalty`.
