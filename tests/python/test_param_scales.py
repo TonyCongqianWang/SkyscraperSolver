@@ -188,7 +188,7 @@ class OptimizerTests(unittest.TestCase):
         self.assertFalse(FROZEN_PARAMS & set(winners))
 
     def test_step_is_capped_at_the_perturbation(self):
-        self.assertEqual(tuning.DEFAULT_STEP_CAP, 0.25)
+        self.assertEqual(tuning.DEFAULT_STEP_CAP, 0.05)
         # A huge learning rate: the step cap (in perturbation widths) binds.
         start = tuning.project_constraints(tuning.get_default_theta())
         widths = {name: 0.03 * ROWS[name][5] for name in ROWS}
@@ -260,12 +260,13 @@ class OptimizerTests(unittest.TestCase):
 
     def test_blowup_damping_shrinks_only_steps_towards_the_blowup_side(self):
         damping = tuning.blowup_damping
-        # Five spikes, all on the parameter's high side: z**2 = 5.
-        self.assertAlmostEqual(damping(-0.2, 5, 5), 1 / 5)   # moves up: damped
-        self.assertEqual(damping(0.2, 5, 5), 1.0)             # moves down: free
-        self.assertEqual(damping(-0.2, -5, 5), 1.0)           # blowups on the low side
-        # Chance-level attribution (z**2 <= 1) and no spikes leave steps alone.
-        self.assertEqual(damping(-0.2, 2, 9), 1.0)
+        # 36 spikes, all on the parameter's high side: z**2 = 36.
+        self.assertAlmostEqual(damping(-0.2, 36, 36), 9 / 36)  # moves up: damped
+        self.assertEqual(damping(0.2, 36, 36), 1.0)             # moves down: free
+        self.assertEqual(damping(-0.2, -36, 36), 1.0)           # blowups on the low side
+        # Sides within chance (|z| <= 3) and no spikes leave steps alone, or
+        # every parameter would drift away from a random side.
+        self.assertEqual(damping(-0.2, 18, 36), 1.0)
         self.assertEqual(damping(-0.2, 0, 0), 1.0)
 
     def test_blowups_are_attributed_to_the_parameter_that_causes_them(self):
