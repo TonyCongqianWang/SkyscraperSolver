@@ -18,24 +18,24 @@ static t_solver_state puzzle;
 static int probes[2][16][4];
 
 t_probe_result __real_probe_assumption(t_solver_state *, t_node_transition,
-                                      int, t_check_mode);
+                                      int);
 t_probe_result __real_probe_exclusion(t_solver_state *, t_node_transition,
-                                     int, t_check_mode);
+                                     int);
 
 t_probe_result __wrap_probe_assumption(t_solver_state *solver,
-    t_node_transition next, int depth, t_check_mode mode)
+    t_node_transition next, int depth)
 {
     if (solver->run.cur_node->tree.lookahead_depth == 0)
         probes[0][next.cell_idx][next.cell_val - 1]++;
-    return __real_probe_assumption(solver, next, depth, mode);
+    return __real_probe_assumption(solver, next, depth);
 }
 
 t_probe_result __wrap_probe_exclusion(t_solver_state *solver,
-    t_node_transition next, int depth, t_check_mode mode)
+    t_node_transition next, int depth)
 {
     if (solver->run.cur_node->tree.lookahead_depth == 0)
         probes[1][next.cell_idx][next.cell_val - 1]++;
-    return __real_probe_exclusion(solver, next, depth, mode);
+    return __real_probe_exclusion(solver, next, depth);
 }
 
 /* On the empty grid every cell of a scheduled value is probed once on each
@@ -63,7 +63,6 @@ static void check_side(t_lookahead_pass side, unsigned int values)
     config.depth.positive = 1;
     config.depth.negative = 1;
     config.passes = side;
-    config.check_mode = g_check_constr;
     memset(probes, 0, sizeof(probes));
     run_lookahead(&puzzle, &config, values);
     assert(!puzzle.run.cur_node->domain.is_invalid);

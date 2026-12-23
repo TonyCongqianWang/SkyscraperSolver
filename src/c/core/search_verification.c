@@ -13,23 +13,13 @@
 #include "check_node_validity.h"
 #include "tree_search.h"
 
-/* Strong verification belongs only to bounded, first-order probe leaves. */
 /*
-** The main search checks every operation with its own check mode. Inside
-** lookahead, only the leaf of a top-level probe that reached its depth or
-** progress limit runs the probe's check mode; everything else only checks
-** validity.
+** The main search checks every operation with its own check mode; inside
+** lookahead every operation only checks the clues of its lines.
 */
 t_check_mode	select_search_check_mode(const t_node_state *node)
 {
-	t_leaf_state	leaf;
-
 	if (node->tree.lookahead_depth == 0)
 		return (node->search_policy.check);
-	if (node->tree.lookahead_depth != 1)
-		return (g_check_constr);
-	leaf = classify_search_leaf(node);
-	if (leaf != LEAF_DEPTH_LIMIT && leaf != LEAF_PROGRESS_LIMIT)
-		return (g_check_constr);
-	return (node->search_policy.check);
+	return (g_check_constr);
 }

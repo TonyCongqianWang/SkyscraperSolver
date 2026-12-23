@@ -43,33 +43,46 @@ void	mark_values(t_node_state *node, unsigned int values)
 	}
 }
 
+/* LA_CLOCK_VALUE_SHARE, clamped to [0, 1]. */
+static double	value_share(const t_node_state *node)
+{
+	double	share;
+
+	share = solver_params(node->solver)->la_clock_value_share;
+	if (share < 0)
+		return (0);
+	if (share > 1)
+		return (1);
+	return (share);
+}
+
 /*
-** Values whose lookahead is due: the drop of the global entropy and of the
-** value's own entropy since it was last probed, weighted by
-** LA_VALUE_TOTAL_WEIGHT and LA_VALUE_LOCAL_WEIGHT, exceeds the lookahead's
-** period. A value's entropy is its candidate count times the empty grid's
-** mean entropy per candidate (max / size^3): when every value loses
-** candidates alike, the global term moves size times faster.
+** Values whose lookahead is due: the drop of the value's own entropy and of
+** the global entropy since it was last probed, split by LA_CLOCK_VALUE_SHARE,
+** exceeds the lookahead's period. A value's entropy is its candidate count
+** times the empty grid's mean entropy per candidate (max / size^3); the
+** global term is divided by size, so both terms move alike when every value
+** loses candidates alike.
 */
 unsigned int	due_values(const t_node_state *node, double period)
 {
-	const t_solver_params	*p;
-	unsigned int			values;
-	double					progress;
-	double					per_candidate;
-	int						v;
+	unsigned int	values;
+	double			progress;
+	double			per_candidate;
+	double			share;
+	int				v;
 
-	p = solver_params(node->solver);
+	share = value_share(node);
 	per_candidate = (double)node->solver->run.max_entropy
 		/ (node->size * node->size * node->size);
 	values = 0;
 	v = -1;
 	while (++v < node->size)
 	{
-		progress = p->la_value_total_weight
-			* (node->sched_marks.val_total[v] - node->domain.remaining_entropy)
-			+ p->la_value_local_weight * per_candidate
-			* (node->sched_marks.val_entropy[v] - value_entropy(node, v));
+		progress = share * per_candidate
+			* (node->sched_marks.val_entropy[v] - value_entropy(node, v))
+			+ (1.0 - share) / node->size
+			* (node->sched_marks.val_total[v] - node->domain.remaining_entropy);
 		if (progress > period)
 			values |= 1u << v;
 	}

@@ -29,22 +29,15 @@ typedef struct s_depth_tables
 {
 	double	min_entropy_scale;
 	int		prune_min_entropy[PRUNE_METHOD_COUNT][DEPTH_ARRAY_SIZE];
-	int		lookahead_continue_min_entropy[DEPTH_ARRAY_SIZE];
-	int		lookahead_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
 	int		main_continue_min_entropy[DEPTH_ARRAY_SIZE];
 	int		main_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
-	double	lookahead_continue_slope[DEPTH_ARRAY_SIZE];
 	double	period_coef_scale[DEPTH_ARRAY_SIZE];
-	double	period_coef_unset[DEPTH_ARRAY_SIZE];
+	double	line_period_coef_scale[DEPTH_ARRAY_SIZE];
 	double	constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 	double	constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	lookahead_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
-	double	lookahead_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	main_continue_slope[DEPTH_ARRAY_SIZE];
 	double	main_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 	double	main_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
 	double	la_period_coef_scale[DEPTH_ARRAY_SIZE];
-	double	la_period_coef_unset[DEPTH_ARRAY_SIZE];
 }	t_depth_tables;
 
 /*

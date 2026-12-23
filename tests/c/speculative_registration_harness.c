@@ -78,9 +78,9 @@ static void test_forced_completion(int negative)
     transition.next = next_value(0, 1);
     transition.is_neg = negative;
     if (negative)
-        probe = probe_exclusion(&puzzle, transition.next, 1, g_check_constr);
+        probe = probe_exclusion(&puzzle, transition.next, 1);
     else
-        probe = probe_assumption(&puzzle, transition.next, 1, g_check_constr);
+        probe = probe_assumption(&puzzle, transition.next, 1);
     assert(probe.status == DIVE_PASS);
     assert(probe.outcome.solutions_registered == 1 && probe.outcome.exhausted);
     assert(puzzle.run.solutions_found == 1 && !puzzle.run.provisional_solution);
@@ -135,7 +135,6 @@ static void test_unbounded_prefix(void)
     assert(puzzle.run.cur_node->tree.unbounded_depth == 1);
     request.next = next_value(1, 2);
     request.depth = 3;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(puzzle.run.cur_node->tree.depth == 2);
     assert(puzzle.run.cur_node->tree.unbounded_depth == 1);
@@ -159,7 +158,7 @@ static void test_automatic_rollback_on_resume(void)
 
     reset(4, 1);
     before = *puzzle.run.cur_node;
-    probe = probe_assumption(&puzzle, next_value(0, 1), 16, g_check_constr);
+    probe = probe_assumption(&puzzle, next_value(0, 1), 16);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
     assert(puzzle.run.solutions_found == 1 && puzzle.run.provisional_solution);
     assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
@@ -188,11 +187,11 @@ static void test_only_last_slot_is_retracted(void)
     assert(result.solutions_registered == 1 && result.exhausted);
     committed = puzzle.run.solutions[0];
     *puzzle.run.cur_node = empty;
-    probe = probe_assumption(&puzzle, next_value(0, 2), 16, g_check_constr);
+    probe = probe_assumption(&puzzle, next_value(0, 2), 16);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
     assert(puzzle.run.solutions_found == 2 && puzzle.run.provisional_solution);
     assert(get_cell_value(&puzzle.run.solutions[1], 0) == 2);
-    probe = probe_assumption(&puzzle, next_value(0, 3), 16, g_check_constr);
+    probe = probe_assumption(&puzzle, next_value(0, 3), 16);
     assert(probe.outcome.solutions_registered == 1 && !probe.outcome.exhausted);
     assert(puzzle.run.solutions_found == 2 && puzzle.run.provisional_solution);
     assert(get_cell_value(&puzzle.run.solutions[1], 0) == 3);

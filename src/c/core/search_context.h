@@ -17,7 +17,6 @@
 typedef struct s_probe_request
 {
 	t_node_transition	next;
-	t_check_mode		check_mode;
 	int					depth;
 }	t_probe_request;
 

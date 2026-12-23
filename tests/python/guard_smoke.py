@@ -18,10 +18,10 @@ BUCKETS = ("P00", "P1_64", "P25", "P50", "P100")
 # Propagation and D1 lookahead run at every entropy, and with the shortest
 # period the lookahead is due on the values propagation pruned.
 OPEN_GATES = {**{f"{prefix}_{bucket}": value for bucket in BUCKETS
-                 for prefix, value in (("PRUNE_MIN_ENTROPY_D1", 0),
-                                       ("PRUNE_MIN_ENTROPY_CONSTR", 0),
-                                       ("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE", 0),
-                                       ("CONSTR_LOCAL_MAX_ENTROPY", 1))},
+                 for prefix, value in (("LA_MIN_ENTROPY", 0),
+                                       ("CP_MIN_ENTROPY", 0),
+                                       ("CP_LINE_MIN_ENTROPY", 0),
+                                       ("CP_LINE_MAX_ENTROPY", 1))},
               # The lookahead's shortest period: its range floors.
               **{name: low for name, low, *_ in PARAM_METADATA
                  if name.startswith("LA_PERIOD_COEF_")}}
@@ -86,7 +86,9 @@ def main(directory):
             hard = solver.solve(ONE_CLUE, max_solutions=0, micro=True, work=True,
                                 main_node_limit=100000, workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
-            assert dll.guard_at_stop() < hard.work[solver.work_names.index("assignment")]
+            probe_work = sum(hard.work[solver.work_names.index(name)]
+                             for name in ("assignment", "dp_candidate_check"))
+            assert dll.guard_at_stop() < probe_work
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
             dll.guard_mode(-1, storage.data)

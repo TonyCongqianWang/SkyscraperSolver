@@ -31,7 +31,6 @@ typedef struct s_check_mode
 	int				run_constr;
 	int				run_prop;
 	int				continue_min_entropy;
-	double			continue_slope;
 	t_constr_limits	constr;
 }				t_check_mode;
 
@@ -55,7 +54,6 @@ typedef struct s_lookahead_config
 {
 	t_probe_depth		depth;
 	t_lookahead_pass	passes;
-	t_check_mode		check_mode;
 }	t_lookahead_config;
 
 typedef enum e_selection_criterion

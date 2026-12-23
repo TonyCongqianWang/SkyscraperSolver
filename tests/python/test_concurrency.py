@@ -8,6 +8,7 @@ reaches only its own batch, and build a C harness of the same kind with
 ThreadSanitizer where the compiler supports it.
 """
 import os
+import platform
 import shlex
 import shutil
 import subprocess
@@ -282,9 +283,15 @@ class ConcurrencyTests(unittest.TestCase):
             probe = directory / "probe.c"
             probe.write_text("int main(void) { return 0; }\n")
             sanitize = ["-fsanitize=thread"]
+            # ThreadSanitizer aborts ("unexpected memory mapping") when the
+            # kernel's address randomization (high mmap_rnd_bits, Linux 6.x and
+            # later) places the binary outside the layout it supports; on such
+            # kernels most launches fail at random. Run without randomization.
+            launch = ([shutil.which("setarch"), platform.machine(), "-R"]
+                      if shutil.which("setarch") else [])
             if subprocess.run([*compiler, *sanitize, str(probe), "-o", str(directory / "probe")],
                               capture_output=True).returncode != 0 or subprocess.run(
-                    [str(directory / "probe")], capture_output=True).returncode != 0:
+                    [*launch, str(directory / "probe")], capture_output=True).returncode != 0:
                 sanitize = []
             cases = directory / "cases.txt"
             cases.write_text("".join(
@@ -304,8 +311,8 @@ class ConcurrencyTests(unittest.TestCase):
                  "-o", str(binary)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             env = dict(os.environ, TSAN_OPTIONS="halt_on_error=1 second_deadlock_stop=1")
-            result = subprocess.run([str(binary), str(cases)], capture_output=True, text=True,
-                                    env=env, timeout=600)
+            result = subprocess.run([*launch, str(binary), str(cases)], capture_output=True,
+                                    text=True, env=env, timeout=600)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("concurrency checks passed", result.stdout)
             if not sanitize:

@@ -55,7 +55,6 @@ static void test_marks_only_successful_probe_leaves(void)
     prepare(&ctx, &scope);
     request.next = next_value(0, 1);
     request.depth = 2;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(!is_lookahead_assignment_marked(&ctx, request.next));
     assert(set_cell_invalid(&puzzle, 15, 1));
@@ -90,7 +89,6 @@ static void test_failed_probe_does_not_mark(void)
     prepare(&ctx, &scope);
     request.next = next_value(0, 1);
     request.depth = 2;
-    request.check_mode = g_check_constr;
     assert(enter_probe(&puzzle, &request, &saved));
     puzzle.run.cur_node->domain.is_invalid = 1;
     (void)handle_leaf_node(&puzzle);
@@ -100,30 +98,41 @@ static void test_failed_probe_does_not_mark(void)
     free_solution_storage(&puzzle);
 }
 
-static void test_depth_one_preserves_probe_eligibility(void)
+/* A valid depth-1 probe leaf marks its assignments; later probes skip them. */
+static void test_depth_one_marks_and_skips(void)
 {
-    t_lookahead_ctx outer, inner;
-    t_search_scope outer_scope, inner_scope;
+    t_lookahead_ctx ctx;
+    t_search_scope scope;
+    t_probe_request request;
+    t_node_state saved;
     t_node_transition next;
     int count;
 
     reset(0);
-    prepare(&outer, &outer_scope);
-    enter_lookahead(puzzle.run.cur_node, &inner, ALL_VALUES, &inner_scope);
-    inner.positive_probe_depth = 1;
-    inner.probe_pass = LOOKAHEAD_POS;
-    inner.explored_assignments[0] = 0xffff;
-    assert(!is_lookahead_assignment_marked(&inner, next_value(0, 1)));
+    prepare(&ctx, &scope);
+    ctx.positive_probe_depth = 1;
+    request.next = next_value(0, 1);
+    request.depth = 1;
+    assert(enter_probe(&puzzle, &request, &saved));
+    assert(set_cell_invalid(&puzzle, 15, 1));
+    assert(set_cell_invalid(&puzzle, 15, 2));
+    assert(set_cell_invalid(&puzzle, 15, 3));
+    assert(!puzzle.run.cur_node->domain.is_invalid);
+    (void)handle_leaf_node(&puzzle);
+    assert(is_lookahead_assignment_marked(&ctx, request.next));
+    assert(is_lookahead_assignment_marked(&ctx, next_value(15, 4)));
+    assert(!is_lookahead_assignment_marked(&ctx, next_value(15, 3)));
+    assert(!is_lookahead_assignment_marked(&ctx, next_value(5, 2)));
+    leave_probe(&puzzle, &saved);
     init_node_transition(&next);
     count = 0;
     while (get_next_lookahead(&puzzle, &next))
+    {
+        assert(!is_lookahead_assignment_marked(&ctx, next));
         ++count;
-    assert(count == 64);
-    assert(inner.parent == &outer);
-    assert(!is_lookahead_assignment_marked(&outer, next_value(0, 1)));
-    leave_lookahead(puzzle.run.cur_node, &inner_scope);
-    assert(puzzle.run.cur_node->lookahead_ctx == &outer);
-    leave_lookahead(puzzle.run.cur_node, &outer_scope);
+    }
+    assert(count == 62);
+    leave_lookahead(puzzle.run.cur_node, &scope);
     free_solution_storage(&puzzle);
 }
 
@@ -190,7 +199,7 @@ int main(void)
 {
     test_marks_only_successful_probe_leaves();
     test_failed_probe_does_not_mark();
-    test_depth_one_preserves_probe_eligibility();
+    test_depth_one_marks_and_skips();
     test_context_stack_and_reuse();
     test_solution_counts_and_unique_storage(1);
     test_solution_counts_and_unique_storage(2);
