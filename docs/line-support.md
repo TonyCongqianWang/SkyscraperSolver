@@ -36,6 +36,19 @@ permutation has, and a line with one candidate per cell is checked exactly.
 `tests/c/line_support_harness.c` compares it with an independent state-by-state
 version and with all permutations.
 
+Time per line and nodes, on up to 400,000 lines that the solver checks on 5,000
+validation puzzles per size. The old kernels ran on the same lines:
+
+| Size | Exact DP | Line table | Interval relaxation | This relaxation | Nodes, exact support | Nodes, this |
+|---|---|---|---|---|---|---|
+| 5 | 116 ns | 45 ns | 258 ns | 46 ns | 1.62 | 1.63 |
+| 6 | 265 ns | 78 ns | 403 ns | 58 ns | 3.74 | 3.83 |
+| 7 | 445 ns | 141 ns | 488 ns | 62 ns | 7.79 | 8.07 |
+| 8 | 883 ns | (covers 54%) | 612 ns | 78 ns | 13.5 | 14.1 |
+| 9 | 1623 ns | none | 756 ns | 85 ns | 21.3 | 22.6 |
+
+Nodes are geometric means of the new solver with either kind of support.
+
 ## Closed lines
 
 Some lines cannot violate their clues any more, whatever completes them. They

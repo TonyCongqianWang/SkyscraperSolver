@@ -43,7 +43,7 @@ Against the start of round 1 the two rounds together come to about 81%, 82%, 85%
 - **Old solver:** moving the knots of its schedules changed the time by no more than the noise, or made it slower.
 - **New solver:** a branching weight that depends on the depth or on the number of placed cells, and line support that only runs at some depths, gave no gain. A fixed weight of 1.4 does as well for every size.
 
-So the effective depth, its warps, the schedules and the prepared tables were removed. Three parameters are left of 54, one per size group, and `src/c/core` and `src/c/parameters` went from about 5,200 lines to 2,000.
+So the effective depth, its warps, the schedules and the prepared tables were removed. Three parameters are left of 54 (118 before round 1), one per size group, and `src/c/core` and `src/c/parameters` went from about 5,900 lines to 2,000.
 
 ## What made it faster
 

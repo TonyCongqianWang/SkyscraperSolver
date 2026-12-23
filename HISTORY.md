@@ -8,7 +8,7 @@
   machine word, direct scoring of the branching candidates and small nodes. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
 - Removed the effective depth, its warps and all depth schedules. Settings that
-  depend on the depth gained nothing. Three parameters are left of 105, one
+  depend on the depth gained nothing. Three parameters are left of 118, one
   branching weight per size group (`SEL_CANDIDATE_WEIGHT_*`). Winners files that
   name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
