@@ -138,17 +138,16 @@ class OptimizerTests(unittest.TestCase):
     def args(self, **overrides):
         values = dict(size=8, tune_mode='strategy', seed=7, log=None, batch_size=2,
                       iterations=1, alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01,
-                      beta=0.9, grad_clip=2.5, mom_clip=1.5, max_solutions=2,
-                      directions=1)
+                      max_solutions=2, directions=1)
         values.update(overrides)
         return argparse.Namespace(**values)
 
-    def run_spsa(self, args, loss_scale=1.0):
+    def run_spsa(self, args, loss_scale=1.0, fake_loss=None):
         """One seeded SPSA iteration with a fake loss; returns the probed physical values."""
         probes = []
         def loss(theta):
             probes.append(tuning.get_physical_params(theta))
-            value = loss_scale * sum(theta)
+            value = fake_loss(theta) if fake_loss else loss_scale * sum(theta)
             return value, value, {'rows': 2, 'timeouts': 0, 'limits': 0}
         path = self.folder / 'winner.txt'
         random.seed(args.seed)
@@ -231,6 +230,48 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(any(abs(u - s) > 1e-6 for u, s in zip(unit, start)))
         for u, s in zip(unit, small):
             self.assertAlmostEqual(u, s, places=9)
+
+    def test_steps_stay_within_the_trust_radius(self):
+        self.assertEqual(tuning.DEFAULT_TRUST_RADIUS, 4.0)
+        start = tuning.project_constraints(tuning.get_default_theta())
+        _, final, _ = self.run_spsa(self.args(lr=100.0, step_cap=0.0, iterations=3))
+        moves = {name: abs(final[i] - start[i]) / (0.03 * ROWS[name][5])
+                 for name, i in ROW_INDEX.items() if 0.0 < final[i] < 1.0}
+        self.assertTrue(all(move <= 4.0 + 1e-9 for move in moves.values()))
+        self.assertTrue(any(abs(move - 4.0) < 1e-9 for move in moves.values()))
+
+    def test_blowup_damping_shrinks_only_steps_towards_the_blowup_side(self):
+        damping = tuning.blowup_damping
+        # Five spikes, all on the parameter's high side: z**2 = 5.
+        self.assertAlmostEqual(damping(-0.2, 5, 5), 1 / 5)   # moves up: damped
+        self.assertEqual(damping(0.2, 5, 5), 1.0)             # moves down: free
+        self.assertEqual(damping(-0.2, -5, 5), 1.0)           # blowups on the low side
+        # Chance-level attribution (z**2 <= 1) and no spikes leave steps alone.
+        self.assertEqual(damping(-0.2, 2, 9), 1.0)
+        self.assertEqual(damping(-0.2, 0, 0), 1.0)
+
+    def test_blowups_are_attributed_to_the_parameter_that_causes_them(self):
+        # Raising every parameter lowers the loss, but raising the culprit above
+        # its start blows up a tenth of those probes (rare, as real blowups are,
+        # so the running median stays typical): the spikes sit on its high side.
+        # A trust radius of half a width keeps the culprit at the cliff, so its
+        # high probe keeps blowing up.
+        start = tuning.project_constraints(tuning.get_default_theta())
+        culprit = ROW_INDEX['CP_PERIOD_COEF_SCALE_P1_64']
+        rng = random.Random(3)
+        def cliff(theta):
+            value = -sum(theta)
+            if theta[culprit] > start[culprit] + 1e-12 and rng.random() < 0.1:
+                value += 1000.0
+            return value
+        _, final, path = self.run_spsa(self.args(lr=0.5, iterations=40, directions=8,
+                                                 batch_size=16, trust_radius=0.5), fake_loss=cliff)
+        blowups = json.loads(path.with_suffix('.json').read_text())['blowups']
+        self.assertGreaterEqual(blowups['spikes'], 5)
+        self.assertEqual(blowups['flagged'].get('CP_PERIOD_COEF_SCALE_P1_64'), 'high')
+        side = blowups['side']
+        self.assertEqual(max(side, key=lambda name: abs(side[name])), 'CP_PERIOD_COEF_SCALE_P1_64')
+        self.assertLessEqual(final[culprit], start[culprit] + 1e-12)
 
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()

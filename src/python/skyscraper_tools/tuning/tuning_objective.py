@@ -154,8 +154,8 @@ def sweep_score(size, time_loss, nodes_loss, objective=DEFAULT_OBJECTIVE):
 def spsa_components(time_loss, nodes_loss, objective=DEFAULT_OBJECTIVE):
     """SPSA expects two gradients; work uses one identical scalar twice.
 
-    Keeping equal streams preserves the existing SPSA step and momentum
-    clipping exactly while optimizing a single work objective.
+    Keeping equal streams leaves the SPSA step (the mean of the two
+    normalized gradients) exactly that of a single work objective.
     """
     if objective == WORK:
         return time_loss, time_loss

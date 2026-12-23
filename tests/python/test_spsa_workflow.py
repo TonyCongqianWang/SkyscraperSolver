@@ -234,8 +234,7 @@ class WorkflowTests(unittest.TestCase):
     def test_optimizer_saves_analyzable_winner_with_original_defaults(self):
         args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
                                   batch_size=2, iterations=1, alpha=0.0, gamma=0.0,
-                                  perturb=0.03, lr=0.0001, beta=0.9,
-                                  grad_clip=2.5, mom_clip=1.5, max_solutions=2)
+                                  perturb=0.03, lr=0.0001, max_solutions=2)
         path = self.directory / 'integrated.txt'
         counts = {'rows': 2, 'timeouts': 1, 'limits': 2}
         with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \

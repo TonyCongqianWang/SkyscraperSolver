@@ -107,8 +107,8 @@ Two objectives share the loss code in `tuning_objective.py`:
 For each puzzle size the loss of a measure `x` is
 `mean(log((x + shift) / (reference + shift)))` over the batch, for the time
 measure and for search nodes. The work objective optimizes the time loss
-alone. Nodes-time keeps SPSA's separate time and node gradients
-(normalization, clipping and momentum); the sweep blends
+alone. Nodes-time keeps SPSA's separate time and node gradients (each normalized
+by its own running scale) and steps on their mean; the sweep blends
 `w × time + (1 − w) × nodes` with `w` = 0.70 (le7), 0.64 (s8) and 0.66 (s9).
 The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
 4/7 (`tuning_objective.SIZE_WEIGHTS`), the ratio in which its panels are
@@ -119,9 +119,9 @@ SPSA steps in **perturbation widths**: a parameter's width is
 `--perturb × perturb_scale` in tuning coordinates `u`, the distance its probes
 move it. The gradient is measured per width (the loss difference divided by
 `2 × c × delta`), and the step is taken in the same unit, so a parameter's
-step is `lr × momentum` of its own widths and the step in `u` is that times
-its width. `--lr` (default 2.0) is in widths per unit of normalized momentum
-(the momentum's norm is at most `--mom-clip`), and each iteration's step of a
+step is `lr × normalized gradient` of its own widths and the step in `u` is
+that times its width. `--lr` (default 2.0) is in widths per unit of
+normalized gradient (see [SPSA update](#spsa-update)), and each iteration's step of a
 parameter is at most `--step-cap` (default 0.25) widths, so SPSA never steps
 further than its probes reached: a cliff in the loss shows up in a probe
 before a step can cross it, and a step stays well inside the region the
@@ -228,13 +228,49 @@ per-puzzle work of the 15,000-puzzle s8 and s9 train samples at θ ± cΔ:
 The defaults (le7 4,096, s8 4,096, s9 8,192 with 8 directions; 1,024 size 9
 puzzles per direction) are a compromise with cost: an iteration evaluates
 16,384 size 9 puzzles, about 10 s on four Kaggle cores. Blowups therefore
-enter the size 9 gradient as rare spikes, which the relative gradient
-clipping (`--grad-clip`, 2.5× the running gradient norm) shrinks; momentum
-averages them over about ten iterations. The running norm is an exponential
-average (decay 0.9) that is bias-corrected like Adam's, so it equals the
-first iteration's norm from the start. Before December 2026 it started at
-1.0, far above the real norms (about 1e-3 at size 9), so the normalized steps
-stayed tiny for the first ~60 iterations (wave 10 lost a fifth of its 300).
+enter the size 9 gradient as rare spikes; [SPSA update](#spsa-update)
+describes how a step handles them.
+
+### SPSA update
+
+Each iteration averages the gradients of its probe pairs and divides them by
+a running gradient scale; the step of a parameter is `lr` times its entry of
+that normalized gradient, in widths, then:
+
+1. **No momentum.** The step uses this iteration's gradient only. With
+   momentum (decay 0.9, until December 2026) a spike kept pushing for about
+   ten iterations after it was seen, and a run kept drifting in one direction
+   after the evidence for it was gone.
+2. **No gradient clipping.** A rare blowup is the loss's real signal: the
+   gradient keeps it, so the step moves away from the side that blew up.
+   Until December 2026 the whole gradient was clipped to 2.5× its running
+   norm (`--grad-clip`), which cut a blowup's push to that of an ordinary
+   batch; SPSA then followed small typical gains over cliffs that its batches
+   seldom saw. Only the scale update is clipped now (`--scale-clip`, 2.5): a
+   norm enters the running scale at most 2.5× the current scale, so a spike
+   does not shrink the next iterations' steps either. The scale is an
+   exponential average (decay 0.9) bias-corrected like Adam's, so it equals
+   the first iteration's norm from the start (before December 2026 it
+   started at 1.0, far above the real norms of about 1e-3, and the steps of
+   the first ~60 iterations were tiny).
+3. **Per-parameter blowup damping.** A probe pair whose loss difference is
+   above `--spike-ratio` (8) times the running median of |difference| (the
+   last 256 pairs, once there are 32) is a blowup spike. Every perturbed
+   parameter then gets +1 if the blown-up probe had it on its high side and
+   −1 on its low side. Over `n` spikes a parameter unrelated to the blowups
+   collects a random walk, `side² / n ≈ 1`; one whose high (or low) side
+   causes them collects `side² / n = n`. Steps of a parameter towards its
+   blowup side are divided by `z² = side² / n` when that exceeds 1; steps
+   away from it, and every step of the other parameters, keep their size.
+   SPSA perturbs all parameters at once, so a single spike cannot be
+   attributed: only the consistency of the side over many spikes can. The
+   run's log and sidecar (`blowups`) list the parameters with `|z| ≥ 2`.
+4. **Step cap and trust region.** A step is at most `--step-cap` (0.25)
+   widths, and a run never moves a parameter more than `--trust-radius` (4)
+   widths from its start. In December 2026 an aggregated round without the
+   radius moved CP_PERIOD_COEF_SCALE_P1_64 15.5 widths (52×) and cost lvl3
+   2.7%; with it, one round moves a parameter at most 4 widths and the next
+   round re-measures from there.
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
@@ -366,7 +402,7 @@ perturbations. The progress log reports gradient norms from those probes.
 
 For two or more directions, sensitivity reports the average across iterations
 of the absolute *combined* raw gradient (after directional averaging, before
-clipping and momentum). One direction reports N/A for sensitivity, while still
+normalization). One direction reports N/A for sensitivity, while still
 showing absolute parameter changes; a single SPSA pair cannot distinguish
 per-parameter absolute sensitivity.
 
