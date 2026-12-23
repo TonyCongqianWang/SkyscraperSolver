@@ -21,7 +21,7 @@ def load_model(path=DEFAULT_MODEL):
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(
-            f"Current 48-counter work model missing at {source}. "
+            f"Current 44-counter work model missing at {source}. "
             "Generate a candidate with python3 -m skyscraper_tools.calibration.calibrate_work, then promote it explicitly.")
     payload = source.read_bytes()
     model = json.loads(payload)

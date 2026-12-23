@@ -14,15 +14,14 @@
 # define PRUNE_METHOD_H
 
 /*
-** Pruning methods: visibility propagation over scheduled lines and the
-** lookahead (D1) over scheduled values, whose probe depths per nesting
-** level come from g_probe_depths. Propagation runs first (see
+** Pruning methods: visibility propagation over scheduled lines and value
+** probing over scheduled values. Propagation runs first (see
 ** docs/pruning-schedule.md).
 */
 typedef enum e_prune_method
 {
 	PRUNE_CONSTR,
-	PRUNE_D1,
+	PRUNE_PROBE,
 	PRUNE_METHOD_COUNT
 }	t_prune_method;
 

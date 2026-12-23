@@ -7,7 +7,6 @@
 #include "search_result.h"
 #include "solution_info.h"
 #include "solution_storage.h"
-#include "lookahead_dive.h"
 
 static t_solver_state puzzle;
 
@@ -46,76 +45,9 @@ static void test_leaf_depths(void)
     free_solution_storage(&puzzle);
 }
 
-static void test_failed_transitions(void)
-{
-    t_probe_result result;
-    t_node_transition next;
-    t_node_state before;
-
-    reset(4, 9, 5);
-    /* Forbid a hypothesis without making the parent invalid. */
-    set_cell_invalid(&puzzle, 0, 1);
-    memset(&next, 0, sizeof(next));
-    next.cell_val = 1;
-    before = *puzzle.run.cur_node;
-    result = probe_assumption(&puzzle, next, 2);
-    assert(result.status == DIVE_FAIL);
-    assert(result.outcome.min_valid_depth == 5);
-    assert(result.outcome.solutions_registered == 0);
-    assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
-    free_solution_storage(&puzzle);
-
-    reset(4, 0, 5);
-    set_cell_val(&puzzle, 0, 1);
-    before = *puzzle.run.cur_node;
-    result = probe_exclusion(&puzzle, next, 2);
-    assert(result.status == DIVE_FAIL);
-    assert(result.outcome.min_valid_depth == 5);
-    assert(result.outcome.solutions_registered == 0);
-    assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
-    free_solution_storage(&puzzle);
-}
-
-static void test_budget_inheritance_and_nested_restoration(void)
-{
-    t_probe_request request;
-    t_node_state outer;
-    t_node_state inner;
-    t_sol_info result;
-    int limit;
-
-    for (limit = 0; limit <= 9; limit += 9)
-    {
-        reset(4, limit, 3);
-        memset(&request, 0, sizeof(request));
-        request.depth = 2;
-        request.next.cell_val = 1;
-        assert(enter_probe(&puzzle, &request, &outer));
-        assert(puzzle.run.cur_node->search_policy.limits.max_solutions == (t_sol_count)limit);
-        assert(puzzle.run.cur_node->tree.depth == 4);
-        set_cell_invalid(&puzzle, 1, 4);
-        assert(!puzzle.run.cur_node->domain.is_invalid);
-        request.next.cell_idx = 1;
-        request.next.cell_val = 4;
-        assert(enter_probe(&puzzle, &request, &inner));
-        assert(puzzle.run.cur_node->tree.depth == 5);
-        assert(puzzle.run.cur_node->domain.is_invalid);
-        assert(puzzle.run.cur_node->search_policy.limits.max_solutions == (t_sol_count)limit);
-        result = handle_leaf_node(&puzzle);
-        assert(result.min_valid_depth == 4 && result.exhausted);
-        leave_probe(&puzzle, &inner);
-        assert(memcmp(&inner, puzzle.run.cur_node, sizeof(inner)) == 0);
-        leave_probe(&puzzle, &outer);
-        assert(memcmp(&outer, puzzle.run.cur_node, sizeof(outer)) == 0);
-        free_solution_storage(&puzzle);
-    }
-}
-
 static void test_child_budget_and_bounded_return(void)
 {
     t_node_transition next;
-    t_probe_request request;
-    t_node_state saved;
     t_sol_info result;
 
     reset(4, 9, 2);
@@ -123,15 +55,6 @@ static void test_child_budget_and_bounded_return(void)
     next.cell_val = 1;
     enter_search_child(&puzzle, next, 2);
     assert(puzzle.run.cur_node->search_policy.limits.max_solutions == 7);
-    request.next = next;
-    request.next.cell_idx = 1;
-    request.next.cell_val = 2;
-    request.depth = -2;
-    assert(enter_probe(&puzzle, &request, &saved));
-    assert(puzzle.run.cur_node->search_policy.limits.max_solutions == 7);
-    assert(puzzle.run.cur_node->tree.neg_lookahead_depth == 1);
-    leave_probe(&puzzle, &saved);
-    assert(memcmp(&saved, puzzle.run.cur_node, sizeof(saved)) == 0);
     leave_search_child(&puzzle);
     assert(puzzle.run.cur_node->search_policy.limits.max_solutions == 9);
     free_solution_storage(&puzzle);
@@ -142,9 +65,6 @@ static void test_child_budget_and_bounded_return(void)
     assert(result.min_valid_depth == 4);
     assert(!result.exhausted && result.solutions_registered == 0);
     assert(puzzle.run.cur_node->tree.depth == 3);
-    puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH;
-    result = probe_assumption(&puzzle, next, 1).outcome;
-    assert(result.min_valid_depth == VALID_DEPTH_UNSET);
     free_solution_storage(&puzzle);
 }
 
@@ -170,7 +90,6 @@ static void test_aggregation_and_loop_exit(void)
     update_sol_info(&child, &aggregate);
     assert(aggregate.min_valid_depth == 5);
     assert(!aggregate.exhausted && aggregate.solutions_registered == 2);
-    puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
     finish_candidate_search(&aggregate, puzzle.run.cur_node);
     assert(aggregate.min_valid_depth == 5);
     init_sol_info(&aggregate, 1, 0);
@@ -211,8 +130,6 @@ int main(void)
 {
     test_pruning_collapse_before_return();
     test_leaf_depths();
-    test_failed_transitions();
-    test_budget_inheritance_and_nested_restoration();
     test_child_budget_and_bounded_return();
     test_aggregation_and_loop_exit();
     return (0);

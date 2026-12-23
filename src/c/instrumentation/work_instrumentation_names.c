@@ -15,7 +15,7 @@
 #ifdef WORK_INSTRUMENTED
 # include <stddef.h>
 
-/* Frozen v1 counter names, in the order defined by the public enum. */
+/* Schema v2 counter names, in the order defined by the public enum. */
 static const char	*g_names[WORK_COUNT] = {
 	"setup_cell", "setup_cache_slot", "cache_state_copy",
 	"cache_pair_copy", "cache_pair_copy_call", "cache_build_candidate",
@@ -23,12 +23,11 @@ static const char	*g_names[WORK_COUNT] = {
 	"compact_move", "transition_compare", "transition_shift",
 	"line_copy", "line_score", "line_score_value",
 	"line_compare", "line_shift",
-	"base_score", "lookahead_blend", "propagate_dp_update",
+	"base_score", "propagate_dp_update",
 	"dp_init_call", "dp_init_write", "index_copy_call", "index_copy_pair",
 	"dp_candidate_check", "assignment", "domain_invalidation",
-	"node_copy", "lookahead_scan", "solution_copy",
-	"provisional_solution_rollback",
-	"rescore_scan", "resume_scan", "rel_entropy_value", "domain_scan",
+	"node_copy", "probe_scan", "solution_copy",
+	"rel_entropy_value", "domain_scan",
 	"constraint_check_call", "constraint_check_cell",
 	"constraint_check_unset_cell", "dirty_constraint_entry",
 	"dirty_constraint_enqueue", "domain_invalidation_attempt",

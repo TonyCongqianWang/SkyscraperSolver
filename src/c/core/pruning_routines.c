@@ -11,12 +11,12 @@
 /* ************************************************************************** */
 
 #include "pruning_routines.h"
-#include "prune_lookahead.h"
+#include "value_probe.h"
 #include "prune_check_constr.h"
 
 /*
 ** Runs one method on a frozen set: lines for visibility propagation, values
-** for the lookahead.
+** for value probing.
 */
 void	run_pruning_routine(t_solver_state *puzzle,
 			const t_prune_routine_cfg *cfg, int method, unsigned int set)
@@ -25,5 +25,5 @@ void	run_pruning_routine(t_solver_state *puzzle,
 	if (method == PRUNE_CONSTR)
 		prune_check_constr(puzzle, set, &cfg->constr);
 	else
-		run_lookahead(puzzle, &cfg->lookahead, set);
+		run_value_probes(puzzle, set);
 }

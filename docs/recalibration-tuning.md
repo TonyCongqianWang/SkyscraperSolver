@@ -166,18 +166,24 @@ solver, same puzzles, this work model (`scripts/kaggle/tail_check.py`):
 
 | Set | Puzzles | SGM | Total | p99 (ms) | Max (s) | Max nodes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| train s9 (seed 2026) | 15,000 | −62.7 % | −64.2 % | 4.82 → 1.77 | 0.227 → 0.057 | 14,983 → 4,027 |
-| val s5 | 4,000 | −55.1 % | −56.1 % | 0.19 → 0.06 | 0.0004 → 0.0001 | 203 → 18 |
-| val s6 | 4,000 | −57.9 % | −59.6 % | 0.48 → 0.13 | 0.0008 → 0.0002 | 346 → 26 |
-| val s7 | 4,000 | −61.2 % | −63.1 % | 1.12 → 0.27 | 0.0017 → 0.0005 | 619 → 92 |
-| val s8 | 4,000 | −62.8 % | −64.4 % | 2.47 → 0.74 | 0.0030 → 0.0036 | 899 → 590 |
-| val s9 | 4,000 | −63.0 % | −65.6 % | 4.77 → 1.46 | 0.319 → 0.011 | 68,602 → 580 |
-| `size9_lvl1` | 9,864 | −69.2 % | −69.4 % | 6.03 → 2.77 | 0.066 → 0.014 | 7,143 → 1,463 |
-| `size9_lvl2` | 2,216 | −68.7 % | −68.6 % | 5.94 → 2.69 | 0.009 → 0.008 | 2,135 → 631 |
-| `size9_lvl3` | 800 | −65.0 % | −60.3 % | 11.06 → 14.79 | 0.023 → 0.025 | 3,387 → 554 |
+| train s9 (seed 2026) | 15,000 | −48 % | −50 % | 3.42 → 1.77 | 0.104 → 0.057 | 11,047 → 4,027 |
+| val s5 | 4,000 | −9 % | −10 % | 0.08 → 0.05 | 0.0002 → 0.0001 | 47 → 13 |
+| val s6 | 4,000 | −17 % | −19 % | 0.22 → 0.13 | 0.0006 → 0.0002 | 142 → 26 |
+| val s7 | 4,000 | −31 % | −33 % | 0.56 → 0.27 | 0.0008 → 0.0005 | 97 → 85 |
+| val s8 | 4,000 | −44 % | −45 % | 1.52 → 0.74 | 0.0020 → 0.0036 | 166 → 590 |
+| val s9 | 4,000 | −49 % | −50 % | 3.36 → 1.46 | 0.016 → 0.011 | 2,554 → 580 |
+| `size9_lvl1` | 9,864 | −59 % | −59 % | 4.57 → 2.73 | 0.029 → 0.014 | 2,567 → 1,454 |
+| `size9_lvl2` | 2,216 | −58 % | −58 % | 4.42 → 2.65 | 0.006 → 0.008 | 353 → 622 |
+| `size9_lvl3` | 800 | −54 % | −48 % | 4.55 → 14.79 | 0.017 → 0.025 | 150 → 554 |
 
-No puzzle timed out. The tail is worse only on `size9_lvl3` (p99 and max) and
-slightly in the val s8 max.
+No puzzle timed out. The size 9 train and val tails are better. The
+calibrated hard sets trade the other way: `size9_lvl3` p99 is 3.3 times
+higher, and the maxima of `size9_lvl2`, `size9_lvl3` and val s8 are higher.
+
+The values were tuned with the lookahead that value probing replaced. They
+carry over: on the new solver their SGM is 0–5 % lower on every set. SPSA
+round 20 (5 runs from these values, old solver) was not applied: on the new
+solver it costs 0.8 % SGM on train s9 and 4.9 % on `size9_lvl3`.
 
 The objective's `-s 2` shifts and references are still those measured with
 the first carried-over defaults. These defaults have about a third of that

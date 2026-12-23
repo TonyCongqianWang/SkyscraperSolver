@@ -299,7 +299,7 @@ STRATEGY_PARAM_GROUPS = {
     "check-main": set(),
     "main-continue": set(),
     "period-base": set(),
-    "lookahead-schedule": set(),
+    "probe-schedule": set(),
 }
 MATH_PARAM_GROUPS = {
     "all": set(),

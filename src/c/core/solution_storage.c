@@ -33,7 +33,6 @@ int	bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 		|| (uintptr_t)storage % _Alignof(t_node_state))
 		return (0);
 	puzzle->run.solutions_found = 0;
-	puzzle->run.provisional_solution = 0;
 	puzzle->run.max_solutions = max_sols;
 	puzzle->run.solutions = storage;
 	puzzle->run.solutions_owned = 0;
@@ -42,18 +41,18 @@ int	bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 
 int	store_node_if_solution(t_solver_state *puzzle)
 {
-	t_registration_kind	kind;
+	const t_node_state	*node;
 
-	kind = get_solution_registration(puzzle);
-	if (kind == REGISTRATION_NONE)
+	node = puzzle->run.cur_node;
+	if (node->domain.is_invalid || !node->domain.is_complete
+		|| solution_limit_reached(puzzle))
 		return (0);
 	if (puzzle->run.max_solutions <= 1)
-		puzzle->run.solutions[0] = *puzzle->run.cur_node;
+		puzzle->run.solutions[0] = *node;
 	else
 		puzzle->run.solutions[puzzle->run.solutions_found]
-			= *puzzle->run.cur_node;
+			= *node;
 	work_add(&puzzle->work, WORK_SOLUTION_COPY, 1);
 	puzzle->run.solutions_found++;
-	puzzle->run.provisional_solution = (kind == REGISTRATION_PROVISIONAL);
 	return (1);
 }

@@ -1,21 +1,19 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   value_lookahead.h                                  :+:      :+:    :+:   */
+/*   value_probe.h                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/12/14 18:00:00 by towang            #+#    #+#             */
-/*   Updated: 2026/12/14 18:00:00 by towang           ###   ########.fr       */
+/*   Created: 2025/01/25 11:55:53 by towang            #+#    #+#             */
+/*   Updated: 2025/01/30 23:02:06 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#ifndef VALUE_LOOKAHEAD_H
-# define VALUE_LOOKAHEAD_H
+#ifndef VALUE_PROBE_H
+# define VALUE_PROBE_H
 # include "puzzle_structs.h"
 
-int				value_entropy(const t_node_state *node, int v);
-void			mark_values(t_node_state *node, unsigned int values);
-unsigned int	due_values(const t_node_state *node, double period);
+void	run_value_probes(t_solver_state *puzzle, unsigned int values);
 
 #endif

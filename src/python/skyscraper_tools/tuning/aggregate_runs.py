@@ -45,7 +45,7 @@ from pathlib import Path
 
 from skyscraper_native.param_metadata import (PARAM_METADATA, FROZEN_PARAMS, LINEAR, project_onto_constraints,
                             param_scale, to_unit, from_unit)
-from skyscraper_tools.tuning.winners_file import current_metadata, read_winners
+from skyscraper_tools.tuning.winners_file import read_winners
 
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 SWEEP, SPSA, SPSA_WIDTHS = 'coordinate_sweep', 'spsa', 'spsa_widths'
@@ -65,7 +65,7 @@ def load_run(path):
     sidecar = path.with_suffix('.json')
     if not sidecar.is_file():
         raise ValueError(f'{path}: missing JSON sidecar {sidecar.name}')
-    metadata = current_metadata(json.loads(sidecar.read_text()))
+    metadata = json.loads(sidecar.read_text())
     if not metadata.get('complete'):
         raise ValueError(f'{path}: run is not marked complete')
     values = parse_winner_values(path)

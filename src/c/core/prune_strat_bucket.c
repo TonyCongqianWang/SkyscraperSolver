@@ -15,9 +15,7 @@
 #include "pruning_schedule.h"
 #include "pruning_routines.h"
 #include "pruning_configs.h"
-#include "prune_lookahead.h"
-#include "value_lookahead.h"
-#include "solution_storage.h"
+#include "probe_schedule.h"
 #include "math_utils.h"
 #include "params_depth_arrays.h"
 
@@ -78,13 +76,13 @@ static int	dp_step(t_solver_state *puzzle, int b)
 }
 
 /*
-** Lookahead on the values where it is due (see due_values), with the period
-** of LA_PERIOD_COEF_SCALE. The clocks restart
-** before the run, so its own prunings count towards the next one: unlike
-** propagation on an unchanged line, probing the same values again after a
-** productive run can prune more. A run that pruned nothing is not due again.
+** Probes the values that are due (see due_values), with the period of
+** PROBE_PERIOD_COEF_SCALE. The clocks restart before the run, so its own
+** prunings count towards the next one: unlike propagation on an unchanged
+** line, probing the same values again after a productive run can prune
+** more. A run that pruned nothing is not due again.
 */
-static int	lookahead_step(t_solver_state *puzzle, int b)
+static int	probe_step(t_solver_state *puzzle, int b)
 {
 	const t_depth_tables	*t;
 	t_node_state			*node;
@@ -92,25 +90,22 @@ static int	lookahead_step(t_solver_state *puzzle, int b)
 	unsigned int			values;
 
 	node = puzzle->run.cur_node;
-	init_prune_cfg(&cfg, node, PRUNE_D1, b);
-	if (node->domain.remaining_entropy < cfg.min_entropy
-		|| node->tree.lookahead_depth >= MAX_LOOKAHEAD_DEPTH
-		|| get_enabled_passes(node, &cfg.lookahead) == LOOKAHEAD_NONE
-		|| solution_limit_reached(puzzle))
+	init_prune_cfg(&cfg, node, PRUNE_PROBE, b);
+	if (node->domain.remaining_entropy < cfg.min_entropy)
 		return (0);
 	t = depth_tables(puzzle);
 	values = due_values(node, calc_period(puzzle, node,
-				t->la_period_coef_scale[b]));
+				t->probe_period_coef_scale[b]));
 	if (values == 0)
 		return (0);
 	mark_values(node, values);
-	run_pruning_routine(puzzle, &cfg, PRUNE_D1, values);
+	run_pruning_routine(puzzle, &cfg, PRUNE_PROBE, values);
 	return (1);
 }
 
 /*
 ** One pruning step in depth bucket b: visibility propagation where it is
-** due, otherwise the lookahead where it is due. Reports whether a method
+** due, otherwise value probing where it is due. Reports whether a method
 ** ran; the search branches only once neither is due.
 */
 int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
@@ -123,5 +118,5 @@ int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 		return (0);
 	if (dp_step(puzzle, b))
 		return (1);
-	return (lookahead_step(puzzle, b));
+	return (probe_step(puzzle, b));
 }

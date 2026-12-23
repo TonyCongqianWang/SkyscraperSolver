@@ -37,7 +37,7 @@ typedef struct s_depth_tables
 	double	constr_local_max_entropy[DEPTH_ARRAY_SIZE];
 	double	main_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
 	double	main_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	la_period_coef_scale[DEPTH_ARRAY_SIZE];
+	double	probe_period_coef_scale[DEPTH_ARRAY_SIZE];
 }	t_depth_tables;
 
 /*

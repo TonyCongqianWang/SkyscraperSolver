@@ -98,5 +98,5 @@ int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 int	check_node_validity(t_solver_state *puzzle)
 {
 	return (propagate_dirty_lines(puzzle,
-			select_search_check_mode(puzzle->run.cur_node)));
+			puzzle->run.cur_node->search_policy.check));
 }

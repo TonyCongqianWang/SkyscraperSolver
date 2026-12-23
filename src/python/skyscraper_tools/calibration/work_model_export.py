@@ -34,7 +34,7 @@ def make_compact_model(report, source_file=None, created_at=None):
     grouped = model["collinearity"]["groups"]
     coefficients = model["seconds_per_count"]
     allocation = report.get("pooled_unmerging")
-    if provenance["schema"] != "v1":
+    if provenance["schema"] != "v2":
         raise ValueError("Unsupported work counter schema")
     if not allocation:
         raise ValueError("Pooled model requires measured post-fit unmerging")

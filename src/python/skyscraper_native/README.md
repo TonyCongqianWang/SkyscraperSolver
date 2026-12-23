@@ -65,7 +65,7 @@ only the `stored` slots. `solve` includes grid output by default. Batch calls
 default to counts only. Invalid and unprocessed rows have zero stored slots.
 
 Work output is a flat native `uint64` view with shape `(count, len(work_names))`
-and the CLI's `WORK_COUNTERS v1` order. Micro-timing output has shape
+and the CLI's `WORK_COUNTERS v2` order. Micro-timing output has shape
 `(count, len(work_names), 4)`, with calls, samples, ticks, and sampled volume
 in `WORK_MICRO v1` order. Ticks represent process CPU time, at
 `solver.micro_ticks_per_second` ticks per second. Asking for an unsupported
@@ -99,7 +99,7 @@ Results under a budget match the CLI under the corresponding variable:
 nodes, main nodes, solutions, stored grids and work counters, given the same
 parameters and model. A timed-out row keeps the solutions confirmed before the
 trip, as the CLI prints them. The checkpoint is skipped once the solution
-limit is reached, so a trip never leaves a provisional solution. Like the
+limit is reached. Like the
 CLI's final work-model check, a row whose search finished but used up its
 work budget after the last checkpoint also reports `TIMEOUT`. A stop request
 that races a budget trip reports `CANCELLED`.
@@ -122,7 +122,7 @@ solver.clear_work_model()
 `set_work_model` takes a path to a model in the
 `calibration/work_calibration.model.json` format, or an equivalent mapping.
 It checks the format, the counter names and that every coefficient is finite
-and non-negative. Only Python parses the JSON. The library receives the 48
+and non-negative. Only Python parses the JSON. The library receives the 44
 coefficients in `work_names` order and the intercept, and computes predicted
 work exactly as the `WORK_TIMEOUT` CLI does. It returns the model's SHA-256,
 and `work_model_sha256` holds it until the model is cleared. For a path,
@@ -179,7 +179,7 @@ the library and returns whether a batch was active. Use a token for timers or
 other requests tied to a specific batch.
 
 The native solver observes a stop at its existing outer search checkpoints.
-Nested lookahead can finish before the stop is observed. A row can return
+A pruning step can finish before the stop is observed. A row can return
 `COMPLETE` or `LIMIT` if it finishes at the root or reaches a terminal path
 before polling. The batch starts no more rows once it sees the stop flag.
 `processed` counts rows started, including invalid or cancelled rows. A
