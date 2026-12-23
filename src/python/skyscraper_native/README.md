@@ -26,7 +26,7 @@ first_grid = bytes(result.solution_grids(0))  # 16 row-major entries
 
 worker = Solver("work_tunable")
 default_parameters = worker.get_default_parameters()
-worker.set_parameters({"PERIOD_COEF_SCALE_P00": 200.0})
+worker.set_parameters({"CP_PERIOD_COEF_SCALE_P00": 200.0})
 result = worker.solve_batch(clues * 2, size=4, max_solutions=2, grids=True, work=True)
 worker.reset_parameters()
 ```

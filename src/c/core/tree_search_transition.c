@@ -31,10 +31,9 @@ static void	execute_probe_transition(t_solver_state *puzzle,
 	if (transition.is_neg)
 		depth = config->depth.negative;
 	if (transition.is_neg)
-		result = probe_exclusion(puzzle, frame->next, depth, g_check_constr);
+		result = probe_exclusion(puzzle, frame->next, depth);
 	else
-		result = probe_assumption(puzzle, frame->next, depth,
-				config->check_mode);
+		result = probe_assumption(puzzle, frame->next, depth);
 	consume_child_result(puzzle, &transition, &result.outcome,
 		&frame->node_sols);
 }

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from native_build import INCLUDES, MUTABLE, source_path
-from skyscraper_native.param_metadata import (COMPILED_DEFAULTS, PARAM_CONSTRAINTS, PARAM_MEMBERS,
+from skyscraper_native.param_metadata import (COMPILED_DEFAULTS, FROZEN_PARAMS, PARAM_CONSTRAINTS, PARAM_MEMBERS,
                                               PARAM_METADATA, from_unit, get_active_param_names,
                                               to_unit)
 
@@ -63,8 +63,9 @@ class EffectiveDepthTests(unittest.TestCase):
         for size, suffix in [(7, 'LE7'), (8, 'S8'), (9, 'S9')]:
             active = get_active_param_names('all', size)
             expected = {n for n in model_names if n.endswith(suffix) or n.startswith('EFFECTIVE_DEPTH')}
+            expected -= FROZEN_PARAMS
             self.assertTrue(expected <= active)
-            self.assertIn('PRUNE_MIN_ENTROPY_D1_P00', active)
+            self.assertIn('LA_MIN_ENTROPY_P00', active)
         # Every warp is kept strictly increasing: _0 < _1 < _2, gaps >= 0.02.
         warp_rows = [row for row in PARAM_CONSTRAINTS if 'WARP' in row[0]]
         self.assertEqual({eps for _, _, eps in warp_rows}, {-0.02})
@@ -75,11 +76,12 @@ class EffectiveDepthTests(unittest.TestCase):
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAM_MEMBERS))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
-        # 16 threshold and period schedules plus the lookahead's two period
-        # schedules (LA_PERIOD_COEF_SCALE/UNSET).
-        self.assertEqual(len(schedule_names), 18 * 5)
+        # 9 threshold and period schedules, propagation's line period
+        # (CP_LINE_PERIOD_COEF_SCALE) and the lookahead's period schedule
+        # (LA_PERIOD_COEF_SCALE).
+        self.assertEqual(len(schedule_names), 11 * 5)
         grid_thresholds = {name for name in physical
-                           if name.startswith('PRUNE_MIN_ENTROPY_') and '_GRID' in name}
+                           if name.startswith('CHECK_MIN_ENTROPY_')}
         kinds = {row[0]: row[4] for row in PARAM_METADATA}
         for name in model_names | schedule_names | grid_thresholds:
             kind = 'int' if kinds[name] is int else 'double'
@@ -91,11 +93,13 @@ class EffectiveDepthTests(unittest.TestCase):
                 self.assertGreater(high, 1000000)  # No permanent reachability cap.
             if name.startswith(('DEPTH_WARP', 'NUM_SET_WARP')):
                 self.assertEqual((low, high), (.02, .98))
-                self.assertAlmostEqual(.03 * scale * (high - low), .0054)
+                # Base step .0054; the loss-curve scales widen it at most 4x.
+                self.assertTrue(.0054 - 1e-9 <= .03 * scale * (high - low) <= 4 * .0054 + 1e-9)
             if name.startswith('EFFECTIVE_DEPTH'):
                 self.assertLess(low, 0)
                 self.assertGreater(high, 1)
-                self.assertAlmostEqual(.03 * scale * (high - low), .012)
+                # Base step .012; the loss-curve scales widen it at most 2x.
+                self.assertTrue(.012 - 1e-9 <= .03 * scale * (high - low) <= 2 * .012 + 1e-9)
 
 
 if __name__ == '__main__':

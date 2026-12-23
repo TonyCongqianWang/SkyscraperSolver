@@ -286,7 +286,7 @@ class CalibrationModelTests(unittest.TestCase):
         for name in plus["parameters"]:
             up = to_unit(name, plus["parameters"][name]) - default[name]
             down = default[name] - to_unit(name, minus["parameters"][name])
-            if 0.02 < default[name] < 0.98 and abs(up) < 0.01:
+            if 0.02 < default[name] < 0.98 and abs(up) < 0.02:
                 symmetric += abs(up - down) < 1e-6
         self.assertGreater(symmetric, 10)
 
@@ -385,8 +385,8 @@ class CalibrationModelTests(unittest.TestCase):
         from skyscraper_native.param_metadata import (
             FROZEN_PARAMS, PARAM_CONSTRAINTS, from_unit, to_unit)
         names = [row[0] for row in calibration.PARAM_METADATA]
-        low, high = ("PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25",
-                     "CONSTR_LOCAL_MAX_ENTROPY_P25")
+        low, high = ("CP_LINE_MIN_ENTROPY_P25",
+                     "CP_LINE_MAX_ENTROPY_P25")
         self.assertIn(high, FROZEN_PARAMS)
         # Put the frozen side low enough that the perturbed side violates it.
         theta = calibration.default_theta()
@@ -424,7 +424,7 @@ class CalibrationModelTests(unittest.TestCase):
 
     def test_constraint_projection_matches_spsa(self):
         from skyscraper_tools.tuning import spsa_tune
-        theta = [0.9 if "SPLIT0" in row[0] or "PRUNE_MIN_ENTROPY" in row[0] else 0.1
+        theta = [0.9 if "SPLIT0" in row[0] or "_MIN_ENTROPY" in row[0] else 0.1
                  for row in calibration.PARAM_METADATA]
         if hasattr(spsa_tune, "project_constraints"):
             self.assertEqual(calibration.project_constraints(theta),

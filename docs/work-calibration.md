@@ -92,7 +92,7 @@ is perturbed, including the shared strategy parameters and the math
 parameters of that size; other-size and frozen parameters
 (`FROZEN_PARAMS`) keep the library defaults. The direction is drawn from an
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
-the log-scaled `PERIOD_COEF_SCALE_*` move multiplicatively, see
+the log-scaled `CP_PERIOD_COEF_SCALE_*` move multiplicatively, see
 `docs/spsa-workflow.md`) and scaled by each parameter's
 perturbation scale. Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
