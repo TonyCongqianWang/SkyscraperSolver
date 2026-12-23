@@ -45,12 +45,15 @@ DEFAULT_COMPARISON_SEED = VALIDATION_SUBSET_SEED
 
 # Globals
 LOG_FILE_HANDLE = None
-# Largest step per iteration, in perturbation widths of the parameter.
-DEFAULT_STEP_CAP = 0.25
+# Largest step per iteration, in perturbation widths of the parameter. Blowup
+# iterations take it in every parameter at once, in directions that say nothing
+# about most of them, so it sets how far noise carries a parameter
+# (~ step cap x sqrt(iterations)).
+DEFAULT_STEP_CAP = 0.05
 # a, in perturbation widths: steps are taken in width coordinates (see the step).
-# Wave 11 (s9 strategy, 5x600 iterations from 7906): lr 2 moved runs ~3 widths
-# and was never worse than the start; lr 6 and 8 cost lvl3 about 1.3% SGM.
-DEFAULT_LR = 2.0
+# At lr 2 and a step cap of 0.25 round 20 (s9 all, 5x500 iterations) ended 57%
+# of its moves at the trust radius, often on opposite sides in different runs.
+DEFAULT_LR = 0.5
 # Largest distance of a parameter from the run's start, in its perturbation
 # widths: one run (and so one aggregated round) moves a parameter at most this
 # far before the next round re-measures from there. Without it, round 12
@@ -63,6 +66,8 @@ DEFAULT_TRUST_RADIUS = 4.0
 # side they were probed on (blowup_damping).
 DEFAULT_SPIKE_RATIO = 8.0
 SPIKE_WINDOW = 256
+# z**2 of a parameter's blowup side from which it counts as evidence (z = 3).
+BLOWUP_Z2 = 9.0
 SPIKE_MIN_HISTORY = 32
 # Sidecar 'optimizer' of SPSA runs that step in perturbation widths; runs
 # without the key stepped in range units (aggregate_runs.py).
@@ -242,20 +247,22 @@ def blowup_damping(step, side, spikes):
     sits at side**2 / spikes ~ 1 (a random walk); one that sits on the
     blowup side every time reaches side**2 / spikes = spikes. A step that
     moves the parameter towards its blowup side (theta -= step, so the move
-    is -step) is divided by that z**2 when it exceeds 1; steps away from it,
-    and steps of unrelated parameters, keep their size.
+    is -step) is divided by z**2 / BLOWUP_Z2 when that exceeds 1; steps away
+    from it, and every step below that evidence, keep their size. Damping
+    chance-level sides would let every parameter drift away from a random
+    side.
     """
     if spikes <= 0 or side == 0 or -step * side <= 0:
         return 1.0
-    return 1.0 / max(1.0, side * side / spikes)
+    return 1.0 / max(1.0, side * side / spikes / BLOWUP_Z2)
 
 
 def report_blowups(blowup_side, spikes, active_indices):
-    """Log and return the parameters whose blowups sat on one side (z >= 2)."""
+    """Log and return the parameters whose blowups sat on one side (z >= 3)."""
     log_print(f"Blowup spikes: {spikes}")
     flagged = {}
     for i in active_indices:
-        if spikes and blowup_side[i] ** 2 / spikes >= 4.0:
+        if spikes and blowup_side[i] ** 2 / spikes >= BLOWUP_Z2:
             name = PARAM_METADATA[i][0]
             flagged[name] = 'high' if blowup_side[i] > 0 else 'low'
             log_print(f"  {name}: blowups on its {flagged[name]} side "
