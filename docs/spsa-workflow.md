@@ -241,18 +241,18 @@ that normalized gradient, in widths, then:
    momentum (decay 0.9, until December 2026) a spike kept pushing for about
    ten iterations after it was seen, and a run kept drifting in one direction
    after the evidence for it was gone.
-2. **No gradient clipping.** A rare blowup is the loss's real signal: the
-   gradient keeps it, so the step moves away from the side that blew up.
-   Until December 2026 the whole gradient was clipped to 2.5× its running
-   norm (`--grad-clip`), which cut a blowup's push to that of an ordinary
-   batch; SPSA then followed small typical gains over cliffs that its batches
-   seldom saw. Only the scale update is clipped now (`--scale-clip`, 2.5): a
-   norm enters the running scale at most 2.5× the current scale, so a spike
-   does not shrink the next iterations' steps either. The scale is an
-   exponential average (decay 0.9) bias-corrected like Adam's, so it equals
-   the first iteration's norm from the start (before December 2026 it
-   started at 1.0, far above the real norms of about 1e-3, and the steps of
-   the first ~60 iterations were tiny).
+2. **Blowups shrink the following steps.** The running gradient scale is an
+   exponential average (decay 0.9) of the raw gradient norm, bias-corrected
+   like Adam's, so it equals the first iteration's norm from the start. A
+   blowup enters it in full: the scale jumps, and the steps of the next
+   iterations shrink until it decays (about a tenth per iteration). The
+   blowup's own step is bounded by the step cap. The gradient is not clipped
+   relative to the scale (`--grad-clip`, 2.5× until December 2026): at the
+   default lr a clipped spike still moved most parameters by the full step
+   cap (2.5 / sqrt(D) × lr ≈ 0.7 widths at D = 46), so the clip changed
+   little that the cap does not. Before December 2026 the scale also started at 1.0, far above
+   the real norms of about 1e-3, so the steps of the first ~60 iterations
+   were tiny.
 3. **Per-parameter blowup damping.** A probe pair whose loss difference is
    above `--spike-ratio` (8) times the running median of |difference| (the
    last 256 pairs, once there are 32) is a blowup spike. Every perturbed

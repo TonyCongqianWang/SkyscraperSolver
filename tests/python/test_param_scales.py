@@ -231,6 +231,24 @@ class OptimizerTests(unittest.TestCase):
         for u, s in zip(unit, small):
             self.assertAlmostEqual(u, s, places=9)
 
+    def test_a_blowup_raises_the_gradient_scale_of_the_following_steps(self):
+        # One probe of the second iteration blows up (calls 1-2 are the first
+        # iteration's pair): its norm enters the running scale in full, so the
+        # steps of that and the following iterations are smaller.
+        def run(blowup):
+            calls = []
+            def loss(theta):
+                calls.append(1)
+                return sum(theta) + (1e6 if blowup and len(calls) == 3 else 0.0)
+            _, _, path = self.run_spsa(self.args(lr=0.1, step_cap=0.0, iterations=5),
+                                       fake_loss=loss)
+            evaluations = json.loads(path.with_suffix('.json').read_text())['evaluations']
+            return [e['grad_scale'] for e in evaluations]
+        calm, blown = run(False), run(True)
+        self.assertAlmostEqual(blown[0], calm[0])
+        for k in range(1, 5):
+            self.assertGreater(blown[k], 100 * calm[k])
+
     def test_steps_stay_within_the_trust_radius(self):
         self.assertEqual(tuning.DEFAULT_TRUST_RADIUS, 4.0)
         start = tuning.project_constraints(tuning.get_default_theta())

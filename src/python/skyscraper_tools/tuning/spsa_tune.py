@@ -57,10 +57,6 @@ DEFAULT_LR = 2.0
 # (December 2026) moved CP_PERIOD_COEF_SCALE_P1_64 15.5 widths (52x) and cost
 # lvl3 2.7%.
 DEFAULT_TRUST_RADIUS = 4.0
-# The running gradient scale takes each iteration's norm at most this many
-# times the current scale. Only the scale update is clipped, never the
-# gradient: a rare blowup is the loss's real signal (see the step).
-DEFAULT_SCALE_CLIP = 2.5
 # A probe pair whose loss difference exceeds SPIKE_RATIO times the running
 # median of |difference| (over the last SPIKE_WINDOW pairs, once there are
 # SPIKE_MIN_HISTORY) is a blowup spike, attributed to the parameters by the
@@ -495,7 +491,6 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
     # (docs/spsa-workflow.md, "SPSA update").
     step_cap = getattr(args, 'step_cap', DEFAULT_STEP_CAP)
     trust_radius = getattr(args, 'trust_radius', DEFAULT_TRUST_RADIUS)
-    scale_clip = getattr(args, 'scale_clip', DEFAULT_SCALE_CLIP)
     spike_ratio = getattr(args, 'spike_ratio', DEFAULT_SPIKE_RATIO)
     recent_diffs = deque(maxlen=SPIKE_WINDOW)
     blowup_side = [0] * len(theta)
@@ -583,19 +578,15 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
                     blowup_side[i] += side * int(delta[i])
             recent_diffs.append(abs(diff))
 
-        # 2. Running gradient scale (bias-corrected EMA of the norm). The
-        # gradient itself is never clipped; only the scale update is robust,
-        # so one blowup neither vanishes from the step nor shrinks the steps of
-        # the next iterations.
-        if k > 1:
-            time_entry = min(grad_time_norm, scale_clip * ema_time_norm)
-            nodes_entry = min(grad_nodes_norm, scale_clip * ema_nodes_norm)
-        else:
-            time_entry, nodes_entry = grad_time_norm, grad_nodes_norm
-        ema_time_sum = ema_beta * ema_time_sum + (1 - ema_beta) * max(1e-5, time_entry)
-        ema_nodes_sum = ema_beta * ema_nodes_sum + (1 - ema_beta) * max(1e-5, nodes_entry)
+        # 2. Running gradient scale: the bias-corrected EMA of the raw norm.
+        # A blowup enters it in full, so the steps of the following
+        # iterations shrink until it decays (decay EMA_BETA: about a tenth per
+        # iteration); its own step is bounded by the step cap.
+        ema_time_sum = ema_beta * ema_time_sum + (1 - ema_beta) * max(1e-5, grad_time_norm)
+        ema_nodes_sum = ema_beta * ema_nodes_sum + (1 - ema_beta) * max(1e-5, grad_nodes_norm)
         ema_time_norm, ema_nodes_norm = (bias_corrected(ema_time_sum, ema_beta, k),
                                          bias_corrected(ema_nodes_sum, ema_beta, k))
+        evaluations[-1]['grad_scale'] = 0.5 * (ema_time_norm + ema_nodes_norm)
         grad_time_normed = [g / max(1e-5, ema_time_norm) for g in grad_time]
         grad_nodes_normed = [g / max(1e-5, ema_nodes_norm) for g in grad_nodes]
 
@@ -732,9 +723,6 @@ def parse_args(argv=None):
                              ", ".join(f"{size}: {n}" for size, n in DEFAULT_BATCH_SIZES.items()) + ")")
     parser.add_argument("--directions", type=int, default=DEFAULT_DIRECTIONS,
                         help=f"Perturbation pairs per iteration (1 uses a single direction; default: {DEFAULT_DIRECTIONS})")
-    parser.add_argument("--scale-clip", type=float, default=DEFAULT_SCALE_CLIP,
-                        help="Largest gradient norm, as a multiple of the running scale, that enters the "
-                             f"scale update; the gradient itself is not clipped (default: {DEFAULT_SCALE_CLIP:g})")
     parser.add_argument("--trust-radius", type=float, default=DEFAULT_TRUST_RADIUS,
                         help="Largest distance of a parameter from the run's start, in its perturbation "
                              f"widths; 0 disables it (default: {DEFAULT_TRUST_RADIUS:g})")

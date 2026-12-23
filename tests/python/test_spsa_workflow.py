@@ -249,8 +249,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sidecar['sgm_shifts']['8'], dict(zip(('time', 'nodes'),
                                                               get_sgm_shifts(8, 2, 'work'))))
         # Every timeout is counted: one per evaluation, two evaluations per iteration.
-        self.assertEqual(sidecar['evaluations'], [{'iteration': 1, 'rows': 4, 'timeouts': 2,
-                                                   'limits': 4}])
+        # The constant fake loss has no gradient: the scale sits at its floor.
+        evaluation, = sidecar['evaluations']
+        self.assertAlmostEqual(evaluation.pop('grad_scale'), 1e-5)
+        self.assertEqual(evaluation, {'iteration': 1, 'rows': 4, 'timeouts': 2, 'limits': 4})
         self.assertEqual(sidecar['timeouts_total'], 2)
         size, mode, _ = analysis.parse_run_file(path)
         self.assertEqual((size, mode), (8, 'math'))

@@ -84,7 +84,7 @@ def cohort_key(size, mode, metadata, provenance):
     # Seeds differ by design. Changes to defaults, data or optimizer settings must
     # not silently become another sample in the same statistical population.
     config_keys = ('iterations', 'lr', 'alpha', 'perturb', 'gamma', 'batch_size',
-                   'grad_clip', 'mom_clip', 'step_cap', 'beta', 'scale_clip', 'trust_radius', 'spike_ratio', 'stdin', 'enumeration_only', 'directions',
+                   'grad_clip', 'mom_clip', 'step_cap', 'beta', 'trust_radius', 'spike_ratio', 'stdin', 'enumeration_only', 'directions',
                    'objective', 'max_solutions', 'work_timeout', 'work_watchdog', 'cpu_timeout',
                    'main_node_limit', 'timeout_penalty')
     # Keys missing from older sidecars read as None, so those still group together.
