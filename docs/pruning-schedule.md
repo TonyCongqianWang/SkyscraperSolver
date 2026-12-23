@@ -61,8 +61,7 @@ removed in December 2026: setting it to 0 left every benchmark set within
 
 ## Visibility propagation: two tiers
 
-DP is scheduled in two tiers (December 2026, experiment branch
-`claude/exp-cp-two-tier`):
+DP is scheduled in two tiers (since December 2026):
 
 1. **Global tier: whether DP runs at all.** DP is due only once the global
    entropy has dropped by more than the global period

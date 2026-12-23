@@ -149,13 +149,43 @@ Only `DEPTH` le7 was monotone; its first ordinate moved from 0 to the 0.02
 bound. The wave gains above were measured with the tuned curves on the old
 scheduler. The runtime comparison of this change against its base (C
 defaults against the base defaults, in the pull request) measures the
-shipped values. The warps are not retuned here.
+shipped values. The warps were retuned later
+([Current values](#current-values-the-two-tier-schedule)).
+
+## Current values: the two-tier schedule
+
+The sections above record the values as first carried over. The defaults have
+since been retuned on the two-tier propagation schedule
+([pruning-schedule.md](pruning-schedule.md)): sweep waves for every group,
+the warps included, then SPSA waves up to seed 7906, which the defaults hold.
+SPSA rounds 12 to 18 after it were undone: they gained nothing on train or
+val and cost 3.4 % SGM on `size9_lvl3`.
+
+Predicted work against the untuned defaults of the layer below (#125), same
+solver, same puzzles, this work model (`scripts/kaggle/tail_check.py`):
+
+| Set | Puzzles | SGM | Total | p99 (ms) | Max (s) | Max nodes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| train s9 (seed 2026) | 15,000 | −62.7 % | −64.2 % | 4.82 → 1.77 | 0.227 → 0.057 | 14,983 → 4,027 |
+| val s5 | 4,000 | −55.1 % | −56.1 % | 0.19 → 0.06 | 0.0004 → 0.0001 | 203 → 18 |
+| val s6 | 4,000 | −57.9 % | −59.6 % | 0.48 → 0.13 | 0.0008 → 0.0002 | 346 → 26 |
+| val s7 | 4,000 | −61.2 % | −63.1 % | 1.12 → 0.27 | 0.0017 → 0.0005 | 619 → 92 |
+| val s8 | 4,000 | −62.8 % | −64.4 % | 2.47 → 0.74 | 0.0030 → 0.0036 | 899 → 590 |
+| val s9 | 4,000 | −63.0 % | −65.6 % | 4.77 → 1.46 | 0.319 → 0.011 | 68,602 → 580 |
+| `size9_lvl1` | 9,864 | −69.2 % | −69.4 % | 6.03 → 2.77 | 0.066 → 0.014 | 7,143 → 1,463 |
+| `size9_lvl2` | 2,216 | −68.7 % | −68.6 % | 5.94 → 2.69 | 0.009 → 0.008 | 2,135 → 631 |
+| `size9_lvl3` | 800 | −65.0 % | −60.3 % | 11.06 → 14.79 | 0.023 → 0.025 | 3,387 → 554 |
+
+No puzzle timed out. The tail is worse only on `size9_lvl3` (p99 and max) and
+slightly in the val s8 max.
+
+The objective's `-s 2` shifts and references are still those measured with
+the first carried-over defaults. These defaults have about a third of that
+p75 (size 9: 0.00092 s of work against 0.0029 s), so re-measuring would also
+cut the shift of the training loss (30 × p75) to a third and let blowups
+count less. Re-measure them together with the shift scale, not on their own.
 
 ## Next
 
-Re-sweep the warps first: the shipped curves are untuned points. Then
-re-sweep the lookahead schedule (`lookahead-schedule`), `period-base` and
-`prune-method` on the new structure, then the other math parameters.
-Recalibrate the work model if the probe mix changes much. Re-measure the
-objective's shifts and references after any change of the defaults or the
-model.
+Continue SPSA on size 9 from these values, then sizes 8 and le7. Recalibrate
+the work model if the probe mix changes much.

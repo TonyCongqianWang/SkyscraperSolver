@@ -72,7 +72,8 @@ def score(model, samples):
         if abs(a1 - a2) < 0.1 * max(a1, a2):  # skip near ties
             continue
         total += 1
-        agree += (a1 > a2) == (p1 > p2)
+        # As in work_ranking.py, a tied prediction has no correct direction.
+        agree += (a1 - a2) * (p1 - p2) > 0
     return {"r2": 1 - ss_res / ss_tot,
             "mae_ms": 1000 * statistics.fmean(abs(a - p) for a, p in zip(actual, pred)),
             "ratio": {k: statistics.median(v) for k, v in sorted(by_size.items())},

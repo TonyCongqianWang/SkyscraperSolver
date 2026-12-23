@@ -280,8 +280,8 @@ that normalized gradient, in widths, then:
 | 8 | 0.00114 / 0.000765 / 0.00906 | 0.000835 / 0.000575 / 0.0167 | 366 / 224 / 1,488 |
 | 9 | 0.00288 / 0.00236 / 0.133 | 0.00223 / 0.00167 / 0.104 | 926 / 798 / 69,127 |
 
-Measured with the defaults of `config/parameters.toml` and the committed
-work model, the mean of five Kaggle calibrations
+Measured with the defaults of abc9773, before the two-tier schedule (why they
+are kept: `docs/recalibration-tuning.md`), and the committed work model, the mean of five Kaggle calibrations
 (`docs/work-calibration.md`). Predicted work is in the Kaggle machines'
 seconds (the model's intercept is 3.2 µs): its p75 and SGM are 1.3x to 1.6x
 the local elapsed ones at every size (see
@@ -619,19 +619,19 @@ so 20 for `math7`, 15 for `math8` and 15 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 59, of which 27 are frozen, so 32
+`strategy` still tunes all shared parameters: 64, of which 28 are frozen, so 36
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 6 | Entropy thresholds of visibility propagation and D1 lookahead |
+| `prune-method` | 7 | Entropy thresholds of visibility propagation and D1 lookahead |
 | `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
-| `period-base` | 4 | Selection periods, and visibility propagation's depth-dependent period coefficients |
+| `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
 | `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
-| `lookahead-schedule` | 3 | The lookahead's value schedule: its per-value weight and its own depth-dependent period coefficients |
+| `lookahead-schedule` | 4 | The lookahead's value schedule: its clock share and its own depth-dependent period coefficients |
 
 The `check-lookahead` and `lookahead-continue` subsections were removed with
 their parameters in December 2026.

@@ -311,7 +311,8 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(s.get_default_parameters(), COMPILED_DEFAULTS)
         self.assertEqual(self.solver().get_parameters(), COMPILED_DEFAULTS)
         # Frozen is tuning policy: an in-range value is still valid.
-        name = sorted(FROZEN_PARAMS)[0]
+        name = next(n for n in sorted(FROZEN_PARAMS) if isinstance(COMPILED_DEFAULTS[n], float)
+                    and COMPILED_DEFAULTS[n])
         s.set_parameters({name: COMPILED_DEFAULTS[name] / 2})
         self.assertEqual(s.get_parameters()[name], COMPILED_DEFAULTS[name] / 2)
         s.reset_parameters()
