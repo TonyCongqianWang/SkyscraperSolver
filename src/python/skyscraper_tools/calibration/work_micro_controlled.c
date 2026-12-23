@@ -720,6 +720,8 @@ static void bench_extra_counters(int repeats, int round)
     double start;
     unsigned long long before;
     t_node_transition next;
+    /* Not a constant to the compiler, which would drop the empty scan. */
+    volatile unsigned int no_values = 0;
 
     /* A probing run with no due value scans every cell and probes none. */
     prepare(7);
@@ -727,7 +729,7 @@ static void bench_extra_counters(int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        run_value_probes(&puzzle, 0);
+        run_value_probes(&puzzle, no_values);
         barrier(&node);
     }
     check_work_units("probe_scan", WORK_PROBE_SCAN, before,
