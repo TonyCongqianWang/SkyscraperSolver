@@ -1,8 +1,8 @@
 # Draft: work-based tuning and measured time + nodes
 
-The current work-counter schema contains 48 counters. The previously
+The current work-counter schema contains 44 counters. The previously
 bundled 33-counter model has been removed because it lacks the new
-size-dependent work components. The bundled fully allocated 48-counter model is at
+size-dependent work components. The bundled fully allocated 44-counter model is at
 `calibration/work_calibration.model.json`. The only supported
 work-counter schema is **v1**. Fresh calibration candidates remain in scratch until explicitly promoted.
 
@@ -73,7 +73,7 @@ manufacture an equal-cost ratio.
 
 ### Remaining validation work
 
-Recalibrate the new 48-counter model and verify its pooled holdout rankings.
+Recalibrate the new 44-counter model and verify its pooled holdout rankings.
 The previous 33-counter results remain historical, not an estimate of the
 new model's accuracy. Size-8 enumeration and actual SPSA batch objective
 rankings against native runtimes also require validation. The PR remains

@@ -313,12 +313,12 @@ class BudgetTests(unittest.TestCase):
             solver.set_work_model(42)
         dll = solver._library.dll
         workspace = solver._workspace._address
-        vector = (C.c_double * 48)(*([1e-9] * 48))
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 47, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 48, float("nan")), -1)
+        vector = (C.c_double * 44)(*([1e-9] * 44))
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 43, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 44, float("nan")), -1)
         vector[3] = -1.0
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 48, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(None, vector, 48, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 44, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(None, vector, 44, 0.0), -1)
         # A rejected call keeps the previous model.
         self.assertEqual(summary(solver.solve(clues, givens=givens, work_seconds=0.005), 0),
                          summary(from_path, 0))

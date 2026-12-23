@@ -3,7 +3,7 @@
 ## Current counter and output schema
 
 The single supported solver counter schema is `WORK_COUNTERS v2`, with
-48 fixed-count / variable-volume event counters. The counter names in
+44 fixed-count / variable-volume event counters. The counter names in
 `src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_names.c`
 (printed by the CLI's `src/c/cli/print_work.c`), and
 `src/python/skyscraper_tools/calibration/calibrate_work.py` must agree exactly; the interface's
@@ -12,7 +12,7 @@ variants do not count work. Only `work_timing_tunable` (the CLI's
 `WORK_MICRO_TIMING` build) has section timers.
 
 The sole supported compact model schema is `v1`, with format
-`skyscraper-work-model` version 1. A fully allocated 48-counter pooled model is committed at
+`skyscraper-work-model` version 1. A fully allocated 44-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
 A model with `averaged_calibration_seeds` is the mean of several seeds'
@@ -112,7 +112,7 @@ batches that several workers can share (see Workers).
 
 For each block and configuration, in this order:
 
-1. **Counters (b), one run.** The 48 work counters come from
+1. **Counters (b), one run.** The 44 work counters come from
    `work_tunable` with `work=True`, or, for the section-timed member of the
    pair, from `work_timing_tunable` with `work=True, micro=True`. Counters
    are deterministic and identical in both variants (checked by the
@@ -401,7 +401,7 @@ repository restructuring (see "Known limitations" in
 
 The `dp_*` and `propagate_dp_update` counters now measure the **exact line
 support** kernel that replaced the visibility DP (#85). The names are kept so
-the 48-counter schema and model file stay valid; the default model is
+the 44-counter schema and model file stay valid; the default model is
 calibrated for the kernel:
 `dp_init_call`/`dp_init_write` count one setup per line and its one
 position-set write per height (read straight from the node's line position
