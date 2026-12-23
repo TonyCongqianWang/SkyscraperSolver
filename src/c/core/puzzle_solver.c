@@ -20,8 +20,6 @@
 int	solve_puzzle(t_solver_state *puzzle, int max_depth)
 {
 	search_timeout_init(&puzzle->timeout, &puzzle->work, &puzzle->work_model);
-	if (search_timeout_failed(&puzzle->timeout))
-		return (0);
 	init_root_domain(puzzle);
 	if (puzzle->run.cur_node->domain.is_complete)
 		check_node_validity(puzzle);

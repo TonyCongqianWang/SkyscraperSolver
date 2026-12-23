@@ -707,10 +707,10 @@ def parse_args(argv=None):
                         help="Predicted-work budget per puzzle in seconds; a timeout is charged "
                              "budget x --timeout-penalty (default: per size group, see SPSA_WORKFLOW.md)")
     parser.add_argument("--work-watchdog", type=positive_float, default=DEFAULT_WORK_WATCHDOG,
-                        help="Thread-CPU watchdog per puzzle for the work objective; a trip "
+                        help="Wall-clock watchdog per puzzle for the work objective; a trip "
                              f"aborts tuning without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)")
-    parser.add_argument("--cpu-timeout", type=positive_float, default=None,
-                        help="Thread-CPU budget per puzzle for --nodes-time; a timeout is charged "
+    parser.add_argument("--row-timeout", type=positive_float, default=None,
+                        help="Wall-clock timeout per puzzle for --nodes-time; a timeout is charged "
                              "budget x --timeout-penalty (default: per size group)")
     parser.add_argument("--main-node-limit", type=int, default=None,
                         help="Optional main-node budget per puzzle; a trip is a timeout (default: off)")
@@ -752,7 +752,7 @@ def parse_args(argv=None):
                         help='Also compare on the first 10%% of the training panel (default: val only)')
     parser.add_argument('--comparison-repeats', type=int, default=2, help='Even number of AB/BA comparison rounds')
     parser.add_argument('--comparison-warmup', type=int, default=1, help='Unmeasured puzzles per comparison worker')
-    parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-puzzle thread-CPU limit in the comparison (default: 10)')
+    parser.add_argument('--comparison-timeout', type=float, default=10.0, help='Per-puzzle wall-clock limit in the comparison (default: 10)')
     parser.add_argument('--comparison-timeout-penalty', type=float, default=4.0, help='Comparison timeout runtime multiplier (default: 4)')
     parser.add_argument('--comparison-win-tolerance', type=float, default=0.10, help='Comparison timing tie/near-best tolerance (default: 0.10)')
     args = parser.parse_args(argv)
@@ -798,7 +798,7 @@ def open_evaluator(args, workers, library_dir=None, groups=None):
     return TuningEvaluator(
         args.objective, workers=workers, max_solutions=args.max_solutions,
         work_model=args.work_model, work_timeout=args.work_timeout,
-        work_watchdog=args.work_watchdog, cpu_timeout=args.cpu_timeout,
+        work_watchdog=args.work_watchdog, row_timeout=args.row_timeout,
         main_node_limit=args.main_node_limit, timeout_penalty=args.timeout_penalty,
         library_dir=library_dir, groups=groups or [args.size])
 

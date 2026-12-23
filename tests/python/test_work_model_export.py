@@ -128,11 +128,11 @@ class CompactExportTests(unittest.TestCase):
 
     def test_budgets_and_repeats_are_recorded_for_refresh_and_benchmark(self):
         report = sample_report()
-        self.assertNotIn("calibration_cpu_seconds_by_size", make_compact_model(report))
-        report["provenance"].update({"cpu_seconds_by_size": {"7": 0.5, "9": 2.0},
+        self.assertNotIn("calibration_row_timeouts_by_size", make_compact_model(report))
+        report["provenance"].update({"row_timeouts_by_size": {"7": 0.5, "9": 2.0},
                                      "native_repeats": 3})
         model = make_compact_model(report)
-        self.assertEqual(model["calibration_cpu_seconds_by_size"], {"7": 0.5, "9": 2.0})
+        self.assertEqual(model["calibration_row_timeouts_by_size"], {"7": 0.5, "9": 2.0})
         self.assertEqual(model["calibration_native_repeats"], 3)
 
     def test_unequal_puzzle_counts_are_recorded_per_size(self):

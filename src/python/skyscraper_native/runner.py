@@ -75,6 +75,9 @@ PIPELINE_DEPTH = 2
 STARTUP_TIMEOUT = 120.0
 SHUTDOWN_GRACE = 2.0
 POLL_SECONDS = 0.2
+# How often a worker's watcher looks at a batch with row timeouts: a tenth of
+# the shortest one, within these bounds (seconds).
+MIN_TICK, MAX_TICK = 0.001, 0.05
 
 
 class _Rejected(Exception):
@@ -150,7 +153,7 @@ class RunResult:
 
     @property
     def timed_out(self):
-        """Mask of rows stopped by a budget (Status.TIMEOUT)."""
+        """Mask of rows stopped by a budget or their timeout (Status.TIMEOUT)."""
         return self.status == Status.TIMEOUT
 
     @property
@@ -208,6 +211,42 @@ class _StopSignal:
         return self.generation.value in (run_id, STOP_ALL)
 
 
+class _Watched:
+    """A batch in progress, as the worker's watcher thread sees it.
+
+    The solver has no clock of its own. The watcher follows the number of
+    finished rows and stops the batch when its current row has run for
+    longer than that row's timeout; ``expired`` is then the row's index.
+    """
+
+    def __init__(self, run_id, timeouts=None):
+        self.run_id = run_id
+        self.token = Cancellation()
+        self.progress = ctypes.c_size_t(0)
+        self.timeouts = timeouts
+        self.expired = None
+        # The row seen last, and when it was first seen. A stop needs two
+        # looks at a row, so every batch gets ahead whatever the timeout.
+        self.row = self.since = None
+        # How often to look, None for only when a run is cancelled.
+        self.tick = None
+        if timeouts is not None and (timeouts > 0).any():
+            shortest = float(timeouts[timeouts > 0].min())
+            self.tick = min(MAX_TICK, max(MIN_TICK, shortest / 10))
+
+    def check(self, stop):
+        now = time.monotonic()
+        if stop.cancelled(self.run_id):
+            self.token.request_stop()
+        elif self.tick is not None and self.expired is None:
+            row = self.progress.value
+            if row != self.row:
+                self.row, self.since = row, now
+            elif row < len(self.timeouts) and 0 < self.timeouts[row] <= now - self.since:
+                self.expired = row
+                self.token.request_stop()
+
+
 class _WorkerState:
     """One solver and its workspace; shared by both backends."""
 
@@ -216,8 +255,7 @@ class _WorkerState:
         self.solver = Solver(variant, library_dir=library_dir)
         self.stop = stop
         self.lock = threading.Lock()
-        self.token = None
-        self.run_id = None
+        self.watched = None
         # Puzzle size whose depth-schedule tables the workspace holds, or None
         # after loading and after any parameter or work-model change. The
         # first solve of another size rebuilds them inside setup_ns.
@@ -230,13 +268,15 @@ class _WorkerState:
     def _watch(self):
         # A token bound after this check sees the request in run() instead.
         wakeup = self.stop.wakeups[self.index]
+        tick = None
         while True:
-            wakeup.acquire()
+            wakeup.acquire(timeout=tick)
             if self.closed:
                 return
             with self.lock:
-                if self.token is not None and self.stop.cancelled(self.run_id):
-                    self.token.request_stop()
+                if self.watched is not None:
+                    self.watched.check(self.stop)
+                tick = None if self.watched is None else self.watched.tick
 
     def ready(self):
         solver = self.solver
@@ -307,28 +347,69 @@ class _WorkerState:
         if fault == "hang":
             while True:
                 time.sleep(1)
-        token = Cancellation()
-        with self.lock:
-            self.token, self.run_id = token, run_id
         try:
-            if self.stop.cancelled(run_id):
-                token.request_stop()
-            elif (options["timing"] or options["micro"]) and len(clues) \
-                    and self.warm_size != options["size"]:
+            if (options["timing"] or options["micro"]) and len(clues) \
+                    and self.warm_size != options["size"] and not self.stop.cancelled(run_id):
                 self.warm_up(clues, givens, options)
-            result = self.solver.solve_batch(
-                clues, givens=givens, cancellation=token, **options, **budgets)
+            outputs = self.solve_rows(run_id, clues, givens, options, budgets)
         except (ValueError, TypeError, OverflowError, MemoryError) as error:
             # solve_batch validates everything before it solves, so the
             # solver is unchanged: reject the chunk and keep the worker.
             return ("rejected", chunk, error)
+        done = int(np.count_nonzero(outputs[0]["status"]))
+        if done:
+            self.warm_size = options["size"]
+        self.stats["chunks"] += 1
+        self.stats["rows"] += done
+        return ("done", chunk, *outputs)
+
+    def solve_rows(self, run_id, clues, givens, options, budgets):
+        """Solve every row: one batch, and another for the rows after each
+        row whose timeout stopped the batch."""
+        count = len(clues)
+        budgets = {name: np.broadcast_to(value, count) for name, value in budgets.items()}
+        timeouts = budgets.pop("row_timeout", None)
+        outputs, start = None, 0
+        while True:
+            watched = _Watched(run_id, None if timeouts is None else timeouts[start:])
+            values, done = self.solve_batch(
+                watched, clues[start:], None if givens is None else givens[start:],
+                options, {name: np.ascontiguousarray(value[start:])
+                          for name, value in budgets.items()})
+            if outputs is None:
+                outputs = values
+            else:
+                for output, value in zip(outputs, values):
+                    if output is not None:
+                        output[start:] = value
+            start += done
+            if start >= count or self.stop.cancelled(run_id):
+                return outputs
+
+    def solve_batch(self, watched, clues, givens, options, budgets):
+        """Run one batch under the watcher. Returns its output arrays and the
+        number of rows that are done."""
+        with self.lock:
+            self.watched = watched
+            if self.stop.cancelled(watched.run_id):
+                watched.token.request_stop()
+        if watched.tick is not None:
+            self.stop.wakeups[self.index].release()
+        try:
+            result = self.solver.solve_batch(
+                clues, givens=givens, cancellation=watched.token,
+                progress=watched.progress, **options, **budgets)
         finally:
             with self.lock:
-                self.token = self.run_id = None
-        if result.processed:
-            self.warm_size = options["size"]
-        count = len(clues)
+                self.watched = None
+        count, done = len(clues), result.processed
         rows = np.frombuffer(result.rows, dtype=ROW_DTYPE, count=count).copy()
+        if done and rows["status"][done - 1] == Status.CANCELLED \
+                and not self.stop.cancelled(watched.run_id):
+            if watched.expired == done - 1:
+                rows["status"][done - 1] = Status.TIMEOUT
+            else:  # the row had finished, and the stop met the next one
+                done -= 1
         work = micro = grids = None
         if result.work is not None:
             work = np.frombuffer(result.work, dtype=np.uint64).reshape(count, -1).copy()
@@ -337,9 +418,7 @@ class _WorkerState:
         if result.grids is not None:
             grids = np.frombuffer(result.grids, dtype=np.uint8).reshape(
                 count, result.grid_slots, result.size ** 2).copy()
-        self.stats["chunks"] += 1
-        self.stats["rows"] += result.processed
-        return ("done", chunk, rows, work, micro, grids)
+        return (rows, work, micro, grids), done
 
 
 def _max_solutions_limit(dll):
@@ -956,7 +1035,7 @@ class InterfaceRunner:
             return True
 
     def run(self, clues, *, givens=None, size=None, max_solutions=2, parameters=None,
-            main_node_limit=None, cpu_seconds=None, work_seconds=None,
+            main_node_limit=None, work_seconds=None, row_timeout=None,
             work=False, micro=False, timing=False, grids=False, chunk_size=None):
         """Solve rows of same-size puzzles and return a RunResult.
 
@@ -965,17 +1044,23 @@ class InterfaceRunner:
         size ** 2) uint8, or a sequence of per-row buffers or None.
         parameters: physical values applied on top of the library defaults
         (None = defaults); not allowed for native_fixed.
-        main_node_limit, cpu_seconds, work_seconds: a scalar for every row or
-        one value per row; zero or None disables, validated by the interface.
-        work_seconds needs ``set_work_model``. work, micro, timing and grids
+        main_node_limit, work_seconds: the solver's deterministic budgets, a
+        scalar for every row or one value per row; zero or None disables,
+        validated by the interface. work_seconds needs ``set_work_model``.
+        row_timeout: wall-clock seconds, given the same way. The solver does
+        not know it: the worker watches the batch and stops the solver
+        through its stop flag, so it works for every variant. A row ends
+        with Status.TIMEOUT, never early and about a tenth late
+        (a millisecond at least).
+        work, micro, timing and grids
         select outputs as in Solver.solve_batch. chunk_size defaults to
         ``default_chunk_size(count, workers)``.
         """
         self._check_open()
         start_time = time.perf_counter()
         options, inputs, budgets, count = self._prepare(
-            clues, givens, size, max_solutions, main_node_limit, cpu_seconds,
-            work_seconds, work, micro, timing, grids)
+            clues, givens, size, max_solutions, main_node_limit, work_seconds,
+            row_timeout, work, micro, timing, grids)
         if chunk_size is None:
             chunk_size = default_chunk_size(count, self.workers)
         chunk_size = index(chunk_size)
@@ -1011,7 +1096,7 @@ class InterfaceRunner:
         return result
 
     def _prepare(self, clues, givens, size, max_solutions, main_node_limit,
-                 cpu_seconds, work_seconds, work, micro, timing, grids):
+                 work_seconds, row_timeout, work, micro, timing, grids):
         info = self._build_info
         if size is None:
             shape = np.shape(clues) if isinstance(clues, np.ndarray) else ()
@@ -1048,8 +1133,8 @@ class InterfaceRunner:
                 raise ValueError("work_seconds needs a work model; call set_work_model first")
         budgets = {name: column for name, column in (
             ("main_node_limit", _budget_column(main_node_limit, count, "main_node_limit", True)),
-            ("cpu_seconds", _budget_column(cpu_seconds, count, "cpu_seconds", False)),
             ("work_seconds", _budget_column(work_seconds, count, "work_seconds", False)),
+            ("row_timeout", _budget_column(row_timeout, count, "row_timeout", False)),
         ) if column is not None}
         options = {"size": size, "max_solutions": max_solutions, "work": bool(work),
                    "micro": bool(micro), "timing": bool(timing), "grids": bool(grids)}

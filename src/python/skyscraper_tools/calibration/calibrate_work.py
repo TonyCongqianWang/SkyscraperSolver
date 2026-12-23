@@ -56,9 +56,11 @@ CALIBRATION_RADIUS = 4.0
 SIZE_GROUPS = {5: "le7", 6: "le7", 7: "le7", 8: "s8", 9: "s9"}
 DEFAULT_SIZES = (5, 6, 7, 8, 9)
 DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
-# Per-row thread-CPU budgets (seconds) of every solve; a row that runs out
+# Per-row wall-clock timeouts (seconds) of every solve; a row that runs out
 # reports TIMEOUT and its puzzle is excluded from the fit.
-DEFAULT_CPU_LIMITS = {5: 2.0, 6: 2.0, 7: 2.0, 8: 2.0, 9: 5.0}
+ROW_TIMEOUT_KEYS = ("calibration_row_timeouts_by_size",
+                    "calibration_cpu_seconds_by_size")  # as older models recorded them
+DEFAULT_ROW_TIMEOUTS = {5: 2.0, 6: 2.0, 7: 2.0, 8: 2.0, 9: 5.0}
 # Train-split puzzles sampled per size: 6000 of size 9, doubled for every
 # smaller size, which costs a fraction of a size-9 puzzle to measure and has
 # timings close to the per-solve overheads the extra rows pin down.
@@ -79,11 +81,11 @@ JOURNAL_VERSION = 3
 # Statuses of a finished search (skyscraper_native.Status names).
 FINISHED = ("COMPLETE", "LIMIT")
 RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: elapsed "
-                   "monotonic-clock nanoseconds (CLOCK_MONOTONIC, not CPU time) around "
+                   "monotonic-clock nanoseconds (CLOCK_MONOTONIC) around "
                    "native reset, initialization and search, without Python or "
                    "output-copy overhead")
 TIMEOUT_POLICY = (
-    "Every solve has a per-row thread-CPU budget (cpu_seconds). A puzzle with a "
+    "Every solve has a wall-clock row timeout (row_timeout). A puzzle with a "
     "TIMEOUT in any configuration or run is excluded from the fit for all of its "
     "configurations, since the fit needs complete searches, and is counted in "
     "sample_counts.excluded_timeouts. Native runs are skipped for puzzles whose "
@@ -378,7 +380,7 @@ def calibration_run_plan(args, sizes, timed_count):
         "section_timing": not args.no_section_timing,
         "section_timed_configurations": timed_count,
         "max_solutions": args.max_solutions,
-        "cpu_seconds_by_size": {str(size): args.cpu_limits[size] for size in sizes},
+        "row_timeouts_by_size": {str(size): args.row_timeouts[size] for size in sizes},
         "data_split": "train",
         "sampling": "PuzzleDatabase.sample per size, rng [seed, size, 72]",
     }
@@ -741,7 +743,7 @@ def _run_rows(runners, kind, block, positions, config, repeat, arrays, options, 
         runner = runners[kind]
         common = {"max_solutions": options["max_solutions"],
                   "parameters": config["parameters"] or None,
-                  "cpu_seconds": options["cpu_limits"][block["size"]]}
+                  "row_timeout": options["row_timeouts"][block["size"]]}
         if kind == "native":
             # Two discarded solves keep cold-start costs out of the timed
             # rows. 1. prime_native: applying this configuration's parameters
@@ -1311,10 +1313,10 @@ def build_parser():
                      help="Pin native timing worker i to the i-th available CPU")
     run.add_argument("--library-dir", type=Path, default=None,
                      help="Interface libraries (default: src/python/skyscraper_native/build)")
-    for size, limit in DEFAULT_CPU_LIMITS.items():
-        run.add_argument(f"--cpu-seconds-size{size}", f"--cpu-timeout-size{size}",
-                         dest=f"cpu_seconds_size{size}", type=float, default=None,
-                         help=f"Per-row thread-CPU budget of every size-{size} solve "
+    for size, limit in DEFAULT_ROW_TIMEOUTS.items():
+        run.add_argument(f"--row-timeout-size{size}",
+                         dest=f"row_timeout_size{size}", type=float, default=None,
+                         help=f"Wall-clock row timeout of every size-{size} solve "
                               f"(default {limit:g}s; with --micro-only, the model's "
                               "recorded budget); a TIMEOUT excludes the puzzle")
     run.add_argument("--no-section-timing", action="store_true",
@@ -1376,7 +1378,7 @@ def check_arguments(parser, args):
     if args.resume and args.seed is None:
         parser.error("--resume requires the original --seed")
     try:
-        args.cpu_limits = cpu_limits(args)
+        args.row_timeouts = row_timeouts(args)
     except ValueError as exc:
         parser.error(str(exc))
     if args.micro_puzzles_per_size < 1:
@@ -1431,19 +1433,19 @@ def puzzle_counts(args):
     return counts
 
 
-def cpu_limits(args, model=None):
-    """Per-size thread-CPU budgets: explicit --cpu-seconds-sizeN options, else
-    the model's recorded calibration_cpu_seconds_by_size, else
-    DEFAULT_CPU_LIMITS (models exported before the budgets were recorded)."""
-    recorded = (model or {}).get("calibration_cpu_seconds_by_size") or {}
+def row_timeouts(args, model=None):
+    """Per-size row timeouts: explicit --row-timeout-sizeN options, else
+    the model's recorded calibration_row_timeouts_by_size, else
+    DEFAULT_ROW_TIMEOUTS (models exported before the budgets were recorded)."""
+    recorded = next((model[key] for key in ROW_TIMEOUT_KEYS if (model or {}).get(key)), {})
     limits = {}
-    for size, default in DEFAULT_CPU_LIMITS.items():
-        value = getattr(args, f"cpu_seconds_size{size}", None)
+    for size, default in DEFAULT_ROW_TIMEOUTS.items():
+        value = getattr(args, f"row_timeout_size{size}", None)
         if value is None:
             value = recorded.get(str(size), default)
         value = float(value)
         if not math.isfinite(value) or value <= 0:
-            raise ValueError(f"The size-{size} CPU budget must be finite and positive")
+            raise ValueError(f"The size-{size} row timeout must be finite and positive")
         limits[size] = value
     return limits
 
@@ -1482,7 +1484,7 @@ def main(argv=None):
            + "\n".join(f"  {key}: {value}" for key, value in plan.items()))
     heldout_keys = holdout_squares(puzzles, args.validation_fraction, args.seed)
     run_plan = calibration_run_plan(args, sizes, len(timed))
-    _print(f"Per-row CPU budgets: { {s: args.cpu_limits[s] for s in sizes} }; "
+    _print(f"Row timeouts: { {s: args.row_timeouts[s] for s in sizes} }; "
            f"max_solutions={args.max_solutions}; workers={args.workers}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     raw_path = args.output.with_suffix(".raw.jsonl")
@@ -1493,7 +1495,7 @@ def main(argv=None):
             "overwrite it.")
     if args.resume and not raw_path.is_file():
         raise FileNotFoundError(f"No raw journal to resume: {raw_path}")
-    options = {"max_solutions": args.max_solutions, "cpu_limits": args.cpu_limits,
+    options = {"max_solutions": args.max_solutions, "row_timeouts": args.row_timeouts,
                "native_repeats": args.native_repeats}
     with CalibrationRunners(args.workers, pin_cpus=args.pin_cpus,
                             library_dir=args.library_dir, micro=bool(timed)) as runners:
@@ -1543,9 +1545,9 @@ def main(argv=None):
         "counter_source": ("work_tunable" if args.no_section_timing
                            else "paired_work_timing_tunable_and_work_tunable"),
         "section_timing": not args.no_section_timing,
-        "section_timer": "sampled process CPU ticks (work_timing_tunable micro=True)",
+        "section_timer": "sampled monotonic ticks (work_timing_tunable micro=True)",
         "micro_verification_enabled": not args.no_micro_verify,
-        "cpu_seconds_by_size": run_plan["cpu_seconds_by_size"],
+        "row_timeouts_by_size": run_plan["row_timeouts_by_size"],
         "timeout_policy": TIMEOUT_POLICY,
         "workers": args.workers,
         "pin_cpus": args.pin_cpus,
@@ -1744,7 +1746,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
                 model_path, collinearity_path, micro_path, data_dir=args.data_dir,
                 sizes=sizes, puzzles_per_size=args.micro_puzzles_per_size,
                 seed=args.seed + 1009, max_solutions=args.max_solutions,
-                cpu_limits=args.cpu_limits, workers=args.workers,
+                row_timeouts=args.row_timeouts, workers=args.workers,
                 library_dir=args.library_dir, cc=args.cc,
                 controlled_result=controlled, **verification_options)
             _print(f"Micro split assessment: {micro_report['split_verification']}")

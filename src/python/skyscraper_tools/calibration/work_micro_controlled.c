@@ -1,4 +1,4 @@
-/* Controlled CPU-time measurements of the C operations underlying work counters.
+/* Controlled wall-clock measurements of the C operations underlying work counters.
  * The same optimized solver sources are linked; timers surround many repeated
  * operations. This harness intentionally varies call counts and data lengths.
  */
@@ -23,7 +23,7 @@
 #include "fixed_cells.h"
 #include <limits.h>
 #include <stdio.h>
-#include "search_timeout.h"
+#include "monotonic_clock.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -66,13 +66,13 @@ static void check_work_units(const char *label, t_work_counter counter,
 
 static double clock_seconds(void)
 {
-    double seconds = search_timeout_cpu_seconds();
-    if (seconds < 0.0)
+    unsigned long long ns;
+    if (!monotonic_nanoseconds(&ns))
     {
-        fprintf(stderr, "Process CPU clock failed\n");
+        fprintf(stderr, "Monotonic clock failed\n");
         exit(3);
     }
-    return seconds;
+    return (double)ns / 1e9;
 }
 
 static void emit_individual(const char *name, int round, long long units,
@@ -82,7 +82,7 @@ static void emit_individual(const char *name, int round, long long units,
     if (duration <= 0.0)
         duration = 0.0;
     printf("WORK_BENCH v1 kind=individual counter=%s round=%d"
-           " units=%lld cpu_seconds=%.12f\n",
+           " units=%lld seconds=%.12f\n",
            name, round, units, duration);
 }
 
@@ -95,7 +95,7 @@ static void emit_affine(const char *name, int round, long long calls,
     if (duration <= 0.0)
         duration = 0.0;
     printf("WORK_BENCH v1 kind=affine section=%s round=%d calls=%lld"
-           " volume=%lld cpu_seconds=%.12f\n",
+           " volume=%lld seconds=%.12f\n",
            name, round, calls, volume, duration);
 }
 
@@ -374,8 +374,8 @@ static void bench_assignment(int repeats, int round)
                    : 0.5 * (assignment_diffs[batches / 2 - 1]
                             + assignment_diffs[batches / 2])) * repeats;
     printf("WORK_BENCH v1 kind=individual counter=assignment round=%d"
-           " units=%d cpu_seconds=%.12f gross_cpu_seconds=%.12f"
-           " nested_cpu_seconds=%.12f timing_scope=paired_residual"
+           " units=%d seconds=%.12f gross_seconds=%.12f"
+           " nested_seconds=%.12f timing_scope=paired_residual"
            " nested_invalidation_attempts_per_unit=0"
            " nested_domain_invalidations_per_unit=18"
            " nested_dirty_enqueues_per_unit=2\n",

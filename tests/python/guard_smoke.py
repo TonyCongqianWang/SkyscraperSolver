@@ -49,27 +49,16 @@ def main(directory):
         dll.guard_mode.restype = None
         dll.guard_at_stop.argtypes = []
         dll.guard_at_stop.restype = C.c_ulonglong
-        # The third wall clock read is after the first row's search and
-        # before the next row is started.
-        dll.guard_mode(3, storage.data)
-        two_rows = solver.solve_batch(bytes(16), size=2, timing=True, max_solutions=0,
-                                      workspace=workspace)
-        assert [row.status for row in two_rows.rows] == [Status.COMPLETE, Status.UNPROCESSED]
-        assert two_rows.processed == 1
-        dll.guard_mode(-3, storage.data)
-        assert solver.solve(bytes(8), timing=True).rows[0].status == Status.ERROR
-        # CPU budgets read the thread clock; a failure is an ERROR row.
-        dll.guard_mode(-4, storage.data)
-        failed = solver.solve_batch(bytes(72), size=9, max_solutions=0, cpu_seconds=[1.0, 0.0],
-                                    main_node_limit=[0, 2], workspace=workspace)
-        assert [row.status for row in failed.rows] == [Status.ERROR, Status.TIMEOUT]
-        # A stop that races a budget trip at the same checkpoint is CANCELLED,
-        # and the batch starts no further rows.
-        dll.guard_mode(-5, storage.data)
-        raced = solver.solve_batch(bytes(72), size=9, max_solutions=0, cpu_seconds=1.0,
-                                   workspace=workspace)
-        assert raced.processed == 1, raced.processed
-        assert [row.status for row in raced.rows] == [Status.CANCELLED, Status.UNPROCESSED]
+        if not solver._library.flags & 4:  # micro-timing reads the clock as well
+            # The third clock read is after the first row's search and before
+            # the next row is started.
+            dll.guard_mode(3, storage.data)
+            two_rows = solver.solve_batch(bytes(16), size=2, timing=True, max_solutions=0,
+                                          workspace=workspace)
+            assert [row.status for row in two_rows.rows] == [Status.COMPLETE, Status.UNPROCESSED]
+            assert two_rows.processed == 1
+        dll.guard_mode(-2, storage.data)
+        assert solver.solve(bytes(8), timing=True, workspace=workspace).rows[0].status == Status.ERROR
         dll.guard_mode(0, storage.data)
         timed = solver.solve(bytes(36), max_solutions=0, main_node_limit=2, workspace=workspace)
         assert timed.rows[0].status == Status.TIMEOUT
@@ -131,7 +120,10 @@ def check_late_stop(solver, workspace, dll, storage):
                   timing=True)
     kwargs["work_seconds"] = final_check_budget(solver, parts[0], kwargs)
     assert solver.solve(parts[0], **kwargs).rows[0].status == Status.TIMEOUT
-    # The third wall clock read follows the row's search.
+    if solver._library.flags & 4:  # micro-timing reads the clock during the search
+        solver.clear_work_model()
+        return
+    # The third clock read follows the row's search.
     dll.guard_mode(3, storage.data)
     late = solver.solve(parts[0], **kwargs)
     assert late.rows[0].status == Status.TIMEOUT, Status(late.rows[0].status).name

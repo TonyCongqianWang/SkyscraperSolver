@@ -15,6 +15,8 @@ from unittest.mock import patch
 
 import numpy as np
 
+from skyscraper_native.runner import InterfaceRunner
+
 from calibration_fixtures import make_tiny_databases, missing_libraries
 
 import skyscraper_tools.calibration.calibrate_work as cal
@@ -40,7 +42,7 @@ def tearDownModule():
 def calibrate(output, *extra):
     argv = ["--data-dir", str(DATA), "--sizes", "7", "8", "--puzzles-per-size", "10",
             "--seed", "5", "--workers", "0", "--output", str(output),
-            "--cpu-seconds-size7", "1", "--cpu-seconds-size8", "1",
+            "--row-timeout-size7", "1", "--row-timeout-size8", "1",
             "--micro-repeats", "1000", "--micro-max-repeats", "1000", "--micro-rounds", "3",
             *extra]
     with patch("skyscraper_tools.calibration.work_micro_probe.controlled_microbench", return_value=EMPTY_CONTROLLED), \
@@ -100,7 +102,7 @@ class EndToEndTests(unittest.TestCase):
                          {"native_tunable", "work_tunable", "work_timing_tunable"})
         self.assertEqual(model["calibration_sizes"], [7, 8])
         # The budgets of the run, so that refresh and benchmark reuse them.
-        self.assertEqual(model["calibration_cpu_seconds_by_size"], {"7": 1.0, "8": 1.0})
+        self.assertEqual(model["calibration_row_timeouts_by_size"], {"7": 1.0, "8": 1.0})
         self.assertEqual(model["calibration_native_repeats"], 2)
         self.assertEqual(model["excluded_timeouts"]["total_puzzles"],
                          self.payload["sample_counts"]["excluded_timeouts"]["total_puzzles"])
@@ -171,8 +173,8 @@ class EndToEndTests(unittest.TestCase):
                    return_value=EMPTY_CONTROLLED), redirect_stdout(io.StringIO()) as out:
             cal.main(argv)
         self.assertIn("Regenerated", out.getvalue())
-        # The model's recorded budgets (1 s here), not DEFAULT_CPU_LIMITS.
-        self.assertIn("Per-row CPU budgets: {5: 2.0, 6: 2.0, 7: 1.0, 8: 1.0, 9: 5.0}", out.getvalue())
+        # The model's recorded budgets (1 s here), not DEFAULT_ROW_TIMEOUTS.
+        self.assertIn("Row timeouts: {5: 2.0, 6: 2.0, 7: 1.0, 8: 1.0, 9: 5.0}", out.getvalue())
         refreshed = json.loads(target.read_text())
         self.assertEqual(refreshed["allocation_training_basis"],
                          "regenerated_counter_observations")
@@ -258,7 +260,7 @@ class SplitTests(unittest.TestCase):
 
 
 class TimeoutTests(unittest.TestCase):
-    def measure(self, cpu_seconds, size=8, count=24, workers=0):
+    def measure(self, row_timeout, size=8, count=24, workers=0):
         databases = cal.open_databases(DATA, (size,))
         try:
             puzzles, arrays = cal.sample_puzzles(databases, (size,), count, seed=4)
@@ -268,7 +270,7 @@ class TimeoutTests(unittest.TestCase):
         configs = cal.variants(blocks, True, 4)
         timed = cal.section_timing_schedule(blocks, configs, True, 4)
         options = {"max_solutions": 2, "native_repeats": 2,
-                   "cpu_limits": {**cal.DEFAULT_CPU_LIMITS, size: cpu_seconds}}
+                   "row_timeouts": {**cal.DEFAULT_ROW_TIMEOUTS, size: row_timeout}}
         journal = cal.Journal()
         events = []
         journal.record = events.extend
@@ -278,8 +280,14 @@ class TimeoutTests(unittest.TestCase):
         return puzzles, rows, exclusions, events
 
     def test_timeouts_exclude_every_configuration_and_are_counted(self):
-        puzzles, rows, exclusions, events = self.measure(1e-9)
-        self.assertTrue(exclusions, "a 1 ns budget should stop some searches")
+        run = InterfaceRunner.run  # a node limit stands in for the timeout
+
+        def limited(runner, *args, **options):
+            return run(runner, *args, **{**options, "main_node_limit": 2})
+
+        with patch.object(InterfaceRunner, "run", limited):
+            puzzles, rows, exclusions, events = self.measure(1.0)
+        self.assertTrue(exclusions)
         excluded = {e["identity"] for e in exclusions}
         timed_out = {e["identity"] for e in events if e["status"] == "TIMEOUT"}
         self.assertEqual(excluded, timed_out)
@@ -352,7 +360,7 @@ class NativeTimeoutTests(unittest.TestCase):
         minus = configs[1]["parameters"]
         runners = {"work": FakeRunner("work", None, None, None),
                    "native": FakeRunner("native", bytes(clues[1]), minus, 1)}
-        options = {"max_solutions": 2, "native_repeats": 2, "cpu_limits": cal.DEFAULT_CPU_LIMITS}
+        options = {"max_solutions": 2, "native_repeats": 2, "row_timeouts": cal.DEFAULT_ROW_TIMEOUTS}
         rows, exclusions = cal.measure_block(block, configs, {7: (clues, givens)},
                                              runners, options, cal.Journal())
         self.assertEqual([e["identity"] for e in exclusions], ["le7:1:0"])
@@ -384,7 +392,7 @@ class NativePrimerTests(unittest.TestCase):
         blocks = cal.make_blocks(puzzles, 4)
         configs = cal.variants(blocks, True, 6)
         options = {"max_solutions": 2, "native_repeats": 2,
-                   "cpu_limits": dict(cal.DEFAULT_CPU_LIMITS)}
+                   "row_timeouts": dict(cal.DEFAULT_ROW_TIMEOUTS)}
         calls = []
         journal = cal.Journal()
         journal.record = calls.append
@@ -407,7 +415,7 @@ class NativePrimerTests(unittest.TestCase):
     def test_primer_reaches_every_worker_with_the_call_parameters(self):
         configs = cal.variants(cal.make_blocks(self.sample(7, 1)[0], 1), True, 2)
         common = {"max_solutions": 2, "parameters": configs[0]["parameters"],
-                  "cpu_seconds": 1.0}
+                  "row_timeout": 1.0}
         from skyscraper_native.runner import InterfaceRunner
         with InterfaceRunner("native_tunable", workers=2) as runner:
             result = cal.prime_native(runner, 7, common)

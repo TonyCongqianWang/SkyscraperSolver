@@ -1,7 +1,6 @@
 """Low-level consumers must not need NumPy.
 
-The C build (`make INSTRUMENT=1 WORK_TIMEOUT=1` runs
-generate_work_calibration_header.py), the python-interface CI job and the
+The python-interface CI job and the
 native pytest group run without NumPy, so the modules they import must stay
 standard-library only.
 """
@@ -40,7 +39,6 @@ class NumpyFreeModuleTests(unittest.TestCase):
     def test_low_level_modules_import_without_numpy(self):
         result = run_without_numpy("""
             from skyscraper_tools.calibration import work_counters, work_model
-            from skyscraper_tools.calibration import generate_work_calibration_header
             from skyscraper_tools.benchmarking import cli_overrides
             from skyscraper_native import param_metadata
             # The low-level native binding and its build need no NumPy.

@@ -13,10 +13,7 @@
 #include "print_io.h"
 #include "print_grid.h"
 #include "print_work.h"
-#include "search_timeout.h"
-#include "search_timeout_cli.h"
 #include <stdio.h>
-#include <stdlib.h>
 
 /*
 ** Shared summary contract for standalone and --stdin execution modes.
@@ -32,7 +29,6 @@ static void	print_solver_summary(t_solver_state *puzzle)
 	print_value("Probe runs", puzzle->run.probe_runs_count);
 	print_value("Value probes", puzzle->run.probe_count);
 	print_value("Failed value probes", puzzle->run.failed_probe_count);
-	search_timeout_report(&puzzle->timeout);
 	print_work_counters(&puzzle->work, puzzle->run.solutions_found,
 		puzzle->run.nodes_visited);
 	fflush(stdout);
@@ -46,8 +42,6 @@ void	print_solver_result(t_solver_state *puzzle)
 	t_sol_count	solution_idx;
 	int			append_nl;
 
-	if (search_timeout_failed(&puzzle->timeout))
-		search_timeout_report(&puzzle->timeout);
 	print_solver_summary(puzzle);
 	if (!puzzle->run.solutions)
 		return ;

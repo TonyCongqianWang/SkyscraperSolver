@@ -168,7 +168,7 @@ def make_compact_model(report, source_file=None, created_at=None):
             ("perturbation_c", "calibration_perturbation_c"),
             ("perturbation_radius_multiplier", "calibration_perturbation_radius"),
             ("max_solutions", "max_solutions"),
-            ("cpu_seconds_by_size", "calibration_cpu_seconds_by_size"),
+            ("row_timeouts_by_size", "calibration_row_timeouts_by_size"),
             ("native_repeats", "calibration_native_repeats"),
             ("build_info", "build_info"),
             ("runtime_measure", "runtime_measure"),

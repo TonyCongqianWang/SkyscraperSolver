@@ -1,7 +1,7 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   search_timeout_clock.c                             :+:      :+:    :+:   */
+/*   monotonic_clock.c                                  :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
@@ -11,7 +11,7 @@
 /* ************************************************************************** */
 
 #define _POSIX_C_SOURCE 200809L
-#include "search_timeout.h"
+#include "monotonic_clock.h"
 #ifdef _WIN32
 # include <windows.h>
 #else
@@ -20,36 +20,28 @@
 
 #ifdef _WIN32
 
-static unsigned long long	filetime_ticks(FILETIME time)
+int	monotonic_nanoseconds(unsigned long long *ns)
 {
-	ULARGE_INTEGER	value;
+	LARGE_INTEGER		tick;
+	LARGE_INTEGER		freq;
+	unsigned long long	rest;
 
-	value.LowPart = time.dwLowDateTime;
-	value.HighPart = time.dwHighDateTime;
-	return (value.QuadPart);
-}
-
-int	search_timeout_cpu_nanoseconds(unsigned long long *ns)
-{
-	FILETIME	creation;
-	FILETIME	exit_time;
-	FILETIME	kernel;
-	FILETIME	user;
-
-	if (!GetProcessTimes(GetCurrentProcess(), &creation, &exit_time,
-			&kernel, &user))
+	if (!QueryPerformanceCounter(&tick) || !QueryPerformanceFrequency(&freq)
+		|| freq.QuadPart <= 0)
 		return (0);
-	*ns = (filetime_ticks(kernel) + filetime_ticks(user)) * 100ULL;
+	rest = (unsigned long long)(tick.QuadPart % freq.QuadPart);
+	*ns = (unsigned long long)(tick.QuadPart / freq.QuadPart) * 1000000000ULL
+		+ rest * 1000000000ULL / (unsigned long long)freq.QuadPart;
 	return (1);
 }
 
 #else
 
-int	search_timeout_cpu_nanoseconds(unsigned long long *ns)
+int	monotonic_nanoseconds(unsigned long long *ns)
 {
 	struct timespec	now;
 
-	if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now))
+	if (clock_gettime(CLOCK_MONOTONIC, &now))
 		return (0);
 	*ns = (unsigned long long)now.tv_sec * 1000000000ULL
 		+ (unsigned long long)now.tv_nsec;
@@ -57,12 +49,3 @@ int	search_timeout_cpu_nanoseconds(unsigned long long *ns)
 }
 
 #endif
-
-double	search_timeout_cpu_seconds(void)
-{
-	unsigned long long	ns;
-
-	if (!search_timeout_cpu_nanoseconds(&ns))
-		return (-1.0);
-	return ((double)ns / 1e9);
-}

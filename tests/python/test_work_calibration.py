@@ -484,30 +484,30 @@ def loadable_model(**extra):
 class BudgetDefaultTests(unittest.TestCase):
     def namespace(self, values=None):
         values = values or {}
-        return SimpleNamespace(**{f"cpu_seconds_size{size}": values.get(size)
-                                  for size in calibration.DEFAULT_CPU_LIMITS})
+        return SimpleNamespace(**{f"row_timeout_size{size}": values.get(size)
+                                  for size in calibration.DEFAULT_ROW_TIMEOUTS})
 
     def test_model_budgets_are_the_default_and_options_override_them(self):
-        model = {"calibration_cpu_seconds_by_size": {"7": 0.5, "9": 3.0}}
-        self.assertEqual(calibration.cpu_limits(self.namespace(), model),
-                         {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
-        self.assertEqual(calibration.cpu_limits(self.namespace({9: 1.25}), model)[9], 1.25)
+        model = {"calibration_row_timeouts_by_size": {"7": 0.5, "9": 3.0}}
+        self.assertEqual(calibration.row_timeouts(self.namespace(), model),
+                         {**{5: calibration.DEFAULT_ROW_TIMEOUTS[5], 6: calibration.DEFAULT_ROW_TIMEOUTS[6]}, 7: 0.5, 8: calibration.DEFAULT_ROW_TIMEOUTS[8], 9: 3.0})
+        self.assertEqual(calibration.row_timeouts(self.namespace({9: 1.25}), model)[9], 1.25)
         # Models exported before the budgets were recorded.
-        self.assertEqual(calibration.cpu_limits(self.namespace(), {}),
-                         calibration.DEFAULT_CPU_LIMITS)
-        self.assertEqual(calibration.cpu_limits(self.namespace()),
-                         calibration.DEFAULT_CPU_LIMITS)
-        with self.assertRaisesRegex(ValueError, "size-8 CPU budget"):
-            calibration.cpu_limits(self.namespace({8: 0.0}))
+        self.assertEqual(calibration.row_timeouts(self.namespace(), {}),
+                         calibration.DEFAULT_ROW_TIMEOUTS)
+        self.assertEqual(calibration.row_timeouts(self.namespace()),
+                         calibration.DEFAULT_ROW_TIMEOUTS)
+        with self.assertRaisesRegex(ValueError, "size-8 row timeout"):
+            calibration.row_timeouts(self.namespace({8: 0.0}))
 
     def test_calibration_parser_keeps_the_documented_defaults(self):
         parser = calibration.build_parser()
         args = parser.parse_args([])
         calibration.check_arguments(parser, args)
-        self.assertEqual(args.cpu_limits, calibration.DEFAULT_CPU_LIMITS)
-        args = parser.parse_args(["--cpu-timeout-size8", "0.75"])
+        self.assertEqual(args.row_timeouts, calibration.DEFAULT_ROW_TIMEOUTS)
+        args = parser.parse_args(["--row-timeout-size8", "0.75"])
         calibration.check_arguments(parser, args)
-        self.assertEqual(args.cpu_limits[8], 0.75)
+        self.assertEqual(args.row_timeouts[8], 0.75)
 
     def test_puzzle_counts_default_per_size_and_options_override_them(self):
         parser = calibration.build_parser()
@@ -527,19 +527,19 @@ class BudgetDefaultTests(unittest.TestCase):
             pass
 
         def collect(blocks, configurations, arrays, runners, options):
-            raise Captured(options["cpu_limits"])
+            raise Captured(options["row_timeouts"])
 
         with tempfile.TemporaryDirectory() as folder:
             recorded = Path(folder) / "recorded.model.json"
             recorded.write_text(json.dumps(loadable_model(
                 calibration_sizes=[7],
-                calibration_cpu_seconds_by_size={"7": 0.25, "8": 0.5, "9": 0.75})))
+                calibration_row_timeouts_by_size={"7": 0.25, "8": 0.5, "9": 0.75})))
             old = Path(folder) / "old.model.json"
             old.write_text(json.dumps(loadable_model(calibration_sizes=[7])))
             puzzles = [{"size": 7, "database": "le7", "square": 0, "mask": 0}]
             limits = {}
             for name, model, extra in (("recorded", recorded, []), ("old", old, []),
-                                       ("override", recorded, ["--cpu-seconds-size7", "2.5"])):
+                                       ("override", recorded, ["--row-timeout-size7", "2.5"])):
                 argv = ["--model", str(model), "--seed", "1", "--source", "val",
                         "--data-dir", folder, *extra]
                 with patch.object(bench.cal, "open_databases", return_value={}), \
@@ -553,9 +553,9 @@ class BudgetDefaultTests(unittest.TestCase):
                     with self.assertRaises(Captured) as caught:
                         bench.main(argv)
                 limits[name] = caught.exception.args[0]
-        self.assertEqual(limits["recorded"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.25, 8: 0.5, 9: 0.75})
-        self.assertEqual(limits["old"], calibration.DEFAULT_CPU_LIMITS)
-        self.assertEqual(limits["override"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 2.5, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["recorded"], {**{5: calibration.DEFAULT_ROW_TIMEOUTS[5], 6: calibration.DEFAULT_ROW_TIMEOUTS[6]}, 7: 0.25, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["old"], calibration.DEFAULT_ROW_TIMEOUTS)
+        self.assertEqual(limits["override"], {**{5: calibration.DEFAULT_ROW_TIMEOUTS[5], 6: calibration.DEFAULT_ROW_TIMEOUTS[6]}, 7: 2.5, 8: 0.5, 9: 0.75})
 
 
 class CounterRefreshExclusionTests(unittest.TestCase):
@@ -587,7 +587,7 @@ class CounterRefreshExclusionTests(unittest.TestCase):
                     int(Status.TIMEOUT if parameters == plus and bytes(row) == victim
                         else Status.COMPLETE) for row in clues])
 
-        options = {"max_solutions": 2, "cpu_limits": calibration.DEFAULT_CPU_LIMITS}
+        options = {"max_solutions": 2, "row_timeouts": calibration.DEFAULT_ROW_TIMEOUTS}
         rows, exclusions = calibration.measure_counters(
             blocks, configs, arrays, {"work": Runner()}, options)
         self.assertEqual([e["identity"] for e in exclusions], [puzzles[1]["identity"]])

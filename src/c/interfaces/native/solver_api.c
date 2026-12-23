@@ -1,4 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
 #include "skyscraper/solver_api.h"
 #include "puzzle_init.h"
 #include "puzzle_solver.h"
@@ -7,16 +6,12 @@
 #include "fixed_cells.h"
 #include "search_timeout.h"
 #include "params_config.h"
-#include "search_timeout_work.h"
+#include "monotonic_clock.h"
 #include "work_instrumentation.h"
 #include <math.h>
 #include <string.h>
-#include <time.h>
-#ifdef _WIN32
-# include <windows.h>
-#endif
 
-#define SKY_ABI_VERSION 4
+#define SKY_ABI_VERSION 5
 #define SKY_STRING(x) #x
 #define SKY_XSTRING(x) SKY_STRING(x)
 #ifndef SKY_VARIANT
@@ -84,56 +79,37 @@ static int nonnegative(double value)
     return isfinite(value) && value >= 0;
 }
 
-static int work_model_set(const t_solver_state *puzzle)
-{
-#ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
-    return search_timeout_has_work_model(&puzzle->work_model);
-#else
-    (void)puzzle;
-    return 0;
-#endif
-}
-
 int sky_set_work_model(void *workspace, const double *coefficients, size_t count,
     double intercept)
 {
-#ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
     t_solver_state *puzzle = workspace;
     size_t i;
-    if (!puzzle || !coefficients || count != WORK_COUNT || !nonnegative(intercept))
+    if (!(sky_capabilities() & SKY_WORK) || !puzzle || !coefficients
+        || count != WORK_COUNT || !nonnegative(intercept))
         return -1;
     for (i = 0; i < count; ++i)
         if (!nonnegative(coefficients[i]))
             return -1;
-    search_timeout_set_work_model(&puzzle->work_model, coefficients, intercept);
+    memcpy(puzzle->work_model.coefficients, coefficients,
+        sizeof(puzzle->work_model.coefficients));
+    puzzle->work_model.intercept = intercept;
+    puzzle->work_model.set = 1;
     return 0;
-#else
-    (void)workspace;
-    (void)coefficients;
-    (void)count;
-    (void)intercept;
-    return -1;
-#endif
 }
 
 int sky_clear_work_model(void *workspace)
 {
-#ifdef SEARCH_TIMEOUT_RUNTIME_MODEL
     t_solver_state *puzzle = workspace;
-    if (!puzzle)
+    if (!(sky_capabilities() & SKY_WORK) || !puzzle)
         return -1;
-    search_timeout_clear_work_model(&puzzle->work_model);
+    puzzle->work_model.set = 0;
     return 0;
-#else
-    (void)workspace;
-    return -1;
-#endif
 }
 
 static int budget_ok(const t_solver_state *puzzle, sky_budget budget)
 {
-    return nonnegative(budget.cpu_seconds) && nonnegative(budget.work_seconds)
-        && (budget.work_seconds == 0 || work_model_set(puzzle));
+    return nonnegative(budget.work_seconds)
+        && (budget.work_seconds == 0 || puzzle->work_model.set);
 }
 
 void sky_request_stop(void *workspace)
@@ -150,20 +126,8 @@ void sky_clear_stop(void *workspace)
 
 static uint64_t now_ns(void)
 {
-#ifdef _WIN32
-    LARGE_INTEGER tick, freq;
-    if (!QueryPerformanceCounter(&tick) || !QueryPerformanceFrequency(&freq)
-        || freq.QuadPart <= 0)
-        return UINT64_MAX;
-    return (uint64_t)(tick.QuadPart / freq.QuadPart) * UINT64_C(1000000000)
-        + (uint64_t)((long double)(tick.QuadPart % freq.QuadPart)
-            * 1000000000.0L / freq.QuadPart);
-#else
-    struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts))
-        return UINT64_MAX;
-    return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
-#endif
+    unsigned long long ns;
+    return monotonic_nanoseconds(&ns) ? ns : UINT64_MAX;
 }
 
 static int product(size_t a, size_t b, size_t *out)
@@ -319,30 +283,24 @@ static void snapshot(const t_solver_state *p, const sky_batch *b, size_t row)
  * validation; a budget that fails the recheck marks the row INVALID. */
 static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
 {
-    sky_budget copy = {0, 0, 0};
+    sky_budget copy = {0, 0};
     if (b->budgets.data)
         memcpy(&copy, (const sky_budget *)b->budgets.data + row, sizeof(copy));
     budget->main_nodes = copy.main_node_limit;
-    budget->cpu_seconds = copy.cpu_seconds;
     budget->work_seconds = copy.work_seconds;
     return budget_ok(b->workspace.data, copy);
 }
 
-/* Matches the CLI under its node, CPU and work budgets: a budget trip keeps
- * the stored solutions. The checkpoint is skipped once the solution limit
- * is reached. A work budget used up after the last checkpoint also reports TIMEOUT, like the
- * CLI's final work-model check. A stop that races a checkpoint trip wins;
+/* A budget trip keeps the stored solutions. The checkpoint is skipped once
+ * the solution limit is reached. A work budget used up after the last
+ * checkpoint also reports TIMEOUT. A stop that races a checkpoint trip wins;
  * a stop arriving after the search finished leaves the status alone. */
 static uint32_t row_status(const t_solver_state *p)
 {
-    int expired = search_timeout_expired(&p->timeout);
-    if (search_timeout_failed(&p->timeout))
-        return SKY_ERROR;
-    if (search_timeout_cancelled(&p->timeout)
-        || (search_timeout_tripped(&p->timeout)
-            && search_stop_requested(&p->stop)))
+    if (p->timeout.cancelled
+        || (p->timeout.tripped && search_stop_requested(&p->stop)))
         return SKY_CANCELLED;
-    if (expired)
+    if (search_timeout_expired(&p->timeout))
         return SKY_TIMEOUT;
     if (solution_limit_reached(p))
         return SKY_LIMIT;
@@ -405,11 +363,11 @@ int sky_solve_batch(const sky_batch *b, size_t *processed)
         return 0;
     memset(b->results.data, 0, b->count * sizeof(sky_result));
     puzzle = b->workspace.data;
-    puzzle->timeout.anchor.set = 0;
     for (row = 0; row < b->count && !search_stop_requested(&puzzle->stop); ++row)
     {
         solve_row(b, row, grid_stride);
-        *processed = row + 1;
+        /* Volatile: a watcher in another thread follows the progress. */
+        *(volatile size_t *)processed = row + 1;
     }
     return 0;
 }

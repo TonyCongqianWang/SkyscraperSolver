@@ -112,7 +112,7 @@ class TuningInterfaceTests(unittest.TestCase):
         result, metadata = self.run_spsa(self.evaluator(TIME_NODES, workers=1), args)
         self.assertEqual(metadata['evaluation']['variant'], 'native_tunable')
         self.assertEqual(metadata['evaluation']['time_measure'], 'elapsed_seconds_setup_plus_solve')
-        self.assertEqual(metadata['evaluation']['time_budget_clock'], 'thread CPU (cpu_seconds)')
+        self.assertEqual(metadata['evaluation']['time_budget_clock'], 'wall clock (row_timeout)')
         self.assertIsNone(metadata['evaluation']['work_model_sha256'])
         self.assertEqual(metadata['objective_mode'], TIME_NODES)
         self.assertEqual(len(result.theta), len(tuning.PARAM_METADATA))
@@ -180,7 +180,7 @@ class TuningInterfaceTests(unittest.TestCase):
         db = self.database('s9')
         batch = db.materialize(db.refs('train', 9))
         free = self.evaluator(TIME_NODES).evaluate(batch)
-        limited_evaluator = self.evaluator(TIME_NODES, main_node_limit=1, cpu_timeout=0.5)
+        limited_evaluator = self.evaluator(TIME_NODES, main_node_limit=1, row_timeout=0.5)
         with InterfaceRunner('native_tunable', workers=0) as runner:
             raw = runner.run(batch.clues, givens=batch.givens, max_solutions=2,
                              main_node_limit=1)
@@ -194,11 +194,14 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(limited.limits + limited.timeouts
                          + int((raw.status == Status.COMPLETE).sum()), len(batch))
 
-    def test_cpu_watchdog_aborts_the_work_objective(self):
+    def test_watchdog_aborts_the_work_objective(self):
         db = self.database('s9')
         batch = db.materialize(db.refs('train', 9))
         evaluator = self.evaluator(WORK)
-        evaluator.watchdog = 1e-9  # trips at the first checkpoint, before the work budget
+        # Rows stopped far below the work budget, as by the wall-clock watchdog.
+        run = evaluator.runner.run
+        evaluator.runner.run = lambda *args, **options: run(
+            *args, **{**options, 'main_node_limit': 1})
         with self.assertRaisesRegex(WatchdogError, 'watchdog'):
             evaluator.evaluate(batch)
 
@@ -220,6 +223,8 @@ class TuningInterfaceTests(unittest.TestCase):
         tasks = comparison.database_tasks(db, 'val', 10, 0)
         records = self.folder / 'records.jsonl'
         with InterfaceRunner('native_tunable', workers=0) as runner, redirect_stdout(io.StringIO()):
+            run = runner.run  # a node limit stands in for the timeout
+            runner.run = lambda *args, **options: run(*args, **{**options, 'main_node_limit': 2})
             reports = comparison.run_comparison(
                 runner, tasks, {'WEIGHT_TOTAL_SCALE_S9': 3000.0}, repeats=2, warmup=1,
                 timeout=1e-9, timeout_penalty=4.0, records_path=str(records))

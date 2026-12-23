@@ -262,10 +262,10 @@ def parse_args(argv=None):
     parser.add_argument('--work-timeout', type=spsa.positive_float, default=None,
                         help='Predicted-work budget per puzzle in seconds (default: per size group)')
     parser.add_argument('--work-watchdog', type=spsa.positive_float, default=DEFAULT_WORK_WATCHDOG,
-                        help='Thread-CPU watchdog per puzzle for the work objective; a trip '
+                        help='Wall-clock watchdog per puzzle for the work objective; a trip '
                              f'aborts the sweep without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)')
-    parser.add_argument('--cpu-timeout', type=spsa.positive_float, default=None,
-                        help='Thread-CPU budget per puzzle for --nodes-time (default: per size group)')
+    parser.add_argument('--row-timeout', type=spsa.positive_float, default=None,
+                        help='Wall-clock timeout per puzzle for --nodes-time (default: per size group)')
     parser.add_argument('--main-node-limit', type=int, default=None,
                         help='Optional main-node budget per puzzle (default: off)')
     parser.add_argument('--timeout-penalty', type=float, default=DEFAULT_TIMEOUT_PENALTY,

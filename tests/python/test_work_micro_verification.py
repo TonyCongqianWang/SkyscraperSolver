@@ -14,10 +14,10 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         from skyscraper_tools.calibration.work_micro_constraints import controlled_member_costs
         bench = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": "unstable", "round": i,
-             "units": 1000, "cpu_seconds": v}
+             "units": 1000, "seconds": v}
             for i, v in enumerate((.001, .001, .01))
         ] + [{"kind": "individual", "counter": "insufficient",
-               "round": 0, "units": 1000, "cpu_seconds": .001}]}
+               "round": 0, "units": 1000, "seconds": .001}]}
         costs, details = controlled_member_costs(
             bench, expected_names=("missing", "unstable", "insufficient"))
         self.assertFalse(costs)
@@ -36,7 +36,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         rows = [{"counters": {name: 8 for name in group.split("+")}}]
         benchmark = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": name, "round": rd,
-             "units": 1000, "cpu_seconds": cost}
+             "units": 1000, "seconds": cost}
             for rd in range(3)
             for name, cost in (("index_copy_call", .002),
                                ("index_copy_pair", .001),
@@ -107,7 +107,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         rows = [{"counters": {"a": 2 * i, "b": i}} for i in range(1, 8)]
         benchmark = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": name, "round": rnd,
-             "units": 10000, "cpu_seconds": 10000 * cost}
+             "units": 10000, "seconds": 10000 * cost}
             for rnd in range(3)
             for name, cost in (("a", 1e-6), ("b", 3e-6))]}
         result = allocate_merged_coefficients(
@@ -128,7 +128,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         rows = [{"counters": {"index_copy_call": 10, "index_copy_pair": 80}}]
         benchmark = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": name, "round": rnd,
-             "units": 10000, "cpu_seconds": cost}
+             "units": 10000, "seconds": cost}
             for rnd in range(3) for name, cost in (
                 ("index_copy_call", 0.01), ("index_copy_pair", 0.03))]}
         section = {"sections": {"index_copy_call": {
@@ -165,7 +165,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             return {"rounds": 3, "repeats_per_point": repeats,
                     "raw_measurements": [
                         {"kind": "individual", "counter": name, "round": i,
-                         "units": repeats, "cpu_seconds": repeats * value}
+                         "units": repeats, "seconds": repeats * value}
                         for name, values in (("a", a), ("b", b))
                         for i, value in enumerate(values)]}
         costs, diagnostics = controlled_member_costs({"attempts": [
@@ -184,7 +184,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         rows = [{"counters": {"a": 1, "b": 1}}]
         bench = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": "a", "round": i,
-             "units": 1000, "cpu_seconds": 0.002} for i in range(3)]}
+             "units": 1000, "seconds": 0.002} for i in range(3)]}
         result = allocate_merged_coefficients(
             model, rows, bench, {"sections": {}})
         self.assertFalse(result["all_merged_groups_resolved"])
@@ -204,7 +204,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         rows = [{"counters": {"a": 4, "b": 4, "c": 2, "d": 2}}]
         bench = {"rounds": 3, "raw_measurements": [
             {"kind": "individual", "counter": name, "round": i,
-             "units": 1000, "cpu_seconds": cost}
+             "units": 1000, "seconds": cost}
             for i in range(3) for name, cost in
             (("a", .001), ("c", .001), ("d", .002))]}
         result = allocate_merged_coefficients(
@@ -325,12 +325,12 @@ class IndependentMicroVerificationTests(unittest.TestCase):
                       if r.get("counter") == "assignment"]
         self.assertEqual(len(assignment), 1)
         self.assertEqual(assignment[0]["timing_scope"], "paired_residual")
-        self.assertGreater(assignment[0]["gross_cpu_seconds"], 0)
-        self.assertGreater(assignment[0]["nested_cpu_seconds"], 0)
+        self.assertGreater(assignment[0]["gross_seconds"], 0)
+        self.assertGreater(assignment[0]["nested_seconds"], 0)
         self.assertAlmostEqual(
-            assignment[0]["gross_cpu_seconds"]
-            - assignment[0]["nested_cpu_seconds"],
-            assignment[0]["cpu_seconds"], delta=1e-9)
+            assignment[0]["gross_seconds"]
+            - assignment[0]["nested_seconds"],
+            assignment[0]["seconds"], delta=1e-9)
         self.assertEqual(assignment[0]["nested_invalidation_attempts_per_unit"], 0)
         self.assertEqual(assignment[0]["nested_dirty_enqueues_per_unit"], 2)
         self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 28)
@@ -343,7 +343,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertNotIn("probe_scan", report["coverage"]["not_benchmarked"])
         for name in ("dp_init_call", "dp_init_write", "propagate_dp_update"):
             self.assertNotIn(name, report["coverage"]["not_benchmarked"])
-        self.assertTrue(all(r["cpu_seconds"] > 0
+        self.assertTrue(all(r["seconds"] > 0
                             for r in report["raw_measurements"]
                             if r.get("counter") != "assignment"))
         # The paired residual may be indistinguishable from zero or

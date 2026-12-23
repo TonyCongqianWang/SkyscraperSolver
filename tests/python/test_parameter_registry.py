@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 from skyscraper_native import param_registry
 from skyscraper_native.param_metadata import PARAM_METADATA
-from skyscraper_tools.calibration import generate_work_calibration_header as work_header
 from skyscraper_tools.parameters import REGISTRY, RegistryError, load, set_value, validate
 from skyscraper_tools.parameters import generate
 from skyscraper_tools.parameters.__main__ import main as parameters_main
@@ -26,7 +25,6 @@ def _data():
 class RegistryTests(unittest.TestCase):
     def test_generated_files_are_current(self):
         self.assertEqual(generate.stale(), [])
-        self.assertEqual(work_header.main(["--check"]), 0)
 
     def test_generation_is_deterministic_and_marked(self):
         first, second = generate.outputs(), generate.outputs()

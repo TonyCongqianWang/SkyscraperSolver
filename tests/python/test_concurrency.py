@@ -20,8 +20,7 @@ from pathlib import Path
 
 from skyscraper_native import Cancellation, Solver, Status
 from skyscraper_native import components
-from skyscraper_native.build import (LIBRARY_DEFINES, ROOT, SUFFIX, VARIANTS,
-                                     WORK_MODEL_DEFINES, WORK_MODEL_FLAGS)
+from skyscraper_native.build import ROOT, SUFFIX, VARIANTS, WORK_MODEL_FLAGS
 from native_helpers import CHANGE, LIBRARIES, MODEL, SCRATCH, load_puzzles
 
 # (clues, givens) of three sizes, interleaved by the jobs.
@@ -298,7 +297,7 @@ class ConcurrencyTests(unittest.TestCase):
                 f"{len(clues) // 4} {' '.join(map(str, clues))} "
                 f"{' '.join(map(str, givens or bytes(len(clues) ** 2 // 16)))}\n"
                 for clues, givens in PUZZLES))
-            defines = (*VARIANTS["work_tunable"], *LIBRARY_DEFINES, *WORK_MODEL_DEFINES)
+            defines = VARIANTS["work_tunable"]
             sources = [*components.sources("LIBRARY"), *components.sources("NATIVE_API"),
                        *components.sources("PYTHON_ADAPTER")]
             binary = directory / "harness"

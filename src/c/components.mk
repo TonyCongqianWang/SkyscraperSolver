@@ -115,33 +115,26 @@ SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_math_getters_depth.c \
 	src/c/parameters/params_math_getters_sel.c
 
-# Search stop requests, timeouts and budgets (all library backends).
+# Search stop requests and budgets.
 SKY_SEARCH_CONTROL_SRCS = \
 	src/c/search_control/search_stop.c \
-	src/c/search_control/search_timeout.c \
-	src/c/search_control/search_timeout_backend.c \
-	src/c/search_control/search_timeout_backend_work.c \
-	src/c/search_control/search_timeout_clock.c \
-	src/c/search_control/search_timeout_cpu.c \
-	src/c/search_control/search_timeout_model.c \
-	src/c/search_control/search_timeout_status.c \
-	src/c/search_control/search_timeout_thread_clock.c \
-	src/c/search_control/search_timeout_work.c
+	src/c/search_control/search_timeout.c
 
 # Work counters and micro timing; each variant is selected by its own
 # preprocessor guards, so every file is always compiled.
 SKY_INSTRUMENTATION_SRCS = \
+	src/c/instrumentation/monotonic_clock.c \
 	src/c/instrumentation/work_instrumentation_disabled.c \
 	src/c/instrumentation/work_instrumentation_enabled.c \
 	src/c/instrumentation/work_instrumentation_micro_clock.c \
 	src/c/instrumentation/work_instrumentation_micro_disabled.c \
 	src/c/instrumentation/work_instrumentation_micro_enabled.c \
-	src/c/instrumentation/work_instrumentation_names.c
+	src/c/instrumentation/work_instrumentation_names.c \
+	src/c/instrumentation/work_model.c
 
 # CLI front end: argument and stdin parsing, printing (results, work
-# counters, search status), the CLI's search budget, its instance
-# configuration hook and owned (malloc) solution storage. Only the CLI and
-# the C test harnesses use it.
+# counters), the instance configuration hook and owned (malloc) solution
+# storage. Only the CLI and the C test harnesses use it.
 SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/argument_parsing.c \
 	src/c/cli/cli_instance_config.c \
@@ -149,15 +142,13 @@ SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/print_io.c \
 	src/c/cli/print_solver_summary.c \
 	src/c/cli/print_work.c \
-	src/c/cli/search_timeout_cli.c \
 	src/c/cli/solution_storage_owned.c \
 	src/c/cli/stdin_mode.c \
 	src/c/cli/stdin_tokenize.c \
 	src/c/cli/string_interface.c
 
-# CLI process entry point and its only environment reader.
+# CLI process entry point.
 SKY_CLI_ENTRY_SRCS = \
-	src/c/cli/cli_env.c \
 	src/c/cli/main.c
 
 # Native C ABI (include/skyscraper/solver_api.h): caller-owned batch solving,

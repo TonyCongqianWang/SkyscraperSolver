@@ -1,38 +1,45 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   search_timeout_backend.c                           :+:      :+:    :+:   */
+/*   work_model.c                                       :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/27 18:21:38 by towang            #+#    #+#             */
-/*   Updated: 2026/12/10 18:00:00 by towang           ###   ########.fr       */
+/*   Updated: 2026/11/28 13:37:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "search_timeout.h"
-#include "search_timeout_backend.h"
+#include "work_model.h"
 
-#ifndef SEARCH_TIMEOUT_THREAD_CPU
+#ifdef WORK_INSTRUMENTED
 
-double	search_timeout_cpu_now(void)
+/*
+** The Python tools (predict_rows) sum in the same order, so both predict the
+** same time bit for bit; -ffp-contract=off keeps it so.
+*/
+double	work_model_seconds(const t_work_model *model, const t_work_state *work)
 {
-	return (search_timeout_cpu_seconds());
+	double	sum;
+	int		i;
+
+	sum = 0.0;
+	i = 0;
+	while (i < WORK_COUNT)
+	{
+		sum += model->coefficients[i] * (double)work_get(work, i);
+		i++;
+	}
+	return (model->intercept + sum);
 }
 
-double	search_timeout_wall_now(void)
+#else
+
+double	work_model_seconds(const t_work_model *model, const t_work_state *work)
 {
-	return (-1.0);
-}
-
-#endif
-
-#if !defined(WORK_TIMEOUT) && !defined(SEARCH_TIMEOUT_RUNTIME_MODEL)
-
-double	search_timeout_work_now(const t_search_timeout *timeout)
-{
-	(void)timeout;
-	return (-1.0);
+	(void)model;
+	(void)work;
+	return (0.0);
 }
 
 #endif

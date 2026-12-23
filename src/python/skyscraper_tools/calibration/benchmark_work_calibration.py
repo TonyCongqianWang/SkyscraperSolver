@@ -175,9 +175,9 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--pin-cpus", action="store_true")
     parser.add_argument("--library-dir", type=Path, default=None)
-    for size, limit in cal.DEFAULT_CPU_LIMITS.items():
-        parser.add_argument(f"--cpu-seconds-size{size}", type=float, default=None,
-                            help=f"Per-row thread-CPU budget for size {size} (default: the "
+    for size, limit in cal.DEFAULT_ROW_TIMEOUTS.items():
+        parser.add_argument(f"--row-timeout-size{size}", type=float, default=None,
+                            help=f"Wall-clock row timeout for size {size} (default: the "
                                  f"first model's calibration budget, else {limit:g}s)")
     parser.add_argument("--output", type=Path, default=cal.ROOT / "scratch/work_validation.json")
     args = parser.parse_args(argv)
@@ -212,12 +212,12 @@ def main(argv=None):
     blocks = cal.make_blocks(puzzles, args.puzzles_per_pair)
     configurations = cal.variants(blocks, True, args.seed)
     try:
-        limits = cal.cpu_limits(args, reference)
+        limits = cal.row_timeouts(args, reference)
     except ValueError as exc:
         parser.error(str(exc))
     options = {"max_solutions": args.max_solutions, "native_repeats": args.native_repeats,
-               "cpu_limits": limits}
-    print(f"Per-row CPU budgets: {options['cpu_limits']}", flush=True)
+               "row_timeouts": limits}
+    print(f"Row timeouts: {options['row_timeouts']}", flush=True)
     with cal.CalibrationRunners(args.workers, pin_cpus=args.pin_cpus,
                                 library_dir=args.library_dir, micro=False) as runners:
         build = runners.build_identity()
@@ -239,7 +239,7 @@ def main(argv=None):
               "validation_fraction": args.validation_fraction,
               "max_solutions": args.max_solutions,
               "native_repeats": args.native_repeats,
-              "cpu_seconds_by_size": {str(size): options["cpu_limits"][size] for size in sizes},
+              "row_timeouts_by_size": {str(size): options["row_timeouts"][size] for size in sizes},
               "basis": "fresh_native_timings_on_interface",
               "runtime_measure": cal.RUNTIME_MEASURE,
               "puzzle_databases": identities, "build_info": build,

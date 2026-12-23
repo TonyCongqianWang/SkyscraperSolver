@@ -84,17 +84,17 @@ def controlled_member_costs(benchmark, minimum_rounds=3,
     for record in measurements:
         if record.get("kind") == "individual":
             name = record["counter"]
-            if _positive(record.get("cpu_seconds")) and _positive(record.get("units")):
+            if _positive(record.get("seconds")) and _positive(record.get("units")):
                 series.setdefault(name, {}).setdefault(
                     record["round"], []).append(
-                        record["cpu_seconds"] / record["units"])
+                        record["seconds"] / record["units"])
     for call, volume in CONTROLLED_SECTIONS.items():
         for index in range(rounds):
             points = [r for r in measurements if r.get("kind") == "affine"
                       and r.get("section") == call
                       and r.get("round") == index]
             fitted = timed_affine_fit([
-                (point["cpu_seconds"], point["calls"], point["volume"])
+                (point["seconds"], point["calls"], point["volume"])
                 for point in points])
             if fitted.get("identifiable"):
                 for name, key in ((call, "sampled_call_seconds"),

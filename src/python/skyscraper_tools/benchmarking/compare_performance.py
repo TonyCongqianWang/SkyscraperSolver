@@ -6,8 +6,7 @@ compiled-in defaults, the optimized arm with ``parameters=tuned``. Puzzles
 come from a puzzle database split (val by default). Each comparison runs
 balanced AB/BA rounds with warmup, times every row with timing=True
 (setup_ns + solve_ns, elapsed monotonic native time; the workers are pinned to
-one CPU each to reduce noise) under a cpu_seconds timeout, which counts thread
-CPU time (a different clock), charges timeouts ``timeout * penalty`` and
+one CPU each to reduce noise) under the runner's wall-clock row_timeout, charges timeouts ``timeout * penalty`` and
 writes every row to a JSONL file.
 
     python -m skyscraper_tools.benchmarking.compare_performance --size 9 --winners scratch/spsa_winners_s9_0.txt
@@ -131,7 +130,7 @@ def evaluate_set(runner, batch, label, tuned_parameters=None, log_print=print, r
               f"max_solutions={max_solutions})...")
     log_print(f"SGM shifts: time={shifts[0]:g}s, nodes={shifts[1]:g}; "
               f"workers={runner.workers}, repeats={repeats}, warmup={warmup}")
-    log_print(f"Time: elapsed native setup + solve; thread-CPU timeout={timeout:g}s; "
+    log_print(f"Time: elapsed native setup + solve; wall-clock timeout={timeout:g}s; "
               f"timeouts charged {timeout_penalty:g} × limit "
               f"({timeout * timeout_penalty:g}s); win tolerance={win_tolerance:.0%}")
     parameters = {'Baseline': None, 'Optimized': tuned_parameters or None}
@@ -297,7 +296,7 @@ def parse_args(argv=None):
     parser.add_argument('--warmup', type=int, default=1,
                         help='Unmeasured rows per worker before each measured batch')
     parser.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT,
-                        help='Per-puzzle thread-CPU limit in seconds; times are elapsed '
+                        help='Per-puzzle wall-clock limit in seconds; times are elapsed '
                              f'native time (default: {DEFAULT_TIMEOUT:g})')
     parser.add_argument('--timeout-penalty', type=float, default=DEFAULT_TIMEOUT_PENALTY,
                         help='Timeout runtime multiplier (default: 4, PAR-4)')

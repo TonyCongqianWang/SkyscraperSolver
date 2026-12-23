@@ -92,9 +92,6 @@ static void test_reset_by_lifetime(void)
     assert(all_zero(&g_puzzle.run, offsetof(t_puzzle_run, sol_node_storage)));
     assert(all_zero(&g_puzzle.run.node_stack[0],
                     sizeof(g_puzzle.run.node_stack[0])));
-    /* The clock anchor stays valid from one puzzle to the next. */
-    assert(g_puzzle.timeout.anchor.set);
-    memset(&g_puzzle.timeout.anchor, 0, sizeof(g_puzzle.timeout.anchor));
     assert(all_zero(&g_puzzle.timeout, sizeof(g_puzzle.timeout)));
     assert(search_stop_requested(&g_puzzle.stop));
     search_clear_stop(&g_puzzle.stop);
@@ -136,7 +133,7 @@ static void test_solver_owned_stop(void)
     assert(!search_timeout_stopped(&g_puzzle.timeout));
 
     /* The budget belongs to the instance and a reset disables it. */
-    const t_search_budget budget = {1, 0, 0};
+    const t_search_budget budget = {1, 0};
     search_timeout_set_budget(&g_puzzle.timeout, &budget);
     assert(g_puzzle.timeout.active);
     free_solution_storage(&g_puzzle);

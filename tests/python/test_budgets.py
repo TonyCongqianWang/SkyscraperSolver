@@ -2,21 +2,16 @@
 import ast
 import ctypes as C
 import json
-import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
-import tempfile
 import unittest
 
 from skyscraper_native import Budget, OutputBuffers, Solver, Status
 from skyscraper_native.build import HERE, ROOT, VARIANTS
 from skyscraper_native.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
-from native_helpers import (
-    LIBRARIES, MODEL, SCRATCH, cli_include_flags, cli_sources, line_arguments, load_puzzles,
-    native_environment, read_cli)
+from native_helpers import LIBRARIES, MODEL, load_puzzles
 
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)
@@ -29,18 +24,6 @@ PUZZLES = {7: load_puzzles("benchmarkSet7_easy500.txt", 2),
            9: load_puzzles("benchmarkSet9_minimal20.txt", 3)}
 
 
-def stdin_line(clues, givens):
-    line = f'"{line_arguments(clues)}"'
-    return line + (f' "{line_arguments(givens)}"' if givens is not None else "")
-
-
-def cli_status(output, limit, solutions):
-    status = re.search(r"^SEARCH_STATUS (\w+)$", output, re.M)[1]
-    if status == "timeout":
-        return Status.TIMEOUT
-    return Status.LIMIT if limit and solutions == limit else Status.COMPLETE
-
-
 def summary(result, row):
     entry = result.rows[row]
     return (Status(entry.status), entry.solutions_found, entry.nodes, entry.main_nodes,
@@ -50,30 +33,9 @@ def summary(result, row):
 class BudgetTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        SCRATCH.mkdir(exist_ok=True)
-        setup = tempfile.TemporaryDirectory(dir=SCRATCH, prefix="budget_test_")
-        cls.addClassCleanup(setup.cleanup)
-        directory = Path(setup.name)
-        compiler = shlex.split(os.environ.get("CC", "gcc"))
-        sources = [str(path) for path in cli_sources()]
-        includes = cli_include_flags()
-        # The repository's own model loader and header generator build the
-        # reference, as `make INSTRUMENT=1 WORK_TIMEOUT=1` does.
         # Standard-library modules only: this job does not install NumPy.
-        from skyscraper_tools.calibration.generate_work_calibration_header import write_header
         from skyscraper_tools.calibration.work_model import load_model
-        model, cls.model_sha = load_model(MODEL)
-        write_header(model, cls.model_sha, directory / "work_calibration_coefficients.h")
-        cls.cli = directory / "cli"
-        cls.work_cli = directory / "work_cli"
-        subprocess.run([*compiler, "-O2", "-flto", "-DWORK_INSTRUMENTED", *includes,
-                        *sources, "-o", str(cls.cli)], check=True)
-        subprocess.run([*compiler, "-O2", "-flto", "-DWORK_INSTRUMENTED", "-DWORK_TIMEOUT",
-                        "-ffp-contract=off", "-I", str(directory), *includes,
-                        *sources, "-o", str(cls.work_cli)], check=True)
-        reported = subprocess.check_output([str(cls.work_cli), "--work-model-sha256"],
-                                           text=True).strip()
-        assert reported == cls.model_sha
+        cls.model, cls.model_sha = load_model(MODEL)
 
     def solver(self, variant="native_fixed"):
         return Solver(variant, library_dir=LIBRARIES)
@@ -84,55 +46,45 @@ class BudgetTests(unittest.TestCase):
         self.addCleanup(solver.clear_work_model)
         return solver
 
-    def cli_rows(self, binary, puzzles, limit, budget):
-        env = native_environment()
-        env.update(budget)
-        process = subprocess.run([str(binary), "--stdin", "-s", str(limit)],
-                                 input="\n".join(stdin_line(*p) for p in puzzles) + "\n",
-                                 capture_output=True, text=True, env=env, timeout=60,
-                                 check=True)
-        outputs = process.stdout.split("--- END_OF_INSTANCE ---\n")[:len(puzzles)]
-        rows = []
-        for output in outputs:
-            totals, grid, counters = read_cli(output)
-            rows.append(((cli_status(output, limit, totals[0]), *totals, grid), counters))
-        return rows
-
-    def assert_cli_parity(self, solver, binary, budget_name, values, env_name):
-        work = bool(solver.work_names)
+    def rows(self, solver, **options):
+        """(summary, counters by name) of every puzzle on one solver."""
         for size, puzzles in PUZZLES.items():
-            clues = b"".join(c for c, _ in puzzles)
-            givens = (b"".join(g if g is not None else bytes(size * size) for _, g in puzzles)
-                      if any(g is not None for _, g in puzzles) else None)
-            for limit in SOLUTION_LIMITS:
-                for value in values:
-                    with self.subTest(size=size, s=limit, **{budget_name: value}):
-                        expected = self.cli_rows(binary, puzzles, limit, {env_name: str(value)})
-                        result = solver.solve_batch(clues, size=size, givens=givens,
-                                                    max_solutions=limit, grids=True,
-                                                    work=work, **{budget_name: value})
-                        self.assertEqual(result.processed, len(puzzles))
-                        for row, (wanted, counters) in enumerate(expected):
-                            self.assertEqual(summary(result, row), wanted)
-                            if work:
-                                width = len(solver.work_names)
-                                self.assertEqual(list(result.work[row * width:(row + 1) * width]),
-                                                 [counters[n] for n in solver.work_names])
-        return True
+            for clues, givens in puzzles:
+                for limit in SOLUTION_LIMITS:
+                    result = solver.solve(clues, givens=givens, max_solutions=limit,
+                                          work=bool(solver.work_names), **options)
+                    yield summary(result, 0), dict(zip(solver.work_names, result.work or ()))
 
-    def test_node_limit_parity_with_cli(self):
-        for variant in ("native_fixed", "work_tunable"):
-            with self.subTest(variant=variant):
-                self.assert_cli_parity(self.solver(variant), self.cli, "main_node_limit",
-                                       NODE_LIMITS, "SOLVER_MAIN_NODE_LIMIT")
+    def test_node_limits_stop_every_variant_at_the_same_node(self):
+        full = [row[0] for row in self.rows(self.solver())]
+        for nodes in NODE_LIMITS:
+            expected = [row[0] for row in self.rows(self.solver(), main_node_limit=nodes)]
+            for row, free in zip(expected, full):
+                if row[0] == Status.TIMEOUT:
+                    self.assertEqual(row[3], nodes)
+                    self.assertGreaterEqual(free[3], nodes)
+                else:
+                    self.assertEqual(row, free)
+            for variant in ("native_tunable", *WORK_VARIANTS):
+                with self.subTest(nodes=nodes, variant=variant):
+                    self.assertEqual([row[0] for row in self.rows(
+                        self.solver(variant), main_node_limit=nodes)], expected)
 
-    def test_work_limit_parity_with_work_timeout_cli(self):
+    def test_work_budget_expires_exactly_at_the_predicted_time(self):
+        """TIMEOUT if and only if the row's own counters predict at least the
+        budget, summed as in C (the tools' predict_rows)."""
+        coefficients = self.model["seconds_per_count"]
         for variant in WORK_VARIANTS:
-            with self.subTest(variant=variant):
-                solver = self.model_solver(variant)
-                self.assertEqual(solver.work_model_sha256, self.model_sha)
-                self.assert_cli_parity(solver, self.work_cli, "work_seconds",
-                                       WORK_SECONDS, "SOLVER_WORK_TIMEOUT")
+            solver = self.model_solver(variant)
+            self.assertEqual(solver.work_model_sha256, self.model_sha)
+            for budget in WORK_SECONDS:
+                with self.subTest(variant=variant, budget=budget):
+                    for row, counters in self.rows(solver, work_seconds=budget):
+                        total = 0.0
+                        for name in solver.work_names:
+                            total += coefficients[name] * counters[name]
+                        self.assertEqual(self.model["intercept_seconds"] + total >= budget,
+                                         row[0] == Status.TIMEOUT)
 
     def test_work_budget_statuses_cover_timeout_and_completion(self):
         solver = self.model_solver()
@@ -141,24 +93,25 @@ class BudgetTests(unittest.TestCase):
                     for x in WORK_SECONDS}
         self.assertEqual(statuses, {Status.TIMEOUT, Status.LIMIT})
 
-    def test_cpu_budget(self):
+    def test_progress_follows_the_finished_rows(self):
         solver = self.solver()
-        hard = solver.solve(bytes(36), max_solutions=0, cpu_seconds=1e-4, grids=False)
-        self.assertEqual(hard.rows[0].status, Status.TIMEOUT)
-        self.assertGreater(hard.rows[0].main_nodes, 0)
-        for size, puzzles in PUZZLES.items():
-            for clues, givens in puzzles:
-                plain = solver.solve(clues, givens=givens, max_solutions=2)
-                huge = solver.solve(clues, givens=givens, max_solutions=2, cpu_seconds=1e6,
-                                    main_node_limit=2**64 - 1)
-                self.assertEqual(summary(huge, 0), summary(plain, 0))
+        progress = C.c_size_t(9)
+        clues = PUZZLES[8][0][0] * 3
+        self.assertEqual(solver.solve_batch(clues, size=8, progress=progress).processed, 3)
+        self.assertEqual(progress.value, 3)
+
+    def test_solver_has_no_time_budget(self):
+        for variant in VARIANTS:
+            for name in ("cpu_seconds", "wall_seconds", "row_timeout"):
+                with self.assertRaises(TypeError):
+                    self.solver(variant).solve(bytes(8), **{name: 1.0})
 
     def test_combined_budgets_first_expiry_wins(self):
         solver = self.model_solver()
         clues, givens = PUZZLES[9][2]
         nodes = solver.solve(clues, givens=givens, main_node_limit=3, work=True)
         both = solver.solve(clues, givens=givens, main_node_limit=3, work_seconds=0.1,
-                            cpu_seconds=1e6, work=True)
+                            work=True)
         self.assertEqual(summary(both, 0), summary(nodes, 0))
         self.assertEqual(list(both.work), list(nodes.work))
         # A work budget of a few nodes, and a node limit well past where it
@@ -175,17 +128,14 @@ class BudgetTests(unittest.TestCase):
         clues = b"".join(c for c, _ in puzzles)
         givens = b"".join(g if g is not None else bytes(81) for _, g in puzzles)
         node = [3, 0, 0, 10, 0]
-        cpu = [0.0, 0.0, 0.0, 0.0, 1e6]
         work = [0.0, 0.00001, 0.0, 0.0, 0.0058]
         batch = solver.solve_batch(clues, size=9, givens=givens, max_solutions=2, grids=True,
-                                   work=True, main_node_limit=node, cpu_seconds=cpu,
-                                   work_seconds=work)
+                                   work=True, main_node_limit=node, work_seconds=work)
         width = len(solver.work_names)
         statuses = set()
         for row, (c, g) in enumerate(puzzles):
             alone = solver.solve(c, givens=g, max_solutions=2, work=True,
-                                 main_node_limit=node[row], cpu_seconds=cpu[row],
-                                 work_seconds=work[row])
+                                 main_node_limit=node[row], work_seconds=work[row])
             self.assertEqual(summary(batch, row), summary(alone, 0))
             self.assertEqual(list(batch.work[row * width:(row + 1) * width]), list(alone.work))
             statuses.add(Status(alone.rows[0].status))
@@ -199,7 +149,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_budget_inputs_accept_arrays_and_scalars(self):
         from array import array
-        solver = self.solver()
+        solver, model = self.solver(), self.model_solver()
         clues = PUZZLES[8][0][0] * 3
         expected = [summary(solver.solve(PUZZLES[8][0][0], main_node_limit=n), 0)
                     for n in (2, 5, 0)]
@@ -208,7 +158,7 @@ class BudgetTests(unittest.TestCase):
             result = solver.solve_batch(clues, size=8, grids=True, main_node_limit=limits)
             self.assertEqual([summary(result, i) for i in range(3)], expected)
         for seconds in (array("d", [1e6] * 3), array("f", [1e6] * 3), 1e6, 0, [0, 1e6, 0.0]):
-            result = solver.solve_batch(clues, size=8, grids=True, cpu_seconds=seconds)
+            result = model.solve_batch(clues, size=8, grids=True, work_seconds=seconds)
             self.assertEqual([summary(result, i)[1:] for i in range(3)],
                              [summary(solver.solve(PUZZLES[8][0][0]), 0)[1:]] * 3)
 
@@ -221,10 +171,10 @@ class BudgetTests(unittest.TestCase):
             {"main_node_limit": True}, {"main_node_limit": [1, -1]},
             {"main_node_limit": [1]}, {"main_node_limit": [1, 2, 3]},
             {"main_node_limit": "1"}, {"main_node_limit": memoryview(bytes(16)).cast("d")},
-            {"cpu_seconds": -0.5}, {"cpu_seconds": float("nan")},
-            {"cpu_seconds": float("inf")}, {"cpu_seconds": [0.1, float("nan")]},
-            {"cpu_seconds": memoryview(bytes(2))}, {"cpu_seconds": False},
-            {"cpu_seconds": memoryview(bytes(32)).cast("d", (2, 2))},
+            {"work_seconds": -0.5}, {"work_seconds": float("nan")},
+            {"work_seconds": float("inf")}, {"work_seconds": [0.1, float("nan")]},
+            {"work_seconds": memoryview(bytes(2))}, {"work_seconds": False},
+            {"work_seconds": memoryview(bytes(32)).cast("d", (2, 2))},
             {"work_seconds": -1.0}, {"work_seconds": [0.1, float("-inf")]},
         ]
         for case in cases:
@@ -265,10 +215,10 @@ class BudgetTests(unittest.TestCase):
             results = _aligned_buffer(2 * C.sizeof(Row), C.alignment(Row))
             clues = memoryview(bytearray(16))
             processed = C.c_size_t(42)
-            for bad in (Budget(0, float("nan"), 0), Budget(0, -1.0, 0), Budget(0, 0, 0.5),
-                        Budget(0, 0, float("inf"))):
-                with self.subTest(variant=variant, budget=(bad.cpu_seconds, bad.work_seconds)):
-                    table = (Budget * 2)(Budget(3, 0, 0), bad)
+            for bad in (Budget(0, float("nan")), Budget(0, -1.0), Budget(0, 0.5),
+                        Budget(0, float("inf"))):
+                with self.subTest(variant=variant, budget=bad.work_seconds):
+                    table = (Budget * 2)(Budget(3, 0), bad)
                     batch = _Batch(2, 2, 0, 1, _pointer(ws._workspace), _pointer(ws._scratch),
                                    _pointer(clues), _Buffer(), _pointer(results), _Buffer(),
                                    _Buffer(), _Buffer(), _pointer(memoryview(table).cast("B")))
@@ -345,7 +295,7 @@ class BudgetTests(unittest.TestCase):
                 solver = self.solver(variant)
                 info = solver.build_info()
                 self.assertEqual(info["variant"], variant)
-                self.assertEqual(info["abi"], 4)
+                self.assertEqual(info["abi"], 5)
                 self.assertEqual(info["abi"], solver._library.dll.sky_abi_version())
                 self.assertTrue(info["compiler"])
                 self.assertNotEqual(info["compiler"], "unknown")

@@ -152,7 +152,6 @@ static void run_job(t_job *job)
             row = (size_t)round * g_count + k;
             memset(&batch, 0, sizeof(batch));
             budget.main_node_limit = job->node_limit;
-            budget.cpu_seconds = 0;
             budget.work_seconds = job->model ? 2e-5 : 0;
             batch.count = 1;
             batch.size = c->size;

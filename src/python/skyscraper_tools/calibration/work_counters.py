@@ -1,7 +1,6 @@
 """The WORK_COUNTERS v2 schema: names of the 44 work counters, in C order.
 
-Standard library only, so the C build (generate_work_calibration_header.py)
-and the low-level interface tests do not need NumPy.
+Standard library only, so the low-level interface tests do not need NumPy.
 """
 
 SCHEMA = "v2"

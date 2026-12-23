@@ -1,30 +1,22 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   cli_env.h                                          :+:      :+:    :+:   */
+/*   monotonic_clock.h                                  :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/12/10 18:00:00 by towang            #+#    #+#             */
-/*   Updated: 2026/12/10 18:00:00 by towang           ###   ########.fr       */
+/*   Created: 2026/11/27 18:21:38 by towang            #+#    #+#             */
+/*   Updated: 2026/11/28 13:37:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#ifndef CLI_ENV_H
-# define CLI_ENV_H
+#ifndef MONOTONIC_CLOCK_H
+# define MONOTONIC_CLOCK_H
 
 /*
-** Raw CLI environment strings. NULL means unset. Only the CLI front end
-** reads the environment, and only through cli_env_read() in cli_env.c.
+** The solver's only clock: monotonic wall time. It times rows and
+** instrumented sections and never influences the search. 0 on failure.
 */
-typedef struct s_cli_env
-{
-	const char	*timeout;
-	const char	*other_timeout;
-	const char	*node_limit;
-	const char	*search_status;
-}	t_cli_env;
-
-void	cli_env_read(t_cli_env *env);
+int	monotonic_nanoseconds(unsigned long long *ns);
 
 #endif

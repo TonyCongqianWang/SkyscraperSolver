@@ -50,7 +50,7 @@ def test_consumers_are_unions_of_base_components():
         assert sources == expected[consumer], consumer
         assert len(set(sources)) == len(sources), consumer
     entry = set(components.sources("CLI_ENTRY"))
-    assert {path.name for path in entry} == {"main.c", "cli_env.c"}
+    assert {path.name for path in entry} == {"main.c"}
     cli_only = entry | set(components.sources("CLI_FRONTEND"))
     for consumer in ("LIBRARY", "PYTHON", "WASM"):
         assert not cli_only & set(components.sources(consumer)), consumer

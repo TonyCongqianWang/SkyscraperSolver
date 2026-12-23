@@ -45,10 +45,10 @@ def refresh(args):
                                        if p["square_key"] not in heldout])
                   for block in sample["blocks"]]
         # The calibration's own budgets unless overridden (older models
-        # without them: DEFAULT_CPU_LIMITS), so the same puzzles time out.
+        # without them: DEFAULT_ROW_TIMEOUTS), so the same puzzles time out.
         options = {"max_solutions": int(source.get("max_solutions", cal.DEFAULT_MAX_SOLUTIONS)),
-                   "cpu_limits": cal.cpu_limits(args, source)}
-        print(f"Per-row CPU budgets: {options['cpu_limits']}", flush=True)
+                   "row_timeouts": cal.row_timeouts(args, source)}
+        print(f"Row timeouts: {options['row_timeouts']}", flush=True)
         with cal.CalibrationRunners(getattr(args, "workers", 1), native=False, micro=False,
                                     library_dir=getattr(args, "library_dir", None)) as runners:
             rows, exclusions = cal.measure_counters(

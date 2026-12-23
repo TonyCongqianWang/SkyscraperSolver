@@ -269,8 +269,7 @@ typedef struct s_size_tables
 **   tables        kept while the size and the parameters stay the same.
 **   line_support  workspace of the line support; its tables are kept.
 **   config        parameters and prepared tables (solver_config.h); kept.
-**   timeout       search budget and run state; cleared (no budget) except
-**                 for the clock anchor.
+**   timeout       search budget and run state; cleared (no budget).
 **   work          work counters and micro-timing (instrumented builds);
 **                 cleared by the caller with work_reset before each solve.
 **   work_model    runtime work model for work budgets; kept.

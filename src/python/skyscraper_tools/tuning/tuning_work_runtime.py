@@ -10,20 +10,19 @@ CLI output or reads environment variables.
 Scoring rules (see SPSA_WORKFLOW.md, "Budgets, timeouts and failures"):
 
 - work objective: variant work_tunable with the work model set. Each row runs
-  with a predicted-work budget (``work_timeout``) and a thread-CPU watchdog
+  with a predicted-work budget (``work_timeout``) and a wall-clock watchdog
   (``work_watchdog``). Its time is the predicted seconds, intercept +
   counters . seconds_per_count.
 - nodes-time objective: variant native_tunable with timing=True. Each row
-  runs with a thread-CPU budget (``cpu_timeout``, the interface's
-  ``cpu_seconds``); its time is setup_ns + solve_ns, the elapsed (monotonic)
-  native time. The workers are pinned to one CPU each to reduce noise. The
-  budget and the measured time use different clocks.
+  runs with a wall-clock ``row_timeout``, which the runner enforces from
+  outside the solver; its time is setup_ns + solve_ns, the elapsed (monotonic)
+  native time. The workers are pinned to one CPU each to reduce noise.
 - A TIMEOUT row is charged ``budget * timeout_penalty`` seconds and its nodes
   at the trip times the penalty. Every timeout is counted and reported.
 - COMPLETE and LIMIT (the max_solutions limit was reached) rows are scored as
   measured; LIMIT rows are counted. INVALID, ERROR, CANCELLED and UNPROCESSED
   rows raise BadStatusError. In the work objective a TIMEOUT that neither the
-  work budget nor main_node_limit explains came from the CPU watchdog, whose
+  work budget nor main_node_limit explains came from the watchdog, whose
   trip depends on the machine; it raises WatchdogError instead of scoring.
 """
 from dataclasses import dataclass
@@ -48,11 +47,11 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # 0.133 s of work and took 0.0085, 0.017 and 0.104 s of elapsed native time
 # (the objective table in docs/spsa-workflow.md), so none timed out: a work
 # timeout marks a candidate that made a puzzle about 21x (le7), 11x (s8) or
-# 7.5x (s9) slower than the worst default solve; the CPU budget is about 6x
+# 7.5x (s9) slower than the worst default solve; the row timeout is about 6x
 # (le7, s8) and 10x (s9) the worst elapsed solve.
 WORK_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}  # predicted work seconds
-CPU_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # thread CPU seconds (nodes-time budget)
-DEFAULT_WORK_WATCHDOG = 10.0               # thread CPU seconds per row (work)
+ROW_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # wall-clock seconds (nodes-time timeout)
+DEFAULT_WORK_WATCHDOG = 10.0               # wall-clock seconds per row (work)
 DEFAULT_TIMEOUT_PENALTY = 4.0             # PAR-4
 
 
@@ -75,7 +74,7 @@ class BadStatusError(RuntimeError):
 
 
 class WatchdogError(RuntimeError):
-    """The CPU watchdog stopped a work-objective row before its work budget."""
+    """The watchdog stopped a work-objective row before its work budget."""
 
 
 # -- work model ---------------------------------------------------------------
@@ -284,7 +283,7 @@ class TuningEvaluator:
 
     def __init__(self, objective=WORK, *, workers=1, max_solutions=DEFAULT_MAX_SOLUTIONS,
                  work_model=DEFAULT_MODEL, work_timeout=None,
-                 work_watchdog=DEFAULT_WORK_WATCHDOG, cpu_timeout=None,
+                 work_watchdog=DEFAULT_WORK_WATCHDOG, row_timeout=None,
                  main_node_limit=None, timeout_penalty=DEFAULT_TIMEOUT_PENALTY,
                  library_dir=None, pin_cpus=None, groups=None):
         from skyscraper_native.runner import InterfaceRunner
@@ -318,8 +317,8 @@ class TuningEvaluator:
             self.model_source = portable_path(work_model)
             self.variant = "work_tunable"
         else:
-            self.budgets = CPU_TIMEOUTS if cpu_timeout is None else cpu_timeout
-            validate_budgets(self.budgets, "CPU timeout")
+            self.budgets = ROW_TIMEOUTS if row_timeout is None else row_timeout
+            validate_budgets(self.budgets, "row timeout")
             self.watchdog = None
             self.variant = "native_tunable"
         if pin_cpus is None:
@@ -365,9 +364,9 @@ class TuningEvaluator:
             "time_measure": "predicted_work_seconds" if self.objective == WORK
                             else "elapsed_seconds_setup_plus_solve",
             "time_budget_clock": "predicted work" if self.objective == WORK
-                                 else "thread CPU (cpu_seconds)",
+                                 else "wall clock (row_timeout)",
             "time_budget_seconds": budgets,
-            "work_watchdog_cpu_seconds": self.watchdog,
+            "work_watchdog_seconds": self.watchdog,
             "main_node_limit": self.main_node_limit,
             "timeout_penalty": self.timeout_penalty,
             "timeout_charge": "budget * timeout_penalty seconds; nodes at the trip * timeout_penalty",
@@ -384,9 +383,9 @@ class TuningEvaluator:
                        parameters=parameters, main_node_limit=self.main_node_limit)
         if self.objective == WORK:
             result = self.runner.run(batch.clues, work=True, work_seconds=budget,
-                                     cpu_seconds=self.watchdog, **options)
+                                     row_timeout=self.watchdog, **options)
         else:
-            result = self.runner.run(batch.clues, timing=True, cpu_seconds=budget, **options)
+            result = self.runner.run(batch.clues, timing=True, row_timeout=budget, **options)
         if result.cancelled:
             raise BadStatusError("The run was cancelled")
         check_statuses(result, batch.refs)
@@ -398,7 +397,7 @@ class TuningEvaluator:
             watchdog = timed_out & (seconds < budget) & ~node_trips
             if watchdog.any():
                 raise WatchdogError(
-                    f"{int(watchdog.sum())} row(s) hit the {self.watchdog:g}s CPU watchdog "
+                    f"{int(watchdog.sum())} row(s) hit the {self.watchdog:g}s watchdog "
                     f"before the {budget:g}s work budget; no score was charged. Increase "
                     "--work-watchdog or reduce the machine load.")
         else:

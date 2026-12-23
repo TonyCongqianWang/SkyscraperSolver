@@ -27,11 +27,8 @@ VARIANTS = {
     "work_timing_tunable": ("SKY_MUTABLE_PARAMETERS", "WORK_INSTRUMENTED", "WORK_MICRO_TIMING"),
 }
 SUFFIX = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
-# Library-only timeout backends: thread CPU time for CPU budgets in every
-# variant, and the runtime work model in the work variants. The work model
-# sum is built with -ffp-contract=off like the CLI's WORK_TIMEOUT build.
-LIBRARY_DEFINES = ("SEARCH_TIMEOUT_THREAD_CPU",)
-WORK_MODEL_DEFINES = ("SEARCH_TIMEOUT_RUNTIME_MODEL",)
+# No fused multiply-add in the work model's sum, so that it equals
+# predict_rows in the Python tools bit for bit on every machine.
 WORK_MODEL_FLAGS = ("-ffp-contract=off",)
 
 
@@ -94,7 +91,6 @@ def build(output=HERE / "build", *, cc="gcc", cflags=(), extra_cflags=(), extra_
             library = output / (variant + SUFFIX)
             pending = staging / library.name
             work = "WORK_INSTRUMENTED" in defines
-            defines = (*defines, *LIBRARY_DEFINES, *(WORK_MODEL_DEFINES if work else ()))
             identity = [_string_define("SKY_VARIANT", variant),
                         _string_define("SKY_GIT_COMMIT", commit)]
             cmd = [*compiler, *flags, *(WORK_MODEL_FLAGS if work else ()), *link,

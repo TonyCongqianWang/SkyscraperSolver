@@ -20,13 +20,6 @@ CHANGE = {"SEL_POWER_CONSTR_LE7": -3.0, "SEL_POWER_CONSTR_S9": -2.0,
           "WEIGHT_TOTAL_SCALE_S9": 20000.0}
 
 
-def native_environment():
-    env = os.environ.copy()
-    for name in ("SOLVER_CPU_TIMEOUT", "SOLVER_WORK_TIMEOUT", "SOLVER_MAIN_NODE_LIMIT"):
-        env.pop(name, None)
-    return env
-
-
 def signature(row):
     return row.solutions_found, row.nodes, row.main_nodes
 

@@ -17,7 +17,7 @@ from skyscraper_native.build import ROOT, SUFFIX, VARIANTS, build
 from skyscraper_native.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
 from native_helpers import (
     CHANGE, LIBRARIES, SCRATCH, cli_include_flags, cli_sources, line_arguments,
-    native_environment, read_cli, signature)
+    read_cli, signature)
 
 
 class InterfaceTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class InterfaceTests(unittest.TestCase):
         args = [str(self.cli), "-s", str(limit), line_arguments(clues)]
         if givens is not None:
             args.append(line_arguments(givens))
-        env = native_environment()
+        env = dict(os.environ)
         if changes:
             env.update({name: str(value) for name, value in changes.items()})
         return read_cli(subprocess.check_output(args, text=True, env=env, timeout=15))
@@ -100,18 +100,15 @@ class InterfaceTests(unittest.TestCase):
         inputs = ['"0 0 0 0"', '"0 0 0 0 0 0 0 0" "1 1 0 0"',
                   f'"{line_arguments(self.clues)}" "{line_arguments(self.givens)}"',
                   '"0 0 0 0 0 0 0 0"']
-        env = native_environment()
-        env["SOLVER_SEARCH_STATUS"] = "1"
         result = subprocess.run([str(self.cli), "--stdin", "-s", "2"],
                                 input="\n".join(inputs) + "\n", capture_output=True,
-                                text=True, env=env, check=True, timeout=15)
+                                text=True, check=True, timeout=15)
         outputs = result.stdout.split("--- END_OF_INSTANCE ---\n")
         s = self.solver("work_tunable")
         for i, clues, givens in ((0, bytes(4), None), (2, self.clues, self.givens),
                                  (3, bytes(8), None)):
             output = s.solve(clues, givens=givens, max_solutions=2, work=True)
             totals, grid, work = read_cli(outputs[i])
-            self.assertIn("SEARCH_STATUS complete", outputs[i])
             self.assertEqual(signature(output.rows[0]), totals)
             self.assertEqual(output.solution_grids(0), grid)
             self.assertEqual(list(output.work), [work[name] for name in s.work_names])
@@ -341,11 +338,11 @@ class ParameterUpdate(Mapping):
 
 solver.set_parameters(ParameterUpdate())
 assert solver.get_parameters()[name] == original / 2
-""", str(LIBRARIES)], cwd=ROOT, env=native_environment(), check=True, timeout=15)
+""", str(LIBRARIES)], cwd=ROOT, check=True, timeout=15)
 
     def test_environment_is_ignored(self):
-        env = native_environment()
-        env.update({"SOLVER_CPU_TIMEOUT": "invalid", "SOLVER_MAIN_NODE_LIMIT": "1",
+        env = dict(os.environ)
+        env.update({"SOLVER_MAIN_NODE_LIMIT": "1",
                     "CP_PERIOD_COEF_SCALE_P00": "12000"})
         subprocess.run([sys.executable, "-c", """
 from skyscraper_native import Solver, Status
@@ -384,21 +381,13 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
         self.assertFalse(s.request_stop())
         self.assertEqual(s.solve(bytes(8)).rows[0].status, Status.LIMIT)
 
-    def test_c_environment_reads_are_confined_to_cli_env(self):
-        # The CLI reads its environment only through src/c/cli/cli_env.c,
-        # which the native libraries and the WASM build leave out.
-        cli_env = ROOT / "src" / "c" / "cli" / "cli_env.c"
+    def test_no_c_source_reads_the_environment(self):
         pattern = re.compile(r"\b(?:secure_getenv|getenv|environ|_environ)\b")
         sources = [*ROOT.glob("src/c/**/*.[ch]"), *ROOT.glob("include/**/*.h"),
                    *ROOT.glob("src/python/**/*.c"), *ROOT.glob("tests/c/**/*.[ch]")]
-        self.assertIn(cli_env, sources)
-        offenders = sorted(str(path.relative_to(ROOT)) for path in sources
-                           if path != cli_env
-                           and pattern.search(path.read_text(encoding="utf-8")))
-        self.assertEqual(offenders, [])
-        self.assertIn(cli_env, components.sources("CLI"))
-        for component in ("LIBRARY", "PYTHON", "WASM"):
-            self.assertNotIn(cli_env, components.sources(component))
+        self.assertTrue(sources)
+        self.assertEqual(sorted(str(path.relative_to(ROOT)) for path in sources
+                                if pattern.search(path.read_text(encoding="utf-8"))), [])
 
     @unittest.skipUnless(shutil.which("nm"), "nm required")
     def test_libraries_import_no_allocator_exit_environment_or_output(self):

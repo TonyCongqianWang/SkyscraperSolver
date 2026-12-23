@@ -36,7 +36,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         self.assertEqual((record["calls"], record["samples"], record["sampled_volume"]),
                          (128, 2, 18))
         self.assertEqual(record["volume_counter"], "cache_pair_copy")
-        self.assertAlmostEqual(record["sampled_cpu_seconds"], 5e-6)
+        self.assertAlmostEqual(record["sampled_seconds"], 5e-6)
         bad = micro.copy()
         bad[i] = (1, 2, 5000, 18)
         with self.assertRaises(ValueError):
@@ -59,7 +59,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
                 "section": "cache_pair_copy_call",
                 "samples": samples,
                 "sampled_volume": volume,
-                "sampled_cpu_seconds": expected * 1.4,
+                "sampled_seconds": expected * 1.4,
             }]})
         result = summarize_plausibility(rows, model, calibration.COUNTER_NAMES)
         self.assertAlmostEqual(result["plausibility_score"], 1.0)
@@ -94,7 +94,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
         rows = [
             {"micro_sections": [{
                 "section": "cache_pair_copy_call", "samples": i,
-                "sampled_volume": 8 * i, "sampled_cpu_seconds": i * 0.1,
+                "sampled_volume": 8 * i, "sampled_seconds": i * 0.1,
             }]} for i in (1, 2, 3)]
         result = summarize_plausibility(rows, model, calibration.COUNTER_NAMES)
         self.assertIsNone(result["plausibility_score"])
