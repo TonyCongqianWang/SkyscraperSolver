@@ -858,8 +858,8 @@ perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "LA_MIN_ENTROPY_P00"
-member = "la_min_entropy_p00"
+name = "PROBE_MIN_ENTROPY_P00"
+member = "probe_min_entropy_p00"
 type = "int"
 default = 0
 min = 0
@@ -868,8 +868,8 @@ perturb = 0.19
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "LA_MIN_ENTROPY_P1_64"
-member = "la_min_entropy_p1_64"
+name = "PROBE_MIN_ENTROPY_P1_64"
+member = "probe_min_entropy_p1_64"
 type = "int"
 default = 0
 min = 0
@@ -878,19 +878,8 @@ perturb = 0.0475
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "LA_MIN_ENTROPY_P25"
-member = "la_min_entropy_p25"
-type = "int"
-default = 0
-min = 0
-max = 250000
-perturb = 0.0475
-frozen = true
-group = "strategy:prune-method"
-
-[[parameter]]
-name = "LA_MIN_ENTROPY_P50"
-member = "la_min_entropy_p50"
+name = "PROBE_MIN_ENTROPY_P25"
+member = "probe_min_entropy_p25"
 type = "int"
 default = 0
 min = 0
@@ -900,8 +889,19 @@ frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "LA_MIN_ENTROPY_P100"
-member = "la_min_entropy_p100"
+name = "PROBE_MIN_ENTROPY_P50"
+member = "probe_min_entropy_p50"
+type = "int"
+default = 0
+min = 0
+max = 250000
+perturb = 0.0475
+frozen = true
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "PROBE_MIN_ENTROPY_P100"
+member = "probe_min_entropy_p100"
 type = "int"
 default = 0
 min = 0
@@ -1269,40 +1269,40 @@ frozen = true
 group = "math:9"
 
 [[parameter]]
-name = "LA_CLOCK_VALUE_SHARE"
-member = "la_clock_value_share"
+name = "PROBE_CLOCK_VALUE_SHARE"
+member = "probe_clock_value_share"
 type = "double"
 default = 0.5
 min = 0.0
 max = 1.0
 perturb = 2.0
-group = "strategy:lookahead-schedule"
+group = "strategy:probe-schedule"
 
 [[parameter]]
-name = "LA_PERIOD_COEF_SCALE_P00"
-member = "la_period_coef_scale_p00"
+name = "PROBE_PERIOD_COEF_SCALE_P00"
+member = "probe_period_coef_scale_p00"
 type = "double"
 default = 38039.15827777778
 min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 1
-group = "strategy:lookahead-schedule"
+group = "strategy:probe-schedule"
 
 [[parameter]]
-name = "LA_PERIOD_COEF_SCALE_P1_64"
-member = "la_period_coef_scale_p1_64"
+name = "PROBE_PERIOD_COEF_SCALE_P1_64"
+member = "probe_period_coef_scale_p1_64"
 type = "double"
 default = 4115.241
 min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 0.5
-group = "strategy:lookahead-schedule"
+group = "strategy:probe-schedule"
 
 [[parameter]]
-name = "LA_PERIOD_COEF_SCALE_P25"
-member = "la_period_coef_scale_p25"
+name = "PROBE_PERIOD_COEF_SCALE_P25"
+member = "probe_period_coef_scale_p25"
 type = "double"
 default = 14653.97638888889
 min = 25.0
@@ -1310,22 +1310,22 @@ max = 12500000.0
 scale = "log"
 perturb = 0.5
 frozen = true
-group = "strategy:lookahead-schedule"
+group = "strategy:probe-schedule"
 
 [[parameter]]
-name = "LA_PERIOD_COEF_SCALE_P50"
-member = "la_period_coef_scale_p50"
+name = "PROBE_PERIOD_COEF_SCALE_P50"
+member = "probe_period_coef_scale_p50"
 type = "double"
 default = 70398.79594444444
 min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 1
-group = "strategy:lookahead-schedule"
+group = "strategy:probe-schedule"
 
 [[parameter]]
-name = "LA_PERIOD_COEF_SCALE_P100"
-member = "la_period_coef_scale_p100"
+name = "PROBE_PERIOD_COEF_SCALE_P100"
+member = "probe_period_coef_scale_p100"
 type = "double"
 default = 4904.068277777778
 min = 25.0
@@ -1333,7 +1333,7 @@ max = 12500000.0
 scale = "log"
 perturb = 0.5
 frozen = true
-group = "strategy:lookahead-schedule"
+group = "strategy:probe-schedule"
 
 [[constraint]]
 low = "NUM_SET_WARP_0_LE7"

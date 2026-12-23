@@ -139,7 +139,7 @@ unit of momentum, capped only by `--lr × --mom-clip` (0.015). The step was
 therefore the same in `u` for every parameter while the gradient was per
 width, so a parameter moved `1 / (c × perturb_scale)` widths per unit of
 step: SEL_POWER_CELL_S9 (perturb_scale 0.0084) up to 60 widths per
-iteration, LA_CLOCK_VALUE_SHARE (2.0) at most a quarter of one. Waves then
+iteration, PROBE_CLOCK_VALUE_SHARE (2.0) at most a quarter of one. Waves then
 stepped onto settings past cliffs their probes had not seen; the old lr 0.01
 is about 1.4 widths for a CP period (perturb_scale 0.24). Sidecars of
 width-stepping runs record `optimizer: spsa_widths`.
@@ -273,17 +273,17 @@ that normalized gradient, in widths, then:
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.00157 / 0.00152 / 0.00192 | 4.85e-05 / 4.12e-05 / 0.00518 | 32 / 24.4 / 279 |
-| 6 | 0.00236 / 0.00218 / 0.00293 | 0.000136 / 0.000106 / 0.00396 | 79 / 56.9 / 373 |
-| 7 | 0.00356 / 0.00321 / 0.00518 | 0.000358 / 0.000266 / 0.00396 | 164 / 110 / 839 |
-| 8 | 0.00559 / 0.00495 / 0.00858 | 0.0015 / 0.00112 / 0.00657 | 264 / 193 / 998 |
-| 9 | 0.00883 / 0.00768 / 0.0403 | 0.0033 / 0.00241 / 0.0498 | 449 / 313 / 9,097 |
+| 5 | 0.00154 / 0.00106 / 0.00166 | 2.29e-05 / 1.91e-05 / 0.000206 | 4.25 / 3.02 / 131 |
+| 6 | 0.00204 / 0.00171 / 0.0025 | 7.15e-05 / 5.6e-05 / 0.000286 | 13 / 9.5 / 137 |
+| 7 | 0.00309 / 0.00269 / 0.00382 | 0.000204 / 0.000156 / 0.00988 | 17 / 12.8 / 117 |
+| 8 | 0.0048 / 0.00425 / 0.00704 | 0.000921 / 0.000682 / 0.00471 | 27 / 21.6 / 610 |
+| 9 | 0.00726 / 0.00652 / 0.0682 | 0.00223 / 0.0017 / 0.0911 | 32 / 28.3 / 16,553 |
 
 Measured on the pruning-schedule solver with the defaults of
 `config/parameters.toml` and the committed work model, the mean of four
 Kaggle calibrations (`docs/work-calibration.md`). Predicted work includes
-that model's 0.5 ms intercept, so it is about 37x the local elapsed SGM at
-size 5 and 3x at size 9 (see [Known limitations](#known-limitations)); only ratios matter for
+that model's 0.5 ms intercept, so it is about 55x the local elapsed SGM at
+size 5 and 4x at size 9 (see [Known limitations](#known-limitations)); only ratios matter for
 the loss. Local elapsed times drift between runs on a shared machine, so the
 elapsed column is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
@@ -333,9 +333,9 @@ Either flag replaces the defaults of every group with one value.
 
 Budgets are checked only at the existing main-node checkpoints, so a row can
 overshoot its budget until the next one. Against the slowest default solve
-of the [Objective](#objective) measurement, the work budgets are about 10x
-(le7), 12x (s8) and 25x (s9) its predicted work, and the CPU budgets about
-10x, 15x and 20x its elapsed time (elapsed maxima drift between runs), so
+of the [Objective](#objective) measurement, the work budgets are about 13x
+(le7), 14x (s8) and 15x (s9) its predicted work, and the CPU budgets about
+5x, 21x and 11x its elapsed time (elapsed maxima drift between runs), so
 no default solve of the measurement timed out; they bound the cost of a bad
 candidate without biting on normal ones.
 
@@ -519,8 +519,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
   the mean of four Kaggle calibrations (`docs/work-calibration.md`), was
   fitted on CLI subprocess timings and the old `.txt` banks, before this
   interface and data. Its intercept (about 0.5 ms) still contains process
-  start-up, so its SGM is about 37x the measured elapsed time at size 5 and
-  3x at size 9 (table above). The objective uses log ratios against
+  start-up, so its SGM is about 55x the measured elapsed time at size 5 and
+  4x at size 9 (table above). The objective uses log ratios against
   references measured with the same model, so tuning still ranks
   candidates, but absolute work seconds overstate native time and a work
   budget is stricter than the same elapsed budget. The model sampled sizes
@@ -623,16 +623,13 @@ with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 7 | Entropy thresholds of visibility propagation and D1 lookahead |
+| `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
 | `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
 | `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
 | `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
-| `lookahead-schedule` | 4 | The lookahead's value schedule: its clock share and its own depth-dependent period coefficients |
-
-The `check-lookahead` and `lookahead-continue` subsections were removed with
-their parameters in December 2026.
+| `probe-schedule` | 4 | The probes' value schedule: its clock share and its own depth-dependent period coefficients |
 
 The seven subsections are the `strategy:<subgroup>` groups of
 [`config/parameters.toml`](../config/parameters.toml) (read through
@@ -806,7 +803,7 @@ There is no tie-break: the sort is stable, so transitions with equal scores
 keep their current order. The entropy left in a transition's row and column
 enters the score itself, as an additive term weighted by
 `SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
-recomputes. The lookahead records nothing for branching: its probes only
+recomputes. Value probes record nothing for branching: they only
 prune. Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.

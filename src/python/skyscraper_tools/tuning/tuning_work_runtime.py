@@ -44,12 +44,12 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
 # defaults under max_solutions=2 the slowest of 40,000 le7, 20,000 s8 and
-# 15,000 s9 masked format 3 train puzzles predicted 0.0052, 0.0086 and
-# 0.040 s of work and took 0.0052, 0.0066 and 0.050 s of elapsed native time
+# 15,000 s9 masked format 3 train puzzles predicted 0.0038, 0.0070 and
+# 0.068 s of work and took 0.0099, 0.0047 and 0.091 s of elapsed native time
 # (the objective table in docs/spsa-workflow.md), so none timed out: a work
-# timeout marks a candidate that made a puzzle about 10x (le7), 12x (s8) or 25x
-# (s9) slower than the worst default solve; the CPU budget is about 10x (le7),
-# 15x (s8) and 20x (s9) the worst elapsed solve.
+# timeout marks a candidate that made a puzzle about 13x (le7), 14x (s8) or 15x
+# (s9) slower than the worst default solve; the CPU budget is about 5x (le7),
+# 21x (s8) and 11x (s9) the worst elapsed solve.
 WORK_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}  # predicted work seconds
 CPU_TIMEOUTS = {7: 0.05, 8: 0.1, 9: 1.0}   # thread CPU seconds (nodes-time budget)
 DEFAULT_WORK_WATCHDOG = 10.0               # thread CPU seconds per row (work)
@@ -92,7 +92,7 @@ def model_coefficients(model, work_names):
 
 
 def predict_rows(intercept, coefficients, work):
-    """work_model_export.predict_seconds for every row of an (N, 48) counter array."""
+    """work_model_export.predict_seconds for every row of an (N, 44) counter array."""
     return intercept + np.asarray(work, dtype=np.float64) @ coefficients
 
 

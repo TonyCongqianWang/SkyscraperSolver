@@ -5,7 +5,7 @@ Originally created for the Rush01 project during the C Piscine at 42 Heilbronn, 
 ## Release v1.0.0
 
 This release follows v0.9.1 and uses the `vMAJOR.MINOR.PATCH` naming format.
-It brings improved, tuned branching rules, a redesigned search and lookahead
+It brings improved, tuned branching rules, a redesigned search
 engine, broader test-driven verification, versioned puzzle curation, and a static
 website with a browser solver and puzzle API. See the
 [release highlights](HISTORY.md#v100) for changes since v09.
@@ -42,28 +42,17 @@ browser solver with Emscripten.
 with AVX2 and BMI2 (2013 onwards) into its own object directory and binary;
 the default flags are unchanged. See [docs/performance.md](docs/performance.md).
 
-Lookahead probe depths (positive and negative side) are defined per nesting
-level in `src/c/parameters/lookahead_depth.c`, using the extern array declared
-in `lookahead_depth.h`. The lookahead probes one assignment deep, positive side
-only, at every nesting level: negative probes cost little but hardly shrink
-the main tree.
+Pruning steps propagate the clued lines and probe values: a probe tests one
+candidate against the clues of its row and column, in place, and removes it if
+they can no longer be met ([docs/pruning-schedule.md](docs/pruning-schedule.md)).
 
-CI replaces that definition before building the normal solver to exercise
-nested lookahead. Unlike the default, it enables negative probes at every
-nesting level, and it deepens the probes to at most two assignments:
-`{positive, negative}` is `{2, 2}`, `{2, 1}` and `{1, 1}` for nesting levels
-0, 1 and 2, so lookahead also runs inside the depth-2 probes of levels 0
-and 1. It also zeroes the lookahead periods (`LA_PERIOD_COEF_*`) in the
-generated defaults: with the default periods the lookahead hardly runs inside
-probes; with zero periods a value is due once the entropy dropped since its
-last run, and every nesting level runs. Zero periods with `{2, 2}` probes can
-explode on other inputs, so this configuration is only for the fixed datasets
-below. To reproduce in a separate checkout:
+CI also verifies a build that probes as often as possible: with zero probing
+periods (`PROBE_PERIOD_COEF_*`) a value is due once the entropy dropped since
+its last run. To reproduce in a separate checkout:
 
 ```sh
-cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
 PYTHONPATH=src/python python3 -m skyscraper_tools.parameters write \
-  --set 'LA_PERIOD_COEF_*=0' --allow-out-of-bounds
+  --set 'PROBE_PERIOD_COEF_*=0' --allow-out-of-bounds
 make re
 for dataset in benchmark_sets/benchmarkSet7_python20.txt \
                benchmark_sets/benchmarkSet8_python20.txt \
@@ -80,12 +69,9 @@ finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
 default of `NAME` replaced, without changing `config/parameters.toml`; `make`
 then builds with it, and `make check-generated` reports the files as out of
 date until `make generate` restores them. `NAME` may be a glob such as
-`'LA_PERIOD_COEF_*'`. An unknown name, a glob without a match, an invalid
+`'PROBE_PERIOD_COEF_*'`. An unknown name, a glob without a match, an invalid
 number and a value outside the parameter's `[min, max]` are errors; only
 `--allow-out-of-bounds` admits the last, for test builds like the one above.
-
-Probe depth bounds the search beneath each hypothesis; it is separate from
-`MAX_LOOKAHEAD_DEPTH`, which limits nested lookahead contexts.
 
 Run the solver with a space-separated list of clues:
 

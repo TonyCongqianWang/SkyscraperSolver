@@ -26,9 +26,8 @@ static int	should_stop_frame(t_solver_state *puzzle, t_search_frame *frame)
 {
 	if (puzzle->run.search_failed || solution_limit_reached(puzzle))
 		return (1);
-	return (puzzle->run.cur_node->search_policy.mode == SEARCH_DFS
-		&& (!frame->node_sols.exhausted
-			|| check_sol_target(&frame->node_sols, puzzle->run.cur_node)));
+	return (!frame->node_sols.exhausted
+		|| check_sol_target(&frame->node_sols, puzzle->run.cur_node));
 }
 
 static t_search_result	stop_frame(t_solver_state *puzzle, int *d,
@@ -65,7 +64,5 @@ t_search_result	check_search_frame(t_solver_state *puzzle, int *d,
 	sync_frame_registrations(puzzle, &frames[*d]);
 	if (should_stop_frame(puzzle, &frames[*d]))
 		return (stop_frame(puzzle, d, start_d, frames));
-	if (puzzle->run.cur_node->search_policy.mode == SEARCH_LOOKAHEAD)
-		return (SEARCH_PROCEED_TO_BRANCH);
 	return (prune_search_frame(puzzle, d, start_d, frames));
 }

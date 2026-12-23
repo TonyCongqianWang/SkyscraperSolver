@@ -26,7 +26,7 @@ from skyscraper_tools.repository import ROOT
 from skyscraper_tools.tuning.spsa_metrics import SGM_SHIFTS
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, TuningEvaluator,
                                                          database_path, open_database)
-from skyscraper_tools.tuning.winners_file import current_name, read_winners
+from skyscraper_tools.tuning.winners_file import read_winners
 from skyscraper_native.param_metadata import PARAM_METADATA
 
 KINDS = {row[0]: row[4] for row in PARAM_METADATA}
@@ -38,7 +38,7 @@ def parse_spec(spec):
     for token in filter(None, (t.strip() for t in spec.split(','))):
         if '=' in token:
             name, value = token.split('=', 1)
-            values[current_name(name.strip())] = value.strip()
+            values[name.strip()] = value.strip()
         else:
             values.update(read_winners(token))
     unknown = sorted(set(values) - KINDS.keys())

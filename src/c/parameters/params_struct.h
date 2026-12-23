@@ -104,11 +104,11 @@ typedef struct s_solver_params
 	int		cp_min_entropy_p25;
 	int		cp_min_entropy_p50;
 	int		cp_min_entropy_p100;
-	int		la_min_entropy_p00;
-	int		la_min_entropy_p1_64;
-	int		la_min_entropy_p25;
-	int		la_min_entropy_p50;
-	int		la_min_entropy_p100;
+	int		probe_min_entropy_p00;
+	int		probe_min_entropy_p1_64;
+	int		probe_min_entropy_p25;
+	int		probe_min_entropy_p50;
+	int		probe_min_entropy_p100;
 	int		check_cont_min_entropy_p00;
 	int		check_cont_min_entropy_p1_64;
 	int		check_cont_min_entropy_p25;
@@ -138,12 +138,12 @@ typedef struct s_solver_params
 	double	sel_line_entropy_weight_le7;
 	double	sel_line_entropy_weight_s8;
 	double	sel_line_entropy_weight_s9;
-	double	la_clock_value_share;
-	double	la_period_coef_scale_p00;
-	double	la_period_coef_scale_p1_64;
-	double	la_period_coef_scale_p25;
-	double	la_period_coef_scale_p50;
-	double	la_period_coef_scale_p100;
+	double	probe_clock_value_share;
+	double	probe_period_coef_scale_p00;
+	double	probe_period_coef_scale_p1_64;
+	double	probe_period_coef_scale_p25;
+	double	probe_period_coef_scale_p50;
+	double	probe_period_coef_scale_p100;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

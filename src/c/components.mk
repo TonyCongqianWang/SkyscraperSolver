@@ -54,10 +54,6 @@ SKY_CORE_SRCS = \
 	src/c/core/line_support_bwd.c \
 	src/c/core/line_support_fwd.c \
 	src/c/core/line_support_sides.c \
-	src/c/core/lookahead_dive.c \
-	src/c/core/lookahead_dive_internal.c \
-	src/c/core/lookahead_line_probe.c \
-	src/c/core/lookahead_marks.c \
 	src/c/core/math_log.c \
 	src/c/core/math_pow.c \
 	src/c/core/math_sqrt.c \
@@ -65,7 +61,6 @@ SKY_CORE_SRCS = \
 	src/c/core/node_selection.c \
 	src/c/core/node_selection_cache.c \
 	src/c/core/node_selection_cache_api.c \
-	src/c/core/node_selection_cache_api_lookahead.c \
 	src/c/core/node_selection_cache_compact.c \
 	src/c/core/node_selection_cache_copy.c \
 	src/c/core/node_selection_cache_init.c \
@@ -76,17 +71,16 @@ SKY_CORE_SRCS = \
 	src/c/core/node_selection_eval.c \
 	src/c/core/node_selection_score_strat.c \
 	src/c/core/node_selection_transition.c \
+	src/c/core/probe_schedule.c \
 	src/c/core/prune_check_constr.c \
 	src/c/core/prune_check_constr_evaluate.c \
 	src/c/core/prune_check_constr_propagate.c \
-	src/c/core/prune_lookahead_loop.c \
 	src/c/core/prune_method_lines.c \
 	src/c/core/prune_strat_bucket.c \
 	src/c/core/prune_strat_routing.c \
 	src/c/core/pruning_configs.c \
 	src/c/core/pruning_routines.c \
 	src/c/core/pruning_schedule.c \
-	src/c/core/value_lookahead.c \
 	src/c/core/push_dirty_constraints.c \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \
@@ -95,10 +89,8 @@ SKY_CORE_SRCS = \
 	src/c/core/rule_checking.c \
 	src/c/core/search_context.c \
 	src/c/core/search_leaf.c \
-	src/c/core/search_probe_context.c \
 	src/c/core/search_result.c \
 	src/c/core/search_transition.c \
-	src/c/core/search_verification.c \
 	src/c/core/sel_strat_routing.c \
 	src/c/core/selection_lut.c \
 	src/c/core/singles_queue.c \
@@ -109,12 +101,11 @@ SKY_CORE_SRCS = \
 	src/c/core/tree_search.c \
 	src/c/core/tree_search_checks.c \
 	src/c/core/tree_search_frame.c \
-	src/c/core/tree_search_transition.c
+	src/c/core/tree_search_transition.c \
+	src/c/core/value_probe.c
 
-# Instance configuration: algorithm parameters, their derived depth tables
-# and the lookahead depth configuration.
+# Instance configuration: algorithm parameters and their derived depth tables.
 SKY_PARAMETERS_SRCS = \
-	src/c/parameters/lookahead_depth.c \
 	src/c/parameters/params_cache_period_get.c \
 	src/c/parameters/params_config.c \
 	src/c/parameters/params_defaults.c \
@@ -125,7 +116,7 @@ SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_effective_depth.c \
 	src/c/parameters/params_math_getters.c \
 	src/c/parameters/params_size_poly.c \
-	src/c/parameters/params_math_getters_lookahead.c \
+	src/c/parameters/params_math_getters_depth.c \
 	src/c/parameters/params_math_getters_sel.c
 
 # Search stop requests, timeouts and budgets (all library backends).

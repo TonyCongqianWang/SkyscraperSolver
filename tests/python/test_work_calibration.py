@@ -37,10 +37,10 @@ class CalibrationModelTests(unittest.TestCase):
         actual = set(calibration.COUNTER_NAMES)
         self.assertIn("dp_candidate_check", actual)
         self.assertIn("cache_build_candidate", actual)
-        self.assertIn("provisional_solution_rollback", actual)
+        self.assertIn("probe_scan", actual)
         self.assertFalse({"gac_check", "cache_build_check", "rollback"} & actual)
         self.assertEqual(DEFAULT_MODEL.name, "work_calibration.model.json")
-        self.assertEqual(len(actual), 48)
+        self.assertEqual(len(actual), 44)
 
     def test_refresh_rejects_averaged_model(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL

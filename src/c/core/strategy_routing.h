@@ -17,7 +17,7 @@
 # include "strategy_config.h"
 
 /* prune_strat_routing.c */
-void	set_main_search_check_mode(t_node_state *node, int bucket);
+void	set_search_check_mode(t_node_state *node, int bucket);
 int		prune_current_step(t_solver_state *puzzle);
 
 /* sel_strat_routing.c */

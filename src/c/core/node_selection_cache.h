@@ -36,7 +36,6 @@ void	rebuild_cache_if_stale(t_solver_state *puzzle,
 			t_node_select_config *config, int allow_stale_rebuild);
 int		get_best_from_cache(t_solver_state *puzzle, t_node_transition *next,
 			t_node_select_config *config);
-int		get_next_lookahead(t_solver_state *puzzle, t_node_transition *next);
 void	init_order_stacks(t_solver_state *puzzle);
 
 /* node_selection_cache_update.c */

@@ -328,8 +328,7 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
 
 /* Matches the CLI under its node, CPU and work budgets: a budget trip keeps
  * the stored solutions. The checkpoint is skipped once the solution limit
- * is reached, so a trip never leaves a provisional solution behind. A work
- * budget used up after the last checkpoint also reports TIMEOUT, like the
+ * is reached. A work budget used up after the last checkpoint also reports TIMEOUT, like the
  * CLI's final work-model check. A stop that races a checkpoint trip wins;
  * a stop arriving after the search finished leaves the status alone. */
 static uint32_t row_status(const t_solver_state *p)
@@ -367,10 +366,6 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
     solve_puzzle(p, -1);
     solve_end = b->timing ? now_ns() : 0;
     r->status = row_status(p);
-    /* A provisional final solution may satisfy a positive limit under
-     * existing search semantics. Do not expose it after an interrupted run. */
-    if (r->status == SKY_CANCELLED || r->status == SKY_ERROR)
-        rollback_provisional_solution(p);
     if (start == UINT64_MAX || setup_end == UINT64_MAX || solve_end == UINT64_MAX
         || start > setup_end || setup_end > solve_end)
         r->status = SKY_ERROR;
