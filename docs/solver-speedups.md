@@ -12,7 +12,7 @@ Two rounds, newest first. How the solver works now is in [line-support.md](line-
 
 ## Results
 
-Baseline is commit `98fdadf`, the result of round 1. Setup as in round 1, 15,000 puzzles per size, with the fastest of two or three alternating runs.
+Baseline is commit `98fdadf`, the result of round 1. Setup as in round 1, 15,000 puzzles per size and sample (10,000 for the size 5 and 6 training and validation samples), with the fastest of two or three alternating runs.
 
 | Size | Train SGM, before | after | Train | Held-out train | Validation |
 |---|---|---|---|---|---|
@@ -22,7 +22,7 @@ Baseline is commit `98fdadf`, the result of round 1. Setup as in round 1, 15,000
 | 8 | 50.3 µs | 16.9 µs | −66% | −68% | −67% |
 | 9 | 95.1 µs | 25.9 µs | −73% | −73% | −73% |
 
-| Size | Train p99.9, before | after | Worst single puzzle (45,000) | Puzzles over 5x |
+| Size | Train p99.9, before | after | Worst single puzzle, all samples | Puzzles over 5x |
 |---|---|---|---|---|
 | 5 | 10 µs | 7 µs | 1.9x | 0 |
 | 6 | 26 µs | 16 µs | 2.5x | 0 |
