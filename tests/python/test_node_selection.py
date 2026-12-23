@@ -1,4 +1,4 @@
-"""Verify retained cache entries, paired metadata, and complete state copying."""
+"""The branching choice against its scalar definition."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,16 +10,17 @@ from native_build import link_harness
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class CacheCopyTests(unittest.TestCase):
+class NodeSelectionTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'Requires the solver compiler')
-    def test_retained_prefix_and_complete_state_copy(self):
+    def test_choice_matches_definition(self):
         (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as temporary:
-            binary = Path(temporary) / 'cache_copy_test'
-            harness = ROOT / 'tests/c/cache_copy_harness.c'
+            binary = Path(temporary) / 'node_selection_test'
+            harness = ROOT / 'tests/c/node_selection_harness.c'
             compiled = link_harness(harness, binary)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=30)
+            result = subprocess.run([str(binary)], capture_output=True,
+                                    text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
 
 

@@ -622,24 +622,23 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the size-specific math parameters: 16 per size (12 math
-parameters plus four cache-period controls), plus the size dependence of the entropy weight and thresholds
+`math7`, `math8` and `math9` each tune only the size-specific math parameters: 12 per size, plus the size dependence of the entropy weight and thresholds
 (`math7`: the linear and quadratic terms of `WEIGHT_TOTAL_SCALE_*_LE7` and the threshold multiplier
 `MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
 `src/c/parameters/params_size_poly.c`), less the frozen ones (see
 [Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 20 for `math7`, 15 for `math8` and 15 for `math9`.
+so 11 for `math7`, 9 for `math8` and 8 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 64, of which 28 are frozen, so 36
+`strategy` still tunes all shared parameters: 63, of which 26 are frozen, so 37
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
 | `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
-| `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
+| `prune-line` | 4 | Visibility-propagation line thresholds and their paired bounds, and the line width that switches to the interval relaxation |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
 | `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
@@ -770,13 +769,12 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
 | `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
 | `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
-| `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
 
 In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
 added every parameter whose curve never rose by 0.002 over its whole sweep
 range, where it belongs to a family that is live elsewhere: a depth knot of a
 live schedule (for example `CP_PERIOD_COEF_SCALE_P00`), a size variant (for
-example `SEL_POWER_CELL_S9`), a warp knot, or a term of the effective-depth
+example `DEPTH_WARP_1_S9`), a warp knot, or a term of the effective-depth
 polynomial (`EFFECTIVE_DEPTH_CDD`). They stay for the structure. Families
 inert as a whole were removed instead. The same pass set each `perturb` so
 that SPSA's probe moves a parameter about half the distance at which its loss
@@ -794,40 +792,12 @@ policy only: the native interface still accepts any value within the bounds.
 To tune one again, remove its `frozen = true` from `config/parameters.toml`
 and run `make generate`.
 
-## Independent selection-cache periods
+## Branch selection
 
-Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
-three operation-specific factors:
-
-- `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
-- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the branch-selection scores,
-  including their line-entropy term (`SEL_LINE_ENTROPY_WEIGHT_*`).
-- `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
-
-These factors were seeded at 1; the tuned defaults differ per size (see
-`config/parameters.toml`). They, and `SEL_PERIOD_SCALE_*`, have bounds 0–128
-(raised from 0–16, which the December 2026 sweeps reached), and belong to the
-corresponding math tuning group, including math7. A larger factor allows more reuse. The
-existing shared `SEL_PERIOD_COEF_SQRT` and `SEL_PERIOD_COEF_INV` determine the
-progress-dependent base period. Each operation uses that period multiplied by
-its size's overall scale and its own factor (integer entropy units). Each has
-its own last-refresh entropy stamp. Zero is eager maintenance on each eligible
-cache access. Initial cache construction still populates all scores/orders.
-
-There is no tie-break: the sort is stable, so transitions with equal scores
-keep their current order. The entropy left in a transition's row and column
-enters the score itself, as an additive term weighted by
-`SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
-recomputes. Value probes record nothing for branching: they only
-prune. Sorting retains an independent schedule even after score updates.
-At a scheduled sort, unchanged scores and the same selection criterion reuse
-the current order. The refresh stamp still advances, preserving the schedule.
-
-Within a branch domains shrink, so initial candidate collection is sufficient:
-subsequent compaction removes candidates without scanning for new ones or
-reconciling old metadata. Cache mutations use branch-local copy-on-write,
-preserving parent cache state across children and probes.
-Cache state is bundled separately from candidate storage: cloning assigns the
-state struct and copies only the retained candidate/metadata prefix. Cloning
-does not compact that prefix; inactive array capacity is left untouched.
-A reused order still checks each candidate's current validity before selecting it.
+Every branching step scores all open transitions anew (`node_scoring.c`), so
+there are no selection periods to tune; the `SEL_PERIOD_*` and `SEL_CACHE_*`
+parameters of the former candidate cache are gone. The score adds the
+candidates left in the cell, the places left for the value in both lines and
+the entropy left in both lines, weighted by `SEL_LINE_ENTROPY_WEIGHT_*`. Ties
+go to the cell closer to the edge, then to the higher value. Value
+probes record nothing for branching: they only prune.

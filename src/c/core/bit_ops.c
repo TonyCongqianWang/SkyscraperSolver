@@ -108,3 +108,8 @@ int	bit_count(int mask)
 {
 	return (g_bit_count[mask & 0x1ff]);
 }
+
+int	lowest_bit_u64(t_u64 set)
+{
+	return (__builtin_ctzll(set));
+}

@@ -12,11 +12,11 @@ from skyscraper_native.build import HERE, ROOT
 SCRATCH = ROOT / "scratch"
 LIBRARIES = Path(os.environ.get("SKY_TEST_LIBRARIES", HERE / "build"))
 # A runtime change that alters the search on the size-9 interface fixture
-# and the size-7 runner puzzles whatever the tuned defaults: every value is
-# a bound of its range. The high total weight keeps the size-9 benchmark
+# and the size-7 runner puzzles: branching values far from the tuned
+# defaults. The high total weight keeps the size-9 benchmark
 # puzzles cheap (at most about 500 nodes); its lower bound makes them take
 # millions, too slow for the unbudgeted concurrency jobs.
-CHANGE = {"NUM_SET_WARP_0_LE7": 0.02, "NUM_SET_WARP_0_S9": 0.02,
+CHANGE = {"SEL_POWER_CONSTR_LE7": -3.0, "SEL_POWER_CONSTR_S9": -2.0,
           "WEIGHT_TOTAL_SCALE_S9": 20000.0}
 
 

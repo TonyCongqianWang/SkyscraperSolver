@@ -39,8 +39,8 @@ SKY_CORE_SRCS = \
 	src/c/core/cell_distance.c \
 	src/c/core/check_node_validity.c \
 	src/c/core/constraint_checking.c \
-	src/c/core/constraint_selection.c \
 	src/c/core/entropy.c \
+	src/c/core/entropy_charge.c \
 	src/c/core/entropy_delta.c \
 	src/c/core/entropy_weights.c \
 	src/c/core/fixed_cells.c \
@@ -48,29 +48,25 @@ SKY_CORE_SRCS = \
 	src/c/core/grid_interface.c \
 	src/c/core/grid_manipulation.c \
 	src/c/core/grid_update.c \
+	src/c/core/line_interval.c \
+	src/c/core/line_interval_bwd.c \
+	src/c/core/line_interval_fwd.c \
 	src/c/core/line_masks.c \
 	src/c/core/line_potential.c \
 	src/c/core/line_support.c \
 	src/c/core/line_support_bwd.c \
+	src/c/core/line_support_counts.c \
 	src/c/core/line_support_fwd.c \
-	src/c/core/line_support_sides.c \
+	src/c/core/line_table.c \
+	src/c/core/line_table_build.c \
+	src/c/core/line_table_classes.c \
+	src/c/core/line_table_match.c \
 	src/c/core/math_log.c \
 	src/c/core/math_pow.c \
 	src/c/core/math_sqrt.c \
 	src/c/core/node_init.c \
+	src/c/core/node_scoring.c \
 	src/c/core/node_selection.c \
-	src/c/core/node_selection_cache.c \
-	src/c/core/node_selection_cache_api.c \
-	src/c/core/node_selection_cache_compact.c \
-	src/c/core/node_selection_cache_copy.c \
-	src/c/core/node_selection_cache_init.c \
-	src/c/core/node_selection_cache_refresh.c \
-	src/c/core/node_selection_cache_rescore.c \
-	src/c/core/node_selection_cache_sort.c \
-	src/c/core/node_selection_cache_update.c \
-	src/c/core/node_selection_eval.c \
-	src/c/core/node_selection_score_strat.c \
-	src/c/core/node_selection_transition.c \
 	src/c/core/probe_schedule.c \
 	src/c/core/prune_check_constr.c \
 	src/c/core/prune_check_constr_evaluate.c \
@@ -86,18 +82,19 @@ SKY_CORE_SRCS = \
 	src/c/core/puzzle_reset.c \
 	src/c/core/puzzle_solver.c \
 	src/c/core/puzzle_text.c \
+	src/c/core/root_domain.c \
+	src/c/core/root_singles.c \
 	src/c/core/rule_checking.c \
 	src/c/core/search_context.c \
 	src/c/core/search_leaf.c \
 	src/c/core/search_result.c \
 	src/c/core/search_transition.c \
-	src/c/core/sel_strat_routing.c \
 	src/c/core/selection_lut.c \
 	src/c/core/singles_queue.c \
+	src/c/core/size_tables.c \
 	src/c/core/solution_info.c \
 	src/c/core/solution_registration.c \
 	src/c/core/solution_storage.c \
-	src/c/core/transition_scoring.c \
 	src/c/core/tree_search.c \
 	src/c/core/tree_search_checks.c \
 	src/c/core/tree_search_frame.c \
@@ -106,7 +103,6 @@ SKY_CORE_SRCS = \
 
 # Instance configuration: algorithm parameters and their derived depth tables.
 SKY_PARAMETERS_SRCS = \
-	src/c/parameters/params_cache_period_get.c \
 	src/c/parameters/params_config.c \
 	src/c/parameters/params_defaults.c \
 	src/c/parameters/params_depth_arrays.c \
@@ -126,6 +122,7 @@ SKY_SEARCH_CONTROL_SRCS = \
 	src/c/search_control/search_timeout_backend.c \
 	src/c/search_control/search_timeout_backend_work.c \
 	src/c/search_control/search_timeout_clock.c \
+	src/c/search_control/search_timeout_cpu.c \
 	src/c/search_control/search_timeout_model.c \
 	src/c/search_control/search_timeout_status.c \
 	src/c/search_control/search_timeout_thread_clock.c \

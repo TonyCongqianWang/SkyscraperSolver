@@ -20,8 +20,17 @@
 ** Work time is the WORK_TIMEOUT build's compiled model or, with
 ** SEARCH_TIMEOUT_RUNTIME_MODEL, the instance's model, applied to the
 ** instance's counters (both given to search_timeout_init).
+** The wall clock bounds the CPU time a thread can have used. Several threads
+** can outrun it, so it is unavailable where CPU time is per process.
 */
 double	search_timeout_cpu_now(void);
+double	search_timeout_wall_now(void);
 double	search_timeout_work_now(const t_search_timeout *timeout);
+
+/* search_timeout_cpu.c */
+int		search_timeout_clock_expired(t_search_timeout *timeout, double now,
+			double deadline);
+void	search_timeout_cpu_start(t_search_timeout *timeout);
+int		search_timeout_cpu_expired(t_search_timeout *timeout);
 
 #endif

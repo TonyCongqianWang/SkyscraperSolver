@@ -50,13 +50,13 @@ static void check_order(int size)
     init_cell_distance_order(&puzzle, size);
     for (i = 0; i < size * size; i++)
     {
-        idx = puzzle.run.cell_distance_order[i];
+        idx = puzzle.tables.cell_order[i];
         assert(idx >= 0 && idx < size * size && !seen[idx]);
         seen[idx] = 1;
         score = get_cell_dist_val(idx, size);
         assert(score <= previous);
         if (i > 0 && score == previous)
-            assert(idx > puzzle.run.cell_distance_order[i - 1]);
+            assert(idx > puzzle.tables.cell_order[i - 1]);
         previous = score;
     }
 }

@@ -58,6 +58,27 @@ A per-set-cell term (`PERIOD_COEF_UNSET_*`) was
 removed in December 2026: setting it to 0 left every benchmark set within
 ±0.1 %.
 
+The root domain (`init_root_domain`) already leaves out the candidates that a
+line's clues rule out whatever the rest of the line holds. Line support implies
+these bounds, but it is cheaper on lines that are already bounded.
+
+## How line support is computed
+
+All three ways take the same inputs and never remove a valid candidate:
+
+- **Line table** (`line_table.h`), sizes up to 8: lines whose clue pair leaves
+  at most 3072 permutations look their support up in a table of those
+  permutations. Exact.
+- **Interval relaxation** (`line_interval.h`): lines with more than
+  `CP_INTERVAL_MIN_WIDTH` × size candidates. It keeps the occupied interval
+  instead of the occupied positions, so it can keep a candidate that has no
+  support and can miss an infeasible line. Its cost depends only on the size.
+- **Position-set DP** (`line_support.h`): everything else. Exact.
+
+Clue pairs with at most 128 permutations (`solve_small_line`) get the table
+lookup even where only a clue-bound check is asked for; it costs about the
+same.
+
 ## Visibility propagation: two tiers
 
 DP is scheduled in two tiers (since December 2026):
@@ -79,11 +100,11 @@ entropy (`max_line` the empty line's), so both periods are in the same units:
 a line that loses the same share of its entropy as the grid moves its clock
 as far as the global one. Every candidate the line loses lowers its entropy.
 
-A line where line support last pruned nothing (it is idle) and whose
-entropy has not changed since is never due, whatever the period: line
-support depends only on the line's position masks and would prune nothing
-again. After a run that pruned, the singles it forced may shrink the line
-beyond what line support saw, so that line is not skipped. Every line-support
+A line that still holds exactly the positions line support left it is never
+due, whatever the period: line support depends only on the line's position
+masks and would prune nothing again (`domain.exact_lines`, one bit per line). A
+run that pruned leaves the line exact too, unless the singles it forced shrank
+the line beyond what line support saw. Every line-support
 run, scheduled or from a validity check, restarts its line's clock once its
 prunings and their singles are applied; only a scheduled run moves the
 global mark.
@@ -146,9 +167,7 @@ periods (P25 ×64, P50 ×200) blow two of those puzzles up again
 (1.6–2.1 s). These blowups follow changes to when DP prunes in either
 direction, not only a closed gate: a prototype that capped the period so
 DP ran more often also blew one up. The P100 period
-had no effect on any set and stays frozen. `SEL_PERIOD_COEF_SQRT` and
-`SEL_PERIOD_COEF_INV` are frozen: the s8/s9 period sweeps pushed them to
-bounds that cost le7 7.7 %, which those sweeps do not score.
+had no effect on any set and stays frozen.
 
 At the root DP is due on every line. Line support marks a line, restarting
 its clock, only after it has applied its prunings there (`process_constraint`

@@ -23,6 +23,8 @@
 */
 void	assign_value(t_node_state *state, int cell_idx, int val)
 {
+	const int	*lines;
+
 	if (is_cell_fixed(state, cell_idx)
 		|| !is_valid_value(state, cell_idx, val))
 	{
@@ -35,10 +37,9 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 	if (state->domain.num_unset == 0)
 		state->domain.is_complete = 1;
 	drop_other_values(state, cell_idx, val);
-	drop_line_peers(state, cell_idx % state->size, cell_idx / state->size,
-		val);
-	drop_line_peers(state, state->size + cell_idx / state->size,
-		cell_idx % state->size, val);
+	lines = state->solver->tables.cell_lines[cell_idx];
+	drop_line_peers(state, lines[0], lines[1] - state->size, val);
+	drop_line_peers(state, lines[1], lines[0], val);
 	if (!state->domain.is_invalid)
 		push_dirty_constraints(state, cell_idx);
 }
@@ -49,13 +50,14 @@ void	assign_value(t_node_state *state, int cell_idx, int val)
 */
 void	remove_value(t_node_state *state, int cell_idx, int val)
 {
+	const int	*lines;
+
 	work_add(&state->solver->work, WORK_DOMAIN_INVALIDATION_ATTEMPT, 1);
 	if (state->domain.is_invalid
 		|| !is_valid_value(state, cell_idx, val))
 		return ;
 	drop_cell_value(state, cell_idx, val);
-	drop_line_position(state, cell_idx % state->size,
-		cell_idx / state->size, val);
-	drop_line_position(state, state->size + cell_idx / state->size,
-		cell_idx % state->size, val);
+	lines = state->solver->tables.cell_lines[cell_idx];
+	drop_line_position(state, lines[0], lines[1] - state->size, val);
+	drop_line_position(state, lines[1], lines[0], val);
 }

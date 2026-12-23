@@ -324,7 +324,7 @@ class FrozenTests(unittest.TestCase):
         self.assertLessEqual({
             'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
             'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CP_LINE_MAX_ENTROPY_P25',
-            'CHECK_LINE_MAX_ENTROPY_P25', 'SEL_CACHE_SORT_PERIOD_S8'},
+            'CHECK_LINE_MAX_ENTROPY_P25'},
             FROZEN_PARAMS)
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
@@ -441,9 +441,9 @@ class FrozenTests(unittest.TestCase):
         from skyscraper_tools.tuning.apply_winners import apply
         text = (ROOT / 'config' / 'parameters.toml').read_text()
         # A sweep winner at an integer bound is written as 16 in its file.
-        text, _ = apply(text, {'SEL_PERIOD_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        text, _ = apply(text, {'SEL_POWER_CONSTR_LE7': '1', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
         entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
-        self.assertIs(type(entries['SEL_PERIOD_SCALE_LE7']['default']), float)
+        self.assertIs(type(entries['SEL_POWER_CONSTR_LE7']['default']), float)
         self.assertIs(type(entries['WEIGHT_TOTAL_SCALE_S9']['default']), float)
 
 

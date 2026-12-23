@@ -14,90 +14,102 @@
 #include "line_support.h"
 #include "bit_ops.h"
 
-/* First visit of a position set in this call: clear it and list it. */
-static void	reach_state(t_line_support *ls, int level, int next)
+/* Clears the reachable counts of the listed sets for the next line. */
+void	line_support_clear(t_line_support *ls, int count)
 {
-	if (ls->stamp[next] == ls->gen)
-		return ;
-	ls->stamp[next] = ls->gen;
-	ls->fwd[next] = 0;
-	ls->list[level][ls->count[level]] = (short)next;
-	ls->count[level]++;
+	while (count > 0)
+		ls->fwd[ls->queue[--count]] = 0;
 }
 
 /*
-** Places height size - k at every admissible free position of mask. A
-** left-visible placement moves the counts one row up, a right-visible one
-** one column right; valid drops counts beyond the clues and guard bits.
-** from and valid are locals: the table stores may alias them.
+** Places the next height at every admissible free position of a set. Counts
+** of the set that can no longer reach both clues are dropped first. The next
+** height is seen from the left on the positions below the lowest occupied
+** one (moves[1]) and from the right above the highest, where its bit exceeds
+** the whole set (moves[2]). Returns the new end of the queue; a set is
+** queued on its first visit, which its cleared counts show, without a
+** branch.
 */
-static void	expand(t_line_support *ls, int k, int mask, t_u32 sides)
+static int	expand(t_line_support *ls, int mask, int avail, int end)
 {
-	int		avail;
-	int		pos;
+	t_u64	moves[3];
+	t_u64	old;
+	int		bit;
 	int		next;
-	t_u64	from;
-	t_u64	valid;
 
-	work_add(ls->work, WORK_DP_CANDIDATE_CHECK, 1);
-	from = ls->fwd[mask];
-	valid = ls->valid;
-	avail = ls->pos_of[ls->size - k] & ~mask;
+	bit = bit_span(mask);
+	moves[0] = ls->fwd[mask] & ls->left_ok[(bit & 0xf) - 1]
+		& ls->right_ok[ls->size - (bit >> 4)];
+	ls->fwd[mask] = moves[0];
+	if (!moves[0])
+		return (end);
+	moves[1] = moves[0] << ls->steps[1];
+	moves[2] = moves[0] << ls->steps[2];
 	while (avail)
 	{
+		bit = avail & -avail;
+		avail ^= bit;
 		work_add(ls->work, WORK_DP_PREFIX_CANDIDATE_SCAN, 1);
-		pos = lowest_bit_idx(avail);
-		avail &= avail - 1;
-		next = mask | (1 << pos);
-		reach_state(ls, k + 1, next);
-		ls->fwd[next] |= (((from << ((sides >> (16 + pos)) & 1)) & valid)
-				<< (((sides >> pos) & 1) * ls->stride)) & valid;
+		next = mask | bit;
+		old = ls->fwd[next];
+		ls->queue[end] = (short)next;
+		end += (old == 0);
+		ls->fwd[next] = old | moves[(bit < (mask & -mask)) + 2 * (bit > mask)];
 	}
+	return (end);
 }
 
-static void	start_pass(t_line_support *ls)
+/* The tallest height is seen from both sides wherever it stands. */
+static int	place_tallest(t_line_support *ls)
 {
-	int	i;
+	int	avail;
+	int	end;
 
-	ls->gen++;
-	if (ls->gen == 0)
+	ls->first[0] = 0;
+	ls->first[1] = 0;
+	end = 0;
+	avail = ls->pos_of[ls->size];
+	while (avail)
 	{
-		i = -1;
-		while (++i < (1 << MAX_SIZE))
-			ls->stamp[i] = 0;
-		ls->gen = 1;
+		ls->queue[end] = (short)(avail & -avail);
+		ls->fwd[ls->queue[end++]] = (t_u64)1
+			<< (ls->steps[1] + ls->steps[2]);
+		avail &= avail - 1;
 	}
-	ls->stamp[0] = ls->gen;
-	ls->fwd[0] = 1;
-	ls->list[0][0] = 0;
-	ls->count[0] = 1;
+	ls->first[2] = end;
+	return (end);
 }
 
 /*
 ** Reachable position sets, level by level (level k holds the k tallest
-** heights). Returns 0 when some height has nowhere left to go.
+** heights, queued from first[k] up to first[k + 1]). Returns 0, with the
+** tables cleared, when no permutation meets the rules.
 */
 int	line_support_forward(t_line_support *ls)
 {
-	int	k;
-	int	i;
+	int		k;
+	int		i;
+	int		end;
+	t_u64	*full;
 
-	if (!ls->has_clue)
-		return (1);
-	ls->count[ls->size] = 0;
-	if (ls->impossible)
-		return (0);
-	start_pass(ls);
-	k = -1;
-	while (++k < ls->size)
+	if (!ls->has_clue || ls->impossible)
+		return (!ls->has_clue);
+	end = place_tallest(ls);
+	k = 0;
+	while (++k < ls->size && end > ls->first[k])
 	{
-		ls->count[k + 1] = 0;
-		i = -1;
-		while (++i < ls->count[k])
-			expand(ls, k, ls->list[k][i],
-				line_support_sides(ls->list[k][i]));
-		if (ls->count[k + 1] == 0)
-			return (0);
+		i = ls->first[k] - 1;
+		while (++i < ls->first[k + 1])
+		{
+			work_add(ls->work, WORK_DP_CANDIDATE_CHECK, 1);
+			end = expand(ls, ls->queue[i],
+					ls->pos_of[ls->size - k] & ~ls->queue[i], end);
+		}
+		ls->first[k + 2] = end;
 	}
-	return (1);
+	full = &ls->fwd[(1 << ls->size) - 1];
+	*full &= ls->left_ok[0] & ls->right_ok[0];
+	if (*full == 0)
+		line_support_clear(ls, end);
+	return (*full != 0);
 }

@@ -46,8 +46,6 @@ void	print_solver_result(t_solver_state *puzzle)
 	t_sol_count	solution_idx;
 	int			append_nl;
 
-	if (puzzle->run.search_failed)
-		exit(EXIT_FAILURE);
 	if (search_timeout_failed(&puzzle->timeout))
 		search_timeout_report(&puzzle->timeout);
 	print_solver_summary(puzzle);

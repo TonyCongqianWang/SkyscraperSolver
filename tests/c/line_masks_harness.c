@@ -18,7 +18,7 @@
  * The reference also keeps the former stored cell bounds, updated by a scalar
  * scan after every removal, the former per-removal entropy arithmetic (#78)
  * and the former cached cell and line-digit counts (#80). The candidate
- * derives bounds, next valid values and counts from its masks; they must
+ * derives bounds and counts from its masks; they must
  * match the reference after every operation.
  */
 #include "puzzle_init.h"
@@ -29,7 +29,6 @@
 #include "grid_availability.h"
 #include "cell_bounds.h"
 #include "bit_ops.h"
-#include "node_selection_eval.h"
 #include "entropy.h"
 #include "params_config.h"
 #include "push_dirty_constraints.h"
@@ -85,11 +84,11 @@ static void ref_decrement_constr(t_node_state *s, int cell, int val)
 {
     int col, row, ncol, nrow;
 
-    col = s->solver->run.grid_constr_map[cell][0];
+    col = s->solver->tables.cell_lines[cell][0];
     s->domain.remaining_entropy -= entropy_delta_constr(solver_params(s->solver),
         g_ref_lines[col][val - 1], s->size);
     ncol = --(g_ref_lines[col][val - 1]);
-    row = s->solver->run.grid_constr_map[cell][1];
+    row = s->solver->tables.cell_lines[cell][1];
     s->domain.remaining_entropy -= entropy_delta_constr(solver_params(s->solver),
         g_ref_lines[row][val - 1], s->size);
     nrow = --(g_ref_lines[row][val - 1]);
@@ -167,26 +166,10 @@ static void fail(const char *what, int size, int step)
     exit(1);
 }
 
-/* Former set_next_valid_val: scan from max(lb, from) up to ub. */
-static int ref_next_valid(int cell, int from)
-{
-    int v, ub;
-
-    v = g_ref_bounds[cell] & 0x0F;
-    ub = (g_ref_bounds[cell] & 0xF0) >> 4;
-    if (v < from)
-        v = from;
-    for (; v <= ub; v++)
-        if (is_valid_value(&g_ref, cell, v))
-            return v;
-    return 0;
-}
-
 static void compare_bounds(int size, int step)
 {
-    t_node_transition next;
     short lb, ub;
-    int cell, from, found;
+    int cell;
 
     g_puzzle.run.cur_node = &g_new;
     for (cell = 0; cell < size * size; cell++)
@@ -195,17 +178,27 @@ static void compare_bounds(int size, int step)
         if (lb != (g_ref_bounds[cell] & 0x0F)
             || ub != ((g_ref_bounds[cell] & 0xF0) >> 4))
             fail("bounds", size, step);
-        for (from = 0; from <= size + 1; from++)
-        {
-            next.cell_idx = cell;
-            next.cell_val = (char)from;
-            found = set_next_valid_val(&g_puzzle, &next);
-            if ((found ? next.cell_val : 0) != ref_next_valid(cell, from)
-                || (!found && next.cell_val != from))
-                fail("next valid value", size, step);
-        }
     }
     g_puzzle.run.cur_node = &g_puzzle.run.node_stack[0];
+}
+
+/* Entropy of a cell or line digit with count candidates left. */
+static int cumulated_cell(const t_solver_params *p, int count, int size)
+{
+    int sum = 0;
+
+    for (; count > 1; count--)
+        sum += entropy_delta_cell(p, count, size);
+    return sum;
+}
+
+static int cumulated_constr(const t_solver_params *p, int count, int size)
+{
+    int sum = 0;
+
+    for (; count > 1; count--)
+        sum += entropy_delta_constr(p, count, size);
+    return sum;
 }
 
 static void compare_counts(int size, int step)
@@ -219,9 +212,9 @@ static void compare_counts(int size, int step)
             fail("cell counts", size, step);
         for (d = 1; d <= size; d++)
             if (get_col_num_valids(&g_new, cell, d)
-                    != g_ref_lines[g_puzzle.run.grid_constr_map[cell][0]][d - 1]
+                    != g_ref_lines[g_puzzle.tables.cell_lines[cell][0]][d - 1]
                 || get_row_num_valids(&g_new, cell, d)
-                    != g_ref_lines[g_puzzle.run.grid_constr_map[cell][1]][d - 1])
+                    != g_ref_lines[g_puzzle.tables.cell_lines[cell][1]][d - 1])
                 fail("line counts", size, step);
     }
     for (line = 0; line < 2 * size; line++)
@@ -229,6 +222,28 @@ static void compare_counts(int size, int step)
             if (bit_count(g_new.domain.constrs.positions[line][d])
                 != g_ref_lines[line][d])
                 fail("position counts", size, step);
+}
+
+/* The running line entropies equal the sums over the line's domains. */
+static void compare_line_entropies(int size, int step)
+{
+    const t_solver_params *p = solver_params(&g_puzzle);
+    int line, i, cells, digits;
+
+    for (line = 0; line < 2 * size; line++)
+    {
+        cells = 0;
+        digits = 0;
+        for (i = 0; i < size; i++)
+        {
+            cells += cumulated_cell(p, g_ref_cells[
+                g_puzzle.tables.line_cells[line][i]], size);
+            digits += cumulated_constr(p, g_ref_lines[line][i], size);
+        }
+        if (g_new.domain.cell_entropy[line] != cells
+            || g_new.domain.digit_entropy[line] != digits)
+            fail("line entropies", size, step);
+    }
 }
 
 static void compare(int size, int step)
@@ -244,6 +259,7 @@ static void compare(int size, int step)
     if (a->num_unset != b->num_unset || a->is_complete != b->is_complete
         || a->remaining_entropy != b->remaining_entropy)
         fail("scalars", size, step);
+    compare_line_entropies(size, step);
     for (cell = 0; cell < size * size; cell++)
         if (g_ref_vals[cell] != get_cell_value(&g_new, cell))
             fail("values", size, step);
@@ -341,11 +357,8 @@ static void run_sequence(int size, int ops)
 {
     int step, cell, val, line, kind;
 
-    for (line = 0; line < 2 * size; line++)
-    {
-        g_puzzle.run.constraint_pairs[line].fwd_val = (int)(next_rand() % 2);
-        g_puzzle.run.constraint_pairs[line].bwd_val = (int)(next_rand() % 2);
-    }
+    for (line = 0; line < 4 * size; line++)
+        set_puzzle_clue(&g_puzzle, line, (int)(next_rand() % 2));
     g_ref = g_puzzle.run.node_stack[0];
     memset(g_ref_vals, 0, sizeof(g_ref_vals));
     g_new = g_puzzle.run.node_stack[0];

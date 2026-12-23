@@ -13,7 +13,6 @@
 #include "work_instrumentation.h"
 #include "search_context.h"
 #include "grid_interface.h"
-#include "node_selection_transition.h"
 #include "strategy_routing.h"
 #include "params_depth_arrays.h"
 
@@ -51,5 +50,4 @@ void	leave_search_child(t_solver_state *puzzle)
 {
 	puzzle->run.node_stack_top--;
 	puzzle->run.cur_node = &puzzle->run.node_stack[puzzle->run.node_stack_top];
-	sync_cache_stacks(puzzle);
 }

@@ -9,6 +9,7 @@
 #include "solution_storage_owned.h"
 #include "pruning_configs.h"
 #include "pruning_schedule.h"
+#include "grid_update.h"
 #include "probe_schedule.h"
 #include "prune_method_lines.h"
 #include "entropy.h"
@@ -97,10 +98,10 @@ static void check_line_schedule(void)
     /* The line tier: one unit of line entropy counts max / line_max, so a
      * line moves its clock as far as the grid when both lose the same share
      * of their entropy. A line is due once its drop exceeds the line period. */
-    unit = (double)puzzle.run.max_entropy / sched_line_max_entropy(node);
+    unit = (double)puzzle.tables.max_entropy / sched_line_max_entropy(node);
     assert(sched.line_unit == unit);
     checkpoint_lines(node, &sched, ALL_LINES);
-    assert(node->sched_marks.dp_idle == 0);
+    assert(node->domain.exact_lines == 0);
     sched.period = 0.0;
     assert(due_lines(node, &sched, ALL_LINES) == 0);
     node->sched_marks.dp_line[1] = sched.entropy[1] + 1;
@@ -108,18 +109,18 @@ static void check_line_schedule(void)
     assert(due_lines(node, &sched, ALL_LINES) == 2u);
     sched.period = unit + 0.5;
     assert(due_lines(node, &sched, ALL_LINES) == 0);
-    /* Even at a negative period (an env override), an idle line (its last
-     * run pruned nothing) whose entropy has not changed since is never due;
-     * after a run that pruned, or once it changed, it is. */
+    /* Even at a negative period (an env override), a line unchanged since
+     * line support last reached its fixpoint there is never due; once any
+     * candidate leaves the line, it is. */
     sched.period = -1.0;
-    mark_line_run(node, 1, 0);
+    mark_line_run(node, 1);
     assert(node->sched_marks.dp_line[1] == sched.entropy[1]);
+    assert(due_lines(node, &sched, ALL_LINES) & 2u);
+    node->domain.exact_lines = 2u;
     assert(!(due_lines(node, &sched, ALL_LINES) & 2u));
-    mark_line_run(node, 1, 1);
+    drop_line_position(node, 1, 3, 4);
     assert(due_lines(node, &sched, ALL_LINES) & 2u);
-    mark_line_run(node, 1, 0);
     node->sched_marks.dp_line[1] = sched.entropy[1] + 1;
-    assert(due_lines(node, &sched, ALL_LINES) & 2u);
     /* The candidate lines gate it. */
     assert(!(due_lines(node, &sched, ALL_LINES & ~2u) & 2u));
     /* Checkpoints touch only the given lines, and neither they nor line runs
@@ -159,7 +160,7 @@ static void check_value_schedule(void)
     node->sched_marks.val_total[3] = node->domain.remaining_entropy;
     /* All weight on the value term: one candidate counts max / size^3. */
     p->probe_clock_value_share = 1.0;
-    per_candidate = (double)puzzle.run.max_entropy / 64;
+    per_candidate = (double)puzzle.tables.max_entropy / 64;
     node->sched_marks.val_entropy[2] = 17;
     assert(due_values(node, per_candidate - 0.5) == 4u);
     assert(due_values(node, per_candidate + 0.5) == 0);
@@ -205,15 +206,15 @@ static void check_dp_run_resets_clock(void)
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
-    puzzle.run.constraint_pairs[1].fwd_val = 4;
+    set_puzzle_clue(&puzzle, 1, 4);
     before = sched_line_entropy(puzzle.run.cur_node, 1);
     for (v = 0; v < 4; ++v)
         marks[v] = puzzle.run.cur_node->sched_marks.val_entropy[v];
     limits.global_min_entropy = INT_MAX;
-    process_constraint(&puzzle, 1, 4, &limits);
+    process_constraint(&puzzle, 1, &limits);
     assert(puzzle.run.cur_node->sched_marks.dp_line[1] == SCHED_MARK_UNSET);
     limits.global_min_entropy = 0;
-    process_constraint(&puzzle, 1, 4, &limits);
+    process_constraint(&puzzle, 1, &limits);
     assert(sched_line_entropy(puzzle.run.cur_node, 1) < before);
     assert(puzzle.run.cur_node->sched_marks.dp_line[1]
            == sched_line_entropy(puzzle.run.cur_node, 1));
@@ -245,7 +246,7 @@ static void check_pruning_before_branch(int depth)
     node = puzzle.run.cur_node;
     node->tree.depth = depth;
     /* Only line 0 carries a clue: propagation's only line. */
-    puzzle.run.constraint_pairs[0].fwd_val = 2;
+    set_puzzle_clue(&puzzle, 0, 2);
     b += puzzle.run.squared_size - node->domain.num_unset;
     save_min_entropy(b, saved_min);
     /* The value term drives the value clocks below, whatever the default. */
@@ -357,14 +358,14 @@ static void check_constr_lines(void)
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
-    puzzle.run.constraint_pairs[0].fwd_val = 2;
+    set_puzzle_clue(&puzzle, 0, 2);
     updates[0].cell_idx = 0;
     updates[0].val = 4;
     updates[1].cell_idx = 1;
     updates[1].val = 3;
     update_domains(puzzle.run.cur_node, GRID_ASSIGN, updates, 2);
     assert(!puzzle.run.cur_node->domain.is_invalid);
-    ratio = get_relative_constr_entropy(puzzle.run.cur_node, 0, puzzle.run.size);
+    ratio = relative_line_entropy(puzzle.run.cur_node, 0);
     assert(ratio > 0.2 && ratio < 0.8);
     save_min_entropy(0, saved);
     saved_lo = tables(&puzzle)->constr_local_min_entropy[0];

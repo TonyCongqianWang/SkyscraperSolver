@@ -14,12 +14,10 @@
 #include "solution_storage.h"
 #include "search_result.h"
 #include "search_context.h"
-#include "node_selection_transition.h"
 #include "grid_interface.h"
 #include "strategy_routing.h"
 #include "node_selection.h"
 #include "solution_info.h"
-#include "node_selection_cache.h"
 
 void	backtrack_to_parent(t_solver_state *puzzle, int *d,
 			t_search_frame *frames)
@@ -66,11 +64,7 @@ t_search_result	process_search_frame(t_solver_state *puzzle, int *d,
 	init_node_transition(&frames[*d].next);
 	if (!try_select_transition(puzzle, &frames[*d].next))
 	{
-		if (puzzle->run.search_failed)
-			frames[*d].node_sols.exhausted = 0;
-		else
-			finish_candidate_search(&frames[*d].node_sols,
-				puzzle->run.cur_node);
+		finish_candidate_search(&frames[*d].node_sols, puzzle->run.cur_node);
 		return (check_backtrack(puzzle, d, start_d, frames));
 	}
 	execute_search_transition(puzzle, d, frames);

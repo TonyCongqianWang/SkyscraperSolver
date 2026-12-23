@@ -12,6 +12,7 @@
 
 #ifndef BIT_OPS_H
 # define BIT_OPS_H
+# include "types.h"
 
 /*
 ** Portable bit queries for domain and position masks. Only the low
@@ -21,5 +22,7 @@ int		lowest_bit_idx(int mask);
 int		highest_bit_idx(int mask);
 int		bit_count(int mask);
 int		bit_span(int mask);
+/* Index of the lowest set bit of a non-zero 64-bit set. */
+int		lowest_bit_u64(t_u64 set);
 
 #endif

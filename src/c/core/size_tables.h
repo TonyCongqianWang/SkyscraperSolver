@@ -1,19 +1,20 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   constraint_selection.c                             :+:      :+:    :+:   */
+/*   size_tables.h                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: towang <towang@student.42heilbronn.de>     +#+  +:+       +#+        */
+/*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2025/01/25 21:31:51 by towang            #+#    #+#             */
-/*   Updated: 2025/01/30 17:45:32 by towang           ###   ########.fr       */
+/*   Created: 2025/01/25 11:55:53 by towang            #+#    #+#             */
+/*   Updated: 2026/06/10 16:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "constraint_selection.h"
+#ifndef SIZE_TABLES_H
+# define SIZE_TABLES_H
+# include "puzzle_structs.h"
 
-void	set_active_constraint(t_solver_state *puzzle, int constr_idx)
-{
-	puzzle->run.constr_bounds.cur_c_pair
-		= puzzle->run.constraint_pairs[constr_idx];
-}
+/* Rebuilds the tables when the size or the parameters changed. */
+void	prepare_size_tables(t_solver_state *puzzle);
+
+#endif

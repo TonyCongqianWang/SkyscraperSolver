@@ -327,11 +327,11 @@ class WorkflowTests(unittest.TestCase):
     def test_winners_file_strips_trailing_comments(self):
         """A trailing comment no longer drops a NAME = VALUE line."""
         path = self.directory / 'commented.txt'
-        path.write_text('SEL_PERIOD_SCALE_LE7 = 16  # sweep winner\n'
+        path.write_text('WEIGHT_TOTAL_SCALE_LE7 = 16  # sweep winner\n'
                         'WEIGHT_TOTAL_SCALE_S9 = 1500\n'
                         '#define WEIGHT_TOTAL_SCALE_S8 1234.5 # spsa\n')
         self.assertEqual(comparison.load_winners(path), {
-            'SEL_PERIOD_SCALE_LE7': 16, 'WEIGHT_TOTAL_SCALE_S9': 1500,
+            'WEIGHT_TOTAL_SCALE_LE7': 16, 'WEIGHT_TOTAL_SCALE_S9': 1500,
             'WEIGHT_TOTAL_SCALE_S8': 1234.5})
 
     def test_winners_file_reads_the_tuners_own_files(self):
@@ -345,11 +345,11 @@ class WorkflowTests(unittest.TestCase):
                 'JAMES-STEIN AGGREGATED WINNERS\n'
                 '#define WEIGHT_TOTAL_SCALE_LE7 3000\n'
                 'SPSA WINNING GENERALIZED HYPERPARAMETERS (SWA)\n'
-                '#define SEL_PERIOD_SCALE_S8 0.5\n')
+                '#define SEL_POWER_CONSTR_S8 0.5\n')
         self.assertEqual(parse_winners_text(text), {'WEIGHT_TOTAL_SCALE_S8': '1234.5',
                                                     'WEIGHT_TOTAL_SCALE_S9': '1500',
                                                     'WEIGHT_TOTAL_SCALE_LE7': '3000',
-                                                    'SEL_PERIOD_SCALE_S8': '0.5'})
+                                                    'SEL_POWER_CONSTR_S8': '0.5'})
 
     def test_winners_file_rejects_other_lines_and_duplicates(self):
         from skyscraper_tools.tuning.winners_file import parse_winners_text
@@ -373,11 +373,11 @@ class WorkflowTests(unittest.TestCase):
     def test_apply_winners_uses_the_same_parser(self):
         import skyscraper_tools.tuning.apply_winners as apply_winners
         path = self.directory / 'apply.txt'
-        path.write_text('SEL_PERIOD_SCALE_LE7 = 16  # sweep winner\n'
+        path.write_text('WEIGHT_TOTAL_SCALE_LE7 = 16  # sweep winner\n'
                         '#define WEIGHT_TOTAL_SCALE_S9 1500\n')
         self.assertEqual(apply_winners.parse_winners(str(path)),
-                         {'SEL_PERIOD_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
-        path.write_text('SEL_PERIOD_SCALE_LE7 = 16\nSEL_PERIOD_SCALE_LE7 = 17\n')
+                         {'WEIGHT_TOTAL_SCALE_LE7': '16', 'WEIGHT_TOTAL_SCALE_S9': '1500'})
+        path.write_text('WEIGHT_TOTAL_SCALE_LE7 = 16\nWEIGHT_TOTAL_SCALE_LE7 = 17\n')
         with patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit) as exit_:
             apply_winners.parse_winners(str(path))
         self.assertEqual(exit_.exception.code, 1)

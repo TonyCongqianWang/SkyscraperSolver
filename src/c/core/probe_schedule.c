@@ -62,7 +62,8 @@ static double	value_share(const t_node_state *node)
 ** exceeds the probing period. A value's entropy is its candidate count
 ** times the empty grid's mean entropy per candidate (max / size^3); the
 ** global term is divided by size, so both terms move alike when every value
-** loses candidates alike.
+** loses candidates alike. No progress can exceed the empty grid's entropy
+** divided by size, so a longer period needs no count.
 */
 unsigned int	due_values(const t_node_state *node, double period)
 {
@@ -72,8 +73,10 @@ unsigned int	due_values(const t_node_state *node, double period)
 	double			share;
 	int				v;
 
+	if (period * node->size > node->solver->tables.max_entropy)
+		return (0);
 	share = value_share(node);
-	per_candidate = (double)node->solver->run.max_entropy
+	per_candidate = (double)node->solver->tables.max_entropy
 		/ (node->size * node->size * node->size);
 	values = 0;
 	v = -1;

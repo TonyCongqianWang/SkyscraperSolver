@@ -14,6 +14,7 @@
 #include "puzzle_init.h"
 #include "solution_storage.h"
 #include <stdlib.h>
+#include <string.h>
 
 int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 {
@@ -21,6 +22,10 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 		|| !init_solution_storage(puzzle, max_sols))
 		return (0);
 	search_stop_init(&puzzle->stop);
+	puzzle->run.clued_lines = 0;
+	memset(puzzle->run.constraint_pairs, 0,
+		sizeof(puzzle->run.constraint_pairs));
+	memset(puzzle->run.given_grid, 0, sizeof(puzzle->run.given_grid));
 	return (init_puzzle_bound(puzzle, size));
 }
 

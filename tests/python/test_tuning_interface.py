@@ -35,6 +35,8 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_MODEL, BadStatu
                                  open_database, refs_identity)
 
 PARAMETER = 'WEIGHT_TOTAL_SCALE_LE7'
+# Its default lies inside its range, so a sweep can step both ways.
+SWEPT = 'SEL_POWER_CELL_LE7'
 
 
 def spsa_args(**overrides):
@@ -148,19 +150,19 @@ class TuningInterfaceTests(unittest.TestCase):
     def test_sweep_candidate_evaluation_on_the_interface(self):
         db = self.database()
         panels = sweep.sample_panels({7: db}, [7], {7: 26}, random.Random(3))
-        objective = sweep.PanelObjective(panels, self.evaluator(WORK), WORK, 2, names=[PARAMETER])
+        objective = sweep.PanelObjective(panels, self.evaluator(WORK), WORK, 2, names=[SWEPT])
         values = sweep.default_values()
         start = objective(values, [7])[7]
         self.assertEqual(objective(values, [7])[7], start)  # deterministic
         self.assertEqual(start['rows'], 26)
         final, results, history = sweep.coordinate_sweep(
-            values, [PARAMETER], [7], objective, random.Random(1), .03,
+            values, [SWEPT], [7], objective, random.Random(1), .03,
             log=lambda *_: None, multipliers=(-1, 0, 1))
         self.assertEqual(len(history[0]['trials']), 3)
         self.assertEqual(results[7]['score'], min(t['score'] for t in history[0]['trials']))
         self.assertEqual(objective.rows, 26 * 5)  # two checks, the start and two candidates
         best = min(history[0]['trials'], key=lambda t: t['score'])
-        self.assertEqual(final[PARAMETER], best['value'])
+        self.assertEqual(final[SWEPT], best['value'])
 
     # -- budgets and statuses -------------------------------------------------
 

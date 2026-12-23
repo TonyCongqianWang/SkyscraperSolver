@@ -43,6 +43,17 @@ double	search_timeout_cpu_now(void)
 	return (filetime_seconds(kernel) + filetime_seconds(user));
 }
 
+double	search_timeout_wall_now(void)
+{
+	LARGE_INTEGER	tick;
+	LARGE_INTEGER	freq;
+
+	if (!QueryPerformanceCounter(&tick) || !QueryPerformanceFrequency(&freq)
+		|| freq.QuadPart <= 0)
+		return (-1.0);
+	return ((double)tick.QuadPart / (double)freq.QuadPart);
+}
+
 # else
 
 double	search_timeout_cpu_now(void)
@@ -53,6 +64,15 @@ double	search_timeout_cpu_now(void)
 		return (-1.0);
 	return ((double)((unsigned long long)now.tv_sec * 1000000000ULL
 		+ (unsigned long long)now.tv_nsec) / 1e9);
+}
+
+double	search_timeout_wall_now(void)
+{
+	struct timespec	now;
+
+	if (clock_gettime(CLOCK_MONOTONIC, &now))
+		return (-1.0);
+	return ((double)now.tv_sec + (double)now.tv_nsec / 1e9);
 }
 
 # endif

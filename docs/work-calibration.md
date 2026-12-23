@@ -440,10 +440,13 @@ when the forward pass already finds the line infeasible), so
 regression merges them; the controlled microbenchmark times each pass as an
 affine experiment over line sizes 2-9 (sets against placements) so the
 merged coefficient can be split. The kernel is unrelated to the
-removed all-different subset pruning (#68). `cache_build_candidate`
-counts candidate values examined during cache construction (the candidate
-may also generate a transition). `probe_scan` counts the cells a probing run
-visits. These label-only changes preserve existing fitted coefficients.
+removed all-different subset pruning (#68). `dp_candidate_check` also
+counts rows of the interval relaxation and row operations of the line
+tables, `base_score` counts cells scored for branching and `probe_scan` the
+cells a probing run visits. The counters of the former candidate cache
+(`cache_*`, `compact_*`, `transition_*`, `rel_entropy_value`) keep their
+schema slots and stay 0. These label-only changes preserve existing fitted
+coefficients.
 
 `assignment` counts one event regardless of puzzle size, whereas its
 candidate invalidation attempts and the ordinary clue-bound checks that

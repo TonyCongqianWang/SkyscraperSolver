@@ -11,6 +11,11 @@
  * deterministic pseudo-random sample with singleton, full and empty domains
  * mixed in.
  *
+ * Every case also goes through the two shortcuts of the kernel. The line
+ * table (line_table.h) must give the same exact support. The interval
+ * relaxation (line_interval.h) must give exactly the support of its
+ * definition, computed here state by state, which contains the exact one.
+ *
  * Every case also runs the clue-bound check (check_line_clues) on the same
  * line. It is a relaxation, so it may accept a line with no valid
  * permutation, but it must never reject one that has one. On a line of
@@ -19,13 +24,20 @@
  * tallest (or the shortest) height.
  */
 #include "constraint_checking.h"
+#include "root_domain.h"
+#include "line_interval.h"
 #include "line_support.h"
-#include <limits.h>
+#include "line_table.h"
+#include "puzzle_init.h"
+#include "solution_storage_owned.h"
+#include "solution_storage.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static t_line_support g_ls;
+static t_line_support g_table;
+static unsigned long long g_tabulated, g_relaxed;
 static t_work_state g_work;
 static t_solver_state g_puzzle;
 static t_node_state g_node;
@@ -85,13 +97,22 @@ static int kernel_support(int n, int p)
     return heights;
 }
 
+/* Every call must leave the forward table zeroed for the next one. */
 static int solve(const int *dom, int n, const int *clues)
 {
     t_u16 positions[MAX_SIZE];
+    int feasible, i;
 
     to_positions(dom, n, positions);
     g_ls.work = &g_work;
-    return line_support_solve(&g_ls, positions, n, clues);
+    feasible = line_support_solve(&g_ls, positions, n, clues);
+    for (i = 0; i < (1 << MAX_SIZE); i++)
+        if (g_ls.fwd[i])
+        {
+            fprintf(stderr, "set %03x left in the forward table\n", i);
+            exit(1);
+        }
+    return feasible;
 }
 
 static void fail(const char *what, const int *dom, int n, const int *clues)
@@ -121,7 +142,7 @@ static int clue_check(const int *dom, int n, const int *clues)
     pair->bwd_val = clues[1];
     for (i = 0; i < n; i++)
     {
-        pair->grid_indeces[i] = i;
+        g_puzzle.tables.line_cells[0][i] = i;
         g_node.domain.valid_val_bmps[i] = (short)dom[i];
     }
     return check_line_clues(&g_puzzle, 0);
@@ -163,6 +184,139 @@ static void check_clue_bounds(const int *dom, int n, const int *clues)
         fail("clue-check bound", dom, n, clues);
 }
 
+/* The table's support of a covered line is the exact one. */
+static void check_table(const int *dom, int n, const int *clues)
+{
+    t_u16 positions[MAX_SIZE];
+    int feasible, h;
+
+    if (n > LINE_TABLE_MAX_SIZE)
+        return;
+    if (g_table.table.size != n)
+        init_line_table(&g_table.table, n);
+    g_table.work = &g_work;
+    g_table.size = n;
+    if (!is_line_tabulated(&g_table, clues))
+        return;
+    g_tabulated++;
+    to_positions(dom, n, positions);
+    feasible = line_support_solve(&g_table, positions, n, clues);
+    if (!!feasible != g_feasible)
+        fail("table feasibility", dom, n, clues);
+    for (h = 1; feasible && h <= n; h++)
+        if (g_table.supp[h] != g_ls.supp[h])
+            fail("table support", dom, n, clues);
+}
+
+/* The relaxation's states: the occupied interval and the seen counts, after
+ * placing the tallest heights. A side without a clue keeps count 0. An
+ * interval must be wide enough for the heights placed in it. */
+typedef char t_reached[MAX_SIZE][MAX_SIZE][MAX_SIZE + 1][MAX_SIZE + 1];
+
+/* Places the next height at p in state (l, r, a, b); 0 if a clue is exceeded. */
+static int interval_step(const int *clues, int p, int *s)
+{
+    if (p < s[0])
+    {
+        s[0] = p;
+        s[2] += clues[0] != 0;
+    }
+    else if (p > s[1])
+    {
+        s[1] = p;
+        s[3] += clues[1] != 0;
+    }
+    else if (p == s[0] || p == s[1])
+        return 0;
+    return s[2] <= clues[0] && s[3] <= clues[1];
+}
+
+/* Marks the states of level k + 1 reached from level k (forward), or those
+ * of level k that reach an alive one, recording the height's positions. */
+static void interval_level(const int *dom, int n, const int *clues,
+                           t_reached *level, t_reached *next, int *supp,
+                           int height)
+{
+    int s[4], t[4], p, alive;
+
+    for (s[0] = 0; s[0] < n; s[0]++)
+    for (s[1] = s[0]; s[1] < n; s[1]++)
+    for (s[2] = 0; s[2] <= clues[0]; s[2]++)
+    for (s[3] = 0; s[3] <= clues[1]; s[3]++)
+    {
+        if (!(*level)[s[0]][s[1]][s[2]][s[3]])
+            continue;
+        alive = 0;
+        for (p = 0; p < n; p++)
+        {
+            memcpy(t, s, sizeof(t));
+            if (!((dom[p] >> (height - 1)) & 1) || !interval_step(clues, p, t)
+                || t[1] - t[0] < n - height)
+                continue;
+            if (!supp)
+                (*next)[t[0]][t[1]][t[2]][t[3]] = 1;
+            else if ((*next)[t[0]][t[1]][t[2]][t[3]])
+            {
+                alive = 1;
+                supp[height] |= 1 << p;
+            }
+        }
+        if (supp)
+            (*level)[s[0]][s[1]][s[2]][s[3]] = (char)alive;
+    }
+}
+
+static int interval_reference(const int *dom, int n, const int *clues,
+                              int *supp)
+{
+    static t_reached levels[MAX_SIZE + 1];
+    int p, k, full;
+
+    memset(levels, 0, sizeof(levels));
+    memset(supp, 0, (MAX_SIZE + 1) * sizeof(*supp));
+    for (p = 0; p < n; p++)
+        if ((dom[p] >> (n - 1)) & 1)
+            levels[1][p][p][clues[0] != 0][clues[1] != 0] = 1;
+    for (k = 1; k < n; k++)
+        interval_level(dom, n, clues, &levels[k], &levels[k + 1], NULL, n - k);
+    /* Only a full line that shows both clues counts. */
+    full = levels[n][0][n - 1][clues[0]][clues[1]];
+    memset(levels[n], 0, sizeof(levels[n]));
+    levels[n][0][n - 1][clues[0]][clues[1]] = (char)full;
+    for (k = n - 1; k > 0; k--)
+        interval_level(dom, n, clues, &levels[k], &levels[k + 1], supp, n - k);
+    for (p = 0; p < n; p++)
+        if (levels[1][p][p][clues[0] != 0][clues[1] != 0])
+            supp[n] |= 1 << p;
+    return full;
+}
+
+static void check_interval(const int *dom, int n, const int *clues)
+{
+    static t_line_support ls;
+    int reference[MAX_SIZE + 1], feasible, h;
+    t_u16 positions[MAX_SIZE];
+
+    to_positions(dom, n, positions);
+    for (h = 0; h < n; h++)
+        if (!positions[h])
+            return;
+    if (n < 2 || !(clues[0] || clues[1]) || clues[0] + clues[1] > n + 1)
+        return;
+    g_relaxed++;
+    ls.work = &g_work;
+    ls.exact_max = 1;
+    feasible = line_support_solve(&ls, positions, n, clues);
+    if (!!feasible != interval_reference(dom, n, clues, reference))
+        fail("interval feasibility", dom, n, clues);
+    if (g_feasible && !feasible)
+        fail("interval soundness", dom, n, clues);
+    for (h = 1; feasible && h <= n; h++)
+        if (ls.supp[h] != reference[h]
+            || (g_feasible && (g_ls.supp[h] & ~ls.supp[h])))
+            fail("interval support", dom, n, clues);
+}
+
 static void check(const int *dom, int n, const int *clues)
 {
     int feasible, i;
@@ -182,6 +336,8 @@ static void check(const int *dom, int n, const int *clues)
     check_clue_bounds(dom, n, clues);
     if (feasible != g_feasible)
         fail("feasibility", dom, n, clues);
+    check_table(dom, n, clues);
+    check_interval(dom, n, clues);
     if (!feasible)
         return;
     for (i = 0; i < n; i++)
@@ -300,22 +456,15 @@ static void feasible_biased(int n, int samples)
     }
 }
 
-/* One workspace across a generation-stamp wraparound, with the line size
- * and clues changing on every call. */
-static void stamp_wraparound(void)
+/* One workspace with the line size and clues changing on every call. */
+static void workspace_reuse(void)
 {
     int i;
 
-    g_ls.gen = UINT_MAX - 40;
     for (i = 0; i < 400; i++)
     {
         randomized(2 + i % 8, 1);
         feasible_biased(9 - i % 7, 1);
-    }
-    if (g_ls.gen > 1000)
-    {
-        fprintf(stderr, "generation stamp did not wrap\n");
-        exit(1);
     }
 }
 
@@ -334,52 +483,46 @@ static void counterexample(void)
     check(dom, 6, clues);
 }
 
-/* The side-mask table against its defining bit formula, for every mask. */
-static void side_table(void)
+/* The bounds the search starts from, on an empty grid with one clued line:
+ * they keep every supported position, and reject nothing the line allows.
+ * With one clue they already leave the height its exact positions, except
+ * that a clue of 2 also keeps size - 1 from the second cell. */
+static void clue_bound_masks(int n)
 {
-    int mask, low, high, left, right, p;
+    static t_solver_state puzzle;
+    const t_node_state *node;
+    int clues[2], h, bound, exact, feasible;
+    t_u16 full[MAX_SIZE];
 
-    for (mask = 0; mask < (1 << MAX_SIZE); mask++)
-    {
-        low = 16;
-        high = -1;
-        for (p = 0; p < MAX_SIZE; p++)
-            if ((mask >> p) & 1)
+    for (h = 0; h < n; h++)
+        full[h] = (t_u16)((1 << n) - 1);
+    for (clues[0] = 0; clues[0] <= n; clues[0]++)
+        for (clues[1] = 0; clues[1] <= n; clues[1]++)
+        {
+            if (!init_puzzle(&puzzle, n, 1))
+                exit(1);
+            set_puzzle_clue(&puzzle, 0, clues[0]);
+            set_puzzle_clue(&puzzle, n, clues[1]);
+            init_root_domain(&puzzle);
+            node = puzzle.run.cur_node;
+            g_ls.work = &g_work;
+            feasible = line_support_solve(&g_ls, full, n, clues);
+            for (h = 1; feasible && h <= n; h++)
             {
-                if (p < low)
-                    low = p;
-                high = p;
+                bound = node->domain.constrs.positions[0][h - 1];
+                exact = clues[0] || clues[1] ? g_ls.supp[h] : full[h - 1];
+                if (node->domain.is_invalid || (exact & ~bound)
+                    || ((!clues[0] || !clues[1]) && bound != exact
+                        && !(h == n - 1 && clues[0] + clues[1] == 2)))
+                {
+                    fprintf(stderr, "clue bound n=%d clues=%d,%d height %d: "
+                            "%03x, supported %03x\n", n, clues[0], clues[1],
+                            h, bound, exact);
+                    exit(1);
+                }
             }
-        left = 0;
-        right = 0;
-        for (p = 0; p < 16; p++)
-        {
-            if (p < low)
-                left |= 1 << p;
-            if (p > high)
-                right |= 1 << p;
+            free_solution_storage(&puzzle);
         }
-        if (line_support_sides(mask) != ((t_u32)left | ((t_u32)right << 16)))
-        {
-            fprintf(stderr, "side table entry %d is wrong\n", mask);
-            exit(1);
-        }
-    }
-}
-
-/* Generation wrap: stamps equal to the restarted generation must not hide
- * sets from the next call. */
-static void generation_wrap(void)
-{
-    int i;
-
-    for (i = 0; i < (1 << MAX_SIZE); i++)
-    {
-        g_ls.stamp[i] = 1;
-        g_ls.fwd[i] = ~0ULL;
-    }
-    g_ls.gen = 0u - 1u;
-    randomized(6, 200);
 }
 
 int main(void)
@@ -388,28 +531,30 @@ int main(void)
     static const int samples[MAX_SIZE + 1] = {0, 0, 0, 0, 0, 20000, 20000,
                                               8000, 3000, 1000};
 
-    side_table();
     counterexample();
-    generation_wrap();
+    for (n = 1; n <= MAX_SIZE; n++)
+        clue_bound_masks(n);
     for (n = 1; n <= 4; n++)
         exhaustive(n);
     for (n = 5; n <= MAX_SIZE; n++)
         randomized(n, samples[n]);
     for (n = 2; n <= MAX_SIZE; n++)
         feasible_biased(n, samples[n] / 4 + 500);
-    stamp_wraparound();
+    workspace_reuse();
     /* The case stream is deterministic, so this pins the check's strength:
      * a weaker (still sound) bound would reject fewer lines. The stream
      * comes from the fixed-seed 32-bit xorshift in next_rand(), not libc
      * rand(), so the count is the same on every platform. If the case
      * generator or the check's strength changes on purpose, run the
      * harness and copy the new count from its stderr message here. */
-    if (g_clue_rejections != 1063376ull)
+    if (g_clue_rejections != 1063257ull)
     {
-        fprintf(stderr, "clue check rejected %llu lines, expected 1063376\n",
+        fprintf(stderr, "clue check rejected %llu lines, expected 1063257\n",
                 g_clue_rejections);
         exit(1);
     }
+    if (!g_tabulated || !g_relaxed)
+        return 1;
     printf("line support differential cases: %llu (%llu feasible, "
            "%llu rejected by the clue check)\n",
            g_cases, g_feasible_cases, g_clue_rejections);

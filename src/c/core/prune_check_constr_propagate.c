@@ -12,34 +12,34 @@
 
 #include "work_instrumentation.h"
 #include "prune_check_constr.h"
-#include "entropy.h"
+#include "pruning_schedule.h"
 
-void	copy_indices(t_solver_state *puzzle, int *grid, int size)
+void	copy_indices(t_work_state *work, int *grid, const int *cells, int size)
 {
 	int	i;
 
-	work_micro_begin(&puzzle->work, WORK_INDEX_COPY_CALL);
-	work_add(&puzzle->work, WORK_INDEX_COPY_CALL, 1);
-	work_add(&puzzle->work, WORK_INDEX_COPY_PAIR, size);
+	work_micro_begin(work, WORK_INDEX_COPY_CALL);
+	work_add(work, WORK_INDEX_COPY_CALL, 1);
+	work_add(work, WORK_INDEX_COPY_PAIR, size);
 	i = 0;
 	while (i < size)
 	{
-		grid[i] = puzzle->run.constr_bounds.cur_c_pair.grid_indeces[i];
+		grid[i] = cells[i];
 		i++;
 	}
-	work_micro_end(&puzzle->work, WORK_INDEX_COPY_CALL);
+	work_micro_end(work, WORK_INDEX_COPY_CALL);
 }
 
-int	check_ratios(t_solver_state *puzzle, int constr_idx, int size,
+int	check_ratios(t_solver_state *puzzle, int line,
 		const t_constr_limits *limits)
 {
-	double	local_ratio;
+	const t_node_state	*node;
+	double				local_ratio;
 
-	if (puzzle->run.cur_node->domain.remaining_entropy
-		< limits->global_min_entropy)
+	node = puzzle->run.cur_node;
+	if (node->domain.remaining_entropy < limits->global_min_entropy)
 		return (0);
-	local_ratio = get_relative_constr_entropy(puzzle->run.cur_node, constr_idx,
-			size);
+	local_ratio = relative_line_entropy(node, line);
 	return (local_ratio >= limits->min_entropy
 		&& local_ratio <= limits->max_entropy);
 }

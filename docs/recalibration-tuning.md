@@ -62,7 +62,8 @@ The warp values are not tuned points; see [Warps](#warps).
 
 Some winners were left out because they hurt the heavy tails:
 
-- Much longer selection periods turn rare puzzles of about 1,000 nodes into
+- (These parameters have been removed since, with the candidate cache they
+  scheduled.) Much longer selection periods turn rare puzzles of about 1,000 nodes into
   70,000 to 1.8M nodes. Left out were `SEL_PERIOD_SCALE_S8` raised from 2.4
   to 6.2 and `SEL_PERIOD_SCALE_S9` from 2.2 to 2.7 (wave 2b; 328,000 and
   72,000 nodes), and two wave 2 `math9` winners that raised

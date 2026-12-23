@@ -12,75 +12,62 @@
 
 #include "rule_checking.h"
 
-static int	is_rule_violated(t_solver_state *puzzle, int constr_idx,
-				int reverse);
-
-int	check_rule_violations(t_solver_state *puzzle)
+/* Buildings seen along the full line from cell from, step cells apart. */
+static int	count_visible(const t_solver_state *puzzle, int from, int step)
 {
-	int		constr_idx;
+	int	visible;
+	int	tallest;
+	int	i;
 
-	constr_idx = 0;
-	while (constr_idx < 2 * puzzle->run.size)
+	visible = 0;
+	tallest = 0;
+	i = -1;
+	while (++i < puzzle->run.size)
 	{
-		if (is_rule_violated(puzzle, constr_idx, 0))
-			return (1);
-		if (is_rule_violated(puzzle, constr_idx, 1))
-			return (1);
-		constr_idx++;
+		if (puzzle->run.given_grid[from + i * step] > tallest)
+		{
+			tallest = puzzle->run.given_grid[from + i * step];
+			visible++;
+		}
 	}
+	return (visible);
+}
+
+/* Whether the line repeats a value or is full and misses one of its clues. */
+static int	is_line_violated(const t_solver_state *puzzle, int line)
+{
+	const t_constraint_pair	*pair;
+	const int				*cells;
+	int						seen;
+	int						bit;
+	int						i;
+
+	pair = &puzzle->run.constraint_pairs[line];
+	cells = puzzle->tables.line_cells[line];
+	seen = 0;
+	i = -1;
+	while (++i < puzzle->run.size)
+	{
+		bit = 1 << puzzle->run.given_grid[cells[i]];
+		if (seen & bit & ~1)
+			return (1);
+		seen |= bit;
+	}
+	i--;
+	return (!(seen & 1)
+		&& ((pair->fwd_val && pair->fwd_val != count_visible(puzzle, cells[0],
+					(cells[i] - cells[0]) / (i + !i)))
+			|| (pair->bwd_val && pair->bwd_val != count_visible(puzzle,
+					cells[i], (cells[0] - cells[i]) / (i + !i)))));
+}
+
+int	check_rule_violations(const t_solver_state *puzzle)
+{
+	int	line;
+
+	line = -1;
+	while (++line < 2 * puzzle->run.size)
+		if (is_line_violated(puzzle, line))
+			return (1);
 	return (0);
-}
-
-static void	init_state(t_constr_check_state *state, t_constraint_pair constr)
-{
-	state->constr_pair = constr;
-	state->seen_bmp = 0;
-	state->cur_max_height = 0;
-	state->cur_num_visible = 0;
-}
-
-static int	try_add_value(t_constr_check_state *state, int val)
-{
-	int		mask;
-
-	mask = 1 << val;
-	if (val != 0 && mask & state->seen_bmp)
-		return (0);
-	state->seen_bmp |= mask;
-	if (val > state->cur_max_height)
-	{
-		state->cur_max_height = val;
-		state->cur_num_visible++;
-	}
-	return (1);
-}
-
-static int	is_rule_violated(t_solver_state *puzzle, int constr_idx,
-			int reverse)
-{
-	t_constr_check_state	state;
-	int						idx;
-	int						grid_idx;
-	int						grid_val;
-	int						target_val;
-
-	init_state(&state, puzzle->run.constraint_pairs[constr_idx]);
-	idx = 0;
-	while (idx < puzzle->run.size)
-	{
-		if (!reverse)
-			grid_idx = state.constr_pair.grid_indeces[idx];
-		else
-			grid_idx = state.constr_pair.grid_indeces[
-				puzzle->run.size - idx - 1];
-		grid_val = puzzle->run.given_grid[grid_idx];
-		if (!try_add_value(&state, grid_val))
-			return (1);
-		idx++;
-	}
-	target_val = state.constr_pair.fwd_val;
-	if (reverse)
-		target_val = state.constr_pair.bwd_val;
-	return (!(state.seen_bmp & 1) && (state.cur_num_visible != target_val)
-		&& target_val != 0);
 }

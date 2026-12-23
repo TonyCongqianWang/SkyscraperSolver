@@ -39,7 +39,7 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 	int		line;
 
 	sched->open = 0;
-	sched->line_unit = (double)node->solver->run.max_entropy
+	sched->line_unit = (double)node->solver->tables.max_entropy
 		/ sched_line_max_entropy(node);
 	line = -1;
 	while (++line < 2 * node->size)
@@ -52,21 +52,16 @@ void	compute_line_sched(const t_node_state *node, t_line_sched *sched)
 
 /*
 ** A line is due once its entropy dropped by more than the line period since
-** propagation last ran there. Line support depends only on the line's
-** position masks, so a line where it last pruned nothing (idle) and whose
-** entropy has not changed since is never due: it would prune nothing again.
-** After a run that pruned, the singles it forced may shrink the line beyond
-** what line support saw, so such a line is not skipped.
+** propagation last ran there. A line that still holds exactly the positions
+** line support left it (exact_lines) is never due, as line support would
+** prune nothing again.
 */
 static int	is_line_due(const t_node_state *node, const t_line_sched *s,
 				int line)
 {
-	const t_sched_marks	*m;
-
-	m = &node->sched_marks;
-	if (((m->dp_idle >> line) & 1u) && m->dp_line[line] == s->entropy[line])
+	if ((node->domain.exact_lines >> line) & 1u)
 		return (0);
-	return (s->line_unit * (m->dp_line[line] - s->entropy[line])
+	return (s->line_unit * (node->sched_marks.dp_line[line] - s->entropy[line])
 		> s->period);
 }
 
@@ -90,7 +85,7 @@ unsigned int	due_lines(const t_node_state *node, const t_line_sched *sched,
 ** Checkpoints are taken before visibility propagation runs. It re-marks
 ** each line after its line support pruned it (process_constraint), so its
 ** own prunings never make it due again; a scheduled line whose line support
-** does not run keeps this checkpoint and is not idle.
+** does not run keeps this checkpoint.
 */
 void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 			unsigned int lines)
@@ -101,9 +96,6 @@ void	checkpoint_lines(t_node_state *node, const t_line_sched *sched,
 	while (++line < 2 * node->size)
 	{
 		if (lines & (1u << line))
-		{
 			node->sched_marks.dp_line[line] = sched->entropy[line];
-			node->sched_marks.dp_idle &= ~(1u << line);
-		}
 	}
 }

@@ -14,14 +14,7 @@
 # define RULE_CHECKING_H
 # include "puzzle_structs.h"
 
-typedef struct s_constr_check_state
-{
-	t_constraint_pair	constr_pair;
-	int					seen_bmp;
-	int					cur_max_height;
-	int					cur_num_visible;
-}		t_constr_check_state;
-
-int		check_rule_violations(t_solver_state *puzzle);
+/* Whether the given grid already breaks a rule of the puzzle. */
+int	check_rule_violations(const t_solver_state *puzzle);
 
 #endif

@@ -24,7 +24,7 @@ void	sync_frame_registrations(t_solver_state *puzzle, t_search_frame *frame)
 
 static int	should_stop_frame(t_solver_state *puzzle, t_search_frame *frame)
 {
-	if (puzzle->run.search_failed || solution_limit_reached(puzzle))
+	if (solution_limit_reached(puzzle))
 		return (1);
 	return (!frame->node_sols.exhausted
 		|| check_sol_target(&frame->node_sols, puzzle->run.cur_node));

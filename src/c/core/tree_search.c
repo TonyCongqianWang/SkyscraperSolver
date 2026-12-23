@@ -12,7 +12,7 @@
 
 #include "tree_search.h"
 #include "search_timeout.h"
-#include "node_selection_transition.h"
+#include "node_selection.h"
 #include "solution_info.h"
 #include "solution_storage.h"
 

@@ -20,17 +20,15 @@
 unsigned int	constr_lines(t_solver_state *puzzle,
 					const t_prune_routine_cfg *cfg, unsigned int open)
 {
-	t_constraint_pair	*pair;
-	unsigned int		lines;
-	int					line;
+	unsigned int	lines;
+	int				line;
 
 	lines = 0;
 	line = -1;
 	while (++line < 2 * puzzle->run.size)
 	{
-		pair = &puzzle->run.constraint_pairs[line];
-		if ((open & (1u << line)) && (pair->fwd_val || pair->bwd_val)
-			&& check_ratios(puzzle, line, puzzle->run.size, &cfg->constr))
+		if ((open & puzzle->run.clued_lines & (1u << line))
+			&& check_ratios(puzzle, line, &cfg->constr))
 			lines |= 1u << line;
 	}
 	return (lines);

@@ -198,6 +198,8 @@ int sky_workspace_init(void *workspace, size_t bytes)
     puzzle->config.ready = 0;
     solver_config_ensure(&puzzle->config);
     memset(&puzzle->work_model, 0, sizeof(puzzle->work_model));
+    puzzle->tables.size = 0;
+    puzzle->line_support.table.size = 0;
     return 0;
 }
 
@@ -334,7 +336,7 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
 static uint32_t row_status(const t_solver_state *p)
 {
     int expired = search_timeout_expired(&p->timeout);
-    if (search_timeout_failed(&p->timeout) || p->run.search_failed)
+    if (search_timeout_failed(&p->timeout))
         return SKY_ERROR;
     if (search_timeout_cancelled(&p->timeout)
         || (search_timeout_tripped(&p->timeout)
@@ -394,7 +396,7 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
 int sky_solve_batch(const sky_batch *b, size_t *processed)
 {
     size_t row, grid_stride;
-    const t_solver_state *puzzle;
+    t_solver_state *puzzle;
 
     if (!valid_batch(b, processed, &grid_stride))
         return -1;
@@ -403,6 +405,7 @@ int sky_solve_batch(const sky_batch *b, size_t *processed)
         return 0;
     memset(b->results.data, 0, b->count * sizeof(sky_result));
     puzzle = b->workspace.data;
+    puzzle->timeout.anchor.set = 0;
     for (row = 0; row < b->count && !search_stop_requested(&puzzle->stop); ++row)
     {
         solve_row(b, row, grid_stride);

@@ -316,10 +316,10 @@ workspace), and the library keeps no mutable state of its own.
   | Member | Holds | Reset |
   |---|---|---|
   | `run` (`t_puzzle_run`) | per-puzzle state | cleared by `reset_instance_state` |
-  | `order_stack` | reusable order caches (about 4.5 MB) | storage kept, stack metadata cleared |
-  | `line_support` | exact line-support workspace | cleared |
+  | `tables` (`t_size_tables`) | what depends only on the size and the parameters: index maps, entropy and score tables, clue bounds | kept while both stay the same |
+  | `line_support` | line-support workspace and line table | kept; the table is rebuilt when the size changes |
   | `config` (`t_solver_config`) | parameters, prepared depth tables, prepared size | kept |
-  | `timeout` | search budget and its run state | cleared (no budget) |
+  | `timeout` | search budget and its run state | cleared (no budget), except the CPU clock anchor |
   | `work` (`t_work_state`) | work counters and micro-timing | `work_reset` by the caller before each solve |
   | `work_model` (`t_work_model`) | runtime work model | kept |
   | `stop` | pending atomic stop request | kept |

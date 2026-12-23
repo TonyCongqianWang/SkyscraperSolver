@@ -11,8 +11,6 @@
 /* ************************************************************************** */
 
 #include "entropy.h"
-#include "bit_ops.h"
-#include "work_instrumentation.h"
 #include "params_config.h"
 
 int	entropy_delta_cell(const t_solver_params *p, int old_count, int size)
@@ -38,48 +36,35 @@ void	init_entropy_deltas(t_solver_state *puzzle, int size)
 	int						count;
 
 	p = solver_params(puzzle);
-	puzzle->run.cell_entropy_cum[0] = 0;
-	puzzle->run.constr_entropy_cum[0] = 0;
+	puzzle->tables.cell_entropy_cum[0] = 0;
+	puzzle->tables.constr_entropy_cum[0] = 0;
 	count = 1;
 	while (count <= MAX_SIZE)
 	{
-		puzzle->run.cell_entropy_cum[count]
-			= puzzle->run.cell_entropy_cum[count - 1]
+		puzzle->tables.cell_entropy_cum[count]
+			= puzzle->tables.cell_entropy_cum[count - 1]
 			+ entropy_delta_cell(p, count, size);
-		puzzle->run.constr_entropy_cum[count]
-			= puzzle->run.constr_entropy_cum[count - 1]
+		puzzle->tables.constr_entropy_cum[count]
+			= puzzle->tables.constr_entropy_cum[count - 1]
 			+ entropy_delta_constr(p, count, size);
 		count++;
 	}
 }
 
-int	compute_constr_entropy(t_node_state *node, int idx, int size)
+/* The entropies of the empty grid. */
+void	init_grid_entropy(t_node_state *node)
 {
-	const t_solver_params	*p;
-	int						entropy;
-	int						v;
-	int						pos_count;
+	const t_size_tables	*tables;
+	int					line;
 
-	p = solver_params(node->solver);
-	entropy = 0;
-	v = 0;
-	while (v < size)
+	tables = &node->solver->tables;
+	node->domain.remaining_entropy = tables->max_entropy;
+	line = -1;
+	while (++line < 2 * node->size)
 	{
-		pos_count = bit_count(node->domain.constrs.positions[idx][v]);
-		entropy += get_log2_scaled(pos_count)
-			* get_weight_constr(p, size) / ENTROPY_SCALE;
-		v++;
+		node->domain.cell_entropy[line]
+			= node->size * tables->cell_entropy_cum[node->size];
+		node->domain.digit_entropy[line]
+			= node->size * tables->constr_entropy_cum[node->size];
 	}
-	return (entropy);
-}
-
-double	get_relative_constr_entropy(t_node_state *node, int idx, int size)
-{
-	int	current_entropy;
-
-	work_add(&node->solver->work, WORK_REL_ENTROPY_VALUE, size);
-	current_entropy = compute_constr_entropy(node, idx, size);
-	if (node->solver->run.constr_max_entropy <= 0)
-		return (0.0);
-	return ((double)current_entropy / node->solver->run.constr_max_entropy);
 }

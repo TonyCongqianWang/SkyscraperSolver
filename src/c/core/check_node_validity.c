@@ -19,8 +19,10 @@
 #include "bit_ops.h"
 
 /*
-** Checks the clue bounds of a dirty line, then runs exact line support on
-** the line once.
+** Runs line support once on a dirty line. A line its limits exclude
+** only gets the clue-bound check, which line support implies, unless line
+** support is as cheap there (solve_small_line). A line unchanged since its
+** last fixpoint passes without either.
 */
 static void	process_dirty_line(t_solver_state *puzzle, int line,
 		t_check_mode mode)
@@ -28,13 +30,14 @@ static void	process_dirty_line(t_solver_state *puzzle, int line,
 	t_node_state	*node;
 
 	node = puzzle->run.cur_node;
-	if (mode.run_constr && !check_line_clues(puzzle, line))
-		node->domain.is_invalid = 1;
-	if (node->domain.is_invalid)
-		return ;
 	if (mode.run_prop
-		&& node->domain.remaining_entropy >= mode.constr.global_min_entropy)
-		process_constraint(puzzle, line, node->size, &mode.constr);
+		&& node->domain.remaining_entropy >= mode.constr.global_min_entropy
+		&& process_constraint(puzzle, line, &mode.constr))
+		return ;
+	if (mode.run_constr && !((node->domain.exact_lines >> line) & 1u)
+		&& !solve_small_line(puzzle, line)
+		&& !check_line_clues(puzzle, line))
+		node->domain.is_invalid = 1;
 }
 
 /*

@@ -18,28 +18,29 @@
 #include "probe_schedule.h"
 #include "math_utils.h"
 #include "params_depth_arrays.h"
+#include "params_config.h"
 
 /*
-** Period of a method at the node: scale * ((max - rem) / rem)^0.75, with
-** the method's own coefficient of depth bucket b. It grows as the entropy
-** falls, so pruning runs rarer deeper in the tree. It is never negative: a
-** run that pruned nothing must not be due again.
+** The period of a method at the node is its own coefficient of depth bucket
+** b times ((max - rem) / rem)^0.75, the growth computed here. It rises as
+** the entropy falls, so pruning runs rarer deeper in the tree.
 */
-static double	calc_period(const t_solver_state *puzzle,
-					const t_node_state *node, double scale)
+static double	period_growth(const t_solver_state *puzzle)
 {
-	double	raw;
-	double	period;
-	int		rem;
+	int	rem;
 
-	rem = node->domain.remaining_entropy;
+	rem = puzzle->run.cur_node->domain.remaining_entropy;
 	if (rem < 1)
 		rem = 1;
-	raw = (double)(puzzle->run.max_entropy - rem) / rem;
-	period = scale * dpow075_approx(raw);
-	if (period < 0)
+	return (dpow075_approx((double)(puzzle->tables.max_entropy - rem) / rem));
+}
+
+/* Never negative: a run that pruned nothing must not be due again. */
+static double	calc_period(double scale, double growth)
+{
+	if (scale < 0)
 		return (0);
-	return (period);
+	return (scale * growth);
 }
 
 /*
@@ -49,7 +50,7 @@ static double	calc_period(const t_solver_state *puzzle,
 ** that executed at least one line; with no line due it stays, so the next
 ** step checks the lines again.
 */
-static int	dp_step(t_solver_state *puzzle, int b)
+static int	dp_step(t_solver_state *puzzle, int b, double growth)
 {
 	const t_depth_tables	*t;
 	t_node_state			*node;
@@ -61,11 +62,11 @@ static int	dp_step(t_solver_state *puzzle, int b)
 	init_prune_cfg(&cfg, node, PRUNE_CONSTR, b);
 	t = depth_tables(puzzle);
 	if (node->domain.remaining_entropy < cfg.min_entropy
-		|| !cp_globally_due(node, calc_period(puzzle, node,
-				t->period_coef_scale[b])))
+		|| !cp_globally_due(node,
+			calc_period(t->period_coef_scale[b], growth)))
 		return (0);
 	compute_line_sched(node, &sched);
-	sched.period = calc_period(puzzle, node, t->line_period_coef_scale[b]);
+	sched.period = calc_period(t->line_period_coef_scale[b], growth);
 	lines = due_lines(node, &sched, constr_lines(puzzle, &cfg, sched.open));
 	if (lines == 0)
 		return (0);
@@ -82,7 +83,7 @@ static int	dp_step(t_solver_state *puzzle, int b)
 ** line, probing the same values again after a productive run can prune
 ** more. A run that pruned nothing is not due again.
 */
-static int	probe_step(t_solver_state *puzzle, int b)
+static int	probe_step(t_solver_state *puzzle, int b, double growth)
 {
 	const t_depth_tables	*t;
 	t_node_state			*node;
@@ -94,8 +95,8 @@ static int	probe_step(t_solver_state *puzzle, int b)
 	if (node->domain.remaining_entropy < cfg.min_entropy)
 		return (0);
 	t = depth_tables(puzzle);
-	values = due_values(node, calc_period(puzzle, node,
-				t->probe_period_coef_scale[b]));
+	values = due_values(node,
+			calc_period(t->probe_period_coef_scale[b], growth));
 	if (values == 0)
 		return (0);
 	mark_values(node, values);
@@ -111,12 +112,14 @@ static int	probe_step(t_solver_state *puzzle, int b)
 int	prune_strat_depth_bucket(t_solver_state *puzzle, int b)
 {
 	const t_node_state	*node;
+	double				growth;
 
 	node = puzzle->run.cur_node;
 	if (node->domain.is_invalid || node->domain.is_complete
 		|| node->domain.num_unset == 0)
 		return (0);
-	if (dp_step(puzzle, b))
+	growth = period_growth(puzzle);
+	if (dp_step(puzzle, b, growth))
 		return (1);
-	return (probe_step(puzzle, b));
+	return (probe_step(puzzle, b, growth));
 }

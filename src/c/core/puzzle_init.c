@@ -11,67 +11,32 @@
 /* ************************************************************************** */
 
 #include "puzzle_init.h"
-#include "cell_distance.h"
-#include "node_selection_cache.h"
+#include "size_tables.h"
 #include "entropy.h"
 #include "node_init.h"
-#include "params_math.h"
-#include "params_depth_arrays.h"
-#include "node_selection_score.h"
-#include "pruning_schedule.h"
 #include "probe_schedule.h"
-
-static void	init_constraint(t_solver_state *puzzle, int idx, int size);
-static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
-
-static void	init_puzzle_entropy(t_solver_state *puzzle, int size)
-{
-	t_node_state	*node;
-
-	ensure_depth_arrays(puzzle);
-	node = puzzle->run.cur_node;
-	puzzle->run.max_entropy = compute_max_entropy(solver_params(puzzle), size);
-	init_entropy_deltas(puzzle, size);
-	node->domain.remaining_entropy = puzzle->run.max_entropy;
-	mark_values(node, (1u << size) - 1);
-}
-
-static void	init_constraints_all(t_solver_state *puzzle, int size)
-{
-	int		idx;
-
-	idx = 0;
-	while (idx < 2 * size)
-	{
-		init_constraint(puzzle, idx, size);
-		idx++;
-	}
-}
 
 /* Allocation-free initialization; storage must already be bound. */
 int	init_puzzle_bound(t_solver_state *puzzle, int size)
 {
 	if (!puzzle || size < 1 || size > MAX_SIZE || !puzzle->run.solutions)
 		return (0);
-	puzzle->run.search_failed = 0;
 	puzzle->run.size = size;
 	puzzle->run.squared_size = size * size;
-	init_given_grid(puzzle);
-	init_puzzle_weights(puzzle, size);
-	init_cell_distance_order(puzzle, size);
+	prepare_size_tables(puzzle);
 	puzzle->run.nodes_visited = 0;
 	puzzle->run.main_nodes_visited = 0;
 	puzzle->run.prune_runs_count = 0;
+	puzzle->run.pending_count = 0;
 	puzzle->run.probe_runs_count = 0;
 	puzzle->run.probe_count = 0;
 	puzzle->run.failed_probe_count = 0;
-	init_order_stacks(puzzle);
 	puzzle->run.node_stack_top = 0;
 	puzzle->run.cur_node = &puzzle->run.node_stack[0];
 	puzzle->run.cur_node->solver = puzzle;
 	init_root_node(puzzle->run.cur_node, size);
-	init_constraints_all(puzzle, size);
-	init_puzzle_entropy(puzzle, size);
+	init_grid_entropy(puzzle->run.cur_node);
+	mark_values(puzzle->run.cur_node, (1u << size) - 1);
 	return (1);
 }
 
@@ -85,28 +50,12 @@ void	set_puzzle_clue(t_solver_state *puzzle, int index, int value)
 	if ((index / size) % 2 == 0)
 		puzzle->run.constraint_pairs[pair].fwd_val = value;
 	else
-		puzzle->run.constraint_pairs[pair - size].bwd_val = value;
-}
-
-static void	init_constraint(t_solver_state *puzzle, int idx, int size)
-{
-	int		sub_index;
-	int		grid_index;
-
-	sub_index = 0;
-	grid_index = 0;
-	puzzle->run.constraint_pairs[idx].fwd_val = 0;
-	puzzle->run.constraint_pairs[idx].bwd_val = 0;
-	while (sub_index < size)
 	{
-		if (idx < size)
-			grid_index = idx + sub_index * size;
-		else if (idx < 2 * size)
-			grid_index = (idx % size) * size + sub_index;
-		puzzle->run.cur_node->domain.constrs.positions[idx][sub_index]
-			= (1 << size) - 1;
-		puzzle->run.constraint_pairs[idx].grid_indeces[sub_index] = grid_index;
-		puzzle->run.grid_constr_map[grid_index][idx / size] = idx;
-		sub_index++;
+		pair -= size;
+		puzzle->run.constraint_pairs[pair].bwd_val = value;
 	}
+	puzzle->run.clued_lines &= ~(1u << pair);
+	if (puzzle->run.constraint_pairs[pair].fwd_val
+		|| puzzle->run.constraint_pairs[pair].bwd_val)
+		puzzle->run.clued_lines |= 1u << pair;
 }

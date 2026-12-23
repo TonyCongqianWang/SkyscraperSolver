@@ -25,7 +25,12 @@ int		entropy_delta_constr(const t_solver_params *p, int old_count,
 			int size);
 void	init_entropy_deltas(t_solver_state *puzzle, int size);
 int		compute_max_entropy(const t_solver_params *p, int size);
-int		compute_constr_entropy(t_node_state *node, int idx, int size);
-double	get_relative_constr_entropy(t_node_state *node, int idx, int size);
+void	init_grid_entropy(t_node_state *node);
+
+/* entropy_charge.c */
+void	charge_cell(t_node_state *state, int cell, int old_count,
+			int count);
+void	charge_digit(t_node_state *state, int line, int old_count,
+			int count);
 
 #endif

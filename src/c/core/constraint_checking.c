@@ -124,7 +124,7 @@ int	check_line_clues_with(t_solver_state *puzzle, int line, int cell, int bit)
 	i = -1;
 	while (++i < puzzle->run.size)
 	{
-		span = cell_span(puzzle, pair->grid_indeces[i], cell, bit);
+		span = cell_span(puzzle, puzzle->tables.line_cells[line][i], cell, bit);
 		fwd[i] = (unsigned char)span;
 		bwd[puzzle->run.size - 1 - i] = (unsigned char)span;
 	}

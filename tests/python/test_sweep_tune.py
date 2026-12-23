@@ -44,10 +44,10 @@ class SweepTests(unittest.TestCase):
         groups = STRATEGY_PARAM_GROUPS
         expected_counts = {
             'prune-method': 10,
-            'prune-line': 10,
+            'prune-line': 11,
             'check-main': 15,
             'main-continue': 5,
-            'period-base': 12,
+            'period-base': 10,
             'effective-depth': 6,
             'probe-schedule': 6,
         }
@@ -91,10 +91,10 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            # 16 math parameters per size, minus the frozen ones (issue #110),
+            # 12 math parameters per size, minus the frozen ones (issue #110),
             # plus the size dependence of the recalibration: le7 has the
             # weight and threshold polynomials (5), s8 its threshold multiplier.
-            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 21, 8: 17, 9: 16}[size])
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 17, 8: 13, 9: 12}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
             self.assertTrue(names)
             suffix = '_LE7' if size == 7 else f'_S{size}'

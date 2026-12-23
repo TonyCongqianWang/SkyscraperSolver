@@ -12,18 +12,6 @@ static const struct param_entry {
     double low, high;
     size_t offset;
 } param_table[PARAM_COUNT] = {
-    {"SEL_PERIOD_SCALE_LE7", 0, 0.0, 128.0, offsetof(t_solver_params, sel_period_scale_le7)},
-    {"SEL_PERIOD_SCALE_S8", 0, 0.0, 128.0, offsetof(t_solver_params, sel_period_scale_s8)},
-    {"SEL_PERIOD_SCALE_S9", 0, 0.0, 128.0, offsetof(t_solver_params, sel_period_scale_s9)},
-    {"SEL_CACHE_COMPACT_PERIOD_LE7", 0, 0.0, 128.0, offsetof(t_solver_params, sel_compact_period_le7)},
-    {"SEL_CACHE_COMPACT_PERIOD_S8", 0, 0.0, 128.0, offsetof(t_solver_params, sel_compact_period_s8)},
-    {"SEL_CACHE_COMPACT_PERIOD_S9", 0, 0.0, 128.0, offsetof(t_solver_params, sel_compact_period_s9)},
-    {"SEL_CACHE_RESCORE_PERIOD_LE7", 0, 0.0, 128.0, offsetof(t_solver_params, sel_rescore_period_le7)},
-    {"SEL_CACHE_RESCORE_PERIOD_S8", 0, 0.0, 128.0, offsetof(t_solver_params, sel_rescore_period_s8)},
-    {"SEL_CACHE_RESCORE_PERIOD_S9", 0, 0.0, 128.0, offsetof(t_solver_params, sel_rescore_period_s9)},
-    {"SEL_CACHE_SORT_PERIOD_LE7", 0, 0.0, 128.0, offsetof(t_solver_params, sel_sort_period_le7)},
-    {"SEL_CACHE_SORT_PERIOD_S8", 0, 0.0, 128.0, offsetof(t_solver_params, sel_sort_period_s8)},
-    {"SEL_CACHE_SORT_PERIOD_S9", 0, 0.0, 128.0, offsetof(t_solver_params, sel_sort_period_s9)},
     {"NUM_SET_WARP_0_LE7", 0, 0.02, 0.98, offsetof(t_solver_params, num_set_warp_0_le7)},
     {"NUM_SET_WARP_1_LE7", 0, 0.02, 0.98, offsetof(t_solver_params, num_set_warp_1_le7)},
     {"NUM_SET_WARP_2_LE7", 0, 0.02, 0.98, offsetof(t_solver_params, num_set_warp_2_le7)},
@@ -63,8 +51,6 @@ static const struct param_entry {
     {"DEPTH_WARP_2_LE7", 0, 0.02, 0.98, offsetof(t_solver_params, depth_warp_2_le7)},
     {"DEPTH_WARP_2_S8", 0, 0.02, 0.98, offsetof(t_solver_params, depth_warp_2_s8)},
     {"DEPTH_WARP_2_S9", 0, 0.02, 0.98, offsetof(t_solver_params, depth_warp_2_s9)},
-    {"SEL_PERIOD_COEF_SQRT", 0, 0.0, 15000.0, offsetof(t_solver_params, sel_period_coef_sqrt)},
-    {"SEL_PERIOD_COEF_INV", 0, 0.0, 50000.0, offsetof(t_solver_params, sel_period_coef_inv)},
     {"CP_PERIOD_COEF_SCALE_P00", 0, 0.025, 125000000, offsetof(t_solver_params, cp_period_coef_scale_p00)},
     {"CP_LINE_MIN_ENTROPY_P00", 0, 0.0, 1.0, offsetof(t_solver_params, cp_line_min_entropy_p00)},
     {"CP_LINE_MAX_ENTROPY_P00", 0, 0.0, 1.0, offsetof(t_solver_params, cp_line_max_entropy_p00)},
@@ -130,5 +116,6 @@ static const struct param_entry {
     {"PROBE_PERIOD_COEF_SCALE_P25", 0, 25.0, 12500000.0, offsetof(t_solver_params, probe_period_coef_scale_p25)},
     {"PROBE_PERIOD_COEF_SCALE_P50", 0, 25.0, 12500000.0, offsetof(t_solver_params, probe_period_coef_scale_p50)},
     {"PROBE_PERIOD_COEF_SCALE_P100", 0, 25.0, 12500000.0, offsetof(t_solver_params, probe_period_coef_scale_p100)},
+    {"CP_INTERVAL_MIN_WIDTH", 0, 1.0, 9.0, offsetof(t_solver_params, cp_interval_min_width)},
 };
 #endif

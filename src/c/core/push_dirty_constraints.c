@@ -14,23 +14,18 @@
 #include "work_instrumentation.h"
 
 /*
-** Lines with an assignment since the last visibility check, one bit per
-** line; lines without clues are never queued.
+** Queues the lines of a cell that was assigned for the next visibility
+** check; lines without clues are never queued.
 */
-static void	push_line(t_node_state *state, int line)
-{
-	t_constraint_pair	*pair;
-
-	pair = &state->solver->run.constraint_pairs[line];
-	if ((pair->fwd_val == 0 && pair->bwd_val == 0)
-		|| (state->dirty_lines & (1u << line)))
-		return ;
-	work_add(&state->solver->work, WORK_DIRTY_CONSTRAINT_ENQUEUE, 1);
-	state->dirty_lines |= 1u << line;
-}
-
 void	push_dirty_constraints(t_node_state *state, int cell_idx)
 {
-	push_line(state, state->solver->run.grid_constr_map[cell_idx][0]);
-	push_line(state, state->solver->run.grid_constr_map[cell_idx][1]);
+	const int		*lines;
+	unsigned int	added;
+
+	lines = state->solver->tables.cell_lines[cell_idx];
+	added = ((1u << lines[0]) | (1u << lines[1]))
+		& state->solver->run.clued_lines & ~state->dirty_lines;
+	work_add(&state->solver->work, WORK_DIRTY_CONSTRAINT_ENQUEUE,
+		((added >> lines[0]) & 1u) + ((added >> lines[1]) & 1u));
+	state->dirty_lines |= added;
 }

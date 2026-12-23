@@ -45,7 +45,7 @@ static void	init_scores(t_solver_state *puzzle, int *temp_scores, int size)
 	i = 0;
 	while (i < puzzle->run.squared_size)
 	{
-		puzzle->run.cell_distance_order[i] = i;
+		puzzle->tables.cell_order[i] = i;
 		temp_scores[i] = get_cell_dist_val(i, size);
 		i++;
 	}
@@ -61,18 +61,18 @@ static void	sort_cell_order(t_solver_state *puzzle, int *temp_scores)
 	i = 1;
 	while (i < puzzle->run.squared_size)
 	{
-		key = puzzle->run.cell_distance_order[i];
+		key = puzzle->tables.cell_order[i];
 		key_score = temp_scores[key];
 		j = i - 1;
 		while (j >= 0)
 		{
-			if (temp_scores[puzzle->run.cell_distance_order[j]] >= key_score)
+			if (temp_scores[puzzle->tables.cell_order[j]] >= key_score)
 				break ;
-			puzzle->run.cell_distance_order[j + 1]
-				= puzzle->run.cell_distance_order[j];
+			puzzle->tables.cell_order[j + 1]
+				= puzzle->tables.cell_order[j];
 			j--;
 		}
-		puzzle->run.cell_distance_order[j + 1] = key;
+		puzzle->tables.cell_order[j + 1] = key;
 		i++;
 	}
 }

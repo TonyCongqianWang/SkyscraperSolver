@@ -19,12 +19,13 @@
 
 void	prune_check_constr(t_solver_state *puzzle, unsigned int lines,
 			const t_constr_limits *limits);
-int		process_constraint(t_solver_state *puzzle, int idx, int size,
+int		solve_small_line(t_solver_state *puzzle, int line);
+int		process_constraint(t_solver_state *puzzle, int idx,
 			const t_constr_limits *limits);
 int		prune_unsupported(t_node_state *state, const t_line_support *ls,
 			const int *cells);
-void	copy_indices(t_solver_state *puzzle, int *grid, int size);
-int		check_ratios(t_solver_state *puzzle, int constr_idx, int size,
+void	copy_indices(t_work_state *work, int *grid, const int *cells, int size);
+int		check_ratios(t_solver_state *puzzle, int line,
 			const t_constr_limits *limits);
 
 #endif

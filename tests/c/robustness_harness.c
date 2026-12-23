@@ -3,14 +3,12 @@
 #include "puzzle_solver.h"
 #include "search_timeout.h"
 #include "prune_check_constr.h"
-#include "node_selection_score.h"
-#include "node_selection_transition.h"
+#include "node_selection.h"
 #include "solution_storage.h"
 #include "params_config.h"
 #include "params_table.h"
 #include <assert.h>
 #include <limits.h>
-#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -49,16 +47,14 @@ static void test_line_support_boundaries(void)
     assert(!line_support_solve(&ls, full, 3, too_large));
 }
 
-static void test_one_cell_scores(void)
+static void test_one_cell_selection(void)
 {
     t_node_transition tr;
 
     assert(init_puzzle(&g_puzzle, 1, 1));
     init_node_transition(&tr);
-    tr.cell_idx = 0;
-    tr.cell_val = 1;
-    score_transition_strat(g_puzzle.run.cur_node, &tr);
-    assert(isfinite(tr.score));
+    assert(try_select_transition(&g_puzzle, &tr));
+    assert(tr.cell_idx == 0 && tr.cell_val == 1);
     free_solution_storage(&g_puzzle);
 }
 
@@ -84,11 +80,7 @@ static int all_zero(const void *data, size_t bytes)
 static void test_reset_by_lifetime(void)
 {
     memset(&g_puzzle.run, 0x5a, sizeof(g_puzzle.run));
-    memset(&g_puzzle.line_support, 0x5a, sizeof(g_puzzle.line_support));
     memset(&g_puzzle.timeout, 0x5a, sizeof(g_puzzle.timeout));
-    g_puzzle.order_stack.top_idx = 7;
-    g_puzzle.order_stack.built_top = 5;
-    g_puzzle.order_stack.orders[3].items.count = 42;
     g_puzzle.work_model.set = 1;
     g_puzzle.config.ready = 1;
     search_stop_init(&g_puzzle.stop);
@@ -97,15 +89,25 @@ static void test_reset_by_lifetime(void)
     assert(g_puzzle.work_model.set && g_puzzle.config.ready);
     g_puzzle.work_model.set = 0;
     g_puzzle.config.ready = 0;
-    assert(all_zero(&g_puzzle.run, sizeof(g_puzzle.run)));
-    assert(all_zero(&g_puzzle.line_support, sizeof(g_puzzle.line_support)));
+    assert(all_zero(&g_puzzle.run, offsetof(t_puzzle_run, sol_node_storage)));
+    assert(all_zero(&g_puzzle.run.node_stack[0],
+                    sizeof(g_puzzle.run.node_stack[0])));
+    /* The clock anchor stays valid from one puzzle to the next. */
+    assert(g_puzzle.timeout.anchor.set);
+    memset(&g_puzzle.timeout.anchor, 0, sizeof(g_puzzle.timeout.anchor));
     assert(all_zero(&g_puzzle.timeout, sizeof(g_puzzle.timeout)));
-    assert(g_puzzle.order_stack.top_idx == 0);
-    assert(g_puzzle.order_stack.built_top == 0);
-    assert(g_puzzle.order_stack.orders[3].items.count == 42);
     assert(search_stop_requested(&g_puzzle.stop));
     search_clear_stop(&g_puzzle.stop);
-    g_puzzle.order_stack.orders[3].items.count = 0;
+}
+
+/* Line support relies on a zeroed forward table, whatever ran before. */
+static void test_line_support_workspace_reset(void)
+{
+    memset(&g_puzzle.line_support, 0x5a, sizeof(g_puzzle.line_support));
+    assert(init_puzzle(&g_puzzle, 4, 1));
+    assert(all_zero(g_puzzle.line_support.fwd,
+                    sizeof(g_puzzle.line_support.fwd)));
+    free_solution_storage(&g_puzzle);
 }
 
 static void test_solver_owned_stop(void)
@@ -182,9 +184,10 @@ int main(void)
 {
     test_exact_width_types();
     test_line_support_boundaries();
-    test_one_cell_scores();
+    test_one_cell_selection();
     test_storage_overflow();
     test_reset_by_lifetime();
+    test_line_support_workspace_reset();
     test_solver_owned_stop();
     test_parameter_source();
     return (0);

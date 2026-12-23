@@ -20,6 +20,11 @@ double	search_timeout_cpu_now(void)
 	return (search_timeout_cpu_seconds());
 }
 
+double	search_timeout_wall_now(void)
+{
+	return (-1.0);
+}
+
 #endif
 
 #if !defined(WORK_TIMEOUT) && !defined(SEARCH_TIMEOUT_RUNTIME_MODEL)

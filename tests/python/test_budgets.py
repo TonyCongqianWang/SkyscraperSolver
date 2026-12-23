@@ -20,7 +20,7 @@ from native_helpers import (
 
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)
-WORK_SECONDS = (0.0002, 0.0004, 0.0006, 0.001, 0.1)
+WORK_SECONDS = (0.00001, 0.0002, 0.0004, 0.0006, 0.001, 0.1)
 SOLUTION_LIMITS = (0, 1, 2)
 
 

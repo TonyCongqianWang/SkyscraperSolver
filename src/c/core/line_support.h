@@ -24,19 +24,22 @@
 ** so a height is visible from the left exactly when it lands left of every
 ** taller one, and from the right when it lands right of them. A state is a
 ** set of occupied positions; fwd and bwd pack the reachable (left count,
-** right count) pairs of a state into 64 bits, bit lc * stride + rc, with one
-** guard bit per row. As the two counts share only the tallest building,
-** lc + rc <= size + 1 and a table never needs more than 42 bits; clues
-** breaking that bound (or exceeding the size) make the line impossible
-** before any table is built. Tables are cleared lazily: stamp[] marks the
-** sets visited in the current call (gen), so a workspace must start zeroed,
-** as the solver state does (t_line_support in puzzle_structs.h).
+** right count) pairs of a state into 64 bits. As the two counts share only
+** the tallest building, lc + rc <= size + 1 and a table never needs more
+** than 36 bits; clues breaking that bound (or exceeding the size) make the
+** line impossible before any table is built. Counts that the free positions
+** outside the occupied ones can no longer bring to the clues are dropped
+** when a set is expanded, which also keeps the packed pairs from overflowing.
+** fwd is zero between calls, so a workspace must start zeroed; bwd is
+** written before it is read.
 */
-t_u32	line_support_sides(int mask);
+
 void	line_support_setup(t_line_support *ls, const t_u16 *positions,
 			int size, const int *clues);
+void	line_support_setup_counts(t_line_support *ls, const int *clues);
 int		line_support_forward(t_line_support *ls);
-int		line_support_backward(t_line_support *ls);
+void	line_support_backward(t_line_support *ls);
+void	line_support_clear(t_line_support *ls, int count);
 int		line_support_solve(t_line_support *ls, const t_u16 *positions,
 			int size, const int *clues);
 

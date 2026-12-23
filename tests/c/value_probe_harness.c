@@ -106,10 +106,9 @@ static int has_candidate(int cell, int value)
 }
 
 /* Probing to a fixed point keeps the solution, and leaves exactly candidates
- * that the reference accepts. It visits no node and copies no cache. */
+ * that the reference accepts. It visits no node. */
 static int check_position(const int *grid)
 {
-    t_node_order *order = puzzle.run.cur_node->order_cache;
     t_node_count failed, runs = 0;
     int cell, value;
 
@@ -123,7 +122,6 @@ static int check_position(const int *grid)
     while (puzzle.run.failed_probe_count != failed);
     assert(puzzle.run.nodes_visited == 0 && puzzle.run.node_stack_top == 0);
     assert(puzzle.run.cur_node->tree.depth == 0);
-    assert(puzzle.run.cur_node->order_cache == order);
     for (cell = 0; cell < CELLS; ++cell)
     {
         assert(has_candidate(cell, grid[cell]));

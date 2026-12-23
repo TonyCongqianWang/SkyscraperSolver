@@ -15,12 +15,12 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 	assert(puzzle->run.cur_node == &puzzle->run.node_stack[0]);
 	assert(puzzle->run.cur_node->solver == puzzle);
 	assert(puzzle->run.cur_node->dirty_lines == 0);
+	assert(puzzle->run.cur_node->domain.exact_lines == 0);
+	assert(puzzle->run.pending_count == 0);
 	assert(puzzle->run.cur_node->search_policy.check.run_constr == 1);
 	assert(puzzle->run.cur_node->search_policy.check.run_prop == 0);
-	assert(puzzle->run.cur_node->search_policy.cache_refresh == CACHE_REFRESH_STALE);
-	assert(puzzle->order_stack.top_idx == 0);
-	assert(puzzle->order_stack.orders[0].items.count == 0);
-		idx = 0;
+	assert(puzzle->run.clued_lines == 0);
+	idx = 0;
 	while (idx < 2 * size)
 	{
 		assert(puzzle->run.constraint_pairs[idx].fwd_val == 0);
@@ -50,6 +50,7 @@ int	main(void)
 	memset(puzzle, 0xa5, sizeof(*puzzle));
 	assert(init_puzzle_from_constr_str(puzzle, clues, NULL));
 	assert(puzzle->run.constraint_pairs[0].fwd_val == 1);
+	assert(puzzle->run.clued_lines == 0xfu);
 	assert(puzzle->run.constraint_pairs[0].bwd_val == 0);
 	assert(solve_puzzle(puzzle, -1) == 1);
 	free_solution_storage(puzzle);

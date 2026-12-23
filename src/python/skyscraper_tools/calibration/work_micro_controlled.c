@@ -2,7 +2,9 @@
  * The same optimized solver sources are linked; timers surround many repeated
  * operations. This harness intentionally varies call counts and data lengths.
  */
-#include "node_selection_cache.h"
+#include "node_selection.h"
+#include "puzzle_init.h"
+#include "size_tables.h"
 #include "value_probe.h"
 #include "prune_check_constr.h"
 #include "grid_availability.h"
@@ -10,16 +12,12 @@
 #include "entropy.h"
 #include "params_config.h"
 #include "constraint_checking.h"
-#include "constraint_selection.h"
 #include "grid_manipulation.h"
 #include "grid_update.h"
 #include "singles_queue.h"
 #include "grid_interface.h"
 #include "check_node_validity.h"
 #include "push_dirty_constraints.h"
-#include "node_selection_eval.h"
-#include "node_selection_score.h"
-#include "transition_scoring.h"
 #include "solution_storage.h"
 #include "work_instrumentation.h"
 #include "fixed_cells.h"
@@ -36,9 +34,6 @@ static void unfix_cell(t_node_state *state, int cell)
 {
     state->domain.fixed[cell >> 6] &= ~((t_u64)1 << (cell & 63));
 }
-static t_order_items source;
-static t_order_items target;
-static t_order_state saved_state;
 static volatile unsigned long long sink;
 
 static void barrier(void *p)
@@ -119,15 +114,14 @@ static void prepare(int size)
     int i, j;
     puzzle.run.size = size;
     puzzle.run.squared_size = size * size;
-    init_entropy_deltas(&puzzle, size);
+    /* Earlier experiments edit the maps. */
+    puzzle.tables.size = 0;
+    prepare_size_tables(&puzzle);
     node.solver = &puzzle;
     node.size = size;
-    node.order_cache = &puzzle.order_stack.orders[0];
     puzzle.run.cur_node = &node;
-    puzzle.order_stack.top_idx = 1;
     for (i = 0; i < size * size; i++)
     {
-        puzzle.run.cell_distance_order[i] = i;
         node.domain.valid_val_bmps[i] = (1 << size) - 1;
         unfix_cell(&node, i);
     }
@@ -135,46 +129,23 @@ static void prepare(int size)
     for (i = 0; i < 2 * size; i++)
         for (j = 0; j < size; j++)
             node.domain.constrs.positions[i][j] = (t_u16)((1 << size) - 1);
-    for (i = 0; i < 256; i++)
-    {
-        source.entries[i].cell_idx = i % (size * size);
-        source.entries[i].cell_val = i % size + 1;
-        source.entries[i].score = (double)(i % 17);
-    }
-    saved_state.build_depth = size;
+    init_grid_entropy(&node);
     barrier(&node);
-    barrier(&source);
 }
 
 static void benchmark_affine(int repeats, int round)
 {
-    int sizes[] = {0, 4, 16, 64, 256};
-    int n, i, k;
+    int n, i;
     double start;
     int idx[9] = {0};
 
-    for (k = 0; k < 5; k++)
-    {
-        n = sizes[k];
-        source.count = n;
-        start = clock_seconds();
-        for (i = 0; i < repeats; i++)
-        {
-            copy_order_items(&puzzle.work, &target, &source);
-            barrier(&target);
-            sink += (unsigned long long)target.count;
-        }
-        emit_affine("cache_pair_copy_call", round, repeats,
-                    repeats * n, start);
-        if (n == 0)
-            emit_individual("cache_pair_copy_call", round, repeats, start);
-    }
     for (n = 0; n <= 9; n += 3)
     {
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
-            copy_indices(&puzzle, idx, n);
+            copy_indices(&puzzle.work, idx,
+                         puzzle.tables.line_cells[0], n);
             barrier(idx);
             sink += (unsigned long long)idx[0];
         }
@@ -196,86 +167,7 @@ static void bench_setup(int repeats, int round)
         barrier(&node);
     }
     emit_individual("setup_cell", round, repeats, start);
-    /* Count full cache-build checks, including valid transitions. */
-    {
-        int runs = repeats / 343;
-        int units = runs * 343;
-        if (runs < 1)
-            runs = 1, units = 343;
-        start = clock_seconds();
-        for (i = 0; i < runs; i++)
-        {
-            collect_cache_entries(&puzzle, &puzzle.order_stack.orders[0], NULL);
-            barrier(&puzzle.order_stack.orders[0]);
-            sink += (unsigned long long)puzzle.order_stack.orders[0].items.count;
-        }
-        emit_individual("cache_build_candidate", round, units, start);
-    }
 }
-
-static void bench_copies(int repeats, int round)
-{
-    int i;
-    double start;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        puzzle.order_stack.orders[1].state = saved_state;
-        barrier(&puzzle.order_stack.orders[1].state);
-        sink += (unsigned long long)saved_state.build_depth;
-    }
-    emit_individual("cache_state_copy", round, repeats, start);
-}
-
-static void bench_compact(int repeats, int round)
-{
-    int i, cell, value;
-    double start;
-    t_node_transition *entries = source.entries;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        cell = i % 49;
-        value = i % 7 + 1;
-        sink += (unsigned long long)(
-            !is_cell_fixed(&node, cell) &&
-            is_valid_value(&node, cell, value));
-        barrier(&node);
-    }
-    emit_individual("compact_check", round, repeats, start);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        entries[1] = entries[i % 32 + 2];
-        barrier(&entries[1]);
-        sink += (unsigned long long)entries[1].cell_idx;
-    }
-    emit_individual("compact_move", round, repeats, start);
-}
-
-static void bench_sort(int repeats, int round)
-{
-    int i;
-    double start;
-    t_node_transition transition_dst;
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        sink += (unsigned long long)(
-            source.entries[i % 64].score < source.entries[(i + 1) % 64].score);
-        barrier(&source);
-    }
-    emit_individual("transition_compare", round, repeats, start);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        transition_dst = source.entries[i % 64];
-        barrier(&transition_dst);
-        sink += (unsigned long long)transition_dst.cell_idx;
-    }
-    emit_individual("transition_shift", round, repeats, start);
-}
-
 
 /* Repeated genuine clue-bound checks with independently varied line size:
  * one clue, full domains, so every cell is scanned. The first point
@@ -295,7 +187,7 @@ static void bench_constraint_affine(int repeats, int round)
         pair->bwd_val = 0;
         for (i = 0; i < n; i++)
         {
-            pair->grid_indeces[i] = i;
+            puzzle.tables.line_cells[0][i] = i;
             unfix_cell(&node, i);
             node.domain.valid_val_bmps[i] = (1 << n) - 1;
         }
@@ -441,22 +333,16 @@ static void bench_assignment(int repeats, int round)
     node.domain.num_unset = 49;
     node.domain.is_invalid = 0;
     node.domain.is_complete = 0;
-    node.domain.remaining_entropy = compute_max_entropy(solver_params(&puzzle), 7);
     node.dirty_lines = 0;
-    for (i = 0; i < 49; i++)
-    {
-        puzzle.run.grid_constr_map[i][0] = i % 7;
-        puzzle.run.grid_constr_map[i][1] = 7 + i / 7;
-    }
     for (i = 0; i < 14; i++)
     {
-        puzzle.run.constraint_pairs[i].fwd_val = 0;
-        puzzle.run.constraint_pairs[i].bwd_val = 0;
+        set_puzzle_clue(&puzzle, i, 0);
+        set_puzzle_clue(&puzzle, i + 14, 0);
         for (j = 0; j < 7; j++)
             node.domain.constrs.positions[i][j] = 0x7f;
     }
-    puzzle.run.constraint_pairs[0].fwd_val = 1;
-    puzzle.run.constraint_pairs[7].fwd_val = 1;
+    set_puzzle_clue(&puzzle, 0, 1);
+    set_puzzle_clue(&puzzle, 14, 1);
     assignment_clean = node;
 
     batches = (repeats + ASSIGNMENT_BATCH - 1) / ASSIGNMENT_BATCH;
@@ -515,12 +401,8 @@ static void bench_constraint_subtasks(int repeats, int round)
         sink += (unsigned long long)scan.mub;
     }
     emit_individual("constraint_check_unset_cell", round, repeats, start);
-    puzzle.run.grid_constr_map[0][0] = 0;
-    puzzle.run.grid_constr_map[0][1] = 1;
-    puzzle.run.constraint_pairs[0].fwd_val = 1;
-    puzzle.run.constraint_pairs[0].bwd_val = 0;
-    puzzle.run.constraint_pairs[1].fwd_val = 0;
-    puzzle.run.constraint_pairs[1].bwd_val = 0;
+    for (i = 0; i < 28; i++)
+        set_puzzle_clue(&puzzle, i, i == 0);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
@@ -551,35 +433,30 @@ static void bench_constraint_subtasks(int repeats, int round)
     prepare(7);
 }
 
-static void bench_cache_traversals(int repeats, int round)
-{
-    int i;
-    double start;
-    t_node_order *cache = &puzzle.order_stack.orders[0];
-
-    for (i = 0; i < 49; i++)
-        mark_cell_fixed(&node, i);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        collect_cache_entries(&puzzle, cache, NULL);
-        barrier(cache);
-        sink += (unsigned long long)cache->items.count;
-    }
-    emit_individual("cache_build_cell_scan", round, 49 * repeats, start);
-    prepare(7);
-}
-
-
-/* Exact line support (#85) with full domains and left clue 2: every set of
- * positions is reachable, so a size-n pass visits 2^n - 1 sets and
- * n * 2^(n - 1) placements; their ratio changes with n. Forward visits are
+/* Exact line support (#85) with full domains and left clue 2. A pass visits
+ * every reachable set short of the full one, and scans the free positions of
+ * those whose counts can still meet the clue; the ratio of scans to visits
+ * changes with n. The tables are put back between the timed passes, which
+ * costs little next to a pass. Forward visits are
  * dp_candidate_check with dp_prefix_candidate_scan placements, backward
  * visits propagate_dp_update with dp_suffix_candidate_scan placements. The
  * two visit counters are equal in every solver call that runs the backward
  * pass, so only these timed experiments can split their merged regression
  * coefficient. */
 static t_line_support g_bench_ls;
+
+/* Free positions scanned by a pass over the sets of the last forward run. */
+static int dp_scans(const t_line_support *ls, int n)
+{
+    int i, p, scans;
+
+    scans = 0;
+    for (i = 0; i < ls->first[n]; i++)
+        for (p = 0; p < n; p++)
+            if (ls->fwd[ls->queue[i]])
+                scans += !((ls->queue[i] >> p) & 1);
+    return scans;
+}
 
 static void bench_dp_affine(int repeats, int round)
 {
@@ -588,6 +465,8 @@ static void bench_dp_affine(int repeats, int round)
     int n, i, j, writes, scans, updates;
     double start;
     unsigned long long before_call, before_volume;
+    static t_u64 reached[1 << MAX_SIZE];
+    size_t table;
 
     g_bench_ls.work = &puzzle.work;
     for (n = 3; n <= 9; n += 2)
@@ -620,13 +499,16 @@ static void bench_dp_affine(int repeats, int round)
             fprintf(stderr, "line support benchmark line is infeasible\n");
             exit(3);
         }
-        scans = n << (n - 1);
-        updates = (1 << n) - 1;
+        table = sizeof(t_u64) << n;
+        memcpy(reached, g_bench_ls.fwd, table);
+        scans = dp_scans(&g_bench_ls, n);
+        updates = g_bench_ls.first[n];
         before_call = work_get(&puzzle.work, WORK_DP_CANDIDATE_CHECK);
         before_volume = work_get(&puzzle.work, WORK_DP_PREFIX_CANDIDATE_SCAN);
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
+            memset(g_bench_ls.fwd, 0, table);
             line_support_forward(&g_bench_ls);
             barrier(&g_bench_ls);
         }
@@ -642,6 +524,7 @@ static void bench_dp_affine(int repeats, int round)
         start = clock_seconds();
         for (i = 0; i < repeats; i++)
         {
+            memcpy(g_bench_ls.fwd, reached, table);
             line_support_backward(&g_bench_ls);
             barrier(&g_bench_ls);
         }
@@ -652,6 +535,7 @@ static void bench_dp_affine(int repeats, int round)
                          before_call, (unsigned long long)scans * repeats);
         check_work_units("propagate_dp_update", WORK_PROPAGATE_DP_UPDATE,
                          before_volume, (unsigned long long)updates * repeats);
+        memset(g_bench_ls.fwd, 0, table);
     }
 }
 
@@ -736,31 +620,20 @@ static void bench_extra_counters(int repeats, int round)
                      49ULL * (unsigned long long)repeats);
     emit_individual("probe_scan", round, 49LL * repeats, start);
 
-    prepare(7);
-    next.cell_idx = 0;
-    next.cell_val = 1;
+    /* One selection on an open grid scores every cell. */
+    node.domain.is_invalid = 0;
+    node.domain.is_complete = 0;
     before = work_get(&puzzle.work, WORK_BASE_SCORE);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        score_transition_full(&node, &next);
+        try_select_transition(&puzzle, &next);
         barrier(&next);
+        sink += (unsigned long long)next.cell_idx;
     }
     check_work_units("base_score", WORK_BASE_SCORE, before,
-                     (unsigned long long)repeats);
-    emit_individual("base_score", round, repeats, start);
-
-    puzzle.run.constr_max_entropy = 100;
-    before = work_get(&puzzle.work, WORK_REL_ENTROPY_VALUE);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        sink += (unsigned long long)get_relative_constr_entropy(&node, 0, 7);
-        barrier(&node);
-    }
-    check_work_units("rel_entropy_value", WORK_REL_ENTROPY_VALUE, before,
-                     7ULL * (unsigned long long)repeats);
-    emit_individual("rel_entropy_value", round, 7 * repeats, start);
+                     49ULL * (unsigned long long)repeats);
+    emit_individual("base_score", round, 49LL * repeats, start);
 
     before = work_get(&puzzle.work, WORK_NODE_COPY);
     start = clock_seconds();
@@ -794,11 +667,6 @@ static void bench_extra_counters(int repeats, int round)
      * inclusively. Reset a coherent state so each repetition is comparable.
      */
     prepare(7);
-    for (i = 0; i < 49; i++)
-    {
-        puzzle.run.grid_constr_map[i][0] = i % 7;
-        puzzle.run.grid_constr_map[i][1] = 7 + i / 7;
-    }
     for (i = 0; i < 14; i++)
         for (j = 0; j < 7; j++)
             node.domain.constrs.positions[i][j] = 0x7f;
@@ -831,13 +699,9 @@ int main(int argc, char **argv)
     prepare(7);
     benchmark_affine(repeats, round);
     bench_setup(repeats, round);
-    bench_copies(repeats, round);
-    bench_compact(repeats, round);
-    bench_sort(repeats, round);
     bench_constraint_affine(repeats, round);
     bench_assignment(repeats, round);
     bench_constraint_subtasks(repeats, round);
-    bench_cache_traversals(repeats, round);
     bench_dp_affine(repeats, round);
     bench_dp_scans(repeats, round);
     bench_extra_counters(repeats, round);

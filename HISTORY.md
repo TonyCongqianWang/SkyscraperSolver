@@ -2,6 +2,20 @@
 
 ### Unreleased
 
+- Finding up to two solutions takes about 70% less time on the training puzzles
+  of every size from 5 to 9 (shifted geometric mean, 69.6% to 73.3%). The gain
+  comes from lookup tables and an interval relaxation for line support, direct
+  scoring of the branching candidates, less setup per puzzle, cheaper CPU
+  budget checks and new tuning. Enumerating all solutions gains less, and a few
+  size 9 puzzles get slower. See
+  [docs/solver-speedups.md](docs/solver-speedups.md).
+- New parameter `CP_INTERVAL_MIN_WIDTH`: lines with more candidates than this
+  times the size get the interval relaxation instead of exact line support.
+- Removed the parameters of the former candidate cache: `SEL_PERIOD_SCALE_*`,
+  `SEL_PERIOD_COEF_*` and `SEL_CACHE_*`. Winners files that name them are
+  rejected as having unknown parameters.
+- The committed work model and the reference times for tuning predate these
+  changes and need recalibration.
 - Work calibration samples 6000 size 9 puzzles and doubles the count for every
   smaller size, so `calibrate_work --sizes 7 8 9` now draws 24,000, 12,000 and
   6000 puzzles instead of 6000 each. The default `--sizes` is now `5 6 7 8 9`
