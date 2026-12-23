@@ -294,8 +294,9 @@ that normalized gradient, in widths, then:
 | 9 | 0.00288 / 0.00236 / 0.133 | 0.00223 / 0.00167 / 0.104 | 926 / 798 / 69,127 |
 
 Measured with the defaults of abc9773, before the two-tier schedule (why they
-are kept: `docs/recalibration-tuning.md`), and the committed work model, the mean of five Kaggle calibrations
-(`docs/work-calibration.md`). Predicted work is in the Kaggle machines'
+are kept: `docs/recalibration-tuning.md`), and the work model before the
+committed one, also a mean of five Kaggle calibrations; the committed model
+(`docs/work-calibration.md`) predicts 6 to 10 % more work on sizes 7 to 9. Predicted work is in the Kaggle machines'
 seconds (the model's intercept is 3.2 µs): its p75 and SGM are 1.3x to 1.6x
 the local elapsed ones at every size (see
 [Known limitations](#known-limitations)); only ratios matter for the loss.
@@ -534,7 +535,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - **Work model.** The committed `calibration/work_calibration.model.json`
   is the mean of five interface calibrations (relative-error fit on sizes
   5 to 9, the format 3 databases) on Kaggle Intel Xeon @ 2.20GHz machines
-  (#121, `docs/work-calibration.md`). Its predicted work is in those
+  (`docs/work-calibration.md`), fitted on the solver with value probing. Its predicted work is in those
   machines' seconds, 1.3x to 1.6x the local elapsed p75 and SGM at every
   size (table above), so a work budget is somewhat stricter than the same
   elapsed budget on this machine. The objective uses log ratios against
