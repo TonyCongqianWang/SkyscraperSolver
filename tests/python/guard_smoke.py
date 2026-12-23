@@ -15,16 +15,16 @@ from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
 BUCKETS = ("P00", "P1_64", "P25", "P50", "P100")
-# Propagation and D1 lookahead run at every entropy, and with the shortest
-# period the lookahead is due on the values propagation pruned.
+# Propagation and value probing run at every entropy, and with the shortest
+# period probing is due on the values propagation pruned.
 OPEN_GATES = {**{f"{prefix}_{bucket}": value for bucket in BUCKETS
-                 for prefix, value in (("LA_MIN_ENTROPY", 0),
+                 for prefix, value in (("PROBE_MIN_ENTROPY", 0),
                                        ("CP_MIN_ENTROPY", 0),
                                        ("CP_LINE_MIN_ENTROPY", 0),
                                        ("CP_LINE_MAX_ENTROPY", 1))},
-              # The lookahead's shortest period: its range floors.
+              # The shortest probing period: its range floors.
               **{name: low for name, low, *_ in PARAM_METADATA
-                 if name.startswith("LA_PERIOD_COEF_")}}
+                 if name.startswith("PROBE_PERIOD_COEF_")}}
 # A 9x9 puzzle with one clue of 2: propagation prunes at the root.
 ONE_CLUE = bytes([2]) + bytes(35)
 
@@ -76,9 +76,9 @@ def main(directory):
         if variant == "work_timing_tunable":
             dll.guard_mode(-2, storage.data)
             assert solver.solve(bytes(36), micro=True, workspace=workspace).rows[0].status == Status.ERROR
-            # Signal during an instrumented nested probe. The work done after
+            # Signal during an instrumented probing run. The work done after
             # the signal must reach the next existing outer DFS checkpoint.
-            # D1 lookahead runs right after the root propagation, whatever
+            # Value probing runs right after the root propagation, whatever
             # the tuned thresholds, and a node limit ends the enumeration
             # should no probe run (a TIMEOUT instead of a hang).
             solver.set_parameters(OPEN_GATES)
@@ -87,7 +87,7 @@ def main(directory):
                                 main_node_limit=100000, workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
             probe_work = sum(hard.work[solver.work_names.index(name)]
-                             for name in ("assignment", "dp_candidate_check"))
+                             for name in ("probe_scan", "constraint_check_call"))
             assert dll.guard_at_stop() < probe_work
             # The stop also wins over a node budget that the same checkpoint
             # would trip.

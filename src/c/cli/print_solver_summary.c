@@ -29,10 +29,9 @@ static void	print_solver_summary(t_solver_state *puzzle)
 	print_value("Nodes visited", puzzle->run.nodes_visited);
 	print_value("Main nodes visited", puzzle->run.main_nodes_visited);
 	print_value("Pruning runs", puzzle->run.prune_runs_count);
-	print_value("Lookahead runs", puzzle->run.lookahead_runs_count);
-	print_value("Lookahead probes", puzzle->run.lookahead_probes_count);
-	print_value("Lookahead failed probes",
-		puzzle->run.lookahead_failed_probes_count);
+	print_value("Probe runs", puzzle->run.probe_runs_count);
+	print_value("Value probes", puzzle->run.probe_count);
+	print_value("Failed value probes", puzzle->run.failed_probe_count);
 	search_timeout_report(&puzzle->timeout);
 	print_work_counters(&puzzle->work, puzzle->run.solutions_found,
 		puzzle->run.nodes_visited);

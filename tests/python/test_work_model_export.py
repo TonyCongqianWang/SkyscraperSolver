@@ -13,7 +13,7 @@ from skyscraper_tools.calibration.work_model_export import pooled_validation_pro
 def sample_report():
     return {
         "provenance": {
-            "git_commit": "123abc", "schema": "v1",
+            "git_commit": "123abc", "schema": "v2",
             "counter_schema": [
                 "node_copy", "cache_pair_copy_call", "cache_pair_copy",
                 "line_score", "line_score_value", "unused",
@@ -108,7 +108,7 @@ class CompactExportTests(unittest.TestCase):
         model = make_compact_model(
             report, "calibration.json", "2026-11-22T12:00:00+00:00")
         self.assertEqual(model["fit"], "pooled")
-        self.assertEqual(model["counter_schema"], "v1")
+        self.assertEqual(model["counter_schema"], "v2")
         self.assertEqual(model["created_at_utc"], "2026-11-22T12:00:00+00:00")
         self.assertEqual(model["dropped_counters"],
                          ["line_score_value", "node_copy", "unused"])
@@ -156,7 +156,7 @@ class CompactExportTests(unittest.TestCase):
         timestamp = "2026-11-22T12:00:00+00:00"
         artifact = make_collinearity_export(report, "detailed.json", timestamp)
         self.assertEqual(artifact["fit"], "pooled")
-        self.assertEqual(artifact["counter_schema"], "v1")
+        self.assertEqual(artifact["counter_schema"], "v2")
         self.assertEqual(artifact["created_at_utc"], timestamp)
         self.assertEqual(len(artifact["merged_groups"]), 1)
         self.assertEqual(artifact["merged_groups"][0]["members"],
@@ -207,7 +207,7 @@ class CompactExportTests(unittest.TestCase):
             }],
         }
         model = make_compact_model(report)
-        self.assertEqual(model["counter_schema"], "v1")
+        self.assertEqual(model["counter_schema"], "v2")
         self.assertEqual(model["seconds_per_count"]["cache_pair_copy"], 0.005)
         self.assertEqual(model["seconds_per_count"]["cache_pair_copy_call"], 0.015)
         self.assertEqual(model["merged_group_coefficients"][

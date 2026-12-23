@@ -139,7 +139,7 @@ unit of momentum, capped only by `--lr × --mom-clip` (0.015). The step was
 therefore the same in `u` for every parameter while the gradient was per
 width, so a parameter moved `1 / (c × perturb_scale)` widths per unit of
 step: SEL_POWER_CELL_S9 (perturb_scale 0.0084) up to 60 widths per
-iteration, LA_CLOCK_VALUE_SHARE (2.0) at most a quarter of one. Waves then
+iteration, PROBE_CLOCK_VALUE_SHARE (2.0) at most a quarter of one. Waves then
 stepped onto settings past cliffs their probes had not seen; the old lr 0.01
 is about 1.4 widths for a CP period (perturb_scale 0.24). Sidecars of
 width-stepping runs record `optimizer: spsa_widths`.
@@ -625,16 +625,13 @@ with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 7 | Entropy thresholds of visibility propagation and D1 lookahead |
+| `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
 | `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
 | `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
 | `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
-| `lookahead-schedule` | 4 | The lookahead's value schedule: its clock share and its own depth-dependent period coefficients |
-
-The `check-lookahead` and `lookahead-continue` subsections were removed with
-their parameters in December 2026.
+| `probe-schedule` | 4 | The probes' value schedule: its clock share and its own depth-dependent period coefficients |
 
 The seven subsections are the `strategy:<subgroup>` groups of
 [`config/parameters.toml`](../config/parameters.toml) (read through
@@ -808,7 +805,7 @@ There is no tie-break: the sort is stable, so transitions with equal scores
 keep their current order. The entropy left in a transition's row and column
 enters the score itself, as an additive term weighted by
 `SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
-recomputes. The lookahead records nothing for branching: its probes only
+recomputes. Value probes record nothing for branching: they only
 prune. Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.

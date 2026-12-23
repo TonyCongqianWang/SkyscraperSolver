@@ -12,7 +12,6 @@
 
 #include "work_instrumentation.h"
 #include "search_context.h"
-#include "solution_storage.h"
 #include "grid_interface.h"
 #include "node_selection_transition.h"
 #include "strategy_routing.h"
@@ -21,12 +20,8 @@
 void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
 			int is_neg)
 {
-	rollback_provisional_solution(puzzle);
 	puzzle->run.cur_node->tree.depth++;
-	if (puzzle->run.cur_node->tree.lookahead_depth == 0)
-		puzzle->run.cur_node->tree.unbounded_depth
-			= puzzle->run.cur_node->tree.depth;
-	set_main_search_check_mode(puzzle->run.cur_node,
+	set_search_check_mode(puzzle->run.cur_node,
 		effective_depth_bucket(puzzle));
 	if (is_neg)
 		set_cell_invalid(puzzle, next.cell_idx, next.cell_val);
@@ -49,8 +44,7 @@ void	enter_search_child(t_solver_state *puzzle, t_node_transition next,
 		node->search_policy.limits.max_solutions -= solutions_found;
 	apply_search_transition(puzzle, next, 0);
 	puzzle->run.nodes_visited++;
-	if (node->tree.lookahead_depth == 0)
-		puzzle->run.main_nodes_visited++;
+	puzzle->run.main_nodes_visited++;
 }
 
 void	leave_search_child(t_solver_state *puzzle)

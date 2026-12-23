@@ -90,42 +90,12 @@ typedef struct s_domain_state
 	t_constrs_state	constrs;
 }		t_domain_state;
 
-typedef struct s_lookahead_ctx
-{
-	struct s_lookahead_ctx	*parent;
-	t_lookahead_pass		probe_pass;
-	int						positive_probe_depth;
-	int						probe_nesting_depth;
-	t_u64					probe_base_fixed[FIXED_WORDS];
-	t_u16					explored_assignments[MAX_CELL_COUNT];
-	unsigned int			values;
-	int						curr_index;
-}		t_lookahead_ctx;
-
-typedef enum e_search_mode
-{
-	SEARCH_DFS,
-	SEARCH_LOOKAHEAD
-}	t_search_mode;
-
 /* Both refresh modes rebuild missing or explicitly invalidated caches. */
 typedef enum e_cache_refresh
 {
 	CACHE_REFRESH_STALE,
 	CACHE_REFRESH_REQUIRED
 }	t_cache_refresh;
-
-typedef enum e_candidate_eligibility
-{
-	CANDIDATES_VALID,
-	CANDIDATES_LOOKAHEAD
-}	t_candidate_eligibility;
-
-typedef struct s_branch_policy
-{
-	t_cache_refresh			cache_refresh;
-	t_candidate_eligibility	eligibility;
-}		t_branch_policy;
 
 typedef struct s_search_limits
 {
@@ -136,27 +106,20 @@ typedef struct s_search_limits
 
 typedef struct s_search_policy
 {
-	t_search_mode			mode;
-	t_branch_policy			branch;
+	t_cache_refresh			cache_refresh;
 	t_search_limits			limits;
 	t_check_mode			check;
 }		t_search_policy;
 
-# define MAX_LOOKAHEAD_DEPTH 3
-# define MAX_NEG_LOOKAHEAD_DEPTH 1
-
 typedef struct s_tree_context
 {
 	int		depth;
-	int		unbounded_depth;
-	int		lookahead_depth;
-	int		neg_lookahead_depth;
 }		t_tree_context;
 
 /*
 ** Scheduling clocks. Visibility propagation (DP): per line, the global and
 ** the line entropy when it last ran there, and whether that run pruned
-** nothing (dp_idle, one bit per line). Lookahead: per value, the global
+** nothing (dp_idle, one bit per line). Value probing: per value, the global
 ** entropy and the value's candidate count when it was last probed.
 */
 typedef struct s_sched_marks
@@ -172,7 +135,6 @@ typedef struct s_node_state
 {
 	int						size;
 	t_node_order			*order_cache;
-	t_lookahead_ctx			*lookahead_ctx;
 	t_sched_marks			sched_marks;
 	t_tree_context			tree;
 	t_search_policy			search_policy;
@@ -259,13 +221,12 @@ typedef struct s_puzzle_run
 	int						constr_entropy_cum[MAX_SIZE + 1];
 	t_sol_count				max_solutions;
 	t_sol_count				solutions_found;
-	int						provisional_solution;
 	t_node_count			nodes_visited;
 	t_node_count			main_nodes_visited;
 	int						prune_runs_count;
-	t_node_count			lookahead_runs_count;
-	t_node_count			lookahead_probes_count;
-	t_node_count			lookahead_failed_probes_count;
+	t_node_count			probe_runs_count;
+	t_node_count			probe_count;
+	t_node_count			failed_probe_count;
 	t_constraint_pair		constraint_pairs[MAX_N_CONSTR_PAIRS];
 	int						grid_constr_map[MAX_CELL_COUNT][C_PAIRS_PER_CELL];
 	t_node_state			sol_node_storage;
@@ -273,7 +234,6 @@ typedef struct s_puzzle_run
 	t_node_state			*solutions;
 	int						solutions_owned;
 	t_constraint_bounds		constr_bounds;
-	t_lookahead_ctx			lookahead_stack[MAX_LOOKAHEAD_DEPTH];
 	t_node_state			node_stack[MAX_STACK_DEPTH];
 	int						node_stack_top;
 	int						search_failed;

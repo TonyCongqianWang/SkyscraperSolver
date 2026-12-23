@@ -14,25 +14,7 @@
 # define SEARCH_CONTEXT_H
 # include "puzzle_structs.h"
 
-typedef struct s_probe_request
-{
-	t_node_transition	next;
-	int					depth;
-}	t_probe_request;
-
-typedef struct s_search_scope
-{
-	t_search_policy	policy;
-	t_lookahead_ctx	*cursor;
-}	t_search_scope;
-
-void	enter_lookahead(t_node_state *node, t_lookahead_ctx *ctx,
-			unsigned int values, t_search_scope *saved);
-void	leave_lookahead(t_node_state *node, const t_search_scope *saved);
-int		enter_probe(t_solver_state *puzzle, const t_probe_request *request,
-			t_node_state *saved);
 void	init_root_search_policy(t_node_state *node);
-void	leave_probe(t_solver_state *puzzle, const t_node_state *saved);
 void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
 			int is_neg);
 void	enter_search_child(t_solver_state *puzzle, t_node_transition next,

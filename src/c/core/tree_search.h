@@ -32,17 +32,13 @@ typedef enum e_search_result
 
 typedef struct s_search_frame
 {
-	t_sol_info					node_sols;
-	t_sol_count					registered_start;
-	t_node_transition			next;
-	const t_lookahead_config	*probe_config;
-	t_lookahead_pass			probe_pass;
+	t_sol_info			node_sols;
+	t_sol_count			registered_start;
+	t_node_transition	next;
 }		t_search_frame;
 
 /* tree_search.c */
 t_sol_info		tree_search(t_solver_state *puzzle);
-t_sol_info		run_tree_search(t_solver_state *puzzle,
-					const t_lookahead_config *config, t_lookahead_pass pass);
 /* tree_search_transition.c */
 void			execute_search_transition(t_solver_state *puzzle, int *d,
 					t_search_frame *frames);

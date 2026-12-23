@@ -47,7 +47,7 @@ void	print_work_counters(const t_work_state *work,
 {
 	int	i;
 
-	printf("WORK_COUNTERS v1 solutions=%llu nodes=%llu", solutions, nodes);
+	printf("WORK_COUNTERS v2 solutions=%llu nodes=%llu", solutions, nodes);
 	i = 0;
 	while (i < WORK_COUNT)
 	{

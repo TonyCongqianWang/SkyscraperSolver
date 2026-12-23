@@ -20,12 +20,12 @@
 # define WORK_CALIBRATION_COEFFICIENTS_H
 # include "work_instrumentation.h"
 
-_Static_assert(WORK_COUNT == 48, "Work counter schema mismatch");
+_Static_assert(WORK_COUNT == 44, "Work counter schema mismatch");
 
 /* SHA-256 of the model file (--work-model-sha256). */
 static const char	g_work_model_sha256[]
-	= "4cdda3bb1a52eaa2a22117861dd8fbc3"
-	"ffab806590694877f07ca3973799093e";
+	= "8d7e1f990b2dde79ce5a2eb38c77c17c"
+	"e60dab638a949dad4cd10e4f59ccb34d";
 static const double	g_work_intercept = 0x1.b2a9c76ff8c06p-19;
 static const double	g_work_coefficients[WORK_COUNT] = {
 [WORK_SETUP_CELL] = 0x1.26e695af9273dp-22,
@@ -44,7 +44,6 @@ static const double	g_work_coefficients[WORK_COUNT] = {
 [WORK_LINE_COMPARE] = 0x0.0p+0,
 [WORK_LINE_SHIFT] = 0x0.0p+0,
 [WORK_BASE_SCORE] = 0x1.4fe466672c8e8p-26,
-[WORK_LOOKAHEAD_BLEND] = 0x1.cf9d66b379743p-32,
 [WORK_PROPAGATE_DP_UPDATE] = 0x1.c547850728a23p-27,
 [WORK_DP_INIT_CALL] = 0x1.020dfa235abc9p-27,
 [WORK_DP_INIT_WRITE] = 0x1.f34965ec2a5f0p-33,
@@ -54,11 +53,8 @@ static const double	g_work_coefficients[WORK_COUNT] = {
 [WORK_ASSIGNMENT] = 0x1.bb0e27b543f45p-24,
 [WORK_DOMAIN_INVALIDATION] = 0x1.782a32b8c3fc5p-30,
 [WORK_NODE_COPY] = 0x0.0p+0,
-[WORK_LOOKAHEAD_SCAN] = 0x0.0p+0,
+[WORK_PROBE_SCAN] = 0x0.0p+0,
 [WORK_SOLUTION_COPY] = 0x1.9a13cc5ad5d36p-21,
-[WORK_PROVISIONAL_SOLUTION_ROLLBACK] = 0x0.0p+0,
-[WORK_RESCORE_SCAN] = 0x1.15897b1eea40ep-29,
-[WORK_RESUME_SCAN] = 0x0.0p+0,
 [WORK_REL_ENTROPY_VALUE] = 0x1.2e7899bbe3871p-26,
 [WORK_DOMAIN_SCAN] = 0x0.0p+0,
 [WORK_CONSTRAINT_CHECK_CALL] = 0x1.d713e66858378p-28,

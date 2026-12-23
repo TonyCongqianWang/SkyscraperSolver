@@ -3,6 +3,7 @@
  * operations. This harness intentionally varies call counts and data lengths.
  */
 #include "node_selection_cache.h"
+#include "value_probe.h"
 #include "prune_check_constr.h"
 #include "grid_availability.h"
 #include "cell_bounds.h"
@@ -718,50 +719,20 @@ static void bench_extra_counters(int repeats, int round)
     int i, j;
     double start;
     unsigned long long before;
-    t_node_order *cache = &puzzle.order_stack.orders[0];
-    t_lookahead_ctx *ctx = &puzzle.run.lookahead_stack[0];
     t_node_transition next;
 
+    /* A probing run with no due value scans every cell and probes none. */
     prepare(7);
-    cache->items.count = 16;
-    for (j = 0; j < 16; j++)
-    {
-        cache->items.entries[j].cell_idx = j;
-        cache->items.entries[j].cell_val = 1;
-        mark_cell_fixed(&node, j);
-    }
-    node.lookahead_ctx = ctx;
-    ctx->probe_pass = LOOKAHEAD_NONE;
-    ctx->values = 0;
-    before = work_get(&puzzle.work, WORK_LOOKAHEAD_SCAN);
+    before = work_get(&puzzle.work, WORK_PROBE_SCAN);
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        next.cell_idx = -1;
-        next.cell_val = 1;
-        if (get_next_lookahead(&puzzle, &next))
-        {
-            fprintf(stderr, "Lookahead scan unexpectedly selected a value\n");
-            exit(3);
-        }
-        barrier(ctx);
+        run_value_probes(&puzzle, 0);
+        barrier(&node);
     }
-    check_work_units("lookahead_scan", WORK_LOOKAHEAD_SCAN, before,
-                     16ULL * (unsigned long long)repeats);
-    emit_individual("lookahead_scan", round, 16 * repeats, start);
-
-    before = work_get(&puzzle.work, WORK_RESUME_SCAN);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        next.cell_idx = 48;
-        next.cell_val = 1;
-        get_next_lookahead(&puzzle, &next);
-        barrier(ctx);
-    }
-    check_work_units("resume_scan", WORK_RESUME_SCAN, before,
-                     16ULL * (unsigned long long)repeats);
-    emit_individual("resume_scan", round, 16 * repeats, start);
+    check_work_units("probe_scan", WORK_PROBE_SCAN, before,
+                     49ULL * (unsigned long long)repeats);
+    emit_individual("probe_scan", round, 49LL * repeats, start);
 
     prepare(7);
     next.cell_idx = 0;
@@ -816,21 +787,6 @@ static void bench_extra_counters(int repeats, int round)
     check_work_units("solution_copy_is_not_instrumented_here",
                      WORK_SOLUTION_COPY, before, 0);
     emit_individual("solution_copy", round, repeats, start);
-
-    /* Provisional rollback is a rare but legitimate event counter. */
-    before = work_get(&puzzle.work, WORK_PROVISIONAL_SOLUTION_ROLLBACK);
-    start = clock_seconds();
-    for (i = 0; i < repeats; i++)
-    {
-        puzzle.run.provisional_solution = 1;
-        puzzle.run.solutions_found = 1;
-        rollback_provisional_solution(&puzzle);
-        barrier(&puzzle);
-    }
-    check_work_units("provisional_solution_rollback",
-                     WORK_PROVISIONAL_SOLUTION_ROLLBACK, before,
-                     (unsigned long long)repeats);
-    emit_individual("provisional_solution_rollback", round, repeats, start);
 
     /* A successful domain invalidation with real bookkeeping, measured
      * inclusively. Reset a coherent state so each repetition is comparable.

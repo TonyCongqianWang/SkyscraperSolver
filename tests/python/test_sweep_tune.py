@@ -49,7 +49,7 @@ class SweepTests(unittest.TestCase):
             'main-continue': 5,
             'period-base': 12,
             'effective-depth': 6,
-            'lookahead-schedule': 6,
+            'probe-schedule': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -71,10 +71,10 @@ class SweepTests(unittest.TestCase):
                                  [mode for mode, names in groups.items() if upper in names])
 
     def test_repeated_modes_sweep_the_union_of_groups(self):
-        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'lookahead-schedule'])
-        self.assertEqual(args.mode, 'check-main+lookahead-schedule')
+        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'probe-schedule'])
+        self.assertEqual(args.mode, 'check-main+probe-schedule')
         self.assertEqual(set(sweep.active_parameters(args.mode)),
-                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['lookahead-schedule'])
+                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['probe-schedule'])
                          - FROZEN_PARAMS)
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
         self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
@@ -169,7 +169,7 @@ class SweepTests(unittest.TestCase):
                 candidate = dict(values, **{name: value})
                 self.assertLessEqual(candidate[low], candidate[high] + .05)
                 self.assertEqual(candidate[high if name == low else low], values[high if name == low else low])
-        grid = sweep.candidate_values('LA_MIN_ENTROPY_P00', values, 1e-12)
+        grid = sweep.candidate_values('PROBE_MIN_ENTROPY_P00', values, 1e-12)
         self.assertEqual(len(grid), 1)
         self.assertEqual(len(next(iter(grid.values()))), 9)
 

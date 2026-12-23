@@ -38,7 +38,6 @@ void	backtrack_to_parent(t_solver_state *puzzle, int *d,
 void	descend_to_child(t_solver_state *puzzle, int *d,
 			t_search_frame *frames)
 {
-	rollback_provisional_solution(puzzle);
 	sync_frame_registrations(puzzle, &frames[*d]);
 	frames[*d + 1].registered_start = puzzle->run.solutions_found;
 	enter_search_child(puzzle, frames[*d].next,
@@ -64,8 +63,7 @@ t_search_result	process_search_frame(t_solver_state *puzzle, int *d,
 	early_res = check_search_frame(puzzle, d, start_d, frames);
 	if (early_res != SEARCH_PROCEED_TO_BRANCH)
 		return (early_res);
-	if (puzzle->run.cur_node->search_policy.mode == SEARCH_DFS)
-		init_node_transition(&frames[*d].next);
+	init_node_transition(&frames[*d].next);
 	if (!try_select_transition(puzzle, &frames[*d].next))
 	{
 		if (puzzle->run.search_failed)

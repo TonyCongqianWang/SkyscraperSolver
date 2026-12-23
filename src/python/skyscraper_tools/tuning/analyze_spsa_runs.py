@@ -16,7 +16,7 @@ from skyscraper_tools.repository import ROOT
 ROOT_DIR = str(ROOT)
 
 from skyscraper_native.param_metadata import PARAM_METADATA, get_active_param_names
-from skyscraper_tools.tuning.winners_file import current_metadata, parse_winners_text
+from skyscraper_tools.tuning.winners_file import parse_winners_text
 from skyscraper_tools.tuning.spsa_statistics import TUNING_SCREEN_P, binomial_sign_test, adjust_direction_tests
 
 DEFAULTS = {p[0]: p[3] for p in PARAM_METADATA}
@@ -55,7 +55,7 @@ def load_run_metadata(filepath):
     sidecar = os.path.splitext(filepath)[0] + '.json'
     if os.path.exists(sidecar):
         with open(sidecar) as source:
-            metadata = current_metadata(json.load(source))
+            metadata = json.load(source)
         return metadata, 'run metadata'
     # Historical downloads may include a static defaults snapshot. Never execute it.
     snapshot = os.path.join(os.path.dirname(filepath), 'param_metadata.py')

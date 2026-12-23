@@ -18,29 +18,6 @@
 #include "node_selection_cache.h"
 #include "node_selection_eval.h"
 
-#ifdef LOOKAHEAD_CRITERION
-
-static const t_selection_criterion	g_lh_criterion = LOOKAHEAD_CRITERION;
-static const int					g_lh_criterion_defined = 1;
-
-#else
-
-static const t_selection_criterion	g_lh_criterion = SELECT_MAX;
-static const int					g_lh_criterion_defined = 0;
-
-#endif
-
-static void	init_select_config(t_solver_state *puzzle,
-				t_node_select_config *config)
-{
-	t_node_state	*node;
-
-	node = puzzle->run.cur_node;
-	select_node_select_config(puzzle, config);
-	if (node->lookahead_ctx && g_lh_criterion_defined)
-		config->criterion = g_lh_criterion;
-}
-
 int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)
 {
 	t_node_select_config	config;
@@ -50,13 +27,11 @@ int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)
 	node = puzzle->run.cur_node;
 	if (node->domain.is_complete || node->domain.is_invalid)
 		return (0);
-	init_select_config(puzzle, &config);
-	refresh_stale = (node->search_policy.branch.cache_refresh
+	select_node_select_config(puzzle, &config);
+	refresh_stale = (node->search_policy.cache_refresh
 			== CACHE_REFRESH_STALE);
 	rebuild_cache_if_stale(puzzle, &config, refresh_stale);
 	if (puzzle->run.search_failed)
 		return (0);
-	if (node->search_policy.branch.eligibility == CANDIDATES_LOOKAHEAD)
-		return (get_next_lookahead(puzzle, next));
 	return (get_best_from_cache(puzzle, next, &config));
 }
