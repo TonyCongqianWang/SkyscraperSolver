@@ -47,7 +47,9 @@ LOG_FILE_HANDLE = None
 # Largest step per iteration, in perturbation widths of the parameter.
 DEFAULT_STEP_CAP = 0.25
 # a, in perturbation widths: steps are taken in width coordinates (see the step).
-DEFAULT_LR = 1.0
+# Wave 11 (s9 strategy, 5x600 iterations from 7906): lr 2 moved runs ~3 widths
+# and was never worse than the start; lr 6 and 8 cost lvl3 about 1.3% SGM.
+DEFAULT_LR = 2.0
 # Sidecar 'optimizer' of SPSA runs that step in perturbation widths; runs
 # without the key stepped in range units (aggregate_runs.py).
 SPSA_OPTIMIZER = 'spsa_widths'

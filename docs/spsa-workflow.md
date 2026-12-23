@@ -120,12 +120,19 @@ SPSA steps in **perturbation widths**: a parameter's width is
 move it. The gradient is measured per width (the loss difference divided by
 `2 × c × delta`), and the step is taken in the same unit, so a parameter's
 step is `lr × momentum` of its own widths and the step in `u` is that times
-its width. `--lr` (default 1.0) is in widths per unit of normalized momentum
+its width. `--lr` (default 2.0) is in widths per unit of normalized momentum
 (the momentum's norm is at most `--mom-clip`), and each iteration's step of a
 parameter is at most `--step-cap` (default 0.25) widths, so SPSA never steps
 further than its probes reached: a cliff in the loss shows up in a probe
 before a step can cross it, and a step stays well inside the region the
 probes measured. `--step-cap 0` disables the cap.
+
+The default lr comes from wave 11 (size 9 strategy, 5 runs of 600 iterations
+per setting from the same start): a parameter steps about `lr / sqrt(D)`
+widths per iteration, so at lr 1 a 300-iteration run drifted only 1–2
+widths, too little to change the loss. lr 2 moved runs about 3 widths and was
+never worse than the start; lr 6 and 8 moved about 7 widths and cost lvl3
+about 1.3% SGM (4.5% total).
 
 Before December 2026 the step was taken in range units `u`: `--lr` 0.01 per
 unit of momentum, capped only by `--lr × --mom-clip` (0.015). The step was
