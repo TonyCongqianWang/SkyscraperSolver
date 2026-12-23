@@ -24,20 +24,24 @@ import skyscraper_tools.tuning.sweep_tune as sweep
 
 ROWS = {row[0]: row for row in PARAM_METADATA}
 ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
-# The period-coefficient scales share one range and group; the transform and
-# optimizer tests use them. The threshold multipliers are log too.
-LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PERIOD_COEF_SCALE_')]
+# The period-coefficient scales of propagation's two tiers (global and line)
+# share one range and group; the transform and optimizer tests use them. The
+# threshold multipliers are log too.
+LOG_NAMES = [n for n in ALL_LOG_NAMES
+             if n.startswith(('CP_PERIOD_COEF_SCALE_', 'CP_LINE_PERIOD_COEF_SCALE_'))]
 # The lookahead's own period scales, on a range 10x higher at both ends.
 LA_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('LA_PERIOD_COEF_SCALE_')]
+# The optimizer tests need the ones that are still tuned.
+TUNED_LOG_NAMES = [n for n in LOG_NAMES if n not in FROZEN_PARAMS]
 THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
-INTEGER = 'PRUNE_MIN_ENTROPY_D1_P25'
+INTEGER = 'LA_MIN_ENTROPY_P25'
 
 
 class TransformTests(unittest.TestCase):
     def test_declared_scales(self):
         self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + LA_LOG_NAMES + THRESHOLD_SCALE_NAMES))
-        self.assertEqual(len(LOG_NAMES), 5)
+        self.assertEqual(len(LOG_NAMES), 10)
         self.assertEqual(len(LA_LOG_NAMES), 5)
         for name in LA_LOG_NAMES:
             self.assertEqual(ROWS[name][1:3], (25.0, 12500000.0))
@@ -48,8 +52,10 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
         self.assertEqual(param_scale(('NOT_A_PARAMETER', 0, 1, 0, float, 1)), LINEAR)
         for name in LOG_NAMES:
-            # Bounds stay physical and unchanged.
-            self.assertEqual(ROWS[name][1:3], (2.5, 12500))
+            # Bounds stay physical (widened twice in December 2026: after
+            # sweep winners reached them, and when the CP gates were capped
+            # so that the periods carry the gating).
+            self.assertEqual(ROWS[name][1:3], (0.025, 125000000))
 
     def test_round_trips_for_every_parameter(self):
         for name, low, high, default, kind, _ in PARAM_METADATA:
@@ -132,17 +138,17 @@ class OptimizerTests(unittest.TestCase):
     def args(self, **overrides):
         values = dict(size=8, tune_mode='strategy', seed=7, log=None, batch_size=2,
                       iterations=1, alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01,
-                      beta=0.9, grad_clip=2.5, mom_clip=1.5, max_solutions=2,
-                      directions=1)
+                      max_solutions=2, directions=1)
         values.update(overrides)
         return argparse.Namespace(**values)
 
-    def run_spsa(self, args):
+    def run_spsa(self, args, loss_scale=1.0, fake_loss=None):
         """One seeded SPSA iteration with a fake loss; returns the probed physical values."""
         probes = []
         def loss(theta):
             probes.append(tuning.get_physical_params(theta))
-            return sum(theta), sum(theta), {'rows': 2, 'timeouts': 0, 'limits': 0}
+            value = fake_loss(theta) if fake_loss else loss_scale * sum(theta)
+            return value, value, {'rows': 2, 'timeouts': 0, 'limits': 0}
         path = self.folder / 'winner.txt'
         random.seed(args.seed)
         with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
@@ -158,20 +164,20 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(len(probes), 2)
         plus, minus = probes
         start = tuning.get_physical_params(tuning.project_constraints(tuning.get_default_theta()))
-        for name in LOG_NAMES:
+        for name in TUNED_LOG_NAMES:
             _, low, high, _, _, scale = ROWS[name]
             factor = (high / low) ** (args.perturb * scale)
             ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
             self.assertAlmostEqual(ratios[0], 1 / factor)
             self.assertAlmostEqual(ratios[1], factor)
-        _, low, high, _, _, scale = ROWS['PERIOD_COEF_UNSET_P25']  # linear, same group
-        self.assertAlmostEqual(abs(plus['PERIOD_COEF_UNSET_P25'] - start['PERIOD_COEF_UNSET_P25']),
+        _, low, high, _, _, scale = ROWS['CP_LINE_MIN_ENTROPY_P25']  # linear, strategy mode
+        self.assertAlmostEqual(abs(plus['CP_LINE_MIN_ENTROPY_P25'] - start['CP_LINE_MIN_ENTROPY_P25']),
                                args.perturb * scale * (high - low))
         # The step is also taken in log coordinates; winners stay physical.
         physical = tuning.get_physical_params(final)
         winners = {line.split()[1]: float(line.split()[2])
                    for line in path.read_text().splitlines() if line.startswith('#define')}
-        for name in LOG_NAMES:
+        for name in TUNED_LOG_NAMES:
             self.assertAlmostEqual(winners[name], physical[name])
             self.assertAlmostEqual(to_unit(name, winners[name]), final[ROW_INDEX[name]])
         sidecar = json.loads(path.with_suffix('.json').read_text())
@@ -181,17 +187,119 @@ class OptimizerTests(unittest.TestCase):
         self.assertFalse(FROZEN_PARAMS & set(sidecar['active_parameters']))
         self.assertFalse(FROZEN_PARAMS & set(winners))
 
+    def test_step_is_capped_at_the_perturbation(self):
+        self.assertEqual(tuning.DEFAULT_STEP_CAP, 0.25)
+        # A huge learning rate: the step cap (in perturbation widths) binds.
+        start = tuning.project_constraints(tuning.get_default_theta())
+        widths = {name: 0.03 * ROWS[name][5] for name in ROWS}
+        _, capped, _ = self.run_spsa(self.args(lr=100.0, step_cap=1.0))
+        moves = {name: abs(capped[i] - start[i]) for name, i in ROW_INDEX.items()}
+        for name, move in moves.items():
+            self.assertLessEqual(move, widths[name] + 1e-12, name)
+        self.assertTrue(any(abs(move - widths[name]) < 1e-12 for name, move in moves.items()))
+        # Without the cap the same step goes further.
+        _, free, _ = self.run_spsa(self.args(lr=100.0, step_cap=0.0))
+        self.assertTrue(any(abs(free[i] - start[i]) > widths[name] + 1e-9
+                            for name, i in ROW_INDEX.items()))
+
+    def test_step_is_taken_in_perturbation_widths(self):
+        # The fake loss is sum(theta): with one direction every coordinate's
+        # gradient per width has the same magnitude, so every free parameter
+        # moves the same number of its own perturbation widths.
+        start = tuning.project_constraints(tuning.get_default_theta())
+        _, final, path = self.run_spsa(self.args(lr=0.1, step_cap=0.0))
+        moves = [abs(final[i] - start[i]) / (0.03 * ROWS[name][5])
+                 for name, i in ROW_INDEX.items()
+                 if final[i] != start[i] and 0.0 < final[i] < 1.0]
+        self.assertGreater(len(moves), 10)
+        for move in moves:
+            self.assertAlmostEqual(move, moves[0], places=6)
+        sidecar = json.loads(path.with_suffix('.json').read_text())
+        self.assertEqual(sidecar['optimizer'], 'spsa_widths')
+
+    def test_gradient_scale_is_bias_corrected_from_the_first_iteration(self):
+        # The gradient-norm average starts at zero and is bias-corrected, so the
+        # normalized gradient, and with it every step, does not depend on the
+        # loss's scale, even in the first iterations. An average started at 1.0
+        # made steps from losses with small gradients (~1e-3) almost vanish.
+        self.assertAlmostEqual(tuning.bias_corrected(0.1 * 0.002, 0.9, 1), 0.002)
+        args = self.args(lr=0.1, step_cap=0.0, iterations=3)
+        _, unit, _ = self.run_spsa(args)
+        _, small, _ = self.run_spsa(args, loss_scale=1e-3)
+        start = tuning.project_constraints(tuning.get_default_theta())
+        self.assertTrue(any(abs(u - s) > 1e-6 for u, s in zip(unit, start)))
+        for u, s in zip(unit, small):
+            self.assertAlmostEqual(u, s, places=9)
+
+    def test_a_blowup_raises_the_gradient_scale_of_the_following_steps(self):
+        # One probe of the second iteration blows up (calls 1-2 are the first
+        # iteration's pair): its norm enters the running scale in full, so the
+        # steps of that and the following iterations are smaller.
+        def run(blowup):
+            calls = []
+            def loss(theta):
+                calls.append(1)
+                return sum(theta) + (1e6 if blowup and len(calls) == 3 else 0.0)
+            _, _, path = self.run_spsa(self.args(lr=0.1, step_cap=0.0, iterations=5),
+                                       fake_loss=loss)
+            evaluations = json.loads(path.with_suffix('.json').read_text())['evaluations']
+            return [e['grad_scale'] for e in evaluations]
+        calm, blown = run(False), run(True)
+        self.assertAlmostEqual(blown[0], calm[0])
+        for k in range(1, 5):
+            self.assertGreater(blown[k], 100 * calm[k])
+
+    def test_steps_stay_within_the_trust_radius(self):
+        self.assertEqual(tuning.DEFAULT_TRUST_RADIUS, 4.0)
+        start = tuning.project_constraints(tuning.get_default_theta())
+        _, final, _ = self.run_spsa(self.args(lr=100.0, step_cap=0.0, iterations=3))
+        moves = {name: abs(final[i] - start[i]) / (0.03 * ROWS[name][5])
+                 for name, i in ROW_INDEX.items() if 0.0 < final[i] < 1.0}
+        self.assertTrue(all(move <= 4.0 + 1e-9 for move in moves.values()))
+        self.assertTrue(any(abs(move - 4.0) < 1e-9 for move in moves.values()))
+
+    def test_blowup_damping_shrinks_only_steps_towards_the_blowup_side(self):
+        damping = tuning.blowup_damping
+        # Five spikes, all on the parameter's high side: z**2 = 5.
+        self.assertAlmostEqual(damping(-0.2, 5, 5), 1 / 5)   # moves up: damped
+        self.assertEqual(damping(0.2, 5, 5), 1.0)             # moves down: free
+        self.assertEqual(damping(-0.2, -5, 5), 1.0)           # blowups on the low side
+        # Chance-level attribution (z**2 <= 1) and no spikes leave steps alone.
+        self.assertEqual(damping(-0.2, 2, 9), 1.0)
+        self.assertEqual(damping(-0.2, 0, 0), 1.0)
+
+    def test_blowups_are_attributed_to_the_parameter_that_causes_them(self):
+        # Raising every parameter lowers the loss, but raising the culprit above
+        # its start blows up a tenth of those probes (rare, as real blowups are,
+        # so the running median stays typical): the spikes sit on its high side.
+        # A trust radius of half a width keeps the culprit at the cliff, so its
+        # high probe keeps blowing up.
+        start = tuning.project_constraints(tuning.get_default_theta())
+        culprit = ROW_INDEX['CP_PERIOD_COEF_SCALE_P1_64']
+        rng = random.Random(3)
+        def cliff(theta):
+            value = -sum(theta)
+            if theta[culprit] > start[culprit] + 1e-12 and rng.random() < 0.1:
+                value += 1000.0
+            return value
+        _, final, path = self.run_spsa(self.args(lr=0.5, iterations=40, directions=8,
+                                                 batch_size=16, trust_radius=0.5), fake_loss=cliff)
+        blowups = json.loads(path.with_suffix('.json').read_text())['blowups']
+        self.assertGreaterEqual(blowups['spikes'], 5)
+        self.assertEqual(blowups['flagged'].get('CP_PERIOD_COEF_SCALE_P1_64'), 'high')
+        side = blowups['side']
+        self.assertEqual(max(side, key=lambda name: abs(side[name])), 'CP_PERIOD_COEF_SCALE_P1_64')
+        self.assertLessEqual(final[culprit], start[culprit] + 1e-12)
+
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()
-        for name in LOG_NAMES:
+        for name in TUNED_LOG_NAMES:
             _, low, high, _, _, scale = ROWS[name]
             grid = sweep.candidate_values(name, values, .03)
             self.assertEqual(len(grid), len(sweep.MULTIPLIERS))
             for value, multipliers in grid.items():
                 factor = (high / low) ** (multipliers[0] * .03 * scale)
                 self.assertAlmostEqual(value / values[name], factor)
-            # One width is a factor of about 1.14 (documented in param_metadata.py).
-            self.assertAlmostEqual((high / low) ** (.03 * scale), 1.136, places=3)
         grid = sweep.candidate_values(LINEAR_FLOAT, values, .03)
         _, low, high, _, _, scale = ROWS[LINEAR_FLOAT]
         for value, multipliers in grid.items():
@@ -210,12 +318,13 @@ ROW_INDEX = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
 
 
 class FrozenTests(unittest.TestCase):
-    def test_frozen_set_matches_issue_110_and_keeps_defaults(self):
-        self.assertEqual(FROZEN_PARAMS, {
+    def test_frozen_set_contains_issue_110_and_keeps_defaults(self):
+        # Inert parameters found by the sweeps are frozen on top of these.
+        self.assertLessEqual({
             'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
-            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CONSTR_LOCAL_MAX_ENTROPY_P25',
-            'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25', 'MAIN_CONTINUE_SLOPE_P1_64',
-            'SEL_CACHE_SORT_PERIOD_S8'})
+            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CP_LINE_MAX_ENTROPY_P25',
+            'CHECK_LINE_MAX_ENTROPY_P25', 'SEL_CACHE_SORT_PERIOD_S8'},
+            FROZEN_PARAMS)
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
             self.assertAlmostEqual(defaults[name], ROWS[name][3])
@@ -234,15 +343,15 @@ class FrozenTests(unittest.TestCase):
                 self.assertFalse(set(sweep.active_parameters(mode)) & FROZEN_PARAMS)
 
     def test_explicit_requests_fail(self):
-        frozen = 'MAIN_CONTINUE_SLOPE_P1_64'
+        frozen = 'CHECK_LINE_MAX_ENTROPY_P25'
         with self.assertRaisesRegex(ValueError, frozen):
-            meta.require_tunable(['MAIN_CONTINUE_SLOPE_P00', frozen])
-        meta.require_tunable(['MAIN_CONTINUE_SLOPE_P00'])
+            meta.require_tunable(['CHECK_CONT_MIN_ENTROPY_P25', frozen])
+        meta.require_tunable(['CHECK_CONT_MIN_ENTROPY_P25'])
         values = sweep.default_values()
         with self.assertRaisesRegex(ValueError, 'Frozen'):
             sweep.candidate_values(frozen, values, .03)
         with self.assertRaisesRegex(ValueError, 'Frozen'):
-            sweep.coordinate_sweep(values, ['MAIN_CONTINUE_SLOPE_P00', frozen], [8, 9],
+            sweep.coordinate_sweep(values, ['CHECK_CONT_MIN_ENTROPY_P25', frozen], [8, 9],
                                    lambda *_: {}, random.Random(1), .03, log=lambda *_: None)
         args = argparse.Namespace(size=8, tune_mode='strategy', batch_size=2, iterations=1,
                                   directions=1, perturb=.03, lr=.01, alpha=0, gamma=0)
@@ -274,7 +383,7 @@ class FrozenTests(unittest.TestCase):
     def test_apply_winners_updates_tuning_start(self):
         from skyscraper_tools.tuning.apply_winners import apply
         text = (ROOT / 'config' / 'parameters.toml').read_text()
-        name = 'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50'
+        name = 'CHECK_LINE_MAX_ENTROPY_P50'
         default = meta.COMPILED_DEFAULTS[name]
         # --no-update-tune records the old start; a later full update drops it.
         text, _ = apply(text, {name: '0.9'}, update_tune=False)
@@ -310,6 +419,22 @@ class FrozenTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f'unknown parameter(s) in the winners file: {tuned}X', result.stderr)
         self.assertNotIn('Saved changes', result.stdout)
+
+    def test_apply_winners_keeps_a_pair_at_its_constraint(self):
+        from skyscraper_tools.parameters import RegistryError
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = (ROOT / 'config' / 'parameters.toml').read_text()
+        low, high = 'NUM_SET_WARP_1_LE7', 'NUM_SET_WARP_2_LE7'
+        # A sweep left the warps at the 0.02 minimum gap; 15 digits would
+        # round the low one up by an ulp past it.
+        winners = {'NUM_SET_WARP_0_LE7': '0.1', low: '0.26910999999999996',
+                   high: '0.28910999999999998'}
+        text, _ = apply(text, winners)
+        entries = {e['name']: e for e in tomllib.loads(text)['parameter']}
+        self.assertLessEqual(entries[low]['default'], entries[high]['default'] - 0.02)
+        self.assertEqual(entries[low]['default'], 0.26910999999999996)
+        with self.assertRaisesRegex(RegistryError, 'break parameter constraint'):
+            apply(text, {low: '0.5', high: '0.4'})
 
     def test_apply_winners_writes_doubles_as_floats(self):
         from skyscraper_tools.tuning.apply_winners import apply

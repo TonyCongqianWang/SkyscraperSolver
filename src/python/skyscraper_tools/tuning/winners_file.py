@@ -15,12 +15,52 @@ line is one of:
   from older SPSA runs, and a rule of ``=``).
 
 Any other line, a value that is not a number and a name set twice are
-errors, so a typo cannot drop a winner silently. Standard library only.
+errors, so a typo cannot drop a winner silently. Names in use before the
+December 2026 rename (RENAMED_PARAMS) are read as the current ones. Standard
+library only.
 """
 import re
 from pathlib import Path
 
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
+_KNOTS = ('P00', 'P1_64', 'P25', 'P50', 'P100')
+# Former family name -> current one (docs/pruning-schedule.md#parameter-names).
+_RENAMED_FAMILIES = {
+    'PRUNE_MIN_ENTROPY_CONSTR': 'CP_MIN_ENTROPY',
+    'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE': 'CP_LINE_MIN_ENTROPY',
+    'CONSTR_LOCAL_MAX_ENTROPY': 'CP_LINE_MAX_ENTROPY',
+    'PERIOD_COEF_SCALE': 'CP_PERIOD_COEF_SCALE',
+    'PRUNE_MIN_ENTROPY_D1': 'LA_MIN_ENTROPY',
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_GRID': 'CHECK_MIN_ENTROPY',
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_LINE': 'CHECK_LINE_MIN_ENTROPY',
+    'MAIN_CONSTR_LOCAL_MAX_ENTROPY': 'CHECK_LINE_MAX_ENTROPY',
+    'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT': 'CHECK_CONT_MIN_ENTROPY',
+}
+RENAMED_PARAMS = {f'{old}_{knot}': f'{new}_{knot}'
+                  for old, new in _RENAMED_FAMILIES.items() for knot in _KNOTS}
+
+
+def current_name(name):
+    """The current name of a parameter, given its current or former name."""
+    return RENAMED_PARAMS.get(name, name)
+
+
+def current_metadata(metadata):
+    """A run sidecar with former parameter names replaced by current ones."""
+    renamed = dict(metadata)
+    for key in ('active_parameters',):
+        if isinstance(renamed.get(key), list):
+            renamed[key] = [current_name(n) for n in renamed[key]]
+    for key in ('initial_parameters', 'defaults'):
+        if isinstance(renamed.get(key), dict):
+            renamed[key] = {current_name(n): v for n, v in renamed[key].items()}
+    if isinstance(renamed.get('parameter_metadata'), list):
+        renamed['parameter_metadata'] = [
+            {**row, 'name': current_name(row['name'])} if isinstance(row, dict) and 'name' in row else row
+            for row in renamed['parameter_metadata']]
+    return renamed
+
+
 TITLES = ('SPSA WINNING PARAMETERS', 'SWEEP WINNING PARAMETERS',
           'JAMES-STEIN AGGREGATED WINNERS',
           'SPSA WINNING GENERALIZED HYPERPARAMETERS')
@@ -71,6 +111,7 @@ def parse_winners_text(text, source='<winners>'):
         if entry is None:
             continue
         name, value = entry
+        name = current_name(name)
         if name in values:
             raise ValueError(f'{source}:{number}: {name} is set twice '
                              f'(first on line {lines[name]})')

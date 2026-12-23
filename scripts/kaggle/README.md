@@ -15,7 +15,7 @@ also needs the `kaggle` package.
 
 | Script | Purpose |
 | --- | --- |
-| `make_notebook.py [--intel] [--kernel OWNER/SLUG] [--repo-url URL] OUT COMMIT LABEL CMD...` | Write a push directory that checks out `COMMIT` and runs the commands within an 11.5 h budget. Each command runs as `bash -c CMD` under `timeout`, so it may set variables (`VAR=value python3 ...`) or chain steps with `&&`. `--intel` stops on a non-Intel CPU. |
+| `make_notebook.py [--intel] [--kernel OWNER/SLUG] [--repo-url URL] OUT COMMIT LABEL CMD...` | Write a push directory that checks out `COMMIT`, builds the interface libraries (`python3 -m skyscraper_native.build`) and runs the commands within an 11.5 h budget. Each command runs as `bash -c CMD` under `timeout`, so it may set variables (`VAR=value python3 ...`) or chain steps with `&&`. `--intel` stops on a non-Intel CPU. |
 | `status.py [--kernel OWNER/SLUG] VERSION... [--fetch DIR]` | Print each version's state. With `--fetch`, download its logs, summaries, winners and calibration files into `DIR/v<version>/`. |
 | `sweep_report.py DIR/v<version>` | Val gains per seed (any PAR-k penalty), plus every parameter a sweep moved. |
 | `edge_report.py [--perturb F] GRID_MAX DIR/v<version>...` | Flag moves that chose the largest grid offset (`EDGE`) or landed on a bound or constraint (`BOUND`). Grid widths use each sweep's recorded `--perturb` unless `--perturb` is given. |

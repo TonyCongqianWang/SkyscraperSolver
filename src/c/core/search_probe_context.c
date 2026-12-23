@@ -59,10 +59,9 @@ int	enter_probe(t_solver_state *puzzle, const t_probe_request *request,
 	rollback_provisional_solution(puzzle);
 	work_add(&puzzle->work, WORK_NODE_COPY, 1);
 	*saved = *puzzle->run.cur_node;
-	if (request->depth > 1)
+	if (request->depth > 0)
 		save_probe_base_fixed(saved);
 	prepare_probe(puzzle, request->depth);
-	puzzle->run.cur_node->search_policy.check = request->check_mode;
 	if (has_reached_terminal_state(puzzle->run.cur_node))
 		return (0);
 	apply_search_transition(puzzle, request->next, request->depth < 0);

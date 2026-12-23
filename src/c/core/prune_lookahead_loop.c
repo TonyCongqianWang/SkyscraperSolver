@@ -74,6 +74,7 @@ void	run_lookahead(t_solver_state *puzzle, const t_lookahead_config *config,
 	passes = get_enabled_passes(node, config);
 	if (passes == LOOKAHEAD_NONE)
 		return ;
+	puzzle->run.lookahead_runs_count++;
 	ctx = &puzzle->run.lookahead_stack[node->tree.lookahead_depth];
 	enter_lookahead(node, ctx, values, &saved);
 	execute_lookahead(puzzle, config, passes, ctx);

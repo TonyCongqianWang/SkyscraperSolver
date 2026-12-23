@@ -43,8 +43,7 @@ class ReportingTests(unittest.TestCase):
                       ('INACTIVE', 0, 10, 5, float, 1)]
         args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
                                   batch_size=2, iterations=3, alpha=0, gamma=0,
-                                  perturb=.03, lr=.01, beta=.9, grad_clip=2.5,
-                                  mom_clip=1.5, max_solutions=2)
+                                  perturb=.03, lr=.01, max_solutions=2)
         metadata = dict(tune_mode='math')
         output = io.StringIO()
         path = self.folder / 'winner.txt'
@@ -86,16 +85,16 @@ class ReportingTests(unittest.TestCase):
         """After a run with an SWA tail, only active parameters are sent, and
         every other coordinate is bit-identical to the start."""
         from skyscraper_native.param_metadata import FROZEN_PARAMS, PARAM_METADATA
-        # strategy pairs active PRUNE_MIN_ENTROPY_*_P25 with frozen *_MAX_ENTROPY_P25.
+        # strategy pairs active *_MIN_ENTROPY_P25 with frozen *_MAX_ENTROPY_P25.
         args = argparse.Namespace(size=8, tune_mode='strategy', seed=7, log=None,
                                   batch_size=8, iterations=12, alpha=0.0, gamma=0.0,
-                                  perturb=0.03, lr=0.05, beta=0.9, grad_clip=2.5,
-                                  mom_clip=1.5, max_solutions=2, directions=2)
+                                  perturb=0.03, lr=0.05, max_solutions=2, directions=2)
         start = tuning.get_default_theta()
         names = [row[0] for row in PARAM_METADATA]
         sent = []
 
-        def build(evaluator, panel, group, objective, max_solutions, active_names):
+        def build(evaluator, panel, group, objective, max_solutions, active_names,
+                  shift_scale=1.0):
             def loss(theta):
                 parameters = tuning.candidate_parameters(theta, active_names)
                 sent.append(parameters)
@@ -129,7 +128,7 @@ class ReportingTests(unittest.TestCase):
     def test_projection_moves_only_movable_coordinates(self):
         from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        low, high = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50', 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        low, high = 'CP_LINE_MIN_ENTROPY_P50', 'CP_LINE_MAX_ENTROPY_P50'
         i, j = index[low], index[high]
         theta = tuning.get_default_theta()
         theta[i] = to_unit(low, 0.9)
@@ -146,7 +145,7 @@ class ReportingTests(unittest.TestCase):
         hold come back clipped; every other coordinate stays bit-identical."""
         from skyscraper_native.param_metadata import PARAM_METADATA
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        low, high = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50', 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        low, high = 'CP_LINE_MIN_ENTROPY_P50', 'CP_LINE_MAX_ENTROPY_P50'
         i, j = index[low], index[high]
         theta = tuning.get_default_theta()
         theta[i], theta[j] = -0.25, 1.5

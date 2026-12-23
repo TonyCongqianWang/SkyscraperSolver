@@ -9,13 +9,15 @@ its noise, are roughly equal across coordinates:
 
   * coordinate sweeps (sidecar optimizer='coordinate_sweep') use perturbation
     widths, (u(value) - u(start)) / perturb_scale, the sweep grid unit;
-  * SPSA runs (sidecar without an optimizer key) use range units,
-    u(value) - u(start), the normalised theta that SPSA steps in.
+  * SPSA runs that step in perturbation widths (sidecar optimizer='spsa_widths',
+    from December 2026) use perturbation widths too;
+  * older SPSA runs (sidecar without an optimizer key) use range units,
+    u(value) - u(start), the normalised theta they stepped in.
 
 Each run is read with the scale and perturb_scale its sidecar records for
 each parameter (parameter_metadata). Sidecars from before per-parameter scales
 were linear; sidecars without a perturb_scale used 0.285 for
-PERIOD_COEF_SCALE_* (the value before issue #110) and the current one for the
+CP_PERIOD_COEF_SCALE_* (the value before issue #110) and the current one for the
 others. Runs of one mode must agree on both. Frozen parameters (FROZEN_PARAMS) are dropped from the
 runs, so they never reach the aggregated winner.
 
@@ -43,12 +45,12 @@ from pathlib import Path
 
 from skyscraper_native.param_metadata import (PARAM_METADATA, FROZEN_PARAMS, LINEAR, project_onto_constraints,
                             param_scale, to_unit, from_unit)
-from skyscraper_tools.tuning.winners_file import read_winners
+from skyscraper_tools.tuning.winners_file import current_metadata, read_winners
 
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
-SWEEP, SPSA = 'coordinate_sweep', 'spsa'
-UNITS = {SWEEP: 'perturbation widths', SPSA: 'range units'}
-# perturb_scale of PERIOD_COEF_SCALE_* before issue #110 (commit 5fe11c6) set
+SWEEP, SPSA, SPSA_WIDTHS = 'coordinate_sweep', 'spsa', 'spsa_widths'
+UNITS = {SWEEP: 'perturbation widths', SPSA_WIDTHS: 'perturbation widths', SPSA: 'range units'}
+# perturb_scale of CP_PERIOD_COEF_SCALE_* before issue #110 (commit 5fe11c6) set
 # it to 0.5 with the log scale; sidecars that do not record one used this.
 LEGACY_PERIOD_COEF_PERTURB_SCALE = 0.285
 
@@ -63,7 +65,7 @@ def load_run(path):
     sidecar = path.with_suffix('.json')
     if not sidecar.is_file():
         raise ValueError(f'{path}: missing JSON sidecar {sidecar.name}')
-    metadata = json.loads(sidecar.read_text())
+    metadata = current_metadata(json.loads(sidecar.read_text()))
     if not metadata.get('complete'):
         raise ValueError(f'{path}: run is not marked complete')
     values = parse_winner_values(path)
@@ -98,7 +100,7 @@ def recorded_scales(metadata, names):
 
 def legacy_perturb_scale(name):
     """perturb_scale of a sidecar that does not record one."""
-    if name.startswith('PERIOD_COEF_SCALE_'):
+    if name.startswith('CP_PERIOD_COEF_SCALE_'):
         return LEGACY_PERIOD_COEF_PERTURB_SCALE
     return PARAMETERS[name][5]
 
@@ -111,11 +113,12 @@ def recorded_perturb_scales(metadata, names):
 
 
 def width(name, optimizer=SWEEP, perturb_scale=None):
-    """Displacement unit in tuning coordinates: perturb_scale for sweeps, 1 for SPSA.
+    """Displacement unit in tuning coordinates: perturb_scale for sweeps and
+    width-stepping SPSA, 1 for range-unit SPSA.
 
     perturb_scale is the run's recorded value; None uses the current one.
     """
-    if optimizer != SWEEP:
+    if optimizer == SPSA:
         return 1.0
     return PARAMETERS[name][5] if perturb_scale is None else perturb_scale
 
@@ -143,8 +146,9 @@ def cohorts(runs):
             raise ValueError(f'{mode}: runs start from different values; '
                              'aggregate them separately')
         if any(run['optimizer'] != members[0]['optimizer'] for run in members):
-            raise ValueError(f'{mode}: mixes SPSA and coordinate-sweep runs, whose '
-                             'displacement units differ; aggregate them separately')
+            raise ValueError(f'{mode}: mixes optimizers (SPSA in range units or widths, '
+                             'coordinate sweeps), whose displacement units differ; '
+                             'aggregate them separately')
         if any(run['scales'] != members[0]['scales'] for run in members):
             raise ValueError(f'{mode}: runs tuned with different parameter scales; '
                              'aggregate them separately')

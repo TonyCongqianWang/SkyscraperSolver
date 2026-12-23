@@ -21,7 +21,8 @@ from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             FROZEN_PARAMS, offset_value, require_tunable)
 from skyscraper_tools.tuning.tuning_objective import (TIME_NODES, WORK, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
                               GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
-                              SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, group_losses, sweep_score)
+                              SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, SWEEP_SHIFT_SCALE, group_losses,
+                              sweep_score)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,
                                  DEFAULT_WORK_WATCHDOG, _available_cpus, database_identity,
                                  database_path, effective_work_budget, generator,
@@ -34,7 +35,7 @@ PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 MULTIPLIERS = (-4, -2, -1, -0.5, 0, 0.5, 1, 2, 4)
 TIME_WEIGHTS = SWEEP_TIME_WEIGHTS
 # Fixed panel sizes per size group; le7 spreads its panel 1:2:4 over 5, 6, 7.
-PANEL_SIZES = {7: 16384, 8: 8192, 9: 4096}
+PANEL_SIZES = {7: 16384, 8: 8192, 9: 16384}
 
 
 SWEEP_MODES = ('math7', 'math8', 'math9', 'strategy', *STRATEGY_PARAM_GROUPS)
@@ -145,7 +146,7 @@ class PanelObjective:
     """
 
     def __init__(self, panels, evaluator, objective=DEFAULT_OBJECTIVE,
-                 max_solutions=DEFAULT_MAX_SOLUTIONS, *, names):
+                 max_solutions=DEFAULT_MAX_SOLUTIONS, *, names, shift_scale=SWEEP_SHIFT_SCALE):
         unknown = sorted(set(names) - PARAMETERS.keys())
         if unknown:
             raise ValueError(f'Unknown parameters: {unknown}')
@@ -153,6 +154,7 @@ class PanelObjective:
         self.evaluator = evaluator
         self.objective = objective
         self.max_solutions = max_solutions
+        self.shift_scale = shift_scale
         self.names = sorted(names)
         self.timeouts = 0
         self.rows = 0
@@ -166,7 +168,7 @@ class PanelObjective:
             time_loss, node_loss, _ = group_losses(
                 group, self.max_solutions,
                 {size: (e.seconds, e.nodes) for size, e in evaluations.items()},
-                OBJECTIVE_TIME_MEASURE[self.objective])
+                OBJECTIVE_TIME_MEASURE[self.objective], self.shift_scale)
             result = dict(time=time_loss, nodes=node_loss,
                           score=sweep_score(group, time_loss, node_loss, self.objective))
             for key in ('rows', 'timeouts', 'limits'):
@@ -278,6 +280,10 @@ def parse_args(argv=None):
                         help='Comma-separated offsets in perturbation widths '
                              '(default: -4,-2,-1,-0.5,0,0.5,1,2,4). '
                              'Use --sweep-grid=... for negative offsets; zero is automatic.')
+    parser.add_argument('--shift-scale', type=float, default=SWEEP_SHIFT_SCALE,
+                        help='Multiplier of the SGM shifts in the training loss; larger values '
+                             'weigh outliers like an arithmetic mean '
+                             f'(default: {SWEEP_SHIFT_SCALE:g}; see docs/spsa-workflow.md)')
     parser.add_argument('--s7-panel', type=int, default=PANEL_SIZES[7],
                         help=f'le7 panel size, spread 1:2:4 over sizes 5-7 (default: {PANEL_SIZES[7]})')
     parser.add_argument('--s8-panel', type=int, default=PANEL_SIZES[8],
@@ -320,6 +326,8 @@ def parse_args(argv=None):
     if min(args.max_workers, args.s7_panel, args.s8_panel, args.s9_panel,
            args.comparison_count) < 1:
         parser.error('Workers, panel sizes and the comparison count must be positive')
+    if not args.shift_scale > 0:
+        parser.error('--shift-scale must be positive')
     budget = effective_work_budget(args.work_timeout, sizes)
     if args.objective == WORK and args.work_watchdog <= budget:
         parser.error(f'--work-watchdog ({args.work_watchdog:g}s) must exceed the work budget '
@@ -384,12 +392,13 @@ def _main_impl(argv=None, library_dir=None):
                                group_weights={s: 1 / len(sizes) for s in sizes},
                                size_weights={s: SIZE_WEIGHTS[s] for s in sizes},
                                **{f'group_{s}': spsa.objective_metadata(s, args.objective,
-                                                                        args.max_solutions)
+                                                                        args.max_solutions,
+                                                                        args.shift_scale)
                                   for s in sizes}),
                 timeouts_total=0, evaluated_rows=0,
                 comparison_status='skipped' if args.no_compare else 'pending')
             objective = PanelObjective(panels, evaluator, args.objective, args.max_solutions,
-                                       names=names)
+                                       names=names, shift_scale=args.shift_scale)
             with log_path.open('w') as handle:
                 def log(message):
                     print(message, flush=True)

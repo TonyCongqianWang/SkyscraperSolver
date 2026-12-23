@@ -93,7 +93,7 @@ class RegistryTests(unittest.TestCase):
 class OverrideTests(unittest.TestCase):
     """write --set: one-off defaults in the generated files only."""
 
-    LA_PERIODS = [f"LA_PERIOD_COEF_{kind}_{knot}" for kind in ("SCALE", "UNSET")
+    LA_PERIODS = [f"LA_PERIOD_COEF_SCALE_{knot}"
                   for knot in ("P00", "P1_64", "P25", "P50", "P100")]
 
     def setUp(self):
@@ -126,14 +126,14 @@ class OverrideTests(unittest.TestCase):
     def test_glob_override_writes_only_the_generated_files(self):
         registry_text = REGISTRY.read_text(encoding="utf-8")
         before = self.defaults()
-        code, out, _ = self.run_main("write", "--set", "LA_PERIOD_COEF_UNSET_*=0",
+        code, out, _ = self.run_main("write", "--set", "LA_PERIOD_COEF_SCALE_*=70",
                                      "--set", "SEL_PERIOD_SCALE_S8=0.5")
         self.assertEqual(code, 0)
         after = self.defaults()
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
-        changed = {members[name] for name in self.LA_PERIODS[5:]} | {"sel_period_scale_s8"}
+        changed = {members[name] for name in self.LA_PERIODS} | {"sel_period_scale_s8"}
         self.assertEqual({m for m in after if after[m] != before[m]}, changed)
-        self.assertTrue(all(after[members[n]] == "0.0" for n in self.LA_PERIODS[5:]))
+        self.assertTrue(all(after[members[n]] == "70.0" for n in self.LA_PERIODS))
         self.assertEqual(after["sel_period_scale_s8"], "0.5")
         self.assertEqual(out.count("override "), 6)
         self.assertEqual(REGISTRY.read_text(encoding="utf-8"), registry_text)

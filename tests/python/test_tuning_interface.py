@@ -39,8 +39,7 @@ PARAMETER = 'WEIGHT_TOTAL_SCALE_LE7'
 
 def spsa_args(**overrides):
     values = dict(size=7, tune_mode='math', seed=5, log=None, batch_size=12, iterations=1,
-                  alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01, beta=0.9, grad_clip=2.5,
-                  mom_clip=1.5, directions=2, objective=WORK, max_solutions=2,
+                  alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01, directions=2, objective=WORK, max_solutions=2,
                   comparison_count=2000, compare_train=True)
     values.update(overrides)
     return argparse.Namespace(**values)

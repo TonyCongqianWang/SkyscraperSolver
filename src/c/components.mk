@@ -56,6 +56,7 @@ SKY_CORE_SRCS = \
 	src/c/core/line_support_sides.c \
 	src/c/core/lookahead_dive.c \
 	src/c/core/lookahead_dive_internal.c \
+	src/c/core/lookahead_line_probe.c \
 	src/c/core/lookahead_marks.c \
 	src/c/core/math_log.c \
 	src/c/core/math_pow.c \

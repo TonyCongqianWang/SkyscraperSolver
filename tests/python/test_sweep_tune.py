@@ -45,13 +45,11 @@ class SweepTests(unittest.TestCase):
         expected_counts = {
             'prune-method': 10,
             'prune-line': 10,
-            'check-lookahead': 15,
             'check-main': 15,
-            'lookahead-continue': 10,
-            'main-continue': 10,
-            'period-base': 13,
+            'main-continue': 5,
+            'period-base': 12,
             'effective-depth': 6,
-            'lookahead-schedule': 12,
+            'lookahead-schedule': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -98,17 +96,18 @@ class SweepTests(unittest.TestCase):
             # weight and threshold polynomials (5), s8 its threshold multiplier.
             self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 21, 8: 17, 9: 16}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
-            self.assertEqual(len(names), {7: 20, 8: 15, 9: 15}[size])
+            self.assertTrue(names)
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))
-            self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES <= get_active_param_names('strategy', size))
+            self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS <= get_active_param_names('strategy', size))
             self.assertEqual(get_active_param_names('all', size),
                              names | get_active_param_names('strategy', size))
-        self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES)
-        self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES <= set(sweep.active_parameters('strategy')))
+        self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS)
+        self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS <= set(sweep.active_parameters('strategy')))
         args = sweep.parse_args(['--mode', 'math9'])
-        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (16384, 8192, 4096))
+        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (16384, 8192, 16384))
+        self.assertEqual(args.shift_scale, sweep.SWEEP_SHIFT_SCALE)
         self.assertEqual(args.max_solutions, 2)
         self.assertEqual(sweep.mode_sizes('math7'), [7])
         for mode in ('strategy', 'effective-depth'):
@@ -139,8 +138,8 @@ class SweepTests(unittest.TestCase):
                                      {8: 4, 9: 2}, random.Random(5))
         evaluator = FakeEvaluator(lambda batch, _: (0.003, 600) if batch.size == 8 else (0.02, 2000))
         names = ['WEIGHT_CELL_CONSTR_RATIO_S8', 'EFFECTIVE_DEPTH_C0']
-        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=names)(
-            values, [8, 9])
+        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=names,
+                                       shift_scale=1.0)(values, [8, 9])
         t8, n8, _, _ = size_losses(8, 2, [0.003] * 4, [600] * 4, 'elapsed')
         self.assertAlmostEqual(results[8]['time'], t8)
         self.assertAlmostEqual(results[8]['nodes'], n8)
@@ -151,19 +150,26 @@ class SweepTests(unittest.TestCase):
         self.assertAlmostEqual(sweep.combined_score(results), (results[8]['score'] + results[9]['score']) / 2)
         # The swept parameters reach the evaluator as physical values.
         self.assertEqual(evaluator.calls[0][2], {n: values[n] for n in names})
-        work = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)(values, [8])[8]
+        work = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names,
+                                    shift_scale=1.0)(values, [8])[8]
         self.assertAlmostEqual(work['score'], size_losses(8, 2, [0.003] * 4, [600] * 4, 'work')[0])
+        # The default sweep loss multiplies the shifts by SWEEP_SHIFT_SCALE.
+        scaled = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)(values, [8])[8]
+        self.assertAlmostEqual(scaled['score'],
+                               size_losses(8, 2, [0.003] * 4, [600] * 4, 'work',
+                                           sweep.SWEEP_SHIFT_SCALE)[0])
+        self.assertNotAlmostEqual(scaled['score'], work['score'])
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
-        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50'
-        high = 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        low = 'CP_LINE_MIN_ENTROPY_P1_64'
+        high = 'CP_LINE_MAX_ENTROPY_P1_64'
         for name in (low, high):
             for value in sweep.candidate_values(name, values, 50):
                 candidate = dict(values, **{name: value})
                 self.assertLessEqual(candidate[low], candidate[high] + .05)
                 self.assertEqual(candidate[high if name == low else low], values[high if name == low else low])
-        grid = sweep.candidate_values('PRUNE_MIN_ENTROPY_D1_P25', values, 1e-12)
+        grid = sweep.candidate_values('LA_MIN_ENTROPY_P00', values, 1e-12)
         self.assertEqual(len(grid), 1)
         self.assertEqual(len(next(iter(grid.values()))), 9)
 
@@ -192,8 +198,8 @@ class SweepTests(unittest.TestCase):
                          {5: 8, 6: 16, 7: 32})
         times = {5: .001, 6: .002, 7: .004}
         evaluator = FakeEvaluator(lambda batch, _: (times[batch.size], 100 * batch.size))
-        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[])(
-            sweep.default_values(), [7])[7]
+        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[],
+                                      shift_scale=1.0)(sweep.default_values(), [7])[7]
         time_loss = sum(w * size_losses(s, 2, [times[s]], [100 * s], 'elapsed')[0]
                         for s, w in ((5, 1 / 7), (6, 2 / 7), (7, 4 / 7)))
         self.assertAlmostEqual(result['time'], time_loss)
@@ -349,7 +355,7 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('math8', result.stdout)
             # Arguments are validated by the tuner before any build.
-            result = subprocess.run(['bash', script, '--size', '8', '--directions', '999'],
+            result = subprocess.run(['bash', script, '--size', '8', '--directions', '4097'],
                                     cwd=elsewhere, text=True, capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn('batch size', result.stderr)

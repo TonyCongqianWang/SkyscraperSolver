@@ -58,8 +58,10 @@ def average(models, factors, scale):
         for n in sorted(names)}
     base["intercept_seconds"] = statistics.fmean(
         models[v]["intercept_seconds"] / used[v] for v in versions)
-    base["held_out_score"] = {k: statistics.fmean(models[v]["held_out_score"][k] for v in versions)
-                              for k in HELD_KEYS}
+    base["held_out_score"] = {}
+    for key in HELD_KEYS:
+        values = [m["held_out_score"].get(key) for m in models.values()]
+        base["held_out_score"][key] = None if None in values else statistics.fmean(values)
     base["averaged_calibration_seeds"] = [models[v]["calibration_seed"] for v in versions]
     base["machine_scale_factors"] = {f"kaggle_v{v}": used[v] for v in versions}
     base["source_calibration_file"] = "+".join(f"kaggle_v{v}" for v in versions)
@@ -96,7 +98,7 @@ def average(models, factors, scale):
         "seed's training split and overwrite the averaged seconds_per_count.")
     base["held_out_score_note"] = (
         f"mean over the {len(versions)} seeds' Kaggle held-out splits; each split may share "
-        "puzzles with other seeds' training splits")
+        "puzzles with other seeds' training splits. A metric is null if any seed lacks it.")
     return base
 
 

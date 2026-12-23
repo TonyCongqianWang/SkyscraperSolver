@@ -23,22 +23,22 @@ static t_solver_state puzzle;
 static int positive_probes, negative_probes;
 
 t_probe_result __real_probe_assumption(t_solver_state *, t_node_transition,
-                                      int, t_check_mode);
+                                      int);
 t_probe_result __real_probe_exclusion(t_solver_state *, t_node_transition,
-                                     int, t_check_mode);
+                                     int);
 
 t_probe_result __wrap_probe_assumption(t_solver_state *solver,
-    t_node_transition next, int depth, t_check_mode mode)
+    t_node_transition next, int depth)
 {
     ++positive_probes;
-    return __real_probe_assumption(solver, next, depth, mode);
+    return __real_probe_assumption(solver, next, depth);
 }
 
 t_probe_result __wrap_probe_exclusion(t_solver_state *solver,
-    t_node_transition next, int depth, t_check_mode mode)
+    t_node_transition next, int depth)
 {
     ++negative_probes;
-    return __real_probe_exclusion(solver, next, depth, mode);
+    return __real_probe_exclusion(solver, next, depth);
 }
 
 static void reset_puzzle(void)
@@ -62,7 +62,7 @@ static void test_block_nested_negative(void)
     puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
     before = *puzzle.run.cur_node;
     visited = puzzle.run.nodes_visited;
-    assert(probe_exclusion(&puzzle, tr, 2, g_check_constr).status == DIVE_SKIP);
+    assert(probe_exclusion(&puzzle, tr, 2).status == DIVE_SKIP);
     assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
     assert(puzzle.run.nodes_visited == visited);
     free_solution_storage(&puzzle);
@@ -79,7 +79,6 @@ static void test_nested_dispatch_and_context_restore(void)
     cfg.depth.positive = 1;
     cfg.depth.negative = 1;
     cfg.passes = LOOKAHEAD_BOTH;
-    cfg.check_mode = g_check_constr;
     puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
     puzzle.run.cur_node->search_policy.branch.eligibility = CANDIDATES_LOOKAHEAD;
     outer.values = OUTER_VALUES;
@@ -108,7 +107,6 @@ static void test_nested_negative_side_skips_all_passes(void)
     cfg.depth.positive = 1;
     cfg.depth.negative = 1;
     cfg.passes = LOOKAHEAD_NEG;
-    cfg.check_mode = g_check_constr;
     puzzle.run.cur_node->tree.neg_lookahead_depth = 1;
     cache = puzzle.run.cur_node->order_cache;
     visited = puzzle.run.nodes_visited;
@@ -131,7 +129,6 @@ static void test_subnode_runs_both_sides(void)
     cfg.depth.positive = 1;
     cfg.depth.negative = 1;
     cfg.passes = LOOKAHEAD_BOTH;
-    cfg.check_mode = g_check_constr;
     puzzle.run.cur_node->tree.lookahead_depth = 1;
     run_lookahead(&puzzle, &cfg, ALL_VALUES);
     cache = puzzle.run.cur_node->order_cache;
@@ -193,7 +190,6 @@ static void test_probe_scope_and_leaf_states(void)
     init_node_transition(&request.next);
     request.next.cell_idx = 0;
     request.next.cell_val = 1;
-    request.check_mode = g_check_constr;
     request.depth = -2;
     assert(enter_probe(&puzzle, &request, &saved));
     assert(puzzle.run.cur_node->tree.depth == saved.tree.depth + 1);
@@ -277,21 +273,20 @@ static void test_nesting_limits(void)
     puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH;
     before = *puzzle.run.cur_node;
     visited = puzzle.run.nodes_visited;
-    assert(probe_assumption(&puzzle, tr, 1, g_check_constr).status == DIVE_SKIP);
-    assert(probe_exclusion(&puzzle, tr, 1, g_check_constr).status == DIVE_SKIP);
+    assert(probe_assumption(&puzzle, tr, 1).status == DIVE_SKIP);
+    assert(probe_exclusion(&puzzle, tr, 1).status == DIVE_SKIP);
     assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
     assert(puzzle.run.nodes_visited == visited);
     memset(&cfg, 0, sizeof(cfg));
     cfg.passes = LOOKAHEAD_BOTH;
     cfg.depth.positive = 1;
     cfg.depth.negative = 1;
-    cfg.check_mode = g_check_constr;
     run_lookahead(&puzzle, &cfg, ALL_VALUES);
     assert(puzzle.run.nodes_visited == visited);
     puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH - 1;
     puzzle.run.cur_node->tree.neg_lookahead_depth = MAX_NEG_LOOKAHEAD_DEPTH;
     before = *puzzle.run.cur_node;
-    assert(probe_exclusion(&puzzle, tr, 1, g_check_constr).status == DIVE_SKIP);
+    assert(probe_exclusion(&puzzle, tr, 1).status == DIVE_SKIP);
     assert(memcmp(&before, puzzle.run.cur_node, sizeof(before)) == 0);
     free_solution_storage(&puzzle);
 }

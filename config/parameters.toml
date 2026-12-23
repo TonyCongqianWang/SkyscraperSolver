@@ -35,7 +35,6 @@
 
 schema = 1
 
-
 [[parameter]]
 name = "SEL_PERIOD_SCALE_LE7"
 member = "sel_period_scale_le7"
@@ -43,7 +42,7 @@ type = "double"
 default = 0.640000000000001
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.363
 group = "math:7"
 
 [[parameter]]
@@ -53,27 +52,27 @@ type = "double"
 default = 0.94046537654961
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.137
 group = "math:8"
 
 [[parameter]]
 name = "SEL_PERIOD_SCALE_S9"
 member = "sel_period_scale_s9"
 type = "double"
-default = 0.50955552694571
+default = 0.26955552694571
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.0156
 group = "math:9"
 
 [[parameter]]
 name = "SEL_CACHE_COMPACT_PERIOD_LE7"
 member = "sel_compact_period_le7"
 type = "double"
-default = 7.24
+default = 7.72
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.5
 group = "math:7"
 
 [[parameter]]
@@ -83,7 +82,7 @@ type = "double"
 default = 2.92
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.25
 group = "math:8"
 
 [[parameter]]
@@ -93,17 +92,17 @@ type = "double"
 default = 3.88
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.25
 group = "math:9"
 
 [[parameter]]
 name = "SEL_CACHE_RESCORE_PERIOD_LE7"
 member = "sel_rescore_period_le7"
 type = "double"
-default = 6.76
+default = 7.72
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.5
 group = "math:7"
 
 [[parameter]]
@@ -113,7 +112,7 @@ type = "double"
 default = 2.92
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.241
 group = "math:8"
 
 [[parameter]]
@@ -123,7 +122,7 @@ type = "double"
 default = 3.87998285536548
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.156
 group = "math:9"
 
 [[parameter]]
@@ -133,7 +132,7 @@ type = "double"
 default = 7.72
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.5
 group = "math:7"
 
 [[parameter]]
@@ -154,37 +153,39 @@ type = "double"
 default = 3.86085465683955
 min = 0.0
 max = 128.0
-perturb = 0.125
+perturb = 0.172
 group = "math:9"
 
 [[parameter]]
 name = "NUM_SET_WARP_0_LE7"
 member = "num_set_warp_0_le7"
 type = "double"
-default = 0.1398
+default = 0.24911
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.75
 group = "math:7"
 
 [[parameter]]
 name = "NUM_SET_WARP_1_LE7"
 member = "num_set_warp_1_le7"
 type = "double"
-default = 0.250514
+default = 0.26911
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
 name = "NUM_SET_WARP_2_LE7"
 member = "num_set_warp_2_le7"
 type = "double"
-default = 0.33231
+default = 0.41871
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -194,7 +195,7 @@ type = "double"
 default = 0.311041
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:8"
 
 [[parameter]]
@@ -204,7 +205,7 @@ type = "double"
 default = 0.4816
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:8"
 
 [[parameter]]
@@ -215,66 +216,68 @@ default = 0.98
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:8"
 
 [[parameter]]
 name = "NUM_SET_WARP_0_S9"
 member = "num_set_warp_0_s9"
 type = "double"
-default = 0.02
+default = 0.336978
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:9"
 
 [[parameter]]
 name = "NUM_SET_WARP_1_S9"
 member = "num_set_warp_1_s9"
 type = "double"
-default = 0.490588
+default = 0.481529
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:9"
 
 [[parameter]]
 name = "NUM_SET_WARP_2_S9"
 member = "num_set_warp_2_s9"
 type = "double"
-default = 0.95
+default = 0.517729
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:9"
 
 [[parameter]]
 name = "EFFECTIVE_DEPTH_C0"
 member = "effective_depth_c0"
 type = "double"
-default = 1.2338269372283
+default = 2.87364803648217
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
 name = "EFFECTIVE_DEPTH_CD"
 member = "effective_depth_cd"
 type = "double"
-default = -2.144
+default = -0.531511928969562
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
 name = "EFFECTIVE_DEPTH_CS"
 member = "effective_depth_cs"
 type = "double"
-default = -0.209708562237388
+default = 0.662624248574478
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -285,26 +288,27 @@ default = 1.57899222475541
 min = -8.0
 max = 8.0
 perturb = 0.025
+frozen = true
 group = "strategy:effective-depth"
 
 [[parameter]]
 name = "EFFECTIVE_DEPTH_CDS"
 member = "effective_depth_cds"
 type = "double"
-default = -2.05480562437355
+default = -0.613223299832137
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
 name = "EFFECTIVE_DEPTH_CSS"
 member = "effective_depth_css"
 type = "double"
-default = -0.0969054855786011
+default = 0.0389177909381004
 min = -8.0
 max = 8.0
-perturb = 0.025
+perturb = 0.05
 group = "strategy:effective-depth"
 
 [[parameter]]
@@ -314,7 +318,7 @@ type = "double"
 default = 0.998
 min = 0.35
 max = 0.998
-perturb = 0.7
+perturb = 0.0875
 group = "math:7"
 
 [[parameter]]
@@ -324,7 +328,7 @@ type = "double"
 default = 0.998
 min = 0.35
 max = 0.998
-perturb = 0.7
+perturb = 0.0875
 group = "math:8"
 
 [[parameter]]
@@ -341,10 +345,10 @@ group = "math:9"
 name = "WEIGHT_TOTAL_SCALE_LE7"
 member = "weight_total_scale_le7"
 type = "double"
-default = 3301.62873622202
+default = 2378.94123622202
 min = 1500
 max = 20000
-perturb = 0.475
+perturb = 0.508
 group = "math:7"
 
 [[parameter]]
@@ -354,7 +358,7 @@ type = "double"
 default = 2876.37950001973
 min = 1500
 max = 20000
-perturb = 0.475
+perturb = 0.211
 group = "math:8"
 
 [[parameter]]
@@ -364,7 +368,7 @@ type = "double"
 default = 2204.85359607014
 min = 1500
 max = 20000
-perturb = 0.475
+perturb = 0.0872
 group = "math:9"
 
 [[parameter]]
@@ -404,10 +408,11 @@ group = "math:9"
 name = "SEL_POWER_CELL_LE7"
 member = "sel_power_cell_le7"
 type = "double"
-default = -0.00050505027214176
+default = -0.000505050272139762
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0336
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -417,7 +422,7 @@ type = "double"
 default = 1.15016
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0168
 group = "math:8"
 
 [[parameter]]
@@ -428,16 +433,18 @@ default = -0.528872875630353
 min = -3.0
 max = 2.0
 perturb = 0.0084
+frozen = true
 group = "math:9"
 
 [[parameter]]
 name = "SEL_POWER_CONSTR_LE7"
 member = "sel_power_constr_le7"
 type = "double"
-default = -1.39305831715982
+default = 1.83254168284018
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0336
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -447,7 +454,7 @@ type = "double"
 default = -0.909744871943857
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0168
 group = "math:8"
 
 [[parameter]]
@@ -457,17 +464,18 @@ type = "double"
 default = -2.88969057834266
 min = -3.0
 max = 2.0
-perturb = 0.0084
+perturb = 0.0168
 group = "math:9"
 
 [[parameter]]
 name = "DEPTH_WARP_0_LE7"
 member = "depth_warp_0_le7"
 type = "double"
-default = 0.02
+default = 0.0848
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -477,7 +485,7 @@ type = "double"
 default = 0.02
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:8"
 
 [[parameter]]
@@ -487,17 +495,18 @@ type = "double"
 default = 0.02
 min = 0.02
 max = 0.98
-perturb = 0.1875
+perturb = 0.375
 group = "math:9"
 
 [[parameter]]
 name = "DEPTH_WARP_1_LE7"
 member = "depth_warp_1_le7"
 type = "double"
-default = 0.0734
+default = 0.2462
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -508,16 +517,18 @@ default = 0.879447
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:8"
 
 [[parameter]]
 name = "DEPTH_WARP_1_S9"
 member = "depth_warp_1_s9"
 type = "double"
-default = 0.04
+default = 0.740575
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -528,6 +539,7 @@ default = 0.7716
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -538,6 +550,7 @@ default = 0.98
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:8"
 
 [[parameter]]
@@ -548,16 +561,18 @@ default = 0.760575
 min = 0.02
 max = 0.98
 perturb = 0.1875
+frozen = true
 group = "math:9"
 
 [[parameter]]
 name = "SEL_PERIOD_COEF_SQRT"
 member = "sel_period_coef_sqrt"
 type = "double"
-default = 4721.31265435425
+default = 4451.31265435425
 min = 0.0
 max = 15000.0
-perturb = 0.3
+perturb = 0.6
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
@@ -567,317 +582,201 @@ type = "double"
 default = 28410.3821602732
 min = 0.0
 max = 50000.0
-perturb = 0.3
+perturb = 0.6
+frozen = true
 group = "strategy:period-base"
 
 [[parameter]]
-name = "SCHED_LOCAL_WEIGHT"
-member = "sched_local_weight"
+name = "CP_PERIOD_COEF_SCALE_P00"
+member = "cp_period_coef_scale_p00"
 type = "double"
-default = 0.354363046427939
-min = 0.0
-max = 8.0
-perturb = 0.4
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P00"
-member = "lookahead_continue_min_entropy_p00"
-type = "int"
-default = 260385
-min = 0
-max = 2567700
-perturb = 0.095
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "LOOKAHEAD_CONTINUE_SLOPE_P00"
-member = "lookahead_continue_slope_p00"
-type = "double"
-default = 0.351410574740393
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "PERIOD_COEF_SCALE_P00"
-member = "period_coef_scale_p00"
-type = "double"
-default = 1178.2772339194134
-min = 2.5
-max = 12500
+default = 4.03174848898582
+min = 0.025
+max = 125000000
 scale = "log"
-perturb = 0.5
+perturb = 0.2402
 group = "strategy:period-base"
 
 [[parameter]]
-name = "PERIOD_COEF_UNSET_P00"
-member = "period_coef_unset_p00"
+name = "CP_LINE_MIN_ENTROPY_P00"
+member = "cp_line_min_entropy_p00"
 type = "double"
-default = 32.05119151380158
-min = 0
-max = 75
-perturb = 0.285
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
-member = "constr_local_min_entropy_p00"
-type = "double"
-default = 0.160022556709541
+default = 0.736022556709541
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P00"
-member = "constr_local_max_entropy_p00"
+name = "CP_LINE_MAX_ENTROPY_P00"
+member = "cp_line_max_entropy_p00"
 type = "double"
 default = 0.802378309576188
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00"
-member = "lookahead_constr_local_min_entropy_p00"
+name = "CP_PERIOD_COEF_SCALE_P1_64"
+member = "cp_period_coef_scale_p1_64"
 type = "double"
-default = 0.0332948821270395
+default = 2421697.40956163
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.381
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_PERIOD_COEF_SCALE_P25"
+member = "cp_period_coef_scale_p25"
+type = "double"
+default = 139395.44659887074
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.48
+frozen = true
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_PERIOD_COEF_SCALE_P50"
+member = "cp_period_coef_scale_p50"
+type = "double"
+default = 3271336.78677088
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.2402
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_PERIOD_COEF_SCALE_P100"
+member = "cp_period_coef_scale_p100"
+type = "double"
+default = 7.07779070719603
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.2402
+frozen = true
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_LINE_PERIOD_COEF_SCALE_P00"
+member = "cp_line_period_coef_scale_p00"
+type = "double"
+default = 0.920881156423383
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.2402
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_LINE_PERIOD_COEF_SCALE_P1_64"
+member = "cp_line_period_coef_scale_p1_64"
+type = "double"
+default = 1129158.70022348
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.381
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_LINE_PERIOD_COEF_SCALE_P25"
+member = "cp_line_period_coef_scale_p25"
+type = "double"
+default = 17424.43082
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.48
+frozen = true
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_LINE_PERIOD_COEF_SCALE_P50"
+member = "cp_line_period_coef_scale_p50"
+type = "double"
+default = 579852.596759091
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.2402
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_LINE_PERIOD_COEF_SCALE_P100"
+member = "cp_line_period_coef_scale_p100"
+type = "double"
+default = 0.8847238384
+min = 0.025
+max = 125000000
+scale = "log"
+perturb = 0.2402
+frozen = true
+group = "strategy:period-base"
+
+[[parameter]]
+name = "CP_LINE_MIN_ENTROPY_P1_64"
+member = "cp_line_min_entropy_p1_64"
+type = "double"
+default = 0.163495195267489
 min = 0.0
 max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00"
-member = "lookahead_constr_local_max_entropy_p00"
-type = "double"
-default = 0.899518766395694
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P1_64"
-member = "lookahead_continue_min_entropy_p1_64"
-type = "int"
-default = 288680
-min = 0
-max = 2567700
-perturb = 0.095
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P25"
-member = "lookahead_continue_min_entropy_p25"
-type = "int"
-default = 400824
-min = 0
-max = 2567700
-perturb = 0.095
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P50"
-member = "lookahead_continue_min_entropy_p50"
-type = "int"
-default = 401646
-min = 0
-max = 2567700
-perturb = 0.095
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_CONT_P100"
-member = "lookahead_continue_min_entropy_p100"
-type = "int"
-default = 787995
-min = 0
-max = 2567700
-perturb = 0.095
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "LOOKAHEAD_CONTINUE_SLOPE_P1_64"
-member = "lookahead_continue_slope_p1_64"
-type = "double"
-default = 0.0538907591558944
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "LOOKAHEAD_CONTINUE_SLOPE_P25"
-member = "lookahead_continue_slope_p25"
-type = "double"
-default = 0.935173383645965
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "LOOKAHEAD_CONTINUE_SLOPE_P50"
-member = "lookahead_continue_slope_p50"
-type = "double"
-default = 0.938382431450987
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "LOOKAHEAD_CONTINUE_SLOPE_P100"
-member = "lookahead_continue_slope_p100"
-type = "double"
-default = 0.631970255458018
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:lookahead-continue"
-
-[[parameter]]
-name = "PERIOD_COEF_SCALE_P1_64"
-member = "period_coef_scale_p1_64"
-type = "double"
-default = 127.47113689792916
-min = 2.5
-max = 12500
-scale = "log"
-perturb = 0.5
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_SCALE_P25"
-member = "period_coef_scale_p25"
-type = "double"
-default = 453.9124293595598
-min = 2.5
-max = 12500
-scale = "log"
-perturb = 0.5
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_SCALE_P50"
-member = "period_coef_scale_p50"
-type = "double"
-default = 2180.629179731068
-min = 2.5
-max = 12500
-scale = "log"
-perturb = 0.5
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_SCALE_P100"
-member = "period_coef_scale_p100"
-type = "double"
-default = 151.9053590381626
-min = 2.5
-max = 12500
-scale = "log"
-perturb = 0.5
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_UNSET_P1_64"
-member = "period_coef_unset_p1_64"
-type = "double"
-default = 15.548730288260778
-min = 0
-max = 75
-perturb = 0.285
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_UNSET_P25"
-member = "period_coef_unset_p25"
-type = "double"
-default = 25.707936801992386
-min = 0
-max = 75
-perturb = 0.285
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_UNSET_P50"
-member = "period_coef_unset_p50"
-type = "double"
-default = 23.82589976171828
-min = 0
-max = 75
-perturb = 0.285
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PERIOD_COEF_UNSET_P100"
-member = "period_coef_unset_p100"
-type = "double"
-default = 19.09709067788921
-min = 0
-max = 75
-perturb = 0.285
-group = "strategy:period-base"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64"
-member = "constr_local_min_entropy_p1_64"
-type = "double"
-default = 0.0476625319967855
-min = 0.0
-max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25"
-member = "constr_local_min_entropy_p25"
+name = "CP_LINE_MIN_ENTROPY_P25"
+member = "cp_line_min_entropy_p25"
 type = "double"
-default = 0.0873667486587665
+default = 0.0183520864293244
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50"
-member = "constr_local_min_entropy_p50"
+name = "CP_LINE_MIN_ENTROPY_P50"
+member = "cp_line_min_entropy_p50"
 type = "double"
-default = 0.135195562099644
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100"
-member = "constr_local_min_entropy_p100"
+name = "CP_LINE_MIN_ENTROPY_P100"
+member = "cp_line_min_entropy_p100"
 type = "double"
 default = 0.150164297230049
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P1_64"
-member = "constr_local_max_entropy_p1_64"
+name = "CP_LINE_MAX_ENTROPY_P1_64"
+member = "cp_line_max_entropy_p1_64"
 type = "double"
-default = 0.914080364885696
+default = 0.977162348191814
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P25"
-member = "constr_local_max_entropy_p25"
+name = "CP_LINE_MAX_ENTROPY_P25"
+member = "cp_line_max_entropy_p25"
 type = "double"
 default = 0.998046223518977
 min = 0.0
@@ -887,479 +786,310 @@ frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P50"
-member = "constr_local_max_entropy_p50"
+name = "CP_LINE_MAX_ENTROPY_P50"
+member = "cp_line_max_entropy_p50"
 type = "double"
-default = 0.953311879066995
+default = 0.989311879066995
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "CONSTR_LOCAL_MAX_ENTROPY_P100"
-member = "constr_local_max_entropy_p100"
+name = "CP_LINE_MAX_ENTROPY_P100"
+member = "cp_line_max_entropy_p100"
 type = "double"
 default = 0.909440652722879
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P1_64"
-member = "lookahead_constr_local_min_entropy_p1_64"
-type = "double"
-default = 0.0230466853437886
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P25"
-member = "lookahead_constr_local_min_entropy_p25"
-type = "double"
-default = 0.183269656371061
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P50"
-member = "lookahead_constr_local_min_entropy_p50"
-type = "double"
-default = 0.181939779696888
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P100"
-member = "lookahead_constr_local_min_entropy_p100"
-type = "double"
-default = 0.016965012716658
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
-member = "lookahead_constr_local_max_entropy_p1_64"
-type = "double"
-default = 0.757287468419954
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25"
-member = "lookahead_constr_local_max_entropy_p25"
-type = "double"
-default = 0.97520791348395
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50"
-member = "lookahead_constr_local_max_entropy_p50"
-type = "double"
-default = 0.975623507068709
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100"
-member = "lookahead_constr_local_max_entropy_p100"
-type = "double"
-default = 0.771890712726711
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P00"
-member = "prune_min_entropy_constr_p00"
+name = "CP_MIN_ENTROPY_P00"
+member = "cp_min_entropy_p00"
 type = "int"
-default = 2449928
+default = 247968
 min = 0
-max = 2567700
-perturb = 0.1
+max = 250000
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P1_64"
-member = "prune_min_entropy_constr_p1_64"
+name = "CP_MIN_ENTROPY_P1_64"
+member = "cp_min_entropy_p1_64"
 type = "int"
-default = 15406
+default = 8614
 min = 0
-max = 2567700
-perturb = 0.1
+max = 250000
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P25"
-member = "prune_min_entropy_constr_p25"
+name = "CP_MIN_ENTROPY_P25"
+member = "cp_min_entropy_p25"
 type = "int"
-default = 445736
+default = 226787
 min = 0
-max = 2567700
-perturb = 0.1
+max = 250000
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P50"
-member = "prune_min_entropy_constr_p50"
+name = "CP_MIN_ENTROPY_P50"
+member = "cp_min_entropy_p50"
 type = "int"
-default = 191534
+default = 246575
 min = 0
-max = 2567700
-perturb = 0.1
+max = 250000
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_CONSTR_P100"
-member = "prune_min_entropy_constr_p100"
+name = "CP_MIN_ENTROPY_P100"
+member = "cp_min_entropy_p100"
 type = "int"
-default = 1248245
+default = 33683
 min = 0
-max = 2567700
-perturb = 0.1
+max = 250000
+perturb = 0.4
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P00"
-member = "prune_min_entropy_d1_p00"
+name = "LA_MIN_ENTROPY_P00"
+member = "la_min_entropy_p00"
 type = "int"
-default = 0
+default = 33602
 min = 0
-max = 2567700
+max = 250000
+perturb = 0.19
+group = "strategy:prune-method"
+
+[[parameter]]
+name = "LA_MIN_ENTROPY_P1_64"
+member = "la_min_entropy_p1_64"
+type = "int"
+default = 248170
+min = 0
+max = 250000
 perturb = 0.0475
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P1_64"
-member = "prune_min_entropy_d1_p1_64"
+name = "LA_MIN_ENTROPY_P25"
+member = "la_min_entropy_p25"
 type = "int"
 default = 0
 min = 0
-max = 2567700
+max = 250000
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P25"
-member = "prune_min_entropy_d1_p25"
+name = "LA_MIN_ENTROPY_P50"
+member = "la_min_entropy_p50"
 type = "int"
 default = 0
 min = 0
-max = 2567700
+max = 250000
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P50"
-member = "prune_min_entropy_d1_p50"
+name = "LA_MIN_ENTROPY_P100"
+member = "la_min_entropy_p100"
 type = "int"
 default = 0
 min = 0
-max = 2567700
+max = 250000
 perturb = 0.0475
+frozen = true
 group = "strategy:prune-method"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_D1_P100"
-member = "prune_min_entropy_d1_p100"
+name = "CHECK_CONT_MIN_ENTROPY_P00"
+member = "check_cont_min_entropy_p00"
 type = "int"
-default = 0
-min = 0
-max = 2567700
-perturb = 0.0475
-group = "strategy:prune-method"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P00"
-member = "lookahead_constr_global_min_entropy_p00"
-type = "int"
-default = 661595
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P1_64"
-member = "lookahead_constr_global_min_entropy_p1_64"
-type = "int"
-default = 661282
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P25"
-member = "lookahead_constr_global_min_entropy_p25"
-type = "int"
-default = 666704
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P50"
-member = "lookahead_constr_global_min_entropy_p50"
-type = "int"
-default = 666016
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_LA_PROP_GRID_P100"
-member = "lookahead_constr_global_min_entropy_p100"
-type = "int"
-default = 640722
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-lookahead"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P00"
-member = "main_continue_min_entropy_p00"
-type = "int"
-default = 261339
+default = 2567700
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P1_64"
-member = "main_continue_min_entropy_p1_64"
+name = "CHECK_CONT_MIN_ENTROPY_P1_64"
+member = "check_cont_min_entropy_p1_64"
 type = "int"
-default = 277707
+default = 377533
 min = 0
 max = 2567700
-perturb = 0.095
+perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P25"
-member = "main_continue_min_entropy_p25"
+name = "CHECK_CONT_MIN_ENTROPY_P25"
+member = "check_cont_min_entropy_p25"
 type = "int"
-default = 389851
+default = 184926
 min = 0
 max = 2567700
-perturb = 0.095
+perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P50"
-member = "main_continue_min_entropy_p50"
+name = "CHECK_CONT_MIN_ENTROPY_P50"
+member = "check_cont_min_entropy_p50"
 type = "int"
-default = 404986
+default = 53027
 min = 0
 max = 2567700
-perturb = 0.095
+perturb = 0.38
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100"
-member = "main_continue_min_entropy_p100"
+name = "CHECK_CONT_MIN_ENTROPY_P100"
+member = "check_cont_min_entropy_p100"
 type = "int"
 default = 787995
 min = 0
 max = 2567700
 perturb = 0.095
+frozen = true
 group = "strategy:main-continue"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P00"
-member = "main_constr_global_min_entropy_p00"
+name = "CHECK_MIN_ENTROPY_P00"
+member = "check_min_entropy_p00"
 type = "int"
 default = 292535
 min = 0
 max = 2567700
 perturb = 0.1
-group = "strategy:check-main"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P1_64"
-member = "main_constr_global_min_entropy_p1_64"
-type = "int"
-default = 308669
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-main"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P25"
-member = "main_constr_global_min_entropy_p25"
-type = "int"
-default = 160519
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-main"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P50"
-member = "main_constr_global_min_entropy_p50"
-type = "int"
-default = 160519
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-main"
-
-[[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_GRID_P100"
-member = "main_constr_global_min_entropy_p100"
-type = "int"
-default = 308669
-min = 0
-max = 2567700
-perturb = 0.1
-group = "strategy:check-main"
-
-[[parameter]]
-name = "MAIN_CONTINUE_SLOPE_P00"
-member = "main_continue_slope_p00"
-type = "double"
-default = 0.889265606200865
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:main-continue"
-
-[[parameter]]
-name = "MAIN_CONTINUE_SLOPE_P1_64"
-member = "main_continue_slope_p1_64"
-type = "double"
-default = 0.0985123184855351
-min = 0.0
-max = 5.0
-perturb = 1.0
 frozen = true
-group = "strategy:main-continue"
+group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONTINUE_SLOPE_P25"
-member = "main_continue_slope_p25"
-type = "double"
-default = 0.720031371061776
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:main-continue"
+name = "CHECK_MIN_ENTROPY_P1_64"
+member = "check_min_entropy_p1_64"
+type = "int"
+default = 60041
+min = 0
+max = 2567700
+perturb = 0.4
+group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONTINUE_SLOPE_P50"
-member = "main_continue_slope_p50"
-type = "double"
-default = 1.36366180598286
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:main-continue"
+name = "CHECK_MIN_ENTROPY_P25"
+member = "check_min_entropy_p25"
+type = "int"
+default = 89108
+min = 0
+max = 2567700
+perturb = 0.4
+group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONTINUE_SLOPE_P100"
-member = "main_continue_slope_p100"
-type = "double"
-default = 0.631970255458018
-min = 0.0
-max = 5.0
-perturb = 1.0
-group = "strategy:main-continue"
+name = "CHECK_MIN_ENTROPY_P50"
+member = "check_min_entropy_p50"
+type = "int"
+default = 37320
+min = 0
+max = 2567700
+perturb = 0.4
+group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00"
-member = "main_constr_local_min_entropy_p00"
+name = "CHECK_MIN_ENTROPY_P100"
+member = "check_min_entropy_p100"
+type = "int"
+default = 2225071
+min = 0
+max = 2567700
+perturb = 0.4
+group = "strategy:check-main"
+
+[[parameter]]
+name = "CHECK_LINE_MIN_ENTROPY_P00"
+member = "check_line_min_entropy_p00"
 type = "double"
 default = 0.0527163797286137
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64"
-member = "main_constr_local_min_entropy_p1_64"
+name = "CHECK_LINE_MIN_ENTROPY_P1_64"
+member = "check_line_min_entropy_p1_64"
 type = "double"
-default = 0.0460770236820048
+default = 0.430077023682005
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25"
-member = "main_constr_local_min_entropy_p25"
+name = "CHECK_LINE_MIN_ENTROPY_P25"
+member = "check_line_min_entropy_p25"
 type = "double"
-default = 0.14899642530946
+default = 0.0302495348207297
+min = 0.0
+max = 1.0
+perturb = 0.8
+group = "strategy:check-main"
+
+[[parameter]]
+name = "CHECK_LINE_MIN_ENTROPY_P50"
+member = "check_line_min_entropy_p50"
+type = "double"
+default = 0.0952812545162485
+min = 0.0
+max = 1.0
+perturb = 0.8
+group = "strategy:check-main"
+
+[[parameter]]
+name = "CHECK_LINE_MIN_ENTROPY_P100"
+member = "check_line_min_entropy_p100"
+type = "double"
+default = 0.619241156530552
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50"
-member = "main_constr_local_min_entropy_p50"
+name = "CHECK_LINE_MAX_ENTROPY_P00"
+member = "check_line_max_entropy_p00"
 type = "double"
-default = 0.144239225529126
+default = 0.765818212227932
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
-member = "main_constr_local_min_entropy_p100"
+name = "CHECK_LINE_MAX_ENTROPY_P1_64"
+member = "check_line_max_entropy_p1_64"
 type = "double"
-default = 0.0432411565305524
+default = 0.878314121616858
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00"
-member = "main_constr_local_max_entropy_p00"
-type = "double"
-default = 0.861818212227932
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-main"
-
-[[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
-member = "main_constr_local_max_entropy_p1_64"
-type = "double"
-default = 0.791560699481555
-min = 0.0
-max = 1.0
-perturb = 0.2
-group = "strategy:check-main"
-
-[[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25"
-member = "main_constr_local_max_entropy_p25"
+name = "CHECK_LINE_MAX_ENTROPY_P25"
+member = "check_line_max_entropy_p25"
 type = "double"
 default = 0.989068024598509
 min = 0.0
@@ -1369,98 +1099,74 @@ frozen = true
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50"
-member = "main_constr_local_max_entropy_p50"
+name = "CHECK_LINE_MAX_ENTROPY_P50"
+member = "check_line_max_entropy_p50"
 type = "double"
-default = 0.943635158077881
+default = 0.903251276210326
 min = 0.0
 max = 1.0
-perturb = 0.2
+perturb = 0.8
 group = "strategy:check-main"
 
 [[parameter]]
-name = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
-member = "main_constr_local_max_entropy_p100"
+name = "CHECK_LINE_MAX_ENTROPY_P100"
+member = "check_line_max_entropy_p100"
 type = "double"
 default = 0.771890712726711
 min = 0.0
 max = 1.0
 perturb = 0.2
+frozen = true
 group = "strategy:check-main"
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P00"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P00"
+low = "CP_LINE_MIN_ENTROPY_P00"
+high = "CP_LINE_MAX_ENTROPY_P00"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P00"
-high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P00"
+low = "CP_LINE_MIN_ENTROPY_P1_64"
+high = "CP_LINE_MAX_ENTROPY_P1_64"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P1_64"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+low = "CP_LINE_MIN_ENTROPY_P25"
+high = "CP_LINE_MAX_ENTROPY_P25"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P1_64"
-high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
+low = "CP_LINE_MIN_ENTROPY_P50"
+high = "CP_LINE_MAX_ENTROPY_P50"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P25"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P25"
+low = "CP_LINE_MIN_ENTROPY_P100"
+high = "CP_LINE_MAX_ENTROPY_P100"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P25"
-high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P25"
+low = "CHECK_LINE_MIN_ENTROPY_P00"
+high = "CHECK_LINE_MAX_ENTROPY_P00"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P50"
+low = "CHECK_LINE_MIN_ENTROPY_P1_64"
+high = "CHECK_LINE_MAX_ENTROPY_P1_64"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P50"
-high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P50"
+low = "CHECK_LINE_MIN_ENTROPY_P25"
+high = "CHECK_LINE_MAX_ENTROPY_P25"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P100"
-high = "CONSTR_LOCAL_MAX_ENTROPY_P100"
+low = "CHECK_LINE_MIN_ENTROPY_P50"
+high = "CHECK_LINE_MAX_ENTROPY_P50"
 eps = 0.05
 
 [[constraint]]
-low = "PRUNE_MIN_ENTROPY_LA_PROP_LINE_P100"
-high = "LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_P100"
-eps = 0.05
-
-[[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P00"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00"
-eps = 0.05
-
-[[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P1_64"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P1_64"
-eps = 0.05
-
-[[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P25"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25"
-eps = 0.05
-
-[[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P50"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P50"
-eps = 0.05
-
-[[constraint]]
-low = "PRUNE_MIN_ENTROPY_MAIN_PROP_LINE_P100"
-high = "MAIN_CONSTR_LOCAL_MAX_ENTROPY_P100"
+low = "CHECK_LINE_MIN_ENTROPY_P100"
+high = "CHECK_LINE_MAX_ENTROPY_P100"
 eps = 0.05
 
 # Size dependence of the entropy weight and thresholds (recalibration, 2026-12).
@@ -1479,28 +1185,28 @@ group = "math:7"
 name = "WEIGHT_TOTAL_SCALE_QUAD_LE7"
 member = "weight_total_scale_quad_le7"
 type = "double"
-default = 60.0
-min = -2000
-max = 2000
-perturb = 1.0
+default = -2000.0
+min = -8000
+max = 8000
+perturb = 1
 group = "math:7"
 
 [[parameter]]
 name = "MIN_ENTROPY_SCALE_LE7"
 member = "min_entropy_scale_le7"
 type = "double"
-default = 0.758307760646239
+default = 0.460858287622349
 min = 0.1
 max = 4.0
 scale = "log"
-perturb = 0.5
+perturb = 1
 group = "math:7"
 
 [[parameter]]
 name = "MIN_ENTROPY_SCALE_LIN_LE7"
 member = "min_entropy_scale_lin_le7"
 type = "double"
-default = 0.18
+default = 0.3
 min = -1.0
 max = 1.0
 perturb = 1.0
@@ -1510,7 +1216,7 @@ group = "math:7"
 name = "MIN_ENTROPY_SCALE_QUAD_LE7"
 member = "min_entropy_scale_quad_le7"
 type = "double"
-default = -0.03
+default = -0.015
 min = -0.5
 max = 0.5
 perturb = 1.0
@@ -1535,10 +1241,10 @@ group = "math:8"
 name = "SEL_LINE_ENTROPY_WEIGHT_LE7"
 member = "sel_line_entropy_weight_le7"
 type = "double"
-default = 0.0
+default = -0.1248
 min = -0.2
 max = 0.2
-perturb = 0.05
+perturb = 0.2
 group = "math:7"
 
 [[parameter]]
@@ -1548,7 +1254,7 @@ type = "double"
 default = 0.0
 min = -0.2
 max = 0.2
-perturb = 0.05
+perturb = 0.1
 group = "math:8"
 
 [[parameter]]
@@ -1559,44 +1265,35 @@ default = 0.0
 min = -0.2
 max = 0.2
 perturb = 0.05
+frozen = true
 group = "math:9"
 
 [[parameter]]
-name = "LA_VALUE_TOTAL_WEIGHT"
-member = "la_value_total_weight"
+name = "LA_CLOCK_VALUE_SHARE"
+member = "la_clock_value_share"
 type = "double"
-default = 1.0
+default = 0.865527664102551
 min = 0.0
-max = 4.0
-perturb = 0.25
-group = "strategy:lookahead-schedule"
-
-[[parameter]]
-name = "LA_VALUE_LOCAL_WEIGHT"
-member = "la_value_local_weight"
-type = "double"
-default = 9.0
-min = 0.0
-max = 64.0
-perturb = 0.15
+max = 1.0
+perturb = 2.0
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
 name = "LA_PERIOD_COEF_SCALE_P00"
 member = "la_period_coef_scale_p00"
 type = "double"
-default = 684704.849
+default = 3890.64843036446
 min = 25.0
 max = 12500000.0
 scale = "log"
-perturb = 0.5
+perturb = 1
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
 name = "LA_PERIOD_COEF_SCALE_P1_64"
 member = "la_period_coef_scale_p1_64"
 type = "double"
-default = 74074.338
+default = 1907735.86720806
 min = 25.0
 max = 12500000.0
 scale = "log"
@@ -1607,85 +1304,36 @@ group = "strategy:lookahead-schedule"
 name = "LA_PERIOD_COEF_SCALE_P25"
 member = "la_period_coef_scale_p25"
 type = "double"
-default = 263771.575
+default = 333807.4514562972
 min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 0.5
+frozen = true
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
 name = "LA_PERIOD_COEF_SCALE_P50"
 member = "la_period_coef_scale_p50"
 type = "double"
-default = 1267178.327
+default = 3580476.27571096
 min = 25.0
 max = 12500000.0
 scale = "log"
-perturb = 0.5
+perturb = 1
 group = "strategy:lookahead-schedule"
 
 [[parameter]]
 name = "LA_PERIOD_COEF_SCALE_P100"
 member = "la_period_coef_scale_p100"
 type = "double"
-default = 88273.229
+default = 23132.397536687633
 min = 25.0
 max = 12500000.0
 scale = "log"
 perturb = 0.5
+frozen = true
 group = "strategy:lookahead-schedule"
-
-[[parameter]]
-name = "LA_PERIOD_COEF_UNSET_P00"
-member = "la_period_coef_unset_p00"
-type = "double"
-default = 18625.164
-min = 0.0
-max = 75000.0
-perturb = 0.285
-group = "strategy:lookahead-schedule"
-
-[[parameter]]
-name = "LA_PERIOD_COEF_UNSET_P1_64"
-member = "la_period_coef_unset_p1_64"
-type = "double"
-default = 9035.472
-min = 0.0
-max = 75000.0
-perturb = 0.285
-group = "strategy:lookahead-schedule"
-
-[[parameter]]
-name = "LA_PERIOD_COEF_UNSET_P25"
-member = "la_period_coef_unset_p25"
-type = "double"
-default = 14939.055
-min = 0.0
-max = 75000.0
-perturb = 0.285
-group = "strategy:lookahead-schedule"
-
-[[parameter]]
-name = "LA_PERIOD_COEF_UNSET_P50"
-member = "la_period_coef_unset_p50"
-type = "double"
-default = 13845.391
-min = 0.0
-max = 75000.0
-perturb = 0.285
-group = "strategy:lookahead-schedule"
-
-[[parameter]]
-name = "LA_PERIOD_COEF_UNSET_P100"
-member = "la_period_coef_unset_p100"
-type = "double"
-default = 11097.448
-min = 0.0
-max = 75000.0
-perturb = 0.285
-group = "strategy:lookahead-schedule"
-
 
 [[constraint]]
 low = "NUM_SET_WARP_0_LE7"

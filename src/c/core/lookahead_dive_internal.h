@@ -15,6 +15,6 @@
 # include "lookahead_dive.h"
 
 t_probe_result	search_probe(t_solver_state *puzzle, t_node_transition next,
-					int depth, t_check_mode mode);
+					int depth);
 
 #endif

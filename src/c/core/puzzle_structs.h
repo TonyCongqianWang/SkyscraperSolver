@@ -155,13 +155,15 @@ typedef struct s_tree_context
 
 /*
 ** Scheduling clocks. Visibility propagation (DP): per line, the global and
-** the line entropy when it last ran there. Lookahead: per value, the global
+** the line entropy when it last ran there, and whether that run pruned
+** nothing (dp_idle, one bit per line). Lookahead: per value, the global
 ** entropy and the value's candidate count when it was last probed.
 */
 typedef struct s_sched_marks
 {
-	int				dp_total[MAX_N_CONSTR_PAIRS];
+	int				dp_global;
 	int				dp_line[MAX_N_CONSTR_PAIRS];
+	unsigned int	dp_idle;
 	int				val_total[MAX_SIZE];
 	int				val_entropy[MAX_SIZE];
 }	t_sched_marks;
@@ -261,6 +263,9 @@ typedef struct s_puzzle_run
 	t_node_count			nodes_visited;
 	t_node_count			main_nodes_visited;
 	int						prune_runs_count;
+	t_node_count			lookahead_runs_count;
+	t_node_count			lookahead_probes_count;
+	t_node_count			lookahead_failed_probes_count;
 	t_constraint_pair		constraint_pairs[MAX_N_CONSTR_PAIRS];
 	int						grid_constr_map[MAX_CELL_COUNT][C_PAIRS_PER_CELL];
 	t_node_state			sol_node_storage;

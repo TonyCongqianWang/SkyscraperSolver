@@ -357,10 +357,10 @@ class BudgetTests(unittest.TestCase):
                 self.assertIsNone(info["work_model_sha256"])
         solver = self.model_solver()
         self.addCleanup(solver.reset_parameters)
-        solver.set_parameters({"PERIOD_COEF_SCALE_P00": 12000.0})
+        solver.set_parameters({"CP_PERIOD_COEF_SCALE_P00": 12000.0})
         info = solver.build_info()
         self.assertEqual(info["work_model_sha256"], self.model_sha)
-        self.assertEqual(info["parameters"]["PERIOD_COEF_SCALE_P00"], 12000.0)
+        self.assertEqual(info["parameters"]["CP_PERIOD_COEF_SCALE_P00"], 12000.0)
 
 
 class EnvironmentIsolationTests(unittest.TestCase):

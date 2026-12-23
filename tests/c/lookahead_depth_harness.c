@@ -44,31 +44,31 @@ static t_probe_depth wanted;
 static int positive_calls, negative_calls;
 
 t_probe_result __real_probe_assumption(t_solver_state *, t_node_transition,
-                                      int, t_check_mode);
+                                      int);
 t_probe_result __real_probe_exclusion(t_solver_state *, t_node_transition,
-                                     int, t_check_mode);
+                                     int);
 
 t_probe_result __wrap_probe_assumption(t_solver_state *solver,
-    t_node_transition next, int depth, t_check_mode mode)
+    t_node_transition next, int depth)
 {
     assert(wanted.positive > 0 && depth == wanted.positive);
     ++positive_calls;
-    return __real_probe_assumption(solver, next, depth, mode);
+    return __real_probe_assumption(solver, next, depth);
 }
 
 t_probe_result __wrap_probe_exclusion(t_solver_state *solver,
-    t_node_transition next, int depth, t_check_mode mode)
+    t_node_transition next, int depth)
 {
     assert(wanted.negative > 0 && depth == wanted.negative);
     ++negative_calls;
-    return __real_probe_exclusion(solver, next, depth, mode);
+    return __real_probe_exclusion(solver, next, depth);
 }
 
 /* Records dispatched methods and turns them into no-ops, keeping the real
  * scheduling and checkpoints. */
 static int checking_schedule, dispatched[8], dispatch_count;
 static unsigned int dispatched_sets[8];
-/* Global entropy the next dispatched lookahead run removes, as if it pruned. */
+/* Entropy the next dispatched lookahead run removes, as if it pruned. */
 static int simulated_prune;
 
 void __real_run_pruning_routine(t_solver_state *, const t_prune_routine_cfg *,
@@ -85,7 +85,14 @@ void __wrap_run_pruning_routine(t_solver_state *solver,
     assert(dispatch_count < 8);
     if (method == PRUNE_D1 && simulated_prune > 0)
     {
+        /* Its clocks restarted before the run: as if it removed that much
+         * global entropy and that many candidates of every value. */
         solver->run.cur_node->domain.remaining_entropy -= simulated_prune;
+        for (int v = 0; v < solver->run.size; ++v)
+            solver->run.cur_node->sched_marks.val_entropy[v] += simulated_prune;
+        /* ... and changed every line since propagation last ran there. */
+        for (int l = 0; l < 2 * solver->run.size; ++l)
+            solver->run.cur_node->sched_marks.dp_line[l] += simulated_prune;
         simulated_prune = 0;
     }
     dispatched_sets[dispatch_count] = set;
@@ -101,7 +108,6 @@ static void check_sides(int positive, int negative)
     puzzle.run.cur_node->tree.lookahead_depth = MAX_LOOKAHEAD_DEPTH - 1;
     memset(&config, 0, sizeof(config));
     config.passes = LOOKAHEAD_BOTH;
-    config.check_mode = g_check_constr;
     config.depth.positive = positive;
     config.depth.negative = negative;
     wanted = config.depth;
@@ -118,61 +124,74 @@ static void check_line_schedule(void)
 {
     t_node_state *node;
     t_line_sched sched;
-    double saved_weight;
-    int line, potential;
+    int line, global;
+    double unit;
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     node = puzzle.run.cur_node;
-    saved_weight = params(&puzzle)->sched_local_weight;
-    /* Root: every line is open and propagation is due everywhere. */
+    /* Root: every line is open, and propagation is due globally and on every
+     * line. */
     compute_line_sched(node, &sched);
     sched.period = 10.0;
     assert(sched.open == ALL_LINES);
+    assert(node->sched_marks.dp_global == SCHED_MARK_UNSET);
+    assert(cp_globally_due(node, 1e6));
     assert(due_lines(node, &sched, ALL_LINES) == ALL_LINES);
     for (line = 0; line < 8; ++line)
-        assert(node->sched_marks.dp_total[line] == SCHED_MARK_UNSET);
-    /* Potential: global entropy plus 2N * weight * line entropy. */
-    params(&puzzle)->sched_local_weight = 0.0;
-    compute_line_sched(node, &sched);
-    for (line = 0; line < 8; ++line)
-        assert(sched.potential[line] == node->domain.remaining_entropy);
-    params(&puzzle)->sched_local_weight = 1.0;
-    compute_line_sched(node, &sched);
-    potential = sched.potential[0];
-    assert(potential > node->domain.remaining_entropy);
+        assert(node->sched_marks.dp_line[line] == SCHED_MARK_UNSET);
+    /* The global tier: due once the global entropy dropped by more than the
+     * global period since its mark. */
+    node->sched_marks.dp_global = node->domain.remaining_entropy + 10;
+    assert(!cp_globally_due(node, 10.0));
+    assert(cp_globally_due(node, 9.5));
+    global = node->sched_marks.dp_global;
     /* A resolved line has no entropy left and is closed. */
     assert(set_cell_val(&puzzle, 0, 1));
     assert(set_cell_val(&puzzle, 4, 2));
     assert(set_cell_val(&puzzle, 8, 3));
     compute_line_sched(node, &sched);
     assert(!(sched.open & 1u) && (sched.open & 2u));
-    assert(sched.potential[0] == node->domain.remaining_entropy);
-    /* Due only once the drop of the potential exceeds the period. */
-    sched.period = 10.0;
+    /* The line tier: one unit of line entropy counts max / line_max, so a
+     * line moves its clock as far as the grid when both lose the same share
+     * of their entropy. A line is due once its drop exceeds the line period. */
+    unit = (double)puzzle.run.max_entropy / sched_line_max_entropy(node);
+    assert(sched.line_unit == unit);
     checkpoint_lines(node, &sched, ALL_LINES);
+    assert(node->sched_marks.dp_idle == 0);
+    sched.period = 0.0;
     assert(due_lines(node, &sched, ALL_LINES) == 0);
-    node->sched_marks.dp_total[1] = sched.total + 10;
-    assert(due_lines(node, &sched, ALL_LINES) == 0);
-    node->sched_marks.dp_total[1] = sched.total + 11;
+    node->sched_marks.dp_line[1] = sched.entropy[1] + 1;
+    sched.period = unit - 0.5;
     assert(due_lines(node, &sched, ALL_LINES) == 2u);
+    sched.period = unit + 0.5;
+    assert(due_lines(node, &sched, ALL_LINES) == 0);
+    /* Even at a negative period (an env override), an idle line (its last
+     * run pruned nothing) whose entropy has not changed since is never due;
+     * after a run that pruned, or once it changed, it is. */
+    sched.period = -1.0;
+    mark_line_run(node, 1, 0);
+    assert(node->sched_marks.dp_line[1] == sched.entropy[1]);
+    assert(!(due_lines(node, &sched, ALL_LINES) & 2u));
+    mark_line_run(node, 1, 1);
+    assert(due_lines(node, &sched, ALL_LINES) & 2u);
+    mark_line_run(node, 1, 0);
+    node->sched_marks.dp_line[1] = sched.entropy[1] + 1;
+    assert(due_lines(node, &sched, ALL_LINES) & 2u);
     /* The candidate lines gate it. */
-    assert(due_lines(node, &sched, ALL_LINES & ~2u) == 0);
-    /* The line term: 2N * 1 * 2 = 16 > 10 for a size-4 board. */
-    node->sched_marks.dp_total[1] = sched.total;
-    node->sched_marks.dp_line[2] = sched.entropy[2] + 2;
-    assert(due_lines(node, &sched, ALL_LINES) == 4u);
-    /* Checkpoints touch only the given lines. */
+    assert(!(due_lines(node, &sched, ALL_LINES & ~2u) & 2u));
+    /* Checkpoints touch only the given lines, and neither they nor line runs
+     * move the global mark. */
+    node->sched_marks.dp_line[2] = sched.entropy[2] + 1;
     checkpoint_lines(node, &sched, 4u);
     assert(node->sched_marks.dp_line[2] == sched.entropy[2]);
-    assert(node->sched_marks.dp_total[2] == sched.total);
-    assert(due_lines(node, &sched, ALL_LINES) == 0);
-    params(&puzzle)->sched_local_weight = saved_weight;
+    assert(node->sched_marks.dp_line[1] == sched.entropy[1] + 1);
+    assert(node->sched_marks.dp_global == global);
     free_solution_storage(&puzzle);
 }
 
-/* The lookahead's value clocks: global and per-value entropy drops,
- * weighted, against its own period. */
+/* The lookahead's value clocks: per-value candidate drops and global drops,
+ * split by LA_CLOCK_VALUE_SHARE, against its own period. */
 static void check_value_schedule(void)
 {
     t_node_state *node;
@@ -186,30 +205,30 @@ static void check_value_schedule(void)
     p = params(&puzzle);
     /* The clocks start at the empty grid: nothing is due, even at period 0. */
     for (v = 0; v < 4; ++v)
-        assert(node->sched_marks.val_total[v] == puzzle.run.max_entropy
-               && node->sched_marks.val_entropy[v] == 16
-               && value_entropy(node, v) == 16);
+        assert(node->sched_marks.val_entropy[v] == 16
+               && value_entropy(node, v) == 16
+               && node->sched_marks.val_total[v] == node->domain.remaining_entropy);
     assert(due_values(node, 0.0) == 0);
-    /* Global term. */
-    p->la_value_total_weight = 1.0;
-    p->la_value_local_weight = 0.0;
-    node->sched_marks.val_total[1] = node->domain.remaining_entropy + 10;
-    assert(due_values(node, 10.0) == 0);
-    node->sched_marks.val_total[1] = node->domain.remaining_entropy + 11;
-    assert(due_values(node, 10.0) == 2u);
-    /* Value term: one candidate counts max / size^3. */
-    p->la_value_total_weight = 0.0;
-    p->la_value_local_weight = 1.0;
+    /* All weight on the global term: a global drop of size * x counts x. */
+    p->la_clock_value_share = 0.0;
+    node->sched_marks.val_total[3] = node->domain.remaining_entropy + 40;
+    assert(due_values(node, 9.5) == 8u);
+    assert(due_values(node, 10.5) == 0);
+    node->sched_marks.val_total[3] = node->domain.remaining_entropy;
+    /* All weight on the value term: one candidate counts max / size^3. */
+    p->la_clock_value_share = 1.0;
     per_candidate = (double)puzzle.run.max_entropy / 64;
     node->sched_marks.val_entropy[2] = 17;
     assert(due_values(node, per_candidate - 0.5) == 4u);
     assert(due_values(node, per_candidate + 0.5) == 0);
     /* Restarting a clock touches only the given values. */
+    node->sched_marks.val_entropy[1] = 18;
+    node->sched_marks.val_total[2] = 7;
     mark_values(node, 4u);
-    assert(node->sched_marks.val_entropy[2] == 16);
-    assert(node->sched_marks.val_total[1] == node->domain.remaining_entropy + 11);
-    p->la_value_total_weight = solver_params_default()->la_value_total_weight;
-    p->la_value_local_weight = solver_params_default()->la_value_local_weight;
+    assert(node->sched_marks.val_entropy[2] == 16
+           && node->sched_marks.val_total[2] == node->domain.remaining_entropy);
+    assert(node->sched_marks.val_entropy[1] == 18);
+    p->la_clock_value_share = solver_params_default()->la_clock_value_share;
     free_solution_storage(&puzzle);
 }
 
@@ -240,29 +259,29 @@ static void check_dp_run_resets_clock(void)
 {
     t_constr_limits limits = {0.0, 1.0, 0};
     t_line_sched sched;
-    int before, before_total, v;
+    int before, marks[4], v;
 
     memset(&puzzle, 0, sizeof(puzzle));
     assert(init_puzzle(&puzzle, 4, 0));
     puzzle.run.constraint_pairs[1].fwd_val = 4;
-    before = line_potential(puzzle.run.cur_node, 1);
-    before_total = puzzle.run.cur_node->domain.remaining_entropy;
+    before = sched_line_entropy(puzzle.run.cur_node, 1);
+    for (v = 0; v < 4; ++v)
+        marks[v] = puzzle.run.cur_node->sched_marks.val_entropy[v];
     limits.global_min_entropy = INT_MAX;
     process_constraint(&puzzle, 1, 4, &limits);
-    assert(puzzle.run.cur_node->sched_marks.dp_total[1] == SCHED_MARK_UNSET);
+    assert(puzzle.run.cur_node->sched_marks.dp_line[1] == SCHED_MARK_UNSET);
     limits.global_min_entropy = 0;
     process_constraint(&puzzle, 1, 4, &limits);
-    assert(line_potential(puzzle.run.cur_node, 1) < before);
-    assert(puzzle.run.cur_node->sched_marks.dp_total[1]
-           == puzzle.run.cur_node->domain.remaining_entropy);
+    assert(sched_line_entropy(puzzle.run.cur_node, 1) < before);
     assert(puzzle.run.cur_node->sched_marks.dp_line[1]
-           == line_entropy(puzzle.run.cur_node, 1));
+           == sched_line_entropy(puzzle.run.cur_node, 1));
+    assert(puzzle.run.cur_node->sched_marks.dp_global == SCHED_MARK_UNSET);
     compute_line_sched(puzzle.run.cur_node, &sched);
     sched.period = 0.0;
     assert(!(due_lines(puzzle.run.cur_node, &sched, ALL_LINES) & 2u));
     /* The lookahead's clocks are untouched: the pruning counts towards them. */
     for (v = 0; v < 4; ++v)
-        assert(puzzle.run.cur_node->sched_marks.val_total[v] == before_total);
+        assert(puzzle.run.cur_node->sched_marks.val_entropy[v] == marks[v]);
     free_solution_storage(&puzzle);
 }
 
@@ -272,9 +291,9 @@ static void check_pruning_before_branch(int depth)
 {
     t_search_frame frame;
     t_node_state *node;
-    int d = 0, i, b = depth * DEPTH_STRIDE, count = 0, before;
+    int d = 0, i, b = depth * DEPTH_STRIDE, count = 0;
     int saved_min[PRUNE_METHOD_COUNT];
-    double saved[6];
+    double saved[5];
     t_node_count visited;
     t_probe_depth probe = get_probe_depth(PRUNE_D1, 0);
 
@@ -288,39 +307,41 @@ static void check_pruning_before_branch(int depth)
     puzzle.run.constraint_pairs[0].fwd_val = 2;
     b += puzzle.run.squared_size - node->domain.num_unset;
     save_min_entropy(b, saved_min);
+    /* The value term drives the value clocks below, whatever the default. */
+    params(&puzzle)->la_clock_value_share = 1.0;
     saved[0] = tables(&puzzle)->period_coef_scale[b];
-    saved[1] = tables(&puzzle)->period_coef_unset[b];
-    saved[2] = tables(&puzzle)->la_period_coef_scale[b];
-    saved[3] = tables(&puzzle)->la_period_coef_unset[b];
-    saved[4] = tables(&puzzle)->constr_local_min_entropy[b];
-    saved[5] = tables(&puzzle)->constr_local_max_entropy[b];
-    tables(&puzzle)->period_coef_scale[b] = tables(&puzzle)->period_coef_unset[b] = 0;
-    tables(&puzzle)->la_period_coef_scale[b] = tables(&puzzle)->la_period_coef_unset[b] = 0;
+    saved[1] = tables(&puzzle)->la_period_coef_scale[b];
+    saved[2] = tables(&puzzle)->constr_local_min_entropy[b];
+    saved[3] = tables(&puzzle)->constr_local_max_entropy[b];
+    saved[4] = tables(&puzzle)->line_period_coef_scale[b];
+    tables(&puzzle)->period_coef_scale[b] = 0;
+    tables(&puzzle)->line_period_coef_scale[b] = 0;
+    tables(&puzzle)->la_period_coef_scale[b] = 0;
     tables(&puzzle)->constr_local_min_entropy[b] = 0.0;
     tables(&puzzle)->constr_local_max_entropy[b] = 1.0;
     visited = puzzle.run.nodes_visited;
     /* As if propagation had pruned every value, so the lookahead is due. */
     for (i = 0; i < 4; ++i)
-        node->sched_marks.val_total[i] = node->domain.remaining_entropy + 1000;
+        node->sched_marks.val_entropy[i] = value_entropy(node, i) + 1000;
     checking_schedule = 1;
     dispatch_count = 0;
     assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
     assert(dispatch_count == 1 && dispatched[0] == PRUNE_CONSTR);
     assert(dispatched_sets[0] == 1u);
-    assert(node->sched_marks.dp_total[0] == node->domain.remaining_entropy);
+    assert(node->sched_marks.dp_global == node->domain.remaining_entropy);
+    assert(node->sched_marks.dp_line[0] == sched_line_entropy(node, 0));
     count = 1;
     if (probe.positive > 0 || probe.negative > 0)
     {
         /* The lookahead prunes: its clocks restarted before the run, so the
          * pruning counts towards its next run, and propagation is due again
          * first. */
-        before = node->domain.remaining_entropy;
         simulated_prune = 1000;
         assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
         assert(dispatch_count == 2 && dispatched[1] == PRUNE_D1);
         assert(dispatched_sets[1] == 0xfu);
         for (i = 0; i < 4; ++i)
-            assert(node->sched_marks.val_total[i] == before);
+            assert(node->sched_marks.val_entropy[i] == value_entropy(node, i) + 1000);
         assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE);
         assert(dispatch_count == 3 && dispatched[2] == PRUNE_CONSTR);
         assert(dispatched_sets[2] == 1u);
@@ -329,32 +350,33 @@ static void check_pruning_before_branch(int depth)
         assert(dispatched_sets[3] == 0xfu);
         /* A run that pruned nothing leaves the lookahead not due. */
         for (i = 0; i < 4; ++i)
-            assert(node->sched_marks.val_total[i] == node->domain.remaining_entropy);
+            assert(node->sched_marks.val_entropy[i] == value_entropy(node, i));
         count = 4;
     }
     assert(check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_PROCEED_TO_BRANCH);
     assert(dispatch_count == count);
-    assert(node->sched_marks.dp_total[1] == SCHED_MARK_UNSET);
+    /* Line 1 never ran: its mark stays at (or, after the simulated
+     * pruning, above) the unset mark. */
+    assert(node->sched_marks.dp_line[1] >= SCHED_MARK_UNSET);
     assert(puzzle.run.nodes_visited == visited);
     checking_schedule = 0;
     restore_min_entropy(b, saved_min);
     tables(&puzzle)->period_coef_scale[b] = saved[0];
-    tables(&puzzle)->period_coef_unset[b] = saved[1];
-    tables(&puzzle)->la_period_coef_scale[b] = saved[2];
-    tables(&puzzle)->la_period_coef_unset[b] = saved[3];
-    tables(&puzzle)->constr_local_min_entropy[b] = saved[4];
-    tables(&puzzle)->constr_local_max_entropy[b] = saved[5];
+    tables(&puzzle)->la_period_coef_scale[b] = saved[1];
+    tables(&puzzle)->constr_local_min_entropy[b] = saved[2];
+    tables(&puzzle)->constr_local_max_entropy[b] = saved[3];
+    tables(&puzzle)->line_period_coef_scale[b] = saved[4];
+    params(&puzzle)->la_clock_value_share = solver_params_default()->la_clock_value_share;
     free_solution_storage(&puzzle);
 }
 
-/* Negative weights and periods from env overrides act as 0: a run that
+/* Negative periods from env overrides act as 0: a run that
  * pruned nothing is not due again at the same node. */
 static void check_negative_clamped(void)
 {
     t_search_frame frame;
     t_node_state *node;
-    t_line_sched sched;
-    double saved_weight, saved[2];
+    double saved;
     int d = 0, b, saved_min[PRUNE_METHOD_COUNT], i;
 
     memset(&puzzle, 0, sizeof(puzzle));
@@ -362,28 +384,20 @@ static void check_negative_clamped(void)
     assert(init_puzzle(&puzzle, 4, 0));
     init_sol_info(&frame.node_sols, 1, 0);
     node = puzzle.run.cur_node;
-    saved_weight = params(&puzzle)->sched_local_weight;
-    params(&puzzle)->sched_local_weight = -1.0;
-    compute_line_sched(node, &sched);
-    assert(sched.potential[0] == node->domain.remaining_entropy);
     /* A negative lookahead period: after one no-op run, the step branches. */
     b = puzzle.run.squared_size - node->domain.num_unset;
     save_min_entropy(b, saved_min);
-    saved[0] = tables(&puzzle)->la_period_coef_scale[b];
-    saved[1] = tables(&puzzle)->la_period_coef_unset[b];
+    saved = tables(&puzzle)->la_period_coef_scale[b];
     tables(&puzzle)->la_period_coef_scale[b] = -5.0;
-    tables(&puzzle)->la_period_coef_unset[b] = -5.0;
     for (i = 0; i < 4; ++i)
-        node->sched_marks.val_total[i] = node->domain.remaining_entropy + 1000;
+        node->sched_marks.val_entropy[i] = value_entropy(node, i) + 1000;
     checking_schedule = 1;
     dispatch_count = 0;
     while (check_search_frame(&puzzle, &d, 0, &frame) == SEARCH_CONTINUE)
         assert(dispatch_count <= 1);
     checking_schedule = 0;
     restore_min_entropy(b, saved_min);
-    tables(&puzzle)->la_period_coef_scale[b] = saved[0];
-    tables(&puzzle)->la_period_coef_unset[b] = saved[1];
-    params(&puzzle)->sched_local_weight = saved_weight;
+    tables(&puzzle)->la_period_coef_scale[b] = saved;
     free_solution_storage(&puzzle);
 }
 
