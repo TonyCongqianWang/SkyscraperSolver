@@ -120,19 +120,20 @@ SPSA steps in **perturbation widths**: a parameter's width is
 move it. The gradient is measured per width (the loss difference divided by
 `2 × c × delta`), and the step is taken in the same unit, so a parameter's
 step is `lr × normalized gradient` of its own widths and the step in `u` is
-that times its width. `--lr` (default 2.0) is in widths per unit of
+that times its width. `--lr` (default 0.5) is in widths per unit of
 normalized gradient (see [SPSA update](#spsa-update)), and each iteration's step of a
-parameter is at most `--step-cap` (default 0.25) widths, so SPSA never steps
+parameter is at most `--step-cap` (default 0.05) widths, so SPSA never steps
 further than its probes reached: a cliff in the loss shows up in a probe
 before a step can cross it, and a step stays well inside the region the
 probes measured. `--step-cap 0` disables the cap.
 
-The default lr comes from wave 11 (size 9 strategy, 5 runs of 600 iterations
-per setting from the same start): a parameter steps about `lr / sqrt(D)`
-widths per iteration, so at lr 1 a 300-iteration run drifted only 1–2
-widths, too little to change the loss. lr 2 moved runs about 3 widths and was
-never worse than the start; lr 6 and 8 moved about 7 widths and cost lvl3
-about 1.3% SGM (4.5% total).
+The default lr and step cap come from round 20 and the simulation under
+[SPSA update](#spsa-update): real slopes move a parameter about three times
+as far as noise does. A parameter without effect ends a 500-iteration run
+within about one width of its start; one with a consistent slope moves
+further. Earlier, wave 11 (size 9 strategy, 5 runs of 600 iterations per
+setting, step cap 0.25) had favoured lr 2 over 3 to 8 by its results on
+lvl3, but most of that movement was noise.
 
 Before December 2026 the step was taken in range units `u`: `--lr` 0.01 per
 unit of momentum, capped only by `--lr × --mom-clip` (0.015). The step was
@@ -259,17 +260,29 @@ that normalized gradient, in widths, then:
    −1 on its low side. Over `n` spikes a parameter unrelated to the blowups
    collects a random walk, `side² / n ≈ 1`; one whose high (or low) side
    causes them collects `side² / n = n`. Steps of a parameter towards its
-   blowup side are divided by `z² = side² / n` when that exceeds 1; steps
-   away from it, and every step of the other parameters, keep their size.
+   blowup side are divided by `z² / 9`, with `z² = side² / n`, once that
+   exceeds 1 (`|z| > 3`); steps away from it, and every step of the other
+   parameters, keep their size. In round 20 (December 2026) damping began at
+   `z² = 1`, so parameters drifted away from sides that were pure chance:
+   those with `z²` between 1 and 4 ended on the other side in 94% of cases.
    SPSA perturbs all parameters at once, so a single spike cannot be
    attributed: only the consistency of the side over many spikes can. The
-   run's log and sidecar (`blowups`) list the parameters with `|z| ≥ 2`.
-4. **Step cap and trust region.** A step is at most `--step-cap` (0.25)
+   run's log and sidecar (`blowups`) list the parameters with `|z| ≥ 3`.
+4. **Step cap and trust region.** A step is at most `--step-cap` (0.05)
    widths, and a run never moves a parameter more than `--trust-radius` (4)
    widths from its start. In December 2026 an aggregated round without the
    radius moved CP_PERIOD_COEF_SCALE_P1_64 15.5 widths (52×) and cost lvl3
    2.7%; with it, one round moves a parameter at most 4 widths and the next
-   round re-measures from there.
+   round re-measures from there. The radius is a safety net, not a target: at
+   lr 2 and a step cap of 0.25, 57% of round 20's moves ended on it. A
+   simulation with round 20's rate of spikes (46 parameters, 500 iterations)
+   gives, for a parameter without effect against one with a real slope:
+
+   | lr, step cap, damping from | Noise (sd, widths) | Real slope (mean, widths) |
+   | --- | ---: | ---: |
+   | 2, 0.25, z² > 1 (round 20) | 2.74 | 2.65 |
+   | 2, 0.25, z² > 9 | 2.33 | 3.28 |
+   | 0.5, 0.05, z² > 9 (default) | 0.75 | 2.23 |
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
