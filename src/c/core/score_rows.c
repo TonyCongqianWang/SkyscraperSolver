@@ -19,7 +19,7 @@ static inline int	line_weight(const t_solver_state *puzzle, int line,
 						int candidates)
 {
 	return (puzzle->tables.candidate_weight * candidates
-		+ SCORE_UNIT * puzzle->run.failures[line]);
+		+ puzzle->tables.failure_weight * puzzle->run.failures[line]);
 }
 
 void	rate_columns(const t_solver_state *puzzle, t_column_scores *columns)
@@ -46,7 +46,7 @@ void	rate_columns(const t_solver_state *puzzle, t_column_scores *columns)
 	}
 }
 
-/* The lowest sum of squares per cell; 255 where a digit is no candidate. */
+/* The lowest sum of squares per cell; NO_CANDIDATE without a candidate. */
 static inline void	take_lower(t_u8 *restrict lowest,
 						const t_u8 *restrict squares,
 						const t_u8 *restrict gaps, t_u8 row_square)
@@ -77,7 +77,7 @@ static inline t_s16	score_cells(t_s16 *restrict scores,
 	while (++i < RATED_CELLS)
 	{
 		score = row_weight + col_weights[i] - SCORE_UNIT * lowest[i];
-		if (lowest[i] == 255)
+		if (lowest[i] == NO_CANDIDATE)
 			score = SHRT_MIN;
 		scores[i] = score;
 	}
@@ -99,7 +99,7 @@ void	rate_row(const t_solver_state *puzzle, const t_column_scores *columns,
 	int			i;
 
 	places = puzzle->run.cur_node->places[row->line];
-	memset(lowest, 255, sizeof(lowest));
+	memset(lowest, NO_CANDIDATE, sizeof(lowest));
 	candidates = 0;
 	i = -1;
 	while (++i < puzzle->run.size)

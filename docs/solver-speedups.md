@@ -43,15 +43,15 @@ Against the start of round 1 the two rounds together come to about 81%, 82%, 85%
 - **Old solver:** moving the knots of its schedules changed the time by no more than the noise, or made it slower.
 - **New solver:** a branching weight that depends on the depth or on the number of placed cells, and line support that only runs at some depths, gave no gain. A fixed weight of 1.4 does as well for every size.
 
-So the effective depth, its warps, the schedules and the prepared tables were removed. Three parameters are left of 54 (118 before round 1), one per size group, and `src/c/core` and `src/c/parameters` went from about 5,900 lines to 2,000.
+So the effective depth, its warps, the schedules and the prepared tables were removed. Four parameters are left of 54 (118 before round 1), a branching weight per size group and the weight of failures, and `src/c/core` and `src/c/parameters` went from about 5,900 lines to 2,000.
 
 ## What made it faster
 
 - **One relaxation instead of three kernels.** A set of line states fits one machine word. It removes slightly less than exact line support, so there are about as many nodes, but each costs a fraction.
 - **A small node.** About 510 bytes, copied once per branch. There is no undo log and no running entropy.
 - **Closed lines.** Lines that can no longer violate their clues are not checked again in that subtree.
-- **Vectorized scoring.** The score is a sum of small integers, which the compiler turns into SSE2 code for a whole row.
-- **Failure counts in the score.** These mainly cut the tail.
+- **Vectorized scoring.** The score is a sum of small integers, which GCC vectorizes on its own at `-O2` (SSE2 on x86-64). The source is plain C without intrinsics.
+- **Failure counts in the score.** These mainly cut the tail: without them the size 9 p99.9 is about twice as high, and the average 3% to 4%.
 
 ## What limits sizes 5 and 6
 
@@ -60,7 +60,8 @@ A size 5 puzzle already takes only two nodes and 2.3 µs, so there is little sea
 ## Things to know
 
 - **The work model was recalibrated** for the new counters (`WORK_COUNTERS v4`). The SGM references of the tuning objective still describe an older solver.
-- **Tuning tools stay,** with three parameters to tune. Winners files that name removed parameters are rejected.
+- **The speed relies on automatic vectorization.** Built with `-fno-tree-vectorize` the solver returns the same answers but takes 13% (size 5) to 94% (size 9) longer. GCC vectorizes at `-O2` from version 12 on; older versions need `-O3`. The WebAssembly build gets no vector code unless SIMD is enabled.
+- **Tuning tools stay,** with four parameters to tune. Winners files that name removed parameters are rejected.
 
 # Round 1: line support, branching and setup
 

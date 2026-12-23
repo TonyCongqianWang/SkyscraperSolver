@@ -44,6 +44,13 @@ static inline int	equals_support(const t_solver_state *puzzle, int line,
 	return (i == puzzle->run.size);
 }
 
+static int	count_failure(t_solver_state *puzzle, int line)
+{
+	if (puzzle->run.failures[line] < puzzle->tables.failure_limit)
+		puzzle->run.failures[line]++;
+	return (0);
+}
+
 /*
 ** Line support finds nothing more in a line that holds exactly its support,
 ** so the singles it created do not make its own line dirty.
@@ -60,11 +67,7 @@ static int	prune_line(t_solver_state *puzzle, int line)
 	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CELL, puzzle->run.size);
 	work_micro_end(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
 	if (!is_feasible)
-	{
-		puzzle->run.failures[line]
-			+= puzzle->run.failures[line] < MAX_FAILURES;
-		return (0);
-	}
+		return (count_failure(puzzle, line));
 	node = puzzle->run.cur_node;
 	if (!result.is_open)
 		node->open_lines &= ~(1u << line);

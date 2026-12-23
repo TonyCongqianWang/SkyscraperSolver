@@ -20,7 +20,8 @@
 ** with many candidates left and lines that often could not be completed. For
 ** each of the cell's two lines it adds
 **
-**   weight * (candidates) + (failures) - (places of the digit)^2
+**   weight * (candidates) + failure_weight * (failures)
+**       - (places of the digit)^2
 **
 ** The failures lead the search back to the lines that contradict an early
 ** choice, which would otherwise be refuted again and again below it.

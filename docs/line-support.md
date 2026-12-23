@@ -68,11 +68,14 @@ found there or by the search.
 `select_choice` scores every open digit of every open cell. For both lines of
 the cell it adds
 
-    weight × (candidates left in the line) + (failures of the line) − (places left for the digit)²
+    weight × (candidates left in the line) + failure_weight × (failures of the line) − (places left for the digit)²
 
-and takes the best score. `weight` is the only tuning parameter
-(`SEL_CANDIDATE_WEIGHT_*`). The failures count how often propagation found the
-line impossible, up to 60. They lead the search back to the lines that contradict
+and takes the best score. `weight` (`SEL_CANDIDATE_WEIGHT_*`, 1.4) and
+`failure_weight` (`SEL_FAILURE_WEIGHT`, 1) are the only tuning parameters. The
+square is fixed: average times are within 5% for exponents from 1 to 2.2, and
+the size 9 tail is best at 2. The failures count how often propagation found the
+line impossible, up to the count at which the 16-bit scores could overflow
+(`selection_weights.c`; 142 at size 9 with the default weights). They lead the search back to the lines that contradict
 an early choice; without them that contradiction is found again and again
 below it. A size 9 puzzle that took 352 ms without this term takes under 2 ms.
 

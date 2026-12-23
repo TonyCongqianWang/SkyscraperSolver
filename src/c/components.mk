@@ -47,6 +47,7 @@ SKY_CORE_SRCS = \
 	src/c/core/root_domain.c \
 	src/c/core/rule_checking.c \
 	src/c/core/score_rows.c \
+	src/c/core/selection_weights.c \
 	src/c/core/singles.c \
 	src/c/core/size_tables.c \
 	src/c/core/solution_storage.c \

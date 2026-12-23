@@ -15,5 +15,6 @@ static const struct param_entry {
     {"SEL_CANDIDATE_WEIGHT_LE7", 0, 0.0, 2.0, offsetof(t_solver_params, sel_candidate_weight_le7)},
     {"SEL_CANDIDATE_WEIGHT_S8", 0, 0.0, 2.0, offsetof(t_solver_params, sel_candidate_weight_s8)},
     {"SEL_CANDIDATE_WEIGHT_S9", 0, 0.0, 2.0, offsetof(t_solver_params, sel_candidate_weight_s9)},
+    {"SEL_FAILURE_WEIGHT", 0, 0.0, 1.5, offsetof(t_solver_params, sel_failure_weight)},
 };
 #endif

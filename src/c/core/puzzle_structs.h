@@ -24,7 +24,6 @@
 # define FIXED_WORDS 2
 # define DIGIT_SET_COUNT 512
 # define MAX_SINGLES 256
-# define MAX_FAILURES 60
 /* A child places at least one cell, so a path has at most this many nodes. */
 # define MAX_NODE_COUNT 82
 
@@ -68,7 +67,7 @@ typedef struct s_solution
 ** to single_solution, which is written before it is read like those after
 ** it. clues[line] holds the clue at the line's first place, then the one at
 ** its last; failures[line] how often the line could not be completed, up to
-** MAX_FAILURES.
+** tables.failure_limit.
 */
 typedef struct s_puzzle_run
 {
@@ -101,18 +100,23 @@ typedef struct s_cell
 
 /* 16 cells of a row are rated at a time (node_selection.h). */
 # define RATED_CELLS 16
+/* Above every sum of two squares; a byte. */
+# define NO_CANDIDATE 255
 
 /*
 ** What only depends on the size and the parameters. clue_digits holds what
 ** line support leaves of an empty line by its clues, digit_states a set of
 ** digits as line support states (line_support.h). The others are for
 ** the selection, by a digit's places in a line: how many there are, their
-** square, and 255 for every place that is not a candidate to branch on.
+** square, and NO_CANDIDATE for every place that is not a candidate to branch
+** on.
 */
 typedef struct s_size_tables
 {
 	int		size;
 	int		candidate_weight;
+	int		failure_weight;
+	int		failure_limit;
 	t_cell	cells[MAX_CELL_COUNT];
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];

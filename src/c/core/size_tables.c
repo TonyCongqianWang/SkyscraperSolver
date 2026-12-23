@@ -13,8 +13,6 @@
 #include "size_tables.h"
 #include "bit_ops.h"
 #include "line_support.h"
-#include "node_selection.h"
-#include "params_config.h"
 #include <string.h>
 
 static void	init_cells(t_size_tables *tables, int size)
@@ -54,7 +52,7 @@ static void	init_set_tables(t_size_tables *tables)
 		i = -1;
 		while (++i < RATED_CELLS)
 		{
-			tables->place_gaps[set][i] = 255;
+			tables->place_gaps[set][i] = NO_CANDIDATE;
 			if (count > 1 && set >> i & 1)
 				tables->place_gaps[set][i] = 0;
 		}
@@ -112,6 +110,5 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	init_cells(&puzzle->tables, size);
 	init_set_tables(&puzzle->tables);
 	init_clue_digits(puzzle, size);
-	puzzle->tables.candidate_weight = (int)(SCORE_UNIT
-			* get_sel_candidate_weight(solver_params(puzzle), size) + 0.5);
+	init_selection_weights(puzzle, size);
 }

@@ -7,6 +7,7 @@
 #include "candidates.h"
 #include "root_domain.h"
 #include "node_selection.h"
+#include "size_tables.h"
 #include "bit_ops.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +32,8 @@ static int line_score(int line, int digit)
         candidates += bit_count(places[i]);
     count = bit_count(places[digit]);
     return g_puzzle.tables.candidate_weight * candidates
-        + SCORE_UNIT * (g_puzzle.run.failures[line] - count * count);
+        + g_puzzle.tables.failure_weight * g_puzzle.run.failures[line]
+        - SCORE_UNIT * count * count;
 }
 
 static void check(int size)
@@ -72,14 +74,19 @@ int main(void)
         {
             if (!init_puzzle(&g_puzzle, size, 1))
                 return 2;
-            /* The largest weight the registry allows, and none. */
+            /* The largest weights the registry allows, and none. */
+            if (run % 3 < 2)
+                g_puzzle.tables.candidate_weight = run % 3 * 2 * SCORE_UNIT;
             if (run % 4 < 2)
-                g_puzzle.tables.candidate_weight = run % 4 * 2 * SCORE_UNIT;
+                g_puzzle.tables.failure_weight = run % 4 * 3 * SCORE_UNIT / 2;
+            g_puzzle.tables.failure_limit
+                = find_failure_limit(&g_puzzle.tables, size);
             g_puzzle.config.prepared_size = 0;
             init_root_domain(&g_puzzle);
             for (line = 0; line < 2 * size; line++)
                 g_puzzle.run.failures[line] = next_rand(3)
-                    ? 0 : next_rand(MAX_FAILURES + 1);
+                    ? 0 : (next_rand(2) ? g_puzzle.tables.failure_limit
+                        : next_rand(g_puzzle.tables.failure_limit + 1));
             check(size);
             while (g_puzzle.run.cur_node->num_unset)
             {
