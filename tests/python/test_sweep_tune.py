@@ -43,13 +43,9 @@ class SweepTests(unittest.TestCase):
     def test_strategy_subsections_are_disjoint_complete_and_at_most_20(self):
         groups = STRATEGY_PARAM_GROUPS
         expected_counts = {
-            'prune-method': 10,
-            'prune-line': 11,
-            'check-main': 15,
-            'main-continue': 5,
-            'period-base': 10,
+            'prune-line': 1,
+            'check-main': 5,
             'effective-depth': 6,
-            'probe-schedule': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -71,10 +67,10 @@ class SweepTests(unittest.TestCase):
                                  [mode for mode, names in groups.items() if upper in names])
 
     def test_repeated_modes_sweep_the_union_of_groups(self):
-        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'probe-schedule'])
-        self.assertEqual(args.mode, 'check-main+probe-schedule')
+        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'prune-line'])
+        self.assertEqual(args.mode, 'check-main+prune-line')
         self.assertEqual(set(sweep.active_parameters(args.mode)),
-                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['probe-schedule'])
+                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['prune-line'])
                          - FROZEN_PARAMS)
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
         self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
@@ -162,14 +158,14 @@ class SweepTests(unittest.TestCase):
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
-        low = 'CP_LINE_MIN_ENTROPY_P1_64'
-        high = 'CP_LINE_MAX_ENTROPY_P1_64'
+        low = 'NUM_SET_WARP_0_S8'
+        high = 'NUM_SET_WARP_1_S8'
         for name in (low, high):
             for value in sweep.candidate_values(name, values, 50):
                 candidate = dict(values, **{name: value})
-                self.assertLessEqual(candidate[low], candidate[high] + .05)
+                self.assertLessEqual(candidate[low], candidate[high] - .02 + 1e-12)
                 self.assertEqual(candidate[high if name == low else low], values[high if name == low else low])
-        grid = sweep.candidate_values('PROBE_MIN_ENTROPY_P00', values, 1e-12)
+        grid = sweep.candidate_values('CHECK_MIN_ENTROPY_P25', values, 1e-12)
         self.assertEqual(len(grid), 1)
         self.assertEqual(len(next(iter(grid.values()))), 9)
 
@@ -214,7 +210,7 @@ class SweepTests(unittest.TestCase):
         which can differ from the PARAM_METADATA defaults in the last digits."""
         panels = sweep.sample_panels(self.databases({8: 's8'}), [8], {8: 2}, random.Random(1))
         evaluator = FakeEvaluator()
-        names = sweep.active_parameters('prune-line')
+        names = sweep.active_parameters('check-main')
         values = sweep.default_values()
         objective = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)
         sweep.coordinate_sweep(values, names[:2], [8], objective, random.Random(2), .03,
@@ -306,6 +302,53 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(calls[0], [8, 9])
         self.assertTrue(all(s == [8] for s in calls[1:]))
         self.assertEqual(final, values)
+
+    def test_families_move_all_depth_knots_by_one_factor(self):
+        names = [n for n in sweep.active_parameters('check-main')] + ['EFFECTIVE_DEPTH_C0']
+        groups = sweep.coordinates(names, families=True)
+        self.assertEqual(set(groups), {'CHECK_MIN_ENTROPY_P*', 'EFFECTIVE_DEPTH_C0'})
+        self.assertEqual(sweep.coordinates(names), {name: [name] for name in names})
+        knots = groups['CHECK_MIN_ENTROPY_P*']
+        values = sweep.default_values()
+        def objective(candidate, sizes):
+            return {9: dict(score=abs(candidate[knots[0]] / values[knots[0]] - .5))}
+        final, _, history = sweep.coordinate_sweep(
+            values, knots, [9], objective, random.Random(1), .03, log=lambda *_: None,
+            families=True, factors=(.5, .8, 1.25))
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]['parameter'], 'CHECK_MIN_ENTROPY_P*')
+        self.assertEqual(history[0]['selected'], {n: round(values[n] / 2) for n in knots})
+        self.assertEqual({n: final[n] for n in knots}, history[0]['selected'])
+        self.assertTrue(all(isinstance(final[n], int) for n in knots))
+
+    def test_factors_respect_bounds_and_constraints(self):
+        values = sweep.default_values()
+        low, high = 'NUM_SET_WARP_0_S8', 'NUM_SET_WARP_1_S8'
+        grid = sweep.candidate_factors(low, values, (.1, 1.0, 100.0))
+        self.assertIn(values[low], grid)
+        self.assertGreaterEqual(min(grid), sweep.PARAMETERS[low][1])
+        self.assertLessEqual(max(grid), values[high] - .02 + 1e-12)
+
+    def test_confirmation_rejects_changes_the_second_panel_does_not_support(self):
+        name = 'WEIGHT_TOTAL_SCALE_S9'
+        values = dict(sweep.default_values(), WEIGHT_TOTAL_SCALE_S9=8000.0)
+        lower = lambda candidate, _: {9: dict(score=candidate[name])}
+        higher = lambda candidate, _: {9: dict(score=-candidate[name])}
+        for confirm, kept in ((lower, False), (higher, True)):
+            final, results, history = sweep.coordinate_sweep(
+                values, [name], [9], lower, random.Random(1), .03, log=lambda *_: None,
+                confirm=confirm)
+            self.assertEqual(final[name] == values[name], kept)
+            self.assertEqual(results[9]['score'], final[name])
+            self.assertIn('confirmation', history[0])
+
+    def test_factor_arguments_are_checked(self):
+        args = sweep.parse_args(['--mode', 'math8', '--factors', '4,0.5,1', '--families', '--confirm'])
+        self.assertEqual(args.factors, (.5, 1.0, 4.0))
+        self.assertTrue(args.families and args.confirm)
+        for bad in ('1', '0,2', 'x', 'inf'):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                sweep.parse_args(['--mode', 'math8', '--factors', bad])
 
     def test_main_exports_sparse_complete_winner_and_comparison_dispatch(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:

@@ -79,38 +79,25 @@ static int	scan_clue(t_work_state *work, const unsigned char *span, int size,
 }
 
 /*
-** A cell's lowest and highest candidate (see bit_span), as if cell held
-** only bit and every other cell had lost bit; cell < 0 reads the domains as
-** they are. An empty domain reads as lowest size, highest 1.
+** A cell's lowest and highest candidate (see bit_span). An empty domain
+** reads as lowest size, highest 1.
 */
-static int	cell_span(const t_solver_state *puzzle, int idx, int cell, int bit)
+static int	cell_span(const t_solver_state *puzzle, int idx)
 {
-	int	bmp;
 	int	span;
 
-	bmp = puzzle->run.cur_node->domain.valid_val_bmps[idx];
-	if (idx == cell)
-		bmp = bit;
-	else if (cell >= 0)
-		bmp &= ~bit;
-	span = bit_span(bmp);
+	span = bit_span(puzzle->run.cur_node->domain.valid_val_bmps[idx]);
 	if (span == 0)
 		span = 0x10 | puzzle->run.size;
 	return (span);
 }
 
-int	check_line_clues(t_solver_state *puzzle, int line)
-{
-	return (check_line_clues_with(puzzle, line, -1, 0));
-}
-
 /*
-** Both clue bounds of a line from one read of its cells, as if cell (a cell
-** of the line, or -1) held only bit and its peers had lost it (see
-** cell_span). A line without clues passes without reading its cells.
-** Returns 0 when a clue can no longer be met.
+** Both clue bounds of a line from one read of its cells. A line without
+** clues passes without reading them. Returns 0 when a clue can no longer be
+** met.
 */
-int	check_line_clues_with(t_solver_state *puzzle, int line, int cell, int bit)
+int	check_line_clues(t_solver_state *puzzle, int line)
 {
 	const t_constraint_pair	*pair;
 	unsigned char			fwd[MAX_SIZE];
@@ -124,7 +111,7 @@ int	check_line_clues_with(t_solver_state *puzzle, int line, int cell, int bit)
 	i = -1;
 	while (++i < puzzle->run.size)
 	{
-		span = cell_span(puzzle, puzzle->tables.line_cells[line][i], cell, bit);
+		span = cell_span(puzzle, puzzle->tables.line_cells[line][i]);
 		fwd[i] = (unsigned char)span;
 		bwd[puzzle->run.size - 1 - i] = (unsigned char)span;
 	}

@@ -182,16 +182,7 @@ static void compare_bounds(int size, int step)
     g_puzzle.run.cur_node = &g_puzzle.run.node_stack[0];
 }
 
-/* Entropy of a cell or line digit with count candidates left. */
-static int cumulated_cell(const t_solver_params *p, int count, int size)
-{
-    int sum = 0;
-
-    for (; count > 1; count--)
-        sum += entropy_delta_cell(p, count, size);
-    return sum;
-}
-
+/* Entropy of a line digit with count candidates left. */
 static int cumulated_constr(const t_solver_params *p, int count, int size)
 {
     int sum = 0;
@@ -228,20 +219,14 @@ static void compare_counts(int size, int step)
 static void compare_line_entropies(int size, int step)
 {
     const t_solver_params *p = solver_params(&g_puzzle);
-    int line, i, cells, digits;
+    int line, i, digits;
 
     for (line = 0; line < 2 * size; line++)
     {
-        cells = 0;
         digits = 0;
         for (i = 0; i < size; i++)
-        {
-            cells += cumulated_cell(p, g_ref_cells[
-                g_puzzle.tables.line_cells[line][i]], size);
             digits += cumulated_constr(p, g_ref_lines[line][i], size);
-        }
-        if (g_new.domain.cell_entropy[line] != cells
-            || g_new.domain.digit_entropy[line] != digits)
+        if (g_new.domain.digit_entropy[line] != digits)
             fail("line entropies", size, step);
     }
 }

@@ -12,7 +12,6 @@
 
 #include "work_instrumentation.h"
 #include "prune_check_constr.h"
-#include "pruning_schedule.h"
 
 void	copy_indices(t_work_state *work, int *grid, const int *cells, int size)
 {
@@ -28,18 +27,4 @@ void	copy_indices(t_work_state *work, int *grid, const int *cells, int size)
 		i++;
 	}
 	work_micro_end(work, WORK_INDEX_COPY_CALL);
-}
-
-int	check_ratios(t_solver_state *puzzle, int line,
-		const t_constr_limits *limits)
-{
-	const t_node_state	*node;
-	double				local_ratio;
-
-	node = puzzle->run.cur_node;
-	if (node->domain.remaining_entropy < limits->global_min_entropy)
-		return (0);
-	local_ratio = relative_line_entropy(node, line);
-	return (local_ratio >= limits->min_entropy
-		&& local_ratio <= limits->max_entropy);
 }

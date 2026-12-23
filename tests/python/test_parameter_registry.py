@@ -91,7 +91,7 @@ class RegistryTests(unittest.TestCase):
 class OverrideTests(unittest.TestCase):
     """write --set: one-off defaults in the generated files only."""
 
-    PROBE_PERIODS = [f"PROBE_PERIOD_COEF_SCALE_{knot}"
+    THRESHOLDS = [f"CHECK_MIN_ENTROPY_{knot}"
                   for knot in ("P00", "P1_64", "P25", "P50", "P100")]
 
     def setUp(self):
@@ -124,14 +124,14 @@ class OverrideTests(unittest.TestCase):
     def test_glob_override_writes_only_the_generated_files(self):
         registry_text = REGISTRY.read_text(encoding="utf-8")
         before = self.defaults()
-        code, out, _ = self.run_main("write", "--set", "PROBE_PERIOD_COEF_SCALE_*=70",
+        code, out, _ = self.run_main("write", "--set", "CHECK_MIN_ENTROPY_*=70",
                                      "--set", "SEL_POWER_CONSTR_S8=0.5")
         self.assertEqual(code, 0)
         after = self.defaults()
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
-        changed = {members[name] for name in self.PROBE_PERIODS} | {"sel_power_constr_s8"}
+        changed = {members[name] for name in self.THRESHOLDS} | {"sel_power_constr_s8"}
         self.assertEqual({m for m in after if after[m] != before[m]}, changed)
-        self.assertTrue(all(after[members[n]] == "70.0" for n in self.PROBE_PERIODS))
+        self.assertTrue(all(after[members[n]] == "70" for n in self.THRESHOLDS))
         self.assertEqual(after["sel_power_constr_s8"], "0.5")
         self.assertEqual(out.count("override "), 6)
         self.assertEqual(REGISTRY.read_text(encoding="utf-8"), registry_text)
@@ -143,23 +143,23 @@ class OverrideTests(unittest.TestCase):
 
     def test_bounds_are_checked_unless_explicitly_allowed(self):
         before = self.defaults()
-        code, _, err = self.run_main("write", "--set", "PROBE_PERIOD_COEF_*=0")
+        code, _, err = self.run_main("write", "--set", "CHECK_MIN_ENTROPY_*=-1")
         self.assertEqual(code, 1)
-        self.assertIn("PROBE_PERIOD_COEF_SCALE_P00: 0.0 is outside [25.0", err)
+        self.assertIn("CHECK_MIN_ENTROPY_P00: -1 is outside [0", err)
         self.assertEqual(self.defaults(), before)
-        code, _, _ = self.run_main("write", "--set", "PROBE_PERIOD_COEF_*=0",
+        code, _, _ = self.run_main("write", "--set", "CHECK_MIN_ENTROPY_*=-1",
                                    "--allow-out-of-bounds")
         self.assertEqual(code, 0)
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
-        self.assertTrue(all(self.defaults()[members[n]] == "0.0" for n in self.PROBE_PERIODS))
+        self.assertTrue(all(self.defaults()[members[n]] == "-1" for n in self.THRESHOLDS))
 
     def test_invalid_overrides_are_errors(self):
         registry = load()
         int_name = next(e["name"] for e in registry["parameter"] if e["type"] == "int")
         for assignment, message in (
                 ("UNKNOWN_PARAMETER=1", "matches no parameter"),
-                ("PROBE_PERIOD_COEF_Z*=0", "matches no parameter"),
-                ("probe_period_coef_*=0", "matches no parameter"),
+                ("CHECK_MIN_ENTROPY_Z*=0", "matches no parameter"),
+                ("check_min_entropy_*=0", "matches no parameter"),
                 ("SEL_POWER_CONSTR_S8", "is not NAME=VALUE"),
                 ("SEL_POWER_CONSTR_S8=", "is not NAME=VALUE"),
                 ("SEL_POWER_CONSTR_S8=abc", "is not a valid double"),

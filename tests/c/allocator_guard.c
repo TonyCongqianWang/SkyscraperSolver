@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "work_instrumentation.h"
-#include "value_probe.h"
+#include "prune_check_constr.h"
 #include "skyscraper/solver_api.h"
 
 void *__wrap_malloc(size_t size) { (void)size; abort(); }
@@ -55,12 +55,12 @@ void __cyg_profile_func_enter(void *function, void *caller)
     (void)caller;
     t_work_state *work;
 
-    if (guard.mode == -1 && function == (void *)run_value_probes)
+    if (guard.mode == -1 && function == (void *)solve_line)
     {
         guard.mode = 0;
         work = &((t_solver_state *)guard.workspace)->work;
-        guard.at_stop = work_get(work, WORK_PROBE_SCAN)
-            + work_get(work, WORK_CONSTRAINT_CHECK_CALL);
+        guard.at_stop = work_get(work, WORK_DP_CANDIDATE_CHECK)
+            + work_get(work, WORK_DP_PRUNE_VALUE_SCAN);
         sky_request_stop(guard.workspace);
     }
 }

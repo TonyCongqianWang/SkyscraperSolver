@@ -13,15 +13,15 @@
 #include "work_instrumentation.h"
 #include "search_context.h"
 #include "grid_interface.h"
-#include "strategy_routing.h"
 #include "params_depth_arrays.h"
 
 void	apply_search_transition(t_solver_state *puzzle, t_node_transition next,
 			int is_neg)
 {
 	puzzle->run.cur_node->tree.depth++;
-	set_search_check_mode(puzzle->run.cur_node,
-		effective_depth_bucket(puzzle));
+	puzzle->run.cur_node->search_policy.support_min_entropy
+		= depth_tables(puzzle)->support_min_entropy[
+		effective_depth_bucket(puzzle)];
 	if (is_neg)
 		set_cell_invalid(puzzle, next.cell_idx, next.cell_val);
 	else

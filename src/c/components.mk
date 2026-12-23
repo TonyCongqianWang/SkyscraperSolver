@@ -52,7 +52,6 @@ SKY_CORE_SRCS = \
 	src/c/core/line_interval_bwd.c \
 	src/c/core/line_interval_fwd.c \
 	src/c/core/line_masks.c \
-	src/c/core/line_potential.c \
 	src/c/core/line_support.c \
 	src/c/core/line_support_bwd.c \
 	src/c/core/line_support_counts.c \
@@ -63,20 +62,12 @@ SKY_CORE_SRCS = \
 	src/c/core/line_table_match.c \
 	src/c/core/math_log.c \
 	src/c/core/math_pow.c \
-	src/c/core/math_sqrt.c \
 	src/c/core/node_init.c \
 	src/c/core/node_scoring.c \
 	src/c/core/node_selection.c \
-	src/c/core/probe_schedule.c \
 	src/c/core/prune_check_constr.c \
 	src/c/core/prune_check_constr_evaluate.c \
 	src/c/core/prune_check_constr_propagate.c \
-	src/c/core/prune_method_lines.c \
-	src/c/core/prune_strat_bucket.c \
-	src/c/core/prune_strat_routing.c \
-	src/c/core/pruning_configs.c \
-	src/c/core/pruning_routines.c \
-	src/c/core/pruning_schedule.c \
 	src/c/core/push_dirty_constraints.c \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \
@@ -98,17 +89,14 @@ SKY_CORE_SRCS = \
 	src/c/core/tree_search.c \
 	src/c/core/tree_search_checks.c \
 	src/c/core/tree_search_frame.c \
-	src/c/core/tree_search_transition.c \
-	src/c/core/value_probe.c
+	src/c/core/tree_search_transition.c
 
 # Instance configuration: algorithm parameters and their derived depth tables.
 SKY_PARAMETERS_SRCS = \
 	src/c/parameters/params_config.c \
 	src/c/parameters/params_defaults.c \
 	src/c/parameters/params_depth_arrays.c \
-	src/c/parameters/params_depth_bounds.c \
 	src/c/parameters/params_depth_cubic.c \
-	src/c/parameters/params_depth_schedules.c \
 	src/c/parameters/params_effective_depth.c \
 	src/c/parameters/params_math_getters.c \
 	src/c/parameters/params_size_poly.c \

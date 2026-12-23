@@ -17,8 +17,7 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 	assert(puzzle->run.cur_node->dirty_lines == 0);
 	assert(puzzle->run.cur_node->domain.exact_lines == 0);
 	assert(puzzle->run.pending_count == 0);
-	assert(puzzle->run.cur_node->search_policy.check.run_constr == 1);
-	assert(puzzle->run.cur_node->search_policy.check.run_prop == 0);
+	assert(puzzle->run.cur_node->search_policy.support_min_entropy == 0);
 	assert(puzzle->run.clued_lines == 0);
 	idx = 0;
 	while (idx < 2 * size)

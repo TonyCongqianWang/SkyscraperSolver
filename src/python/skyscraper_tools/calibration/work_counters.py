@@ -1,9 +1,9 @@
-"""The WORK_COUNTERS v2 schema: names of the 44 work counters, in C order.
+"""The WORK_COUNTERS v3 schema: names of the 43 work counters, in C order.
 
 Standard library only, so the low-level interface tests do not need NumPy.
 """
 
-SCHEMA = "v2"
+SCHEMA = "v3"
 COUNTER_NAMES = (
     "setup_cell", "setup_cache_slot", "cache_state_copy", "cache_pair_copy",
     "cache_pair_copy_call", "cache_build_candidate", "compact_check", "compact_move",
@@ -12,7 +12,7 @@ COUNTER_NAMES = (
     "propagate_dp_update", "dp_init_call",
     "dp_init_write", "index_copy_call", "index_copy_pair",
     "dp_candidate_check", "assignment", "domain_invalidation",
-    "node_copy", "probe_scan", "solution_copy",
+    "node_copy", "solution_copy",
     "rel_entropy_value", "domain_scan",
     "constraint_check_call", "constraint_check_cell",
     "constraint_check_unset_cell", "dirty_constraint_entry",

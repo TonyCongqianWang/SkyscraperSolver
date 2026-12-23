@@ -15,6 +15,5 @@
 
 # include "math_log.h"
 # include "math_pow.h"
-# include "math_sqrt.h"
 
 #endif

@@ -14,12 +14,10 @@
 # define WORK_INSTRUMENTATION_H
 
 /*
-** Version 2: WORK_PROBE_SCAN counts the cells a value-probing run scans; the
-** counters of operations that no longer exist are gone.
-** Since then the counters of the former candidate cache are never
-** incremented. WORK_BASE_SCORE counts cells scored for branching and
-** WORK_DP_CANDIDATE_CHECK sets of the exact DP, rows of the interval DP and
-** row operations of the line tables.
+** Version 3: the counter of the former value probing is gone. The counters
+** of the former candidate cache are never incremented. WORK_BASE_SCORE
+** counts cells scored for branching and WORK_DP_CANDIDATE_CHECK sets of the
+** exact DP, rows of the interval DP and row operations of the line tables.
 */
 typedef enum e_work_counter
 {
@@ -48,7 +46,6 @@ typedef enum e_work_counter
 	WORK_ASSIGNMENT,
 	WORK_DOMAIN_INVALIDATION,
 	WORK_NODE_COPY,
-	WORK_PROBE_SCAN,
 	WORK_SOLUTION_COPY,
 	WORK_REL_ENTROPY_VALUE,
 	WORK_DOMAIN_SCAN,

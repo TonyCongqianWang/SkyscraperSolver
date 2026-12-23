@@ -17,12 +17,10 @@
 
 static void	init_node_grid(t_node_state *node, int size);
 static void	init_root_search_state(t_node_state *node, int size);
-static void	init_root_pruning_state(t_node_state *node);
 
 void	init_root_node(t_node_state *root_node, int size)
 {
 	init_root_search_state(root_node, size);
-	init_root_pruning_state(root_node);
 	init_node_grid(root_node, size);
 }
 
@@ -32,27 +30,11 @@ static void	init_root_search_state(t_node_state *node, int size)
 	node->domain.is_complete = 0;
 	node->domain.is_invalid = 0;
 	node->domain.exact_lines = 0;
+	node->dirty_lines = 0;
 	node->tree.depth = 0;
 	node->domain.num_unset = size * size;
 	node->domain.remaining_entropy = 0;
 	init_root_search_policy(node);
-}
-
-/*
-** Visibility propagation is due on every line at the root: its marks (the
-** global one and the lines') start far above any entropy.
-** The value probes' clocks start at the empty grid once its entropy is
-** known (init_puzzle_entropy).
-*/
-static void	init_root_pruning_state(t_node_state *node)
-{
-	int	line;
-
-	node->sched_marks.dp_global = SCHED_MARK_UNSET;
-	line = -1;
-	while (++line < MAX_N_CONSTR_PAIRS)
-		node->sched_marks.dp_line[line] = SCHED_MARK_UNSET;
-	node->dirty_lines = 0;
 }
 
 static void	init_node_grid(t_node_state *node, int size)

@@ -28,7 +28,7 @@ ASCII_DIGITS = b"0123456789"
 TO_ASCII = bytes.maketrans(DIGIT_VALUES, ASCII_DIGITS)
 FROM_ASCII = bytes.maketrans(ASCII_DIGITS, DIGIT_VALUES)
 COUNTS = re.compile(rb"^Solutions found: (\d+)\nNodes visited: (\d+)\n"
-                    rb"Main nodes visited: (\d+)\nPruning runs: \d+\n", re.M)
+                    rb"Main nodes visited: (\d+)\n", re.M)
 INSERT = "INSERT INTO puzzle VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS metadata (manifest TEXT PRIMARY KEY);

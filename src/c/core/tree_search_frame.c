@@ -15,7 +15,6 @@
 #include "search_result.h"
 #include "search_context.h"
 #include "grid_interface.h"
-#include "strategy_routing.h"
 #include "node_selection.h"
 #include "solution_info.h"
 

@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 105
+# define PARAM_COUNT 54
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -65,56 +65,11 @@ typedef struct s_solver_params
 	double	depth_warp_2_le7;
 	double	depth_warp_2_s8;
 	double	depth_warp_2_s9;
-	double	cp_period_coef_scale_p00;
-	double	cp_line_min_entropy_p00;
-	double	cp_line_max_entropy_p00;
-	double	cp_period_coef_scale_p1_64;
-	double	cp_period_coef_scale_p25;
-	double	cp_period_coef_scale_p50;
-	double	cp_period_coef_scale_p100;
-	double	cp_line_period_coef_scale_p00;
-	double	cp_line_period_coef_scale_p1_64;
-	double	cp_line_period_coef_scale_p25;
-	double	cp_line_period_coef_scale_p50;
-	double	cp_line_period_coef_scale_p100;
-	double	cp_line_min_entropy_p1_64;
-	double	cp_line_min_entropy_p25;
-	double	cp_line_min_entropy_p50;
-	double	cp_line_min_entropy_p100;
-	double	cp_line_max_entropy_p1_64;
-	double	cp_line_max_entropy_p25;
-	double	cp_line_max_entropy_p50;
-	double	cp_line_max_entropy_p100;
-	int		cp_min_entropy_p00;
-	int		cp_min_entropy_p1_64;
-	int		cp_min_entropy_p25;
-	int		cp_min_entropy_p50;
-	int		cp_min_entropy_p100;
-	int		probe_min_entropy_p00;
-	int		probe_min_entropy_p1_64;
-	int		probe_min_entropy_p25;
-	int		probe_min_entropy_p50;
-	int		probe_min_entropy_p100;
-	int		check_cont_min_entropy_p00;
-	int		check_cont_min_entropy_p1_64;
-	int		check_cont_min_entropy_p25;
-	int		check_cont_min_entropy_p50;
-	int		check_cont_min_entropy_p100;
 	int		check_min_entropy_p00;
 	int		check_min_entropy_p1_64;
 	int		check_min_entropy_p25;
 	int		check_min_entropy_p50;
 	int		check_min_entropy_p100;
-	double	check_line_min_entropy_p00;
-	double	check_line_min_entropy_p1_64;
-	double	check_line_min_entropy_p25;
-	double	check_line_min_entropy_p50;
-	double	check_line_min_entropy_p100;
-	double	check_line_max_entropy_p00;
-	double	check_line_max_entropy_p1_64;
-	double	check_line_max_entropy_p25;
-	double	check_line_max_entropy_p50;
-	double	check_line_max_entropy_p100;
 	double	weight_total_scale_lin_le7;
 	double	weight_total_scale_quad_le7;
 	double	min_entropy_scale_le7;
@@ -124,12 +79,6 @@ typedef struct s_solver_params
 	double	sel_line_entropy_weight_le7;
 	double	sel_line_entropy_weight_s8;
 	double	sel_line_entropy_weight_s9;
-	double	probe_clock_value_share;
-	double	probe_period_coef_scale_p00;
-	double	probe_period_coef_scale_p1_64;
-	double	probe_period_coef_scale_p25;
-	double	probe_period_coef_scale_p50;
-	double	probe_period_coef_scale_p100;
 	double	cp_interval_min_width;
 }	t_solver_params;
 

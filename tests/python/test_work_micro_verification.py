@@ -26,9 +26,9 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertEqual(details["insufficient"]["reason"],
                          "insufficient_timing_evidence")
 
-    def test_probe_scan_dependency_is_resolved_when_benchmarked(self):
+    def test_domain_scan_dependency_is_resolved_when_benchmarked(self):
         from skyscraper_tools.calibration.work_micro_constraints import allocate_merged_coefficients
-        group = "index_copy_call+index_copy_pair+probe_scan"
+        group = "index_copy_call+index_copy_pair+domain_scan"
         model = {"collinearity": {"groups": [{
             "name": group, "members": group.split("+"),
             "aggregation": "sum_raw_counts"}]},
@@ -40,11 +40,11 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             for rd in range(3)
             for name, cost in (("index_copy_call", .002),
                                ("index_copy_pair", .001),
-                               ("probe_scan", .004))]}
+                               ("domain_scan", .004))]}
         result = allocate_merged_coefficients(model, rows, benchmark,
                                                {"sections": {}})
         self.assertTrue(result["all_merged_groups_resolved"])
-        self.assertGreater(result["seconds_per_count"]["probe_scan"], 0)
+        self.assertGreater(result["seconds_per_count"]["domain_scan"], 0)
 
     def test_equal_weight_merged_split_is_checked_not_assumed(self):
         summary = {"sections": {
@@ -255,8 +255,8 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             model_path.write_text(json.dumps({
                 "status": "incomplete", "usable_for_tuning": False}))
             col_path.write_text(json.dumps({
-                "counter_schema": "v2", "merged_groups": []}))
-            diagnostic_model = {"fit": "pooled", "counter_schema": "v2",
+                "counter_schema": "v3", "merged_groups": []}))
+            diagnostic_model = {"fit": "pooled", "counter_schema": "v3",
                                 "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.5)}
             opened, closed, measured = self._patched_measurement()
             with opened, closed, measured as measure, \
@@ -290,9 +290,9 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             col_path = folder / "col.json"
             target = folder / "micro.json"
             model_path.write_text(json.dumps({
-                "counter_schema": "v2", "fit": "pooled",
+                "counter_schema": "v3", "fit": "pooled",
                 "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.0)}))
-            col_path.write_text(json.dumps({"counter_schema": "v2"}))
+            col_path.write_text(json.dumps({"counter_schema": "v3"}))
             opened, closed, measured = self._patched_measurement(
                 rows=[{"size": 8, "identity": "s8:1:0"}])
             with opened, closed, measured, \
@@ -320,7 +320,7 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             "cache_pair_copy_call", "index_copy_call",
             "constraint_check_call", "dp_init_call", "dp_candidate_check",
             "dp_suffix_candidate_scan"})
-        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 14)
+        self.assertEqual(sum(r["kind"] == "individual" for r in report["raw_measurements"]), 13)
         assignment = [r for r in report["raw_measurements"]
                       if r.get("counter") == "assignment"]
         self.assertEqual(len(assignment), 1)
@@ -336,11 +336,10 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 28)
         counters = {r.get("counter") for r in report["raw_measurements"]
                     if r["kind"] == "individual"}
-        self.assertTrue({"probe_scan", "base_score", "node_copy",
+        self.assertTrue({"base_score", "node_copy",
                          "solution_copy",
                          "domain_invalidation"} <= counters)
-        self.assertEqual(report["coverage"]["expected_counters"], 44)
-        self.assertNotIn("probe_scan", report["coverage"]["not_benchmarked"])
+        self.assertEqual(report["coverage"]["expected_counters"], 43)
         for name in ("dp_init_call", "dp_init_write", "propagate_dp_update"):
             self.assertNotIn(name, report["coverage"]["not_benchmarked"])
         self.assertTrue(all(r["seconds"] > 0

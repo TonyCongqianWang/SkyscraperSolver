@@ -62,8 +62,6 @@ void	init_grid_entropy(t_node_state *node)
 	line = -1;
 	while (++line < 2 * node->size)
 	{
-		node->domain.cell_entropy[line]
-			= node->size * tables->cell_entropy_cum[node->size];
 		node->domain.digit_entropy[line]
 			= node->size * tables->constr_entropy_cum[node->size];
 	}

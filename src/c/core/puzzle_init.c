@@ -14,7 +14,6 @@
 #include "size_tables.h"
 #include "entropy.h"
 #include "node_init.h"
-#include "probe_schedule.h"
 
 /* Allocation-free initialization; storage must already be bound. */
 int	init_puzzle_bound(t_solver_state *puzzle, int size)
@@ -26,17 +25,12 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	prepare_size_tables(puzzle);
 	puzzle->run.nodes_visited = 0;
 	puzzle->run.main_nodes_visited = 0;
-	puzzle->run.prune_runs_count = 0;
 	puzzle->run.pending_count = 0;
-	puzzle->run.probe_runs_count = 0;
-	puzzle->run.probe_count = 0;
-	puzzle->run.failed_probe_count = 0;
 	puzzle->run.node_stack_top = 0;
 	puzzle->run.cur_node = &puzzle->run.node_stack[0];
 	puzzle->run.cur_node->solver = puzzle;
 	init_root_node(puzzle->run.cur_node, size);
 	init_grid_entropy(puzzle->run.cur_node);
-	mark_values(puzzle->run.cur_node, (1u << size) - 1);
 	return (1);
 }
 

@@ -24,38 +24,21 @@ import skyscraper_tools.tuning.sweep_tune as sweep
 
 ROWS = {row[0]: row for row in PARAM_METADATA}
 ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
-# The period-coefficient scales of propagation's two tiers (global and line)
-# share one range and group; the transform and optimizer tests use them. The
-# threshold multipliers are log too.
-LOG_NAMES = [n for n in ALL_LOG_NAMES
-             if n.startswith(('CP_PERIOD_COEF_SCALE_', 'CP_LINE_PERIOD_COEF_SCALE_'))]
-# The value probes' own period scales, on a range 10x higher at both ends.
-PROBE_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PROBE_PERIOD_COEF_SCALE_')]
-# The optimizer tests need the ones that are still tuned.
-TUNED_LOG_NAMES = [n for n in LOG_NAMES if n not in FROZEN_PARAMS]
-THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
+# The threshold multipliers are the log-scaled parameters.
+LOG_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
-INTEGER = 'PROBE_MIN_ENTROPY_P25'
+INTEGER = 'CHECK_MIN_ENTROPY_P25'
 
 
 class TransformTests(unittest.TestCase):
     def test_declared_scales(self):
-        self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + PROBE_LOG_NAMES + THRESHOLD_SCALE_NAMES))
-        self.assertEqual(len(LOG_NAMES), 10)
-        self.assertEqual(len(PROBE_LOG_NAMES), 5)
-        for name in PROBE_LOG_NAMES:
-            self.assertEqual(ROWS[name][1:3], (25.0, 12500000.0))
-        for name in THRESHOLD_SCALE_NAMES:
+        self.assertEqual(ALL_LOG_NAMES, LOG_NAMES)
+        for name in LOG_NAMES:
             self.assertEqual(ROWS[name][1:3], (0.1, 4.0))
         self.assertEqual(set(PARAM_SCALES.values()), {LOG})
         self.assertEqual(param_scale(LINEAR_FLOAT), LINEAR)
         self.assertEqual(param_scale(ROWS[LOG_NAMES[0]]), LOG)
         self.assertEqual(param_scale(('NOT_A_PARAMETER', 0, 1, 0, float, 1)), LINEAR)
-        for name in LOG_NAMES:
-            # Bounds stay physical (widened twice in December 2026: after
-            # sweep winners reached them, and when the CP gates were capped
-            # so that the periods carry the gating).
-            self.assertEqual(ROWS[name][1:3], (0.025, 125000000))
 
     def test_round_trips_for_every_parameter(self):
         for name, low, high, default, kind, _ in PARAM_METADATA:
@@ -87,7 +70,7 @@ class TransformTests(unittest.TestCase):
         middle = math.sqrt(low * high)  # geometric midpoint
         self.assertAlmostEqual(to_unit(name, middle), 0.5)
         self.assertAlmostEqual(from_unit(name, 0.5), middle)
-        self.assertAlmostEqual(to_unit(name, 100.0), math.log(100 / low) / math.log(high / low))
+        self.assertAlmostEqual(to_unit(name, 1.5), math.log(1.5 / low) / math.log(high / low))
         # An explicit scale overrides the declaration (older linear sidecars).
         self.assertAlmostEqual(to_unit(name, middle, LINEAR), (middle - low) / (high - low))
         self.assertAlmostEqual(from_unit(name, 0.5, LINEAR), (low + high) / 2)
@@ -110,7 +93,7 @@ class TransformTests(unittest.TestCase):
     def test_offsets_are_multiplicative_for_log_and_additive_for_linear(self):
         name = LOG_NAMES[0]
         _, low, high, *_ = ROWS[name]
-        for start in (10.0, 100.0, 1000.0):
+        for start in (0.3, 1.0, 2.0):
             self.assertAlmostEqual(offset_value(name, start, 0.1) / start, (high / low) ** 0.1)
             self.assertAlmostEqual(offset_value(name, start, -0.1) / start, (high / low) ** -0.1)
         _, low, high, *_ = ROWS[LINEAR_FLOAT]
@@ -159,25 +142,27 @@ class OptimizerTests(unittest.TestCase):
         return probes, final, path
 
     def test_spsa_probes_log_parameters_multiplicatively(self):
-        args = self.args()
+        args = self.args(size=7, tune_mode='all')
         probes, final, path = self.run_spsa(args)
         self.assertEqual(len(probes), 2)
         plus, minus = probes
         start = tuning.get_physical_params(tuning.project_constraints(tuning.get_default_theta()))
-        for name in TUNED_LOG_NAMES:
+        tuned = [n for n in LOG_NAMES if n in meta.get_active_param_names(args.tune_mode, args.size)]
+        self.assertTrue(tuned)
+        for name in tuned:
             _, low, high, _, _, scale = ROWS[name]
             factor = (high / low) ** (args.perturb * scale)
             ratios = sorted((plus[name] / start[name], minus[name] / start[name]))
             self.assertAlmostEqual(ratios[0], 1 / factor)
             self.assertAlmostEqual(ratios[1], factor)
-        _, low, high, _, _, scale = ROWS['CP_LINE_MIN_ENTROPY_P25']  # linear, strategy mode
-        self.assertAlmostEqual(abs(plus['CP_LINE_MIN_ENTROPY_P25'] - start['CP_LINE_MIN_ENTROPY_P25']),
+        _, low, high, _, _, scale = ROWS['EFFECTIVE_DEPTH_CD']  # linear, strategy mode
+        self.assertAlmostEqual(abs(plus['EFFECTIVE_DEPTH_CD'] - start['EFFECTIVE_DEPTH_CD']),
                                args.perturb * scale * (high - low))
         # The step is also taken in log coordinates; winners stay physical.
         physical = tuning.get_physical_params(final)
         winners = {line.split()[1]: float(line.split()[2])
                    for line in path.read_text().splitlines() if line.startswith('#define')}
-        for name in TUNED_LOG_NAMES:
+        for name in tuned:
             self.assertAlmostEqual(winners[name], physical[name])
             self.assertAlmostEqual(to_unit(name, winners[name]), final[ROW_INDEX[name]])
         sidecar = json.loads(path.with_suffix('.json').read_text())
@@ -211,7 +196,7 @@ class OptimizerTests(unittest.TestCase):
         moves = [abs(final[i] - start[i]) / (0.03 * ROWS[name][5])
                  for name, i in ROW_INDEX.items()
                  if final[i] != start[i] and 0.0 < final[i] < 1.0]
-        self.assertGreater(len(moves), 10)
+        self.assertGreater(len(moves), 5)
         for move in moves:
             self.assertAlmostEqual(move, moves[0], places=6)
         sidecar = json.loads(path.with_suffix('.json').read_text())
@@ -276,7 +261,7 @@ class OptimizerTests(unittest.TestCase):
         # A trust radius of half a width keeps the culprit at the cliff, so its
         # high probe keeps blowing up.
         start = tuning.project_constraints(tuning.get_default_theta())
-        culprit = ROW_INDEX['CP_PERIOD_COEF_SCALE_P1_64']
+        culprit = ROW_INDEX['CHECK_MIN_ENTROPY_P1_64']
         rng = random.Random(3)
         def cliff(theta):
             value = -sum(theta)
@@ -287,15 +272,16 @@ class OptimizerTests(unittest.TestCase):
                                                  batch_size=16, trust_radius=0.5), fake_loss=cliff)
         blowups = json.loads(path.with_suffix('.json').read_text())['blowups']
         self.assertGreaterEqual(blowups['spikes'], 5)
-        self.assertEqual(blowups['flagged'].get('CP_PERIOD_COEF_SCALE_P1_64'), 'high')
+        self.assertEqual(blowups['flagged'].get('CHECK_MIN_ENTROPY_P1_64'), 'high')
         side = blowups['side']
-        self.assertEqual(max(side, key=lambda name: abs(side[name])), 'CP_PERIOD_COEF_SCALE_P1_64')
+        self.assertEqual(max(side, key=lambda name: abs(side[name])), 'CHECK_MIN_ENTROPY_P1_64')
         self.assertLessEqual(final[culprit], start[culprit] + 1e-12)
 
     def test_sweep_grid_is_multiplicative_for_log_parameters(self):
         values = sweep.default_values()
-        for name in TUNED_LOG_NAMES:
+        for name in LOG_NAMES:
             _, low, high, _, _, scale = ROWS[name]
+            values[name] = math.sqrt(low * high)  # the whole grid fits
             grid = sweep.candidate_values(name, values, .03)
             self.assertEqual(len(grid), len(sweep.MULTIPLIERS))
             for value, multipliers in grid.items():
@@ -323,8 +309,7 @@ class FrozenTests(unittest.TestCase):
         # Inert parameters found by the sweeps are frozen on top of these.
         self.assertLessEqual({
             'SEL_WEIGHT_CELL_CONSTR_RATIO_LE7', 'SEL_WEIGHT_CELL_CONSTR_RATIO_S8',
-            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9', 'CP_LINE_MAX_ENTROPY_P25',
-            'CHECK_LINE_MAX_ENTROPY_P25'},
+            'SEL_WEIGHT_CELL_CONSTR_RATIO_S9'},
             FROZEN_PARAMS)
         defaults = tuning.get_physical_params(tuning.get_default_theta())
         for name in FROZEN_PARAMS:
@@ -344,15 +329,15 @@ class FrozenTests(unittest.TestCase):
                 self.assertFalse(set(sweep.active_parameters(mode)) & FROZEN_PARAMS)
 
     def test_explicit_requests_fail(self):
-        frozen = 'CHECK_LINE_MAX_ENTROPY_P25'
+        frozen = 'CHECK_MIN_ENTROPY_P00'
         with self.assertRaisesRegex(ValueError, frozen):
-            meta.require_tunable(['CHECK_CONT_MIN_ENTROPY_P25', frozen])
-        meta.require_tunable(['CHECK_CONT_MIN_ENTROPY_P25'])
+            meta.require_tunable(['CHECK_MIN_ENTROPY_P25', frozen])
+        meta.require_tunable(['CHECK_MIN_ENTROPY_P25'])
         values = sweep.default_values()
         with self.assertRaisesRegex(ValueError, 'Frozen'):
             sweep.candidate_values(frozen, values, .03)
         with self.assertRaisesRegex(ValueError, 'Frozen'):
-            sweep.coordinate_sweep(values, ['CHECK_CONT_MIN_ENTROPY_P25', frozen], [8, 9],
+            sweep.coordinate_sweep(values, ['CHECK_MIN_ENTROPY_P25', frozen], [8, 9],
                                    lambda *_: {}, random.Random(1), .03, log=lambda *_: None)
         args = argparse.Namespace(size=8, tune_mode='strategy', batch_size=2, iterations=1,
                                   directions=1, perturb=.03, lr=.01, alpha=0, gamma=0)
@@ -384,7 +369,7 @@ class FrozenTests(unittest.TestCase):
     def test_apply_winners_updates_tuning_start(self):
         from skyscraper_tools.tuning.apply_winners import apply
         text = (ROOT / 'config' / 'parameters.toml').read_text()
-        name = 'CHECK_LINE_MAX_ENTROPY_P50'
+        name = 'WEIGHT_CELL_CONSTR_RATIO_S9'
         default = meta.COMPILED_DEFAULTS[name]
         # --no-update-tune records the old start; a later full update drops it.
         text, _ = apply(text, {name: '0.9'}, update_tune=False)

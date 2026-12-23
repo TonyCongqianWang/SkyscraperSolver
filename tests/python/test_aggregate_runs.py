@@ -45,7 +45,7 @@ def write_run(folder, index, mode, moves, start=None, complete=True,
     scales = scales or {n: None for n in names}
     perturb_scales = perturb_scales or {n: None for n in names}
     used = {n: s or LINEAR for n, s in scales.items()}  # None: a legacy linear entry
-    widths = {n: agg.legacy_perturb_scale(n) if w is None else w
+    widths = {n: agg.PARAMETERS[n][5] if w is None else w
               for n, w in perturb_scales.items()}
     values = {n: agg.displaced(n, start[n], moves[i], optimizer, used[n], widths[n])
               for i, n in enumerate(names)}
@@ -243,12 +243,9 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(agg.project(dict(values)), values)
 
 
-# The period coefficients: log-scaled, and the only parameters whose legacy
-# sidecars recorded another perturb_scale (the MIN_ENTROPY_SCALE_* threshold
-# multipliers are log-scaled too, but have no history).
+# The MIN_ENTROPY_SCALE_* threshold multipliers.
 LOG_ROWS = [row for row in PARAM_METADATA
-            if param_scale(row) == LOG and row[0].startswith('CP_PERIOD_COEF_SCALE_')
-            and row[0] not in FROZEN_PARAMS]
+            if param_scale(row) == LOG and row[0] not in FROZEN_PARAMS]
 
 
 class LogScaleTests(unittest.TestCase):
@@ -260,8 +257,8 @@ class LogScaleTests(unittest.TestCase):
         # Units are perturb_scale (sweeps) or the whole range (SPSA) in tuning
         # coordinates, so keep the moves small enough to stay inside the bounds.
         moves = [[x / 50 for x in row[:len(names)]] for row in
-                 ([1.0, -2.0, 0.5, 4.0, -1.0], [1.2, -1.8, 0.4, 3.9, -1.1],
-                  [0.8, -2.2, 0.6, 4.1, -0.9])]
+                 ([1.0, 2.0, 0.5, 4.0, -1.0], [1.2, 1.8, 0.4, 3.9, -1.1],
+                  [0.8, 2.2, 0.6, 4.1, -0.9])]
         for optimizer in (agg.SWEEP, agg.SPSA):
             with self.subTest(optimizer=optimizer), tempfile.TemporaryDirectory() as folder:
                 runs = [agg.load_run(write_run(folder, i, 'period', row, names=names,
@@ -284,7 +281,7 @@ class LogScaleTests(unittest.TestCase):
 
     def test_same_move_is_the_same_factor_at_any_start(self):
         name, low, high, _, _, scale = LOG_ROWS[0]
-        for start in (10.0, 100.0, 1000.0):
+        for start in (0.3, 1.0, 2.0):
             value = agg.displaced(name, start, 0.1)
             self.assertAlmostEqual(value / start, (high / low) ** (0.1 * scale))
             self.assertAlmostEqual(agg.displacement(name, start, value), 0.1)
@@ -292,8 +289,8 @@ class LogScaleTests(unittest.TestCase):
     def test_sidecars_without_scales_were_linear(self):
         names = [row[0] for row in LOG_ROWS]
         legacy = {n: None for n in names}  # parameter_metadata entries without 'scale'
-        # Pre-#110 sidecars recorded perturb_scale (0.285 for these) but no 'scale'.
-        widths = {n: agg.LEGACY_PERIOD_COEF_PERTURB_SCALE for n in names}
+        # Pre-#110 sidecars recorded perturb_scale but no 'scale'.
+        widths = {n: 0.285 for n in names}
         moves = [[0.005] * len(names), [0.01] * len(names), [0.015] * len(names)]
         with tempfile.TemporaryDirectory() as folder:
             runs = [agg.load_run(write_run(folder, i, 'old', row, names=names, scales=legacy,
@@ -302,7 +299,7 @@ class LogScaleTests(unittest.TestCase):
         self.assertEqual(set(runs[0]['scales'].values()), {LINEAR})
         merged, report = agg.aggregate(runs)
         for name, low, high, default, _, _ in LOG_ROWS:
-            scale = agg.LEGACY_PERIOD_COEF_PERTURB_SCALE
+            scale = 0.285
             run = runs[0]
             self.assertAlmostEqual(run['values'][name] - run['start'][name],
                                    0.005 * scale * (high - low))
@@ -321,8 +318,7 @@ class LogScaleTests(unittest.TestCase):
 
 
 class PerturbScaleTests(unittest.TestCase):
-    """Sweep widths use the perturb_scale each run recorded (issue #110 changed
-    CP_PERIOD_COEF_SCALE_* from 0.285 to 0.5)."""
+    """Sweep widths use the perturb_scale each run recorded."""
 
     def test_recorded_perturb_scale_is_the_sweep_width(self):
         names = NAMES[:3]
@@ -342,20 +338,15 @@ class PerturbScaleTests(unittest.TestCase):
             self.assertAlmostEqual(runs[0]['values'][name] - runs[0]['start'][name],
                                    move * 0.1 * (high - low))
 
-    def test_sidecars_without_perturb_scale_use_the_old_period_coefficient_width(self):
-        period = [row[0] for row in LOG_ROWS]
-        names = period + NAMES[:1]
+    def test_sidecars_without_perturb_scale_use_the_current_width(self):
+        names = [LOG_ROWS[0][0], NAMES[0]]
         metadata = {'parameter_metadata': [dict(name=n, scale=param_scale(n)) for n in names]}
-        widths = agg.recorded_perturb_scales(metadata, names)
-        self.assertTrue(all(widths[n] == 0.285 for n in period))
-        self.assertEqual(widths[NAMES[0]], agg.PARAMETERS[NAMES[0]][5])
-        # The fallback is the old width, not the current one.
-        self.assertTrue(all(agg.PARAMETERS[n][5] != 0.285 for n in period))
-        # A sidecar with no parameter_metadata at all falls back the same way.
+        widths = {n: agg.PARAMETERS[n][5] for n in names}
+        self.assertEqual(agg.recorded_perturb_scales(metadata, names), widths)
         self.assertEqual(agg.recorded_perturb_scales({}, names), widths)
         # A recorded value wins.
-        metadata['parameter_metadata'][0]['perturb_scale'] = 0.5
-        self.assertEqual(agg.recorded_perturb_scales(metadata, names)[period[0]], 0.5)
+        metadata['parameter_metadata'][0]['perturb_scale'] = 0.285
+        self.assertEqual(agg.recorded_perturb_scales(metadata, names)[names[0]], 0.285)
 
     def test_mode_mixing_perturb_scales_is_rejected(self):
         names = [row[0] for row in LOG_ROWS]
@@ -363,7 +354,7 @@ class PerturbScaleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             runs = [agg.load_run(write_run(folder, 0, 'm', [0] * len(names), names=names,
                                            scales=scales,
-                                           perturb_scales={n: 0.5 for n in names})),
+                                           perturb_scales={n: 0.285 for n in names})),
                     agg.load_run(write_run(folder, 1, 'm', [0] * len(names), names=names,
                                            scales=scales,
                                            perturb_scales={n: None for n in names}))]

@@ -170,8 +170,8 @@ jobs:
           make
           make test
 
-  verify-eager-probing:
-    name: Verify eager value probing
+  verify-eager-support:
+    name: Verify eager line support
     needs: changes
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.native == 'true'
     runs-on: ubuntu-24.04
@@ -181,16 +181,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      # With zero probing periods a value is due once the entropy dropped
-      # since its last run (README.MD), so probing runs far more often than
-      # with the defaults. The generator writes the zeros into the generated
-      # defaults (0 is below the scale coefficients' tuning bounds, hence
-      # --allow-out-of-bounds) and leaves config/parameters.toml alone.
-      - name: Build normal solver with zero probing periods
+      # With a zero threshold every dirty line runs line support; the defaults
+      # leave some to the clue-bound check. The generator writes the zeros
+      # into the generated defaults and leaves config/parameters.toml alone.
+      - name: Build normal solver with line support at every entropy
         env:
           PYTHONPATH: src/python
         run: |
-          python -m skyscraper_tools.parameters write --set 'PROBE_PERIOD_COEF_*=0' --allow-out-of-bounds
+          python -m skyscraper_tools.parameters write --set 'CHECK_MIN_ENTROPY_*=0'
           make
       - name: Verify Python solver datasets with the normal solver
         run: |
@@ -356,7 +354,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, generated-files, norminette-formatting, verify-correctness, verify-eager-probing, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
+    needs: [changes, generated-files, norminette-formatting, verify-correctness, verify-eager-support, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all selected checks to pass

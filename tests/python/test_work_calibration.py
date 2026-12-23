@@ -37,10 +37,9 @@ class CalibrationModelTests(unittest.TestCase):
         actual = set(calibration.COUNTER_NAMES)
         self.assertIn("dp_candidate_check", actual)
         self.assertIn("cache_build_candidate", actual)
-        self.assertIn("probe_scan", actual)
-        self.assertFalse({"gac_check", "cache_build_check", "rollback"} & actual)
+        self.assertFalse({"gac_check", "cache_build_check", "rollback", "probe_scan"} & actual)
         self.assertEqual(DEFAULT_MODEL.name, "work_calibration.model.json")
-        self.assertEqual(len(actual), 44)
+        self.assertEqual(len(actual), 43)
 
     def test_refresh_rejects_averaged_model(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL
@@ -303,7 +302,7 @@ class CalibrationModelTests(unittest.TestCase):
             down = default[name] - to_unit(name, minus["parameters"][name])
             if 0.02 < default[name] < 0.98 and abs(up) < 0.02:
                 symmetric += abs(up - down) < 1e-6
-        self.assertGreater(symmetric, 10)
+        self.assertGreater(symmetric, 5)
 
     def test_section_timing_takes_one_member_of_each_pair(self):
         _, blocks = fake_blocks(count=5)
@@ -423,15 +422,14 @@ class CalibrationModelTests(unittest.TestCase):
         from skyscraper_native.param_metadata import (
             FROZEN_PARAMS, PARAM_CONSTRAINTS, from_unit, to_unit)
         names = [row[0] for row in calibration.PARAM_METADATA]
-        low, high = ("CP_LINE_MIN_ENTROPY_P25",
-                     "CP_LINE_MAX_ENTROPY_P25")
+        low, high = "DEPTH_WARP_0_S9", "DEPTH_WARP_1_S9"
         self.assertIn(high, FROZEN_PARAMS)
         # Put the frozen side low enough that the perturbed side violates it.
         theta = calibration.default_theta()
         theta[names.index(low)] = to_unit(low, 0.6)
         theta[names.index(high)] = to_unit(high, 0.3)
         defaults = {name: from_unit(name, u) for name, u in zip(names, theta)}
-        _, blocks = fake_blocks(count=4)
+        _, blocks = fake_blocks(sizes=(9,), count=4)
         with patch.object(calibration, "default_theta", return_value=theta):
             configs = calibration.variants(blocks, True, seed=5)
         for config in configs:

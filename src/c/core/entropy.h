@@ -28,8 +28,7 @@ int		compute_max_entropy(const t_solver_params *p, int size);
 void	init_grid_entropy(t_node_state *node);
 
 /* entropy_charge.c */
-void	charge_cell(t_node_state *state, int cell, int old_count,
-			int count);
+void	charge_cell(t_node_state *state, int old_count, int count);
 void	charge_digit(t_node_state *state, int line, int old_count,
 			int count);
 

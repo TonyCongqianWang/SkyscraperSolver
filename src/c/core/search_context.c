@@ -20,7 +20,7 @@ void	set_search_bounds(t_node_state *node, int max_depth, int target)
 
 void	init_root_search_policy(t_node_state *node)
 {
-	node->search_policy.check = g_check_constr;
+	node->search_policy.support_min_entropy = 0;
 	node->search_policy.limits.max_solutions = node->solver->run.max_solutions;
 	set_search_bounds(node, node->size * node->size, 0);
 }

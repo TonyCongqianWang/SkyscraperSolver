@@ -26,7 +26,7 @@ static const char	*g_names[WORK_COUNT] = {
 	"base_score", "propagate_dp_update",
 	"dp_init_call", "dp_init_write", "index_copy_call", "index_copy_pair",
 	"dp_candidate_check", "assignment", "domain_invalidation",
-	"node_copy", "probe_scan", "solution_copy",
+	"node_copy", "solution_copy",
 	"rel_entropy_value", "domain_scan",
 	"constraint_check_call", "constraint_check_cell",
 	"constraint_check_unset_cell", "dirty_constraint_entry",

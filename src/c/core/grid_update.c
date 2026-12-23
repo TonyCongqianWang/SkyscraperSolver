@@ -31,7 +31,7 @@ void	drop_cell_value(t_node_state *state, int cell, int val)
 	work_add(&state->solver->work, WORK_DOMAIN_INVALIDATION, 1);
 	old_count = bit_count(state->domain.valid_val_bmps[cell]);
 	state->domain.valid_val_bmps[cell] &= ~(1 << (val - 1));
-	charge_cell(state, cell, old_count, old_count - 1);
+	charge_cell(state, old_count, old_count - 1);
 	if (old_count == 1)
 		state->domain.is_invalid = 1;
 	else if (old_count == 2 && !is_cell_fixed(state, cell))
@@ -72,7 +72,7 @@ void	drop_other_values(t_node_state *state, int cell, int val)
 	old_count = bit_count(state->domain.valid_val_bmps[cell]);
 	work_add(&state->solver->work, WORK_DOMAIN_INVALIDATION, old_count - 1);
 	state->domain.valid_val_bmps[cell] = 1 << (val - 1);
-	charge_cell(state, cell, old_count, 1);
+	charge_cell(state, old_count, 1);
 	lines = state->solver->tables.cell_lines[cell];
 	while (others && !state->domain.is_invalid)
 	{

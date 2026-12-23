@@ -12,19 +12,13 @@
 
 #include "entropy.h"
 
-/* The cell went from old_count to count candidates. */
-void	charge_cell(t_node_state *state, int cell, int old_count,
-			int count)
+/* A cell went from old_count to count candidates. */
+void	charge_cell(t_node_state *state, int old_count, int count)
 {
-	const int	*lines;
-	int			entropy;
+	const int	*cum;
 
-	lines = state->solver->tables.cell_lines[cell];
-	entropy = state->solver->tables.cell_entropy_cum[old_count]
-		- state->solver->tables.cell_entropy_cum[count];
-	state->domain.remaining_entropy -= entropy;
-	state->domain.cell_entropy[lines[0]] -= entropy;
-	state->domain.cell_entropy[lines[1]] -= entropy;
+	cum = state->solver->tables.cell_entropy_cum;
+	state->domain.remaining_entropy -= cum[old_count] - cum[count];
 }
 
 /* A digit of the line went from old_count to count positions. */

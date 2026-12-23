@@ -128,7 +128,7 @@ class ReportingTests(unittest.TestCase):
     def test_projection_moves_only_movable_coordinates(self):
         from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        low, high = 'CP_LINE_MIN_ENTROPY_P50', 'CP_LINE_MAX_ENTROPY_P50'
+        low, high = 'NUM_SET_WARP_0_S8', 'NUM_SET_WARP_1_S8'
         i, j = index[low], index[high]
         theta = tuning.get_default_theta()
         theta[i] = to_unit(low, 0.9)
@@ -137,7 +137,7 @@ class ReportingTests(unittest.TestCase):
         self.assertNotEqual(both[j], theta[j])
         only_low = tuning.project_constraints(theta, {i})
         self.assertEqual(only_low[j], theta[j])
-        self.assertAlmostEqual(tuning.get_physical_params(only_low)[low], 0.55)
+        self.assertAlmostEqual(tuning.get_physical_params(only_low)[low], 0.48)
         self.assertEqual(tuning.project_constraints(theta, set()), theta)
 
     def test_projection_clips_out_of_range_constrained_coordinates(self):
@@ -145,12 +145,12 @@ class ReportingTests(unittest.TestCase):
         hold come back clipped; every other coordinate stays bit-identical."""
         from skyscraper_native.param_metadata import PARAM_METADATA
         index = {row[0]: i for i, row in enumerate(PARAM_METADATA)}
-        low, high = 'CP_LINE_MIN_ENTROPY_P50', 'CP_LINE_MAX_ENTROPY_P50'
+        low, high = 'NUM_SET_WARP_0_S8', 'NUM_SET_WARP_0_S9'
         i, j = index[low], index[high]
         theta = tuning.get_default_theta()
-        theta[i], theta[j] = -0.25, 1.5
-        for movable, clipped in ((None, {i: 0.0, j: 1.0}), ({i}, {i: 0.0}),
-                                 ({i, j}, {i: 0.0, j: 1.0}), (set(), {})):
+        theta[i], theta[j] = -0.25, -0.5
+        for movable, clipped in ((None, {i: 0.0, j: 0.0}), ({i}, {i: 0.0}),
+                                 ({i, j}, {i: 0.0, j: 0.0}), (set(), {})):
             with self.subTest(movable=movable):
                 projected = tuning.project_constraints(theta, movable)
                 for k, (before, after) in enumerate(zip(theta, projected)):

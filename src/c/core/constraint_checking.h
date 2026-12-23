@@ -31,7 +31,5 @@ typedef struct s_vis_scan
 
 void	scan_cell(t_vis_scan *scan, int span, int size);
 int		check_line_clues(t_solver_state *puzzle, int line);
-int		check_line_clues_with(t_solver_state *puzzle, int line, int cell,
-			int bit);
 
 #endif

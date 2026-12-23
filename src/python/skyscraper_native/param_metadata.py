@@ -36,13 +36,6 @@ PARAM_CONSTRAINTS = list(CONSTRAINTS)
 #   log:    u = log(value / min) / log(max / min)
 # so a fixed step in u is an additive change for a linear parameter and a
 # multiplicative one for a log parameter. Bounds stay physical.
-#
-# CP_PERIOD_COEF_SCALE_* (issue #110): the tuned values (74..1267) sit at the
-# bottom of [2.5, 12500], where a linear step sized for the range overshoots
-# the small values. In log coordinates the range is log(5000) ~= 8.52, and
-# perturb_scale 0.5 makes one sweep width (--perturb 0.03) 0.03 * 0.5 * 8.52
-# ~= 0.128 in log units, a factor of about 1.14 per width: the +-0.5..+-4
-# sweep grid spans factors 1.07..1.67, and SPSA's +-c probes are +-14 %.
 LINEAR, LOG = 'linear', 'log'
 PARAM_SCALES = {row[0]: row[7] for row in PARAMETERS if row[7] != LINEAR}
 
@@ -294,12 +287,8 @@ def require_tunable(names):
 # "math:7", ...).
 STRATEGY_PARAM_GROUPS = {
     "effective-depth": set(),
-    "prune-method": set(),
     "prune-line": set(),
     "check-main": set(),
-    "main-continue": set(),
-    "period-base": set(),
-    "probe-schedule": set(),
 }
 MATH_PARAM_GROUPS = {
     "all": set(),

@@ -11,32 +11,29 @@
 /* ************************************************************************** */
 
 #include "check_node_validity.h"
-#include "push_dirty_constraints.h"
 #include "constraint_checking.h"
 #include "prune_check_constr.h"
-#include "math_utils.h"
 #include "work_instrumentation.h"
 #include "bit_ops.h"
 
 /*
-** Runs line support once on a dirty line. A line its limits exclude
-** only gets the clue-bound check, which line support implies, unless line
-** support is as cheap there (solve_small_line). A line unchanged since its
-** last fixpoint passes without either.
+** Checks one dirty line, unless its positions have not changed since its last
+** fixpoint. While the grid holds enough entropy the line runs line support,
+** which removes candidates; below that only the cheaper clue-bound check,
+** which line support implies, unless line support costs no more there.
 */
-static void	process_dirty_line(t_solver_state *puzzle, int line,
-		t_check_mode mode)
+static void	process_dirty_line(t_solver_state *puzzle, int line)
 {
 	t_node_state	*node;
 
 	node = puzzle->run.cur_node;
-	if (mode.run_prop
-		&& node->domain.remaining_entropy >= mode.constr.global_min_entropy
-		&& process_constraint(puzzle, line, &mode.constr))
+	if ((node->domain.exact_lines >> line) & 1u)
 		return ;
-	if (mode.run_constr && !((node->domain.exact_lines >> line) & 1u)
-		&& !solve_small_line(puzzle, line)
-		&& !check_line_clues(puzzle, line))
+	if (node->domain.remaining_entropy
+		>= node->search_policy.support_min_entropy
+		|| is_line_small(puzzle, line))
+		solve_line(puzzle, line);
+	else if (!check_line_clues(puzzle, line))
 		node->domain.is_invalid = 1;
 }
 
@@ -55,51 +52,26 @@ static int	lowest_line(unsigned int lines)
 }
 
 /*
-** The first round runs the mode; later rounds only while the node still has
-** at least the mode's continue entropy left, otherwise they only check clues.
-*/
-static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
-		int iter)
-{
-	if (iter == 0 || puzzle->run.cur_node->domain.remaining_entropy
-		>= mode.continue_min_entropy)
-		return (mode);
-	return (g_check_constr);
-}
-
-const t_check_mode	g_check_constr = {
-	1, 0, 0, {0.35, 0.70, 0}};
-
-/*
 ** Visibility propagation over the dirty lines: each round takes the lines
 ** queued so far, in ascending order; lines that gain assignments while it
 ** runs form the next round. Returns whether the node is still valid.
 */
-int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
+int	check_node_validity(t_solver_state *puzzle)
 {
+	t_node_state	*node;
 	unsigned int	lines;
-	int				iter;
-	t_check_mode	cur_mode;
 
-	iter = 0;
-	while (puzzle->run.cur_node->dirty_lines != 0
-		&& !puzzle->run.cur_node->domain.is_invalid)
+	node = puzzle->run.cur_node;
+	while (node->dirty_lines != 0 && !node->domain.is_invalid)
 	{
-		lines = puzzle->run.cur_node->dirty_lines;
-		puzzle->run.cur_node->dirty_lines = 0;
-		cur_mode = get_pass_mode(puzzle, mode, iter++);
-		while (lines != 0 && !puzzle->run.cur_node->domain.is_invalid)
+		lines = node->dirty_lines;
+		node->dirty_lines = 0;
+		while (lines != 0 && !node->domain.is_invalid)
 		{
 			work_add(&puzzle->work, WORK_DIRTY_CONSTRAINT_ENTRY, 1);
-			process_dirty_line(puzzle, lowest_line(lines), cur_mode);
+			process_dirty_line(puzzle, lowest_line(lines));
 			lines &= lines - 1;
 		}
 	}
-	return (!puzzle->run.cur_node->domain.is_invalid);
-}
-
-int	check_node_validity(t_solver_state *puzzle)
-{
-	return (propagate_dirty_lines(puzzle,
-			puzzle->run.cur_node->search_policy.check));
+	return (!node->domain.is_invalid);
 }

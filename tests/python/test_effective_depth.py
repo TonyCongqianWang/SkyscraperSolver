@@ -39,9 +39,7 @@ class EffectiveDepthTests(unittest.TestCase):
             sources = [
                 'params_math_getters', 'params_math_getters_depth', 'params_size_poly',
                 'params_effective_depth', 'params_defaults', 'params_config',
-                'params_depth_arrays', 'params_depth_cubic', 'params_depth_bounds',
-                'params_depth_schedules', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
-                'pruning_configs', 'prune_strat_routing',
+                'params_depth_arrays', 'params_depth_cubic', 'entropy', 'entropy_weights', 'math_log', 'bit_ops',
             ]
             subprocess.run(['gcc', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=undefined', '-fno-sanitize-recover=all',
@@ -65,7 +63,7 @@ class EffectiveDepthTests(unittest.TestCase):
             expected = {n for n in model_names if n.endswith(suffix) or n.startswith('EFFECTIVE_DEPTH')}
             expected -= FROZEN_PARAMS
             self.assertTrue(expected <= active)
-            self.assertIn('PROBE_MIN_ENTROPY_P00', active)
+            self.assertIn('CHECK_MIN_ENTROPY_P25', active)
         # Every warp is kept strictly increasing: _0 < _1 < _2, gaps >= 0.02.
         warp_rows = [row for row in PARAM_CONSTRAINTS if 'WARP' in row[0]]
         self.assertEqual({eps for _, _, eps in warp_rows}, {-0.02})
@@ -76,10 +74,7 @@ class EffectiveDepthTests(unittest.TestCase):
         self.assertFalse(any(name.startswith('ROOT_') for name in PARAM_MEMBERS))
         schedule_names = {name for name in physical
                           if name.endswith(('_P00', '_P1_64', '_P25', '_P50', '_P100'))}
-        # 9 threshold and period schedules, propagation's line period
-        # (CP_LINE_PERIOD_COEF_SCALE) and the probing period
-        # (PROBE_PERIOD_COEF_SCALE).
-        self.assertEqual(len(schedule_names), 11 * 5)
+        self.assertEqual(len(schedule_names), 5)  # CHECK_MIN_ENTROPY
         grid_thresholds = {name for name in physical
                            if name.startswith('CHECK_MIN_ENTROPY_')}
         kinds = {row[0]: row[4] for row in PARAM_METADATA}

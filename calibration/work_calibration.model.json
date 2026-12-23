@@ -1,5 +1,13 @@
 {
   "allocated_validation_status": "evaluated",
+  "allocation_note": "Mean of 5 Kaggle calibrations (seeds in averaged_calibration_seeds, commit 7c0277a, perturb 0.06), all on Intel Xeon @ 2.20GHz machines. Machine factors (median actual/predicted of the other seeds' mean model on each seed's held-out rows) were 0.950, 0.966, 1.074, 0.943, 1.014; within the fit spread, so no seed was rescaled. seconds_per_count and intercept_seconds are the means; merged_group_coefficients, merged_group_allocations, held_out_score_by_size and calibration_seed are seed 7332's fit metadata, do not match the mean and are not used for prediction. Do not refresh this model with work_calibration_refresh.py --micro-only: it would re-allocate that one seed's merged_group_coefficients on that seed's training split and overwrite the averaged seconds_per_count. Counter schema v3 only drops probe_scan (coefficient 0), so the predictions did not change.",
+  "averaged_calibration_seeds": [
+    "7332",
+    "7333",
+    "7334",
+    "7335",
+    "7331"
+  ],
   "build_info": {
     "native_tunable": {
       "abi": 4,
@@ -66,7 +74,7 @@
   "calibration_validation_fraction": 0.25,
   "coefficient_allocation_method": "mean_of_seed_models",
   "compiler": "gcc 11.4.0",
-  "counter_schema": "v2",
+  "counter_schema": "v3",
   "counter_semantics": "fixed event counts and actual variable volumes",
   "created_at_utc": "2026-12-13T22:58:58+00:00",
   "dataset_sha256": {
@@ -126,10 +134,10 @@
   "format": "skyscraper-work-model",
   "format_version": 1,
   "held_out_score": {
-    "r2": 0.9890832047478341,
+    "clear_ranking_accuracy": 0.9955651803044787,
     "mae_seconds": 0.00012936081610505143,
-    "ranking_accuracy": 0.7427948535789983,
-    "clear_ranking_accuracy": 0.9955651803044787
+    "r2": 0.9890832047478341,
+    "ranking_accuracy": 0.7427948535789983
   },
   "held_out_score_basis": "allocated_model",
   "held_out_score_by_size": {
@@ -169,12 +177,20 @@
       "within_puzzle_r2": 0.9850615633801418
     }
   },
+  "held_out_score_note": "mean over the 5 seeds' Kaggle held-out splits; each split may share puzzles with other seeds' training splits",
   "hyperparameters": {
     "contrast_weight": 4.0,
     "ridge_alpha": 0.0,
     "weighting": "relative"
   },
   "intercept_seconds": 3.2384931998182533e-06,
+  "machine_scale_factors": {
+    "kaggle_v1073": 1.0,
+    "kaggle_v1074": 1.0,
+    "kaggle_v1075": 1.0,
+    "kaggle_v1076": 1.0,
+    "kaggle_v1077": 1.0
+  },
   "max_solutions": 2,
   "max_solutions_by_size": {
     "5": 2,
@@ -341,7 +357,6 @@
     "dp_init_call+dp_init_write+index_copy_call+index_copy_pair": 2.6259474041109534e-11,
     "dp_prefix_candidate_scan+dp_suffix_candidate_scan": 3.69581270371036e-09,
     "dp_prune_value_scan": 0.0,
-    "probe_scan": 0.0,
     "node_copy": 0.0,
     "rel_entropy_value": 1.6837386827147884e-08,
     "setup_cell": 2.447248463926828e-07,
@@ -479,7 +494,6 @@
     "line_shift": 0.0,
     "next_value_scan": 0.0,
     "node_copy": 0.0,
-    "probe_scan": 0.0,
     "propagate_dp_update": 1.319216603866192e-08,
     "prune_line_scan": 0.0,
     "rel_entropy_value": 1.7606134980088713e-08,
@@ -505,21 +519,5 @@
   "unresolved_groups": [],
   "usable_for_tuning": true,
   "validation_observations": 92622,
-  "warnings": [],
-  "averaged_calibration_seeds": [
-    "7332",
-    "7333",
-    "7334",
-    "7335",
-    "7331"
-  ],
-  "machine_scale_factors": {
-    "kaggle_v1073": 1.0,
-    "kaggle_v1074": 1.0,
-    "kaggle_v1075": 1.0,
-    "kaggle_v1076": 1.0,
-    "kaggle_v1077": 1.0
-  },
-  "allocation_note": "Mean of 5 Kaggle calibrations (seeds in averaged_calibration_seeds, commit 7c0277a, perturb 0.06), all on Intel Xeon @ 2.20GHz machines. Machine factors (median actual/predicted of the other seeds' mean model on each seed's held-out rows) were 0.950, 0.966, 1.074, 0.943, 1.014; within the fit spread, so no seed was rescaled. seconds_per_count and intercept_seconds are the means; merged_group_coefficients, merged_group_allocations, held_out_score_by_size and calibration_seed are seed 7332's fit metadata, do not match the mean and are not used for prediction. Do not refresh this model with work_calibration_refresh.py --micro-only: it would re-allocate that one seed's merged_group_coefficients on that seed's training split and overwrite the averaged seconds_per_count.",
-  "held_out_score_note": "mean over the 5 seeds' Kaggle held-out splits; each split may share puzzles with other seeds' training splits"
+  "warnings": []
 }

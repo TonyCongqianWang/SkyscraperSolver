@@ -305,11 +305,11 @@ class WorkflowTests(unittest.TestCase):
         from skyscraper_native.param_metadata import FROZEN_PARAMS
         frozen = sorted(FROZEN_PARAMS)[0]
         path = self.winner('w.txt', {'WEIGHT_TOTAL_SCALE_S8': 1234.5,
-                                     'PROBE_MIN_ENTROPY_P00': 140000.0, frozen: 0.5})
+                                     'CHECK_MIN_ENTROPY_P25': 140000.0, frozen: 0.5})
         output = io.StringIO()
         values = comparison.load_winners(path, log=lambda message: print(message, file=output))
-        self.assertEqual(values, {'WEIGHT_TOTAL_SCALE_S8': 1234.5, 'PROBE_MIN_ENTROPY_P00': 140000})
-        self.assertIsInstance(values['PROBE_MIN_ENTROPY_P00'], int)
+        self.assertEqual(values, {'WEIGHT_TOTAL_SCALE_S8': 1234.5, 'CHECK_MIN_ENTROPY_P25': 140000})
+        self.assertIsInstance(values['CHECK_MIN_ENTROPY_P25'], int)
         self.assertIn(frozen, output.getvalue())
         bad = self.winner('bad.txt', {'NOT_A_PARAMETER': 1})
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):

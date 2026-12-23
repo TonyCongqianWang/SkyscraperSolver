@@ -12,12 +12,10 @@
 
 #ifndef PUZZLE_STRUCTS_H
 # define PUZZLE_STRUCTS_H
-# include "strategy_config.h"
 # include "types.h"
 # include "search_stop.h"
 # include "search_timeout.h"
 # include "work_instrumentation.h"
-# include "prune_method.h"
 # include "solver_config.h"
 
 # define MAX_N_CONSTR_PAIRS 18
@@ -28,7 +26,6 @@
 # endif
 # define MAX_SIZE 9
 # define C_PAIRS_PER_CELL 2
-# define SCHED_MARK_UNSET 536870912
 # define MAX_PENDING_SINGLES 256
 
 typedef struct s_solver_state		t_solver_state;
@@ -47,9 +44,8 @@ typedef struct s_constrs_state
 }		t_constrs_state;
 
 /*
-** cell_entropy, digit_entropy: per line, the entropy of its cells and that
-** of its digits' positions; remaining_entropy counts every cell and every
-** line digit of the grid once.
+** digit_entropy: per line, the entropy of its digits' positions;
+** remaining_entropy counts every cell and every line digit of the grid once.
 ** exact_lines: lines whose position masks have not changed since line
 ** support last found nothing more to remove there, so it is not run again.
 */
@@ -60,7 +56,6 @@ typedef struct s_domain_state
 	int				is_invalid;
 	int				remaining_entropy;
 	unsigned int	exact_lines;
-	int				cell_entropy[MAX_N_CONSTR_PAIRS];
 	int				digit_entropy[MAX_N_CONSTR_PAIRS];
 	t_u64			fixed[FIXED_WORDS];
 	short			valid_val_bmps[MAX_CELL_COUNT];
@@ -74,10 +69,14 @@ typedef struct s_search_limits
 	t_sol_count				max_solutions;
 }		t_search_limits;
 
+/*
+** support_min_entropy: a dirty line runs line support while the grid has at
+** least this entropy left (check_node_validity.c).
+*/
 typedef struct s_search_policy
 {
 	t_search_limits			limits;
-	t_check_mode			check;
+	int						support_min_entropy;
 }		t_search_policy;
 
 typedef struct s_tree_context
@@ -85,23 +84,9 @@ typedef struct s_tree_context
 	int		depth;
 }		t_tree_context;
 
-/*
-** Scheduling clocks. Visibility propagation (DP): per line, the global and
-** the line entropy when it last ran there. Value probing: per value, the global
-** entropy and the value's candidate count when it was last probed.
-*/
-typedef struct s_sched_marks
-{
-	int				dp_global;
-	int				dp_line[MAX_N_CONSTR_PAIRS];
-	int				val_total[MAX_SIZE];
-	int				val_entropy[MAX_SIZE];
-}	t_sched_marks;
-
 typedef struct s_node_state
 {
 	int						size;
-	t_sched_marks			sched_marks;
 	t_tree_context			tree;
 	t_search_policy			search_policy;
 	t_domain_state			domain;
@@ -228,10 +213,6 @@ typedef struct s_puzzle_run
 	t_sol_count				solutions_found;
 	t_node_count			nodes_visited;
 	t_node_count			main_nodes_visited;
-	int						prune_runs_count;
-	t_node_count			probe_runs_count;
-	t_node_count			probe_count;
-	t_node_count			failed_probe_count;
 	t_constraint_pair		constraint_pairs[MAX_N_CONSTR_PAIRS];
 	unsigned int			clued_lines;
 	t_node_state			*cur_node;

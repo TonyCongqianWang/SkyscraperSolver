@@ -13,7 +13,6 @@
 #ifndef SOLVER_CONFIG_H
 # define SOLVER_CONFIG_H
 # include "params_struct.h"
-# include "prune_method.h"
 
 # define SCHEDULE_KNOT_COUNT 5
 # define DEPTH_STRIDE 82
@@ -21,23 +20,13 @@
 
 /*
 ** Tables derived from the configuration for one board size. They are
-** prepared before a solve and only read while it runs. min_entropy_scale is
-** the size's multiplier, already applied to the integer (entropy-unit)
-** schedules.
+** prepared before a solve and only read while it runs. support_min_entropy
+** is the entropy, by (depth, set cells) bucket, from which a dirty line runs
+** line support.
 */
 typedef struct s_depth_tables
 {
-	double	min_entropy_scale;
-	int		prune_min_entropy[PRUNE_METHOD_COUNT][DEPTH_ARRAY_SIZE];
-	int		main_continue_min_entropy[DEPTH_ARRAY_SIZE];
-	int		main_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
-	double	period_coef_scale[DEPTH_ARRAY_SIZE];
-	double	line_period_coef_scale[DEPTH_ARRAY_SIZE];
-	double	constr_local_min_entropy[DEPTH_ARRAY_SIZE];
-	double	constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	main_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
-	double	main_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	probe_period_coef_scale[DEPTH_ARRAY_SIZE];
+	int	support_min_entropy[DEPTH_ARRAY_SIZE];
 }	t_depth_tables;
 
 /*
