@@ -181,7 +181,7 @@ calibrated hard sets trade the other way: `size9_lvl3` p99 is 3.3 times
 higher, and the maxima of `size9_lvl2`, `size9_lvl3` and val s8 are higher.
 
 The values were tuned with the lookahead that value probing replaced. They
-carry over: on the new solver their SGM is 0–4 % lower on every set. SPSA
+carry over: on the new solver their SGM is 0–5 % lower on every set. SPSA
 round 20 (5 runs from these values, old solver) was not applied: on the new
 solver it costs 0.8 % SGM on train s9 and 4.9 % on `size9_lvl3`.
 
