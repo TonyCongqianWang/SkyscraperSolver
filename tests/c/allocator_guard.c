@@ -7,8 +7,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "work_instrumentation.h"
-#include "lookahead_dive_internal.h"
-#include "lookahead_line_probe.h"
+#include "value_probe.h"
 #include "skyscraper/solver_api.h"
 
 void *__wrap_malloc(size_t size) { (void)size; abort(); }
@@ -69,14 +68,12 @@ void __cyg_profile_func_enter(void *function, void *caller)
     (void)caller;
     t_work_state *work;
 
-    if (guard.mode == -1 && (function == (void *)search_probe
-        || function == (void *)line_probe_applies))
+    if (guard.mode == -1 && function == (void *)run_value_probes)
     {
         guard.mode = 0;
         work = &((t_solver_state *)guard.workspace)->work;
-        /* A probe node assigns; a line probe's predicate checks candidates. */
-        guard.at_stop = work_get(work, WORK_ASSIGNMENT)
-            + work_get(work, WORK_DP_CANDIDATE_CHECK);
+        guard.at_stop = work_get(work, WORK_PROBE_SCAN)
+            + work_get(work, WORK_CONSTRAINT_CHECK_CALL);
         sky_request_stop(guard.workspace);
     }
 }

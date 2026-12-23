@@ -90,7 +90,7 @@ def model_coefficients(model, work_names):
 
 
 def predict_rows(intercept, coefficients, work):
-    """work_model_export.predict_seconds for every row of an (N, 48) counter array."""
+    """work_model_export.predict_seconds for every row of an (N, 44) counter array."""
     return intercept + np.asarray(work, dtype=np.float64) @ coefficients
 
 

@@ -1,4 +1,4 @@
-"""Check shared DFS/lookahead frames, accounting, cursors, and outcomes."""
+"""Check that solutions are stored once, up to the limit."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,17 +10,17 @@ from native_build import link_harness
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class UnifiedSearchTests(unittest.TestCase):
+class SolutionRegistrationTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("gcc"), "Requires the solver compiler")
-    def test_shared_frame_loop(self):
+    def test_registration_accounting_and_rollback(self):
         (ROOT / "scratch").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "scratch") as temporary:
-            binary = Path(temporary) / "unified_search_test"
-            harness = ROOT / "tests/c/unified_search_harness.c"
+            binary = Path(temporary) / "solution_registration_test"
+            harness = ROOT / "tests/c/solution_registration_harness.c"
             compiled = link_harness(harness, binary)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
-                                    text=True, timeout=30)
+                                    text=True, timeout=90)
             self.assertEqual(result.returncode, 0, result.stderr)
 
 

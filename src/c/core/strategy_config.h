@@ -23,8 +23,7 @@ typedef struct s_constr_limits
 /*
 ** Validity check after a grid operation. With run_prop, dirty lines also run
 ** exact line support within the constraint limits; rounds after the first
-** keep propagating while the entropy stays above continue_min_entropy,
-** raised by continue_slope per round.
+** keep propagating while the entropy stays above continue_min_entropy.
 */
 typedef struct s_check_mode
 {
@@ -35,26 +34,6 @@ typedef struct s_check_mode
 }				t_check_mode;
 
 extern const t_check_mode	g_check_constr;
-
-typedef enum e_lookahead_pass
-{
-	LOOKAHEAD_NONE = 0,
-	LOOKAHEAD_POS = 1 << 0,
-	LOOKAHEAD_NEG = 1 << 1,
-	LOOKAHEAD_BOTH = LOOKAHEAD_POS | LOOKAHEAD_NEG
-}	t_lookahead_pass;
-
-typedef struct s_probe_depth
-{
-	int	positive;
-	int	negative;
-}	t_probe_depth;
-
-typedef struct s_lookahead_config
-{
-	t_probe_depth		depth;
-	t_lookahead_pass	passes;
-}	t_lookahead_config;
 
 typedef enum e_selection_criterion
 {

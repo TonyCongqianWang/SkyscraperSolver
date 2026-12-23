@@ -29,21 +29,21 @@ ALL_LOG_NAMES = sorted(n for n in ROWS if param_scale(n) == LOG)
 # threshold multipliers are log too.
 LOG_NAMES = [n for n in ALL_LOG_NAMES
              if n.startswith(('CP_PERIOD_COEF_SCALE_', 'CP_LINE_PERIOD_COEF_SCALE_'))]
-# The lookahead's own period scales, on a range 10x higher at both ends.
-LA_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('LA_PERIOD_COEF_SCALE_')]
+# The value probes' own period scales, on a range 10x higher at both ends.
+PROBE_LOG_NAMES = [n for n in ALL_LOG_NAMES if n.startswith('PROBE_PERIOD_COEF_SCALE_')]
 # The optimizer tests need the ones that are still tuned.
 TUNED_LOG_NAMES = [n for n in LOG_NAMES if n not in FROZEN_PARAMS]
 THRESHOLD_SCALE_NAMES = ['MIN_ENTROPY_SCALE_LE7', 'MIN_ENTROPY_SCALE_S8']
 LINEAR_FLOAT = 'WEIGHT_TOTAL_SCALE_S8'
-INTEGER = 'LA_MIN_ENTROPY_P25'
+INTEGER = 'PROBE_MIN_ENTROPY_P25'
 
 
 class TransformTests(unittest.TestCase):
     def test_declared_scales(self):
-        self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + LA_LOG_NAMES + THRESHOLD_SCALE_NAMES))
+        self.assertEqual(ALL_LOG_NAMES, sorted(LOG_NAMES + PROBE_LOG_NAMES + THRESHOLD_SCALE_NAMES))
         self.assertEqual(len(LOG_NAMES), 10)
-        self.assertEqual(len(LA_LOG_NAMES), 5)
-        for name in LA_LOG_NAMES:
+        self.assertEqual(len(PROBE_LOG_NAMES), 5)
+        for name in PROBE_LOG_NAMES:
             self.assertEqual(ROWS[name][1:3], (25.0, 12500000.0))
         for name in THRESHOLD_SCALE_NAMES:
             self.assertEqual(ROWS[name][1:3], (0.1, 4.0))

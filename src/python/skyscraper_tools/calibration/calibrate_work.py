@@ -7,7 +7,7 @@ parameter configurations with three library variants of the interface
 (skyscraper_native.runner):
 
 - native_tunable, timing=True: native runtime (setup_ns + solve_ns);
-- work_tunable, work=True: the 48 deterministic work counters;
+- work_tunable, work=True: the 44 deterministic work counters;
 - work_timing_tunable, micro=True: the same counters plus sampled section
   timing, for one configuration of each antithetic pair.
 

@@ -19,7 +19,7 @@
 #include "params_depth_arrays.h"
 #include "node_selection_score.h"
 #include "pruning_schedule.h"
-#include "value_lookahead.h"
+#include "probe_schedule.h"
 
 static void	init_constraint(t_solver_state *puzzle, int idx, int size);
 static void	init_puzzle_entropy(t_solver_state *puzzle, int size);
@@ -62,9 +62,9 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	puzzle->run.nodes_visited = 0;
 	puzzle->run.main_nodes_visited = 0;
 	puzzle->run.prune_runs_count = 0;
-	puzzle->run.lookahead_runs_count = 0;
-	puzzle->run.lookahead_probes_count = 0;
-	puzzle->run.lookahead_failed_probes_count = 0;
+	puzzle->run.probe_runs_count = 0;
+	puzzle->run.probe_count = 0;
+	puzzle->run.failed_probe_count = 0;
 	init_order_stacks(puzzle);
 	puzzle->run.node_stack_top = 0;
 	puzzle->run.cur_node = &puzzle->run.node_stack[0];

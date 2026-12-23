@@ -28,7 +28,7 @@ class Status(IntEnum):
 
 
 ABI_VERSION = 4
-WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v1")
+WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v2")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
 _FLOAT_FORMATS = frozenset("fd")

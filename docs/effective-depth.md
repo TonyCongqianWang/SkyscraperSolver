@@ -1,7 +1,7 @@
 # Effective-depth scheduling and entropy migration
 
 This ports the methodology onto newer main while preserving
-independent positive/negative lookahead and the latest tuned defaults.
+the latest tuned defaults.
 No SPSA campaign or performance claim accompanies it.
 The baseline is main `ad5c908`, including its 2.5× numerical rescaling
 (subject to integer truncation) and subsequent tuning adjustments.
@@ -41,7 +41,7 @@ went deeper, which sent the schedules back towards their root values.
 
 All schedule tables contain `(physical_depth, set_cells)` pairs. The lookup
 index is `physical_depth * 82 + set_cells`, recomputed at each pruning entry,
-including entries from lookahead. A propagation assignment therefore changes
+including repeated ones at the same node. A propagation assignment therefore changes
 the schedule even when physical depth stays fixed. The formula and the
 lookup share the same count of set cells, which includes input givens: a
 puzzle with givens starts further along the schedule. (The count used to
@@ -93,7 +93,7 @@ This simplification preserves the previous initialization values.
 
 Each pruning method has its own threshold schedule:
 `CP_MIN_ENTROPY_*` (visibility propagation over scheduled lines),
-and `LA_MIN_ENTROPY_*` (the lookahead). Below its threshold a method is not scheduled at all. Visibility
+and `PROBE_MIN_ENTROPY_*` (value probing). Below its threshold a method is not scheduled at all. Visibility
 propagation also skips lines whose relative entropy lies outside
 `CP_LINE_MIN_ENTROPY_*` .. `CP_LINE_MAX_ENTROPY_*`.
 
@@ -104,13 +104,7 @@ the check does not propagate, `CHECK_LINE_MIN_ENTROPY_*` and
 `CHECK_LINE_MAX_ENTROPY_*` bound the relative line entropy, and
 `CHECK_CONT_MIN_ENTROPY_*` decides whether rounds after the first keep
 propagating. (Until December 2026 these were `PRUNE_MIN_ENTROPY_MAIN_PROP_*`
-and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`; see the name table in
-[pruning-schedule.md](pruning-schedule.md#parameter-names).)
-Inside lookahead probes the check only tests the clues of the lines. (The
-probes' own propagation settings, `PRUNE_MIN_ENTROPY_LA_PROP_*`,
-`LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*` and `LOOKAHEAD_CONTINUE_SLOPE_*`, and
-`MAIN_CONTINUE_SLOPE_*` were removed in December 2026: the probes' gate never
-opened, and the slopes did not change any result.)
+and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`.)
 
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`

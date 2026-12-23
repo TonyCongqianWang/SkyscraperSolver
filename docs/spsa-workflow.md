@@ -470,16 +470,13 @@ with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 7 | Entropy thresholds of visibility propagation and D1 lookahead |
+| `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
 | `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
 | `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
 | `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
-| `lookahead-schedule` | 4 | The lookahead's value schedule: its clock share and its own depth-dependent period coefficients |
-
-The `check-lookahead` and `lookahead-continue` subsections were removed with
-their parameters in December 2026.
+| `probe-schedule` | 4 | The probes' value schedule: its clock share and its own depth-dependent period coefficients |
 
 The seven subsections are the `strategy:<subgroup>` groups of
 [`config/parameters.toml`](../config/parameters.toml) (read through
@@ -647,7 +644,7 @@ There is no tie-break: the sort is stable, so transitions with equal scores
 keep their current order. The entropy left in a transition's row and column
 enters the score itself, as an additive term weighted by
 `SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
-recomputes. The lookahead records nothing for branching: its probes only
+recomputes. Value probes record nothing for branching: they only
 prune. Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.

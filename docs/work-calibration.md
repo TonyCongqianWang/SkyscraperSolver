@@ -2,7 +2,7 @@
 
 ## Current counter and output schema
 
-The single supported solver counter schema is `WORK_COUNTERS v1`, with
+The single supported solver counter schema is `WORK_COUNTERS v2`, with
 48 fixed-count / variable-volume event counters. The counter names in
 `src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_names.c`
 (printed by the CLI's `src/c/cli/print_work.c`), and
@@ -291,11 +291,10 @@ tuning model. A separate evaluation reports the allocated model's held-out
 ranking and prediction drift only if every split is resolved.
 
 The controlled microbenchmark covers the previously merged groups plus
-additional genuine operations including `lookahead_scan`, `resume_scan`,
-`rescore_scan`, `base_score`, `rel_entropy_value`, and representative
-node/solution copies, score blending, provisional rollback, successful
+additional genuine operations including `probe_scan`, `base_score`,
+`rel_entropy_value`, and representative node/solution copies, successful
 domain invalidation, and line scoring. Missing or unidentifiable counters remain visible in
-the 48-counter coverage report instead of being silently assumed timed.
+the 44-counter coverage report instead of being silently assumed timed.
 The `counter_diagnostics` reason distinguishes `not_benchmarked`,
 `insufficient_timing_evidence`, and `unstable`. These are diagnostic
 states, not calibration-fatal errors.
@@ -420,9 +419,8 @@ affine experiment over line sizes 2-9 (sets against placements) so the
 merged coefficient can be split. The kernel is unrelated to the
 removed all-different subset pruning (#68). `cache_build_candidate`
 counts candidate values examined during cache construction (the candidate
-may also generate a transition). `provisional_solution_rollback` counts
-a reversal of a speculative solution registration, **not** ordinary search
-backtracking. These label-only changes preserve existing fitted coefficients.
+may also generate a transition). `probe_scan` counts the cells a probing run
+visits. These label-only changes preserve existing fitted coefficients.
 
 `assignment` counts one event regardless of puzzle size, whereas its
 candidate invalidation attempts and the ordinary clue-bound checks that

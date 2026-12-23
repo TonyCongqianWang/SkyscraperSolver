@@ -40,7 +40,7 @@ def read_cli(stdout):
                    for name in ("Solutions found", "Nodes visited", "Main nodes visited"))
     grid = bytes(int(value) for line in stdout.splitlines()
                  if re.fullmatch(r"\d(?: \d)*", line) for value in line.split())
-    counter_line = re.search(r"^WORK_COUNTERS v1 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)
+    counter_line = re.search(r"^WORK_COUNTERS v2 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)
     counters = dict((name, int(value)) for name, value in
                     (entry.split("=") for entry in counter_line[1].split()))
     return totals, grid, counters

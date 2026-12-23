@@ -1,7 +1,7 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   value_lookahead.c                                  :+:      :+:    :+:   */
+/*   probe_schedule.c                                   :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "value_lookahead.h"
+#include "probe_schedule.h"
 #include "params_config.h"
 #include "bit_ops.h"
 
@@ -43,12 +43,12 @@ void	mark_values(t_node_state *node, unsigned int values)
 	}
 }
 
-/* LA_CLOCK_VALUE_SHARE, clamped to [0, 1]. */
+/* PROBE_CLOCK_VALUE_SHARE, clamped to [0, 1]. */
 static double	value_share(const t_node_state *node)
 {
 	double	share;
 
-	share = solver_params(node->solver)->la_clock_value_share;
+	share = solver_params(node->solver)->probe_clock_value_share;
 	if (share < 0)
 		return (0);
 	if (share > 1)
@@ -57,9 +57,9 @@ static double	value_share(const t_node_state *node)
 }
 
 /*
-** Values whose lookahead is due: the drop of the value's own entropy and of
-** the global entropy since it was last probed, split by LA_CLOCK_VALUE_SHARE,
-** exceeds the lookahead's period. A value's entropy is its candidate count
+** Values due for probing: the drop of the value's own entropy and of the
+** global entropy since it was last probed, split by PROBE_CLOCK_VALUE_SHARE,
+** exceeds the probing period. A value's entropy is its candidate count
 ** times the empty grid's mean entropy per candidate (max / size^3); the
 ** global term is divided by size, so both terms move alike when every value
 ** loses candidates alike.
