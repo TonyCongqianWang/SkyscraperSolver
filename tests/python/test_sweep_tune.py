@@ -106,7 +106,8 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS)
         self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS <= set(sweep.active_parameters('strategy')))
         args = sweep.parse_args(['--mode', 'math9'])
-        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (16384, 8192, 4096))
+        self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (16384, 8192, 16384))
+        self.assertEqual(args.shift_scale, sweep.SWEEP_SHIFT_SCALE)
         self.assertEqual(args.max_solutions, 2)
         self.assertEqual(sweep.mode_sizes('math7'), [7])
         for mode in ('strategy', 'effective-depth'):
@@ -137,8 +138,8 @@ class SweepTests(unittest.TestCase):
                                      {8: 4, 9: 2}, random.Random(5))
         evaluator = FakeEvaluator(lambda batch, _: (0.003, 600) if batch.size == 8 else (0.02, 2000))
         names = ['WEIGHT_CELL_CONSTR_RATIO_S8', 'EFFECTIVE_DEPTH_C0']
-        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=names)(
-            values, [8, 9])
+        results = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=names,
+                                       shift_scale=1.0)(values, [8, 9])
         t8, n8, _, _ = size_losses(8, 2, [0.003] * 4, [600] * 4, 'elapsed')
         self.assertAlmostEqual(results[8]['time'], t8)
         self.assertAlmostEqual(results[8]['nodes'], n8)
@@ -149,8 +150,15 @@ class SweepTests(unittest.TestCase):
         self.assertAlmostEqual(sweep.combined_score(results), (results[8]['score'] + results[9]['score']) / 2)
         # The swept parameters reach the evaluator as physical values.
         self.assertEqual(evaluator.calls[0][2], {n: values[n] for n in names})
-        work = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)(values, [8])[8]
+        work = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names,
+                                    shift_scale=1.0)(values, [8])[8]
         self.assertAlmostEqual(work['score'], size_losses(8, 2, [0.003] * 4, [600] * 4, 'work')[0])
+        # The default sweep loss multiplies the shifts by SWEEP_SHIFT_SCALE.
+        scaled = sweep.PanelObjective(panels, evaluator, 'work', 2, names=names)(values, [8])[8]
+        self.assertAlmostEqual(scaled['score'],
+                               size_losses(8, 2, [0.003] * 4, [600] * 4, 'work',
+                                           sweep.SWEEP_SHIFT_SCALE)[0])
+        self.assertNotAlmostEqual(scaled['score'], work['score'])
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
@@ -190,8 +198,8 @@ class SweepTests(unittest.TestCase):
                          {5: 8, 6: 16, 7: 32})
         times = {5: .001, 6: .002, 7: .004}
         evaluator = FakeEvaluator(lambda batch, _: (times[batch.size], 100 * batch.size))
-        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[])(
-            sweep.default_values(), [7])[7]
+        result = sweep.PanelObjective(panels, evaluator, 'nodes-time', 2, names=[],
+                                      shift_scale=1.0)(sweep.default_values(), [7])[7]
         time_loss = sum(w * size_losses(s, 2, [times[s]], [100 * s], 'elapsed')[0]
                         for s, w in ((5, 1 / 7), (6, 2 / 7), (7, 4 / 7)))
         self.assertAlmostEqual(result['time'], time_loss)

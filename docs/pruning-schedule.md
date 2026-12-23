@@ -30,7 +30,9 @@ the lookahead's clock share, `LA_CLOCK_VALUE_SHARE`.
 | Clock share (local vs global) | | `LA_CLOCK_VALUE_SHARE` | | `SCHED_LOCAL_WEIGHT`, `LA_VALUE_LOCAL_WEIGHT`, `CP_CLOCK_LINE_SHARE` (removed) |
 | Later rounds | | | `CHECK_CONT_MIN_ENTROPY_*` | `PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_*` |
 
-The former names were in use until December 2026.
+The former names were in use until December 2026. Winners files and run
+sidecars that use them are read with the current names
+(`winners_file.RENAMED_PARAMS`).
 
 ## Period
 

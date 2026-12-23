@@ -10,6 +10,7 @@ objective is predicted work under max_solutions=2; see docs/spsa-workflow.md.
     python -m skyscraper_tools.tuning.spsa_tune --size 9 --iterations 200 --log scratch/s9.log
 """
 import argparse
+from collections import deque
 from dataclasses import dataclass
 import math
 import os
@@ -31,7 +32,7 @@ from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_
                               GROUPS, GROUP_SIZES, MAX_SOLUTIONS_CHOICES,
                               OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, VALIDATION_SUBSET_SEED,
                               get_references,
-                              group_losses, spsa_components)
+                              group_losses, spsa_components, SPSA_SHIFT_SCALE)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,  # noqa: E402
                                  DEFAULT_WORK_WATCHDOG, TuningEvaluator, _available_cpus,
                                  database_identity, database_path, effective_work_budget,
@@ -44,6 +45,30 @@ DEFAULT_COMPARISON_SEED = VALIDATION_SUBSET_SEED
 
 # Globals
 LOG_FILE_HANDLE = None
+# Largest step per iteration, in perturbation widths of the parameter.
+DEFAULT_STEP_CAP = 0.25
+# a, in perturbation widths: steps are taken in width coordinates (see the step).
+# Wave 11 (s9 strategy, 5x600 iterations from 7906): lr 2 moved runs ~3 widths
+# and was never worse than the start; lr 6 and 8 cost lvl3 about 1.3% SGM.
+DEFAULT_LR = 2.0
+# Largest distance of a parameter from the run's start, in its perturbation
+# widths: one run (and so one aggregated round) moves a parameter at most this
+# far before the next round re-measures from there. Without it, round 12
+# (December 2026) moved CP_PERIOD_COEF_SCALE_P1_64 15.5 widths (52x) and cost
+# lvl3 2.7%.
+DEFAULT_TRUST_RADIUS = 4.0
+# A probe pair whose loss difference exceeds SPIKE_RATIO times the running
+# median of |difference| (over the last SPIKE_WINDOW pairs, once there are
+# SPIKE_MIN_HISTORY) is a blowup spike, attributed to the parameters by the
+# side they were probed on (blowup_damping).
+DEFAULT_SPIKE_RATIO = 8.0
+SPIKE_WINDOW = 256
+SPIKE_MIN_HISTORY = 32
+# Sidecar 'optimizer' of SPSA runs that step in perturbation widths; runs
+# without the key stepped in range units (aggregate_runs.py).
+SPSA_OPTIMIZER = 'spsa_widths'
+# Decay of the running gradient-norm scale that normalizes the gradients.
+EMA_BETA = 0.90
 RUN_METADATA = None
 
 
@@ -144,7 +169,8 @@ class PanelHead:
 # --- Loss evaluation (shared numerical policy in tuning_objective.py) ---
 
 def build_loss_evaluator(evaluator, panel, group, objective=DEFAULT_OBJECTIVE,
-                         max_solutions=DEFAULT_MAX_SOLUTIONS, active_names=None):
+                         max_solutions=DEFAULT_MAX_SOLUTIONS, active_names=None,
+                         shift_scale=SPSA_SHIFT_SCALE):
     """theta -> (time loss, nodes loss, info) on one fixed panel.
 
     Each size of the panel runs in its own runner call; the group loss weighs
@@ -159,7 +185,7 @@ def build_loss_evaluator(evaluator, panel, group, objective=DEFAULT_OBJECTIVE,
                    for size, batch in sorted(panel.items())}
         time_loss, nodes_loss, per_size = group_losses(
             group, max_solutions, {size: (r.seconds, r.nodes) for size, r in results.items()},
-            measure)
+            measure, shift_scale)
         for size, result in results.items():
             per_size[size].update(result.counts())
         info = {key: sum(r.counts()[key] for r in results.values())
@@ -207,15 +233,52 @@ def report_parameter_values(initial_values, final_values, active_names):
         log_print(f"{name:<{width}} | {start:>14.10g} | {end:>14.10g} | {abs(end - start):>14.10g}")
 
 
+def blowup_damping(step, side, spikes):
+    """Factor for a step of a parameter whose probes saw blowups.
+
+    side is the parameter's signed blowup count: +1 for every spike whose
+    blown-up probe had the parameter on its high side, -1 on its low side;
+    spikes is the number of spikes. A parameter unrelated to the blowups
+    sits at side**2 / spikes ~ 1 (a random walk); one that sits on the
+    blowup side every time reaches side**2 / spikes = spikes. A step that
+    moves the parameter towards its blowup side (theta -= step, so the move
+    is -step) is divided by that z**2 when it exceeds 1; steps away from it,
+    and steps of unrelated parameters, keep their size.
+    """
+    if spikes <= 0 or side == 0 or -step * side <= 0:
+        return 1.0
+    return 1.0 / max(1.0, side * side / spikes)
+
+
+def report_blowups(blowup_side, spikes, active_indices):
+    """Log and return the parameters whose blowups sat on one side (z >= 2)."""
+    log_print(f"Blowup spikes: {spikes}")
+    flagged = {}
+    for i in active_indices:
+        if spikes and blowup_side[i] ** 2 / spikes >= 4.0:
+            name = PARAM_METADATA[i][0]
+            flagged[name] = 'high' if blowup_side[i] > 0 else 'low'
+            log_print(f"  {name}: blowups on its {flagged[name]} side "
+                      f"({blowup_side[i]:+d} of {spikes}, z={blowup_side[i] / math.sqrt(spikes):+.1f})")
+    return flagged
+
+
+def bias_corrected(ema_sum, beta, k):
+    """The mean of an exponential average started at zero, after k updates."""
+    return ema_sum / (1.0 - beta ** k)
+
+
 def log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm,
-                         counts=None):
+                         counts=None, spikes=None):
     normalized_time = grad_time_norm / max(1e-5, ema_time_norm)
     normalized_nodes = grad_nodes_norm / max(1e-5, ema_nodes_norm)
     suffix = ""
     if counts is not None:
         suffix = f" | Timeouts: {counts['timeouts']}/{counts['rows']}"
+    if spikes is not None:
+        suffix += f" | Spikes: {spikes}"
     log_print(f"Iter {k:3d} | "
-              f"GradNormClipped(T/N): {grad_time_norm:.4f}/{grad_nodes_norm:.4f} | "
+              f"GradNorm(T/N): {grad_time_norm:.4f}/{grad_nodes_norm:.4f} | "
               f"GradEMA(T/N): {ema_time_norm:.4f}/{ema_nodes_norm:.4f} | "
               f"GradNormalized(T/N): {normalized_time:.4f}/{normalized_nodes:.4f}{suffix}")
 
@@ -274,11 +337,16 @@ def report_sensitivity_analysis(grad_time_sum, grad_nodes_sum, iterations, direc
                   f"{sensitivities[2]:>12} | {change_text:>14}")
 
 
-def objective_metadata(group, objective, max_solutions):
-    """Shifts, references and size weights of the training loss."""
+def objective_metadata(group, objective, max_solutions, shift_scale=SPSA_SHIFT_SCALE):
+    """Shifts, references and size weights of the training loss.
+
+    sgm_shifts are the unscaled table values; the loss uses them times
+    shift_scale.
+    """
     measure = OBJECTIVE_TIME_MEASURE[objective]
     sizes = GROUP_SIZES[group]
     return {
+        'shift_scale': shift_scale,
         'sgm_shifts': {size: dict(zip(('time', 'nodes'),
                                       get_sgm_shifts(size, max_solutions, measure)))
                        for size in sizes},
@@ -402,6 +470,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
     RUN_METADATA = build_run_metadata(
         args, datasets, PARAM_METADATA, active_names,
         max_workers, initial_values)
+    RUN_METADATA['optimizer'] = SPSA_OPTIMIZER
     RUN_METADATA['objective_mode'] = objective
     RUN_METADATA['max_solutions'] = max_solutions
     RUN_METADATA['batch_size'] = batch_size
@@ -412,22 +481,29 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         RUN_METADATA['work_model_source'] = description['work_model_source']
         RUN_METADATA['build_info'] = description['build_info']
     if args.size in GROUPS:
-        RUN_METADATA.update(objective_metadata(args.size, objective, max_solutions))
+        RUN_METADATA.update(objective_metadata(args.size, objective, max_solutions,
+                                               getattr(args, 'shift_scale', SPSA_SHIFT_SCALE)))
     RUN_METADATA['evaluations'] = evaluations = []
     RUN_METADATA['timeouts_total'] = 0
     save_run_metadata(winners_filename, RUN_METADATA, 'Started')
 
-    # Modern Optimizer State: Running scale and momentum buffers
-    beta = args.beta
-    grad_clip_ratio = args.grad_clip
-    mom_clip_ratio = args.mom_clip
+    # Optimizer state: plain SGD on the normalized gradient, without momentum
+    # (docs/spsa-workflow.md, "SPSA update").
+    step_cap = getattr(args, 'step_cap', DEFAULT_STEP_CAP)
+    trust_radius = getattr(args, 'trust_radius', DEFAULT_TRUST_RADIUS)
+    spike_ratio = getattr(args, 'spike_ratio', DEFAULT_SPIKE_RATIO)
+    recent_diffs = deque(maxlen=SPIKE_WINDOW)
+    blowup_side = [0] * len(theta)
+    spikes = 0
 
-    mom_time = [0.0] * len(theta)
-    mom_nodes = [0.0] * len(theta)
-
-    ema_time_norm = 1.0
-    ema_nodes_norm = 1.0
-    ema_beta = 0.90
+    # Running gradient-norm scale, bias-corrected like Adam: the sums start at
+    # zero and are divided by 1 - beta^k, so the first iteration already uses
+    # its own norm. Starting the average at 1.0 instead (before December 2026)
+    # left it far above the real norms (~1e-3), so the normalized steps were
+    # tiny for the first ~60 iterations, until the start value decayed.
+    ema_time_sum = 0.0
+    ema_nodes_sum = 0.0
+    ema_beta = EMA_BETA
 
     for k in range(1, iterations + 1):
         ak = a / ((k + A) ** alpha)
@@ -441,11 +517,13 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
             panel = sample_training_panel(database, part, random)
             head.add(panel)
             loss_functions.append(build_loss_evaluator(
-                evaluator, panel, args.size, objective, max_solutions, active_names))
+                evaluator, panel, args.size, objective, max_solutions, active_names,
+                getattr(args, 'shift_scale', SPSA_SHIFT_SCALE)))
         perturbations = make_perturbation_directions(active_indices, len(theta), directions)
 
         grad_time = [0.0] * len(theta)
         grad_nodes = [0.0] * len(theta)
+        pair_diffs = []
         counts = {'rows': 0, 'timeouts': 0, 'limits': 0}
         for delta, evaluator_fn, part in zip(perturbations, loss_functions, sizes):
             losses = []
@@ -463,8 +541,12 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
                 if isinstance(info, dict):
                     for key in counts:
                         counts[key] += int(info.get(key, 0))
-            # Preserve the existing perturb_scale gradient convention.
+            # The gradient per perturbation width: the probes sit at
+            # +-ck * perturb_scale * delta, so dividing by ck * delta (not by the
+            # unit displacement) gives the derivative per width, the step's unit.
             weight = part / batch_size
+            pair_diffs.append((delta, 0.5 * ((loss_time_plus - loss_time_minus)
+                                             + (loss_nodes_plus - loss_nodes_minus))))
             for i in active_indices:
                 grad_time[i] += weight * (loss_time_plus - loss_time_minus) / (2.0 * ck * delta[i])
                 grad_nodes[i] += weight * (loss_nodes_plus - loss_nodes_minus) / (2.0 * ck * delta[i])
@@ -483,48 +565,52 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
         grad_time_norm = math.sqrt(sum(g**2 for g in grad_time))
         grad_nodes_norm = math.sqrt(sum(g**2 for g in grad_nodes))
 
-        # 1. Update running gradient scale
-        ema_time_norm = ema_beta * ema_time_norm + (1 - ema_beta) * max(1e-5, grad_time_norm)
-        ema_nodes_norm = ema_beta * ema_nodes_norm + (1 - ema_beta) * max(1e-5, grad_nodes_norm)
+        # 1. Blowup spikes: a pair whose loss difference is far above the
+        # typical one blew up in one probe. Each parameter collects which side
+        # of it was probed there (blowup_damping), before the pair joins the
+        # running median.
+        typical = sorted(recent_diffs)[len(recent_diffs) // 2] if len(recent_diffs) >= SPIKE_MIN_HISTORY else None
+        for delta, diff in pair_diffs:
+            if typical and abs(diff) > spike_ratio * typical:
+                spikes += 1
+                side = 1 if diff > 0 else -1
+                for i in active_indices:
+                    blowup_side[i] += side * int(delta[i])
+            recent_diffs.append(abs(diff))
 
-        # 2. Relative Gradient Norm Clipping (caps outlier batches relative to running scale)
-        max_time_norm = grad_clip_ratio * ema_time_norm
-        if grad_time_norm > max_time_norm:
-            grad_time = [g * (max_time_norm / grad_time_norm) for g in grad_time]
-            grad_time_norm = max_time_norm
-
-        max_nodes_norm = grad_clip_ratio * ema_nodes_norm
-        if grad_nodes_norm > max_nodes_norm:
-            grad_nodes = [g * (max_nodes_norm / grad_nodes_norm) for g in grad_nodes]
-            grad_nodes_norm = max_nodes_norm
-
-        # 3. Unit-Normalized Gradients
+        # 2. Running gradient scale: the bias-corrected EMA of the raw norm.
+        # A blowup enters it in full, so the steps of the following
+        # iterations shrink until it decays (decay EMA_BETA: about a tenth per
+        # iteration); its own step is bounded by the step cap.
+        ema_time_sum = ema_beta * ema_time_sum + (1 - ema_beta) * max(1e-5, grad_time_norm)
+        ema_nodes_sum = ema_beta * ema_nodes_sum + (1 - ema_beta) * max(1e-5, grad_nodes_norm)
+        ema_time_norm, ema_nodes_norm = (bias_corrected(ema_time_sum, ema_beta, k),
+                                         bias_corrected(ema_nodes_sum, ema_beta, k))
+        evaluations[-1]['grad_scale'] = 0.5 * (ema_time_norm + ema_nodes_norm)
         grad_time_normed = [g / max(1e-5, ema_time_norm) for g in grad_time]
         grad_nodes_normed = [g / max(1e-5, ema_nodes_norm) for g in grad_nodes]
 
-        # 4. Momentum Buffer Update & Momentum Clipping (protects momentum buffer)
-        for i in range(len(theta)):
-            mom_time[i] = beta * mom_time[i] + (1.0 - beta) * grad_time_normed[i]
-            mom_nodes[i] = beta * mom_nodes[i] + (1.0 - beta) * grad_nodes_normed[i]
-
-        mom_time_norm = math.sqrt(sum(m**2 for m in mom_time))
-        if mom_time_norm > mom_clip_ratio:
-            mom_time = [m * (mom_clip_ratio / mom_time_norm) for m in mom_time]
-
-        mom_nodes_norm = math.sqrt(sum(m**2 for m in mom_nodes))
-        if mom_nodes_norm > mom_clip_ratio:
-            mom_nodes = [m * (mom_clip_ratio / mom_nodes_norm) for m in mom_nodes]
-
-        # 5. Parameter Step: strictly controlled by lr (ak)
-        # Average step is ~ ak / sqrt(D), maximum step strictly <= ak * mom_clip_ratio
+        # 3. Parameter step, in perturbation widths (ck * perturb_scale): the
+        # gradient is measured per width (the probes move theta by +-width), so
+        # the step is taken in the same coordinates. ak is in widths: the
+        # average step is ~ ak / sqrt(D) widths and never more than step_cap,
+        # so a step stays within what the probes saw. Steps towards a side
+        # where blowups were seen shrink with the evidence (blowup_damping),
+        # and no parameter leaves trust_radius widths around the run's start.
         theta_next = []
         for i in range(len(theta)):
-            name, pmin, pmax, _, _, _ = PARAM_METADATA[i]
+            name, pmin, pmax, _, _, scale = PARAM_METADATA[i]
             is_active = (pmax > pmin) and (name in active_names)
             if is_active:
-                v_i = 0.5 * (mom_time[i] + mom_nodes[i])
-                step = ak * v_i
-                val = max(0.0, min(1.0, theta[i] - step))
+                step = ak * 0.5 * (grad_time_normed[i] + grad_nodes_normed[i])
+                if step_cap > 0:
+                    step = max(-step_cap, min(step_cap, step))
+                step *= blowup_damping(step, blowup_side[i], spikes)
+                val = theta[i] - step * ck * scale
+                if trust_radius > 0:
+                    radius = trust_radius * c * scale
+                    val = max(theta_start[i] - radius, min(theta_start[i] + radius, val))
+                val = max(0.0, min(1.0, val))
             else:
                 val = theta[i]
             theta_next.append(val)
@@ -536,7 +622,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
                 swa_theta[i] += theta[i]
 
         log_iteration_status(k, grad_time_norm, grad_nodes_norm, ema_time_norm, ema_nodes_norm,
-                             counts)
+                             counts, spikes)
 
         if k % 100 == 0:
             if swa_count > 0:
@@ -549,6 +635,10 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
             log_print(f"Iter {k:3d} | Intermediate SPSA winners written to {winners_filename}")
 
     log_print("\nSPSA tuning completed!")
+    flagged = report_blowups(blowup_side, spikes, active_indices)
+    RUN_METADATA['blowups'] = {'spikes': spikes, 'flagged': flagged,
+                               'side': {PARAM_METADATA[i][0]: blowup_side[i]
+                                        for i in active_indices}}
     total_rows = sum(e['rows'] for e in evaluations)
     log_print(f"Training timeouts: {RUN_METADATA['timeouts_total']} of {total_rows} scored rows "
               f"(each charged budget x penalty)")
@@ -592,6 +682,10 @@ def parse_args(argv=None):
                         default=DEFAULT_MAX_SOLUTIONS,
                         help="Solutions to search for per puzzle: 2 finds one and proves uniqueness "
                              "(default), 1 stops at the first, 0 enumerates all")
+    parser.add_argument("--shift-scale", type=float, default=SPSA_SHIFT_SCALE,
+                        help="Multiplier of the SGM shifts in the training loss; larger values "
+                             "weigh outliers like an arithmetic mean (default: "
+                             f"{SPSA_SHIFT_SCALE:g}; see docs/spsa-workflow.md)")
     parser.add_argument("--enumeration-only", action="store_const", const=0, dest="max_solutions",
                         help="Deprecated alias of --max-solutions 0")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
@@ -618,7 +712,9 @@ def parse_args(argv=None):
     parser.add_argument("--iterations", type=int, default=1000, help="Number of SPSA tuning iterations")
     parser.add_argument("--log", default=None, help="Optional file path to log terminal outputs")
     parser.add_argument("--no-compare", action="store_true", help="Deactivate calling the compare solvers routine at the end of SPSA automatically")
-    parser.add_argument("--lr", type=float, default=0.01, help="SPSA initial learning rate step size (a)")
+    parser.add_argument("--lr", type=float, default=DEFAULT_LR,
+                        help="SPSA initial learning rate (a), in perturbation widths "
+                             f"(perturb x perturb_scale) per unit of normalized gradient (default: {DEFAULT_LR:g})")
     parser.add_argument("--alpha", type=float, default=0.0, help="SPSA learning rate decay exponent (alpha)")
     parser.add_argument("--perturb", type=float, default=0.03, help="SPSA initial perturbation step size (c)")
     parser.add_argument("--gamma", type=float, default=0.0, help="SPSA perturbation decay exponent (gamma)")
@@ -627,9 +723,15 @@ def parse_args(argv=None):
                              ", ".join(f"{size}: {n}" for size, n in DEFAULT_BATCH_SIZES.items()) + ")")
     parser.add_argument("--directions", type=int, default=DEFAULT_DIRECTIONS,
                         help=f"Perturbation pairs per iteration (1 uses a single direction; default: {DEFAULT_DIRECTIONS})")
-    parser.add_argument("--grad-clip", type=float, default=2.5, help="Relative gradient norm clipping threshold (multiple of running gradient norm)")
-    parser.add_argument("--mom-clip", type=float, default=1.5, help="Momentum buffer norm ceiling factor")
-    parser.add_argument("--beta", type=float, default=0.90, help="Momentum decay coefficient (beta)")
+    parser.add_argument("--trust-radius", type=float, default=DEFAULT_TRUST_RADIUS,
+                        help="Largest distance of a parameter from the run's start, in its perturbation "
+                             f"widths; 0 disables it (default: {DEFAULT_TRUST_RADIUS:g})")
+    parser.add_argument("--spike-ratio", type=float, default=DEFAULT_SPIKE_RATIO,
+                        help="A probe pair whose loss difference exceeds this multiple of the running "
+                             f"median is a blowup spike (default: {DEFAULT_SPIKE_RATIO:g})")
+    parser.add_argument("--step-cap", type=float, default=DEFAULT_STEP_CAP,
+                        help="Largest step of a parameter per iteration, in its own perturbation "
+                             f"widths (perturb x perturb_scale); 0 disables the cap (default: {DEFAULT_STEP_CAP:g})")
     parser.add_argument("--max-workers", type=int, default=4, help="Interface runner worker processes")
     parser.add_argument("--tune-mode", choices=["all", "strategy", "math", "effective-depth"], default="all", help="Tune all parameters, shared strategy parameters (including effective depth), size-specific math constants, or only effective-depth coefficients")
     parser.add_argument('--seed', type=int, default=None, help='RNG seed; generated and recorded if omitted')
@@ -660,6 +762,10 @@ def parse_args(argv=None):
                      f'({budget:g}s per puzzle)')
     if args.main_node_limit is not None and args.main_node_limit < 0:
         parser.error('main node limit must be non-negative')
+    if not args.shift_scale > 0:
+        parser.error('--shift-scale must be positive')
+    if not args.step_cap >= 0:
+        parser.error('--step-cap must be non-negative')
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
     batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]

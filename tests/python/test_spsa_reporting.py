@@ -43,8 +43,7 @@ class ReportingTests(unittest.TestCase):
                       ('INACTIVE', 0, 10, 5, float, 1)]
         args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
                                   batch_size=2, iterations=3, alpha=0, gamma=0,
-                                  perturb=.03, lr=.01, beta=.9, grad_clip=2.5,
-                                  mom_clip=1.5, max_solutions=2)
+                                  perturb=.03, lr=.01, max_solutions=2)
         metadata = dict(tune_mode='math')
         output = io.StringIO()
         path = self.folder / 'winner.txt'
@@ -89,8 +88,7 @@ class ReportingTests(unittest.TestCase):
         # strategy pairs active *_MIN_ENTROPY_P25 with frozen *_MAX_ENTROPY_P25.
         args = argparse.Namespace(size=8, tune_mode='strategy', seed=7, log=None,
                                   batch_size=8, iterations=12, alpha=0.0, gamma=0.0,
-                                  perturb=0.03, lr=0.05, beta=0.9, grad_clip=2.5,
-                                  mom_clip=1.5, max_solutions=2, directions=2)
+                                  perturb=0.03, lr=0.05, max_solutions=2, directions=2)
         start = tuning.get_default_theta()
         names = [row[0] for row in PARAM_METADATA]
         sent = []

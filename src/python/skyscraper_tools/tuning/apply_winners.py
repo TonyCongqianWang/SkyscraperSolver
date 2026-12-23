@@ -63,8 +63,43 @@ def apply(text, winners, update_tune=True):
         keep = None if update_tune else format_value(entry["type"], start)
         text = set_value(text, name, "tuning_default", None if keep == value else keep)
         changes.append((name, entry["default"], value))
+    text = _exact_where_constrained(text, winners, changes, entries)
     validate(tomllib.loads(text))
     return text, changes
+
+
+def _violations(text, winners):
+    """Constraints, naming a winner, that the registry text's defaults break."""
+    registry = validate(tomllib.loads(text))
+    defaults = {entry["name"]: entry["default"] for entry in registry["parameter"]}
+    return [c for c in registry["constraint"]
+            if (c["low"] in winners or c["high"] in winners)
+            and defaults[c["low"]] > defaults[c["high"]] + c["eps"]]
+
+
+def _exact_where_constrained(text, winners, changes, entries):
+    """Keep the constraints the winners met despite the 15-digit literals.
+
+    A tuner can leave a pair exactly at its constraint (two warps at the
+    minimum gap); rounding both to 15 digits can break it by an ulp, and the
+    tuners then refuse the defaults. Such winners are written with the
+    shortest exact literal instead; a winner set that breaks a constraint on
+    its own is an error.
+    """
+    broken = _violations(text, winners)
+    if not broken:
+        return text
+    exact = {name for c in broken for name in (c["low"], c["high"])
+             if name in winners and entries[name]["type"] == "double"}
+    for name in exact:
+        value = repr(float(winners[name]))
+        text = set_value(text, name, "default", value)
+        changes[:] = [(n, old, value if n == name else new) for n, old, new in changes]
+    still = _violations(text, winners)
+    if still:
+        pairs = ", ".join(f"{c['low']} <= {c['high']} + {c['eps']}" for c in still)
+        raise RegistryError(f"winners break parameter constraint(s): {pairs}")
+    return text
 
 
 def main(argv=None):

@@ -48,6 +48,8 @@ sh("git log --oneline -1")
 sh("lscpu | grep 'Model name'; nproc; python3 --version")
 os.environ["PYTHONPATH"] = os.path.abspath("src/python")
 sh("mkdir -p scratch")
+# The tuners load the interface libraries and do not build them.
+sh("python3 -m skyscraper_native.build")
 '''
 
 RUN = '''# {label}

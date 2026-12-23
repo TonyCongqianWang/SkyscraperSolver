@@ -59,8 +59,8 @@ def write_run(folder, index, mode, moves, start=None, complete=True,
         dict(name=n, **({} if scales[n] is None else dict(scale=scales[n])),
              **({} if perturb_scales[n] is None else dict(perturb_scale=perturb_scales[n])))
         for n in names]
-    if optimizer == agg.SWEEP:
-        metadata['optimizer'] = optimizer  # SPSA sidecars carry no optimizer key
+    if optimizer != agg.SPSA:
+        metadata['optimizer'] = optimizer  # range-unit SPSA sidecars carry no optimizer key
     path.with_suffix('.json').write_text(json.dumps(metadata))
     return path
 
@@ -138,7 +138,22 @@ class AggregateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             runs = [agg.load_run(write_run(folder, 0, 'm', [0, 0, 0, 0])),
                     agg.load_run(write_run(folder, 1, 'm', [0, 0, 0, 0], optimizer=agg.SPSA))]
-            with self.assertRaisesRegex(ValueError, 'mixes SPSA'):
+            with self.assertRaisesRegex(ValueError, 'mixes optimizers'):
+                agg.aggregate(runs)
+
+    def test_width_stepping_spsa_moves_in_perturbation_widths(self):
+        name = NAMES[0]
+        start = agg.PARAMETERS[name][3]
+        self.assertEqual(agg.width(name, agg.SPSA), 1.0)
+        self.assertEqual(agg.width(name, agg.SPSA_WIDTHS, 0.2), 0.2)
+        value = agg.displaced(name, start, 0.25, agg.SPSA_WIDTHS, perturb_scale=0.2)
+        self.assertAlmostEqual(agg.displacement(name, start, value, agg.SPSA_WIDTHS,
+                                                perturb_scale=0.2), 0.25)
+        self.assertAlmostEqual(agg.displacement(name, start, value, agg.SPSA), 0.05)
+        with tempfile.TemporaryDirectory() as folder:
+            runs = [agg.load_run(write_run(folder, 0, 'm', [0, 0, 0, 0], optimizer=agg.SPSA_WIDTHS)),
+                    agg.load_run(write_run(folder, 1, 'm', [0, 0, 0, 0], optimizer=agg.SPSA))]
+            with self.assertRaisesRegex(ValueError, 'mixes optimizers'):
                 agg.aggregate(runs)
 
     def test_unknown_optimizer_is_rejected(self):

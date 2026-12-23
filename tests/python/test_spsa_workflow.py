@@ -106,7 +106,8 @@ class WorkflowTests(unittest.TestCase):
     def test_training_evaluator_uses_mean_log_for_time_and_nodes(self):
         theta = tuning.project_constraints(tuning.get_default_theta())
         loss = tuning.build_loss_evaluator(FakeEvaluator([0.1, 0.5], [100, 900]),
-                                           {9: FakeBatch(2, 9)}, 9, TIME_NODES, 2)
+                                           {9: FakeBatch(2, 9)}, 9, TIME_NODES, 2,
+                                           shift_scale=1.0)
         loss_time, loss_nodes, info = loss(theta)
         from skyscraper_tools.tuning.tuning_objective import REFERENCES
         time_shift, node_shift = get_sgm_shifts(9, 2, 'elapsed')
@@ -233,8 +234,7 @@ class WorkflowTests(unittest.TestCase):
     def test_optimizer_saves_analyzable_winner_with_original_defaults(self):
         args = argparse.Namespace(size=8, tune_mode='math', seed=42, log=None,
                                   batch_size=2, iterations=1, alpha=0.0, gamma=0.0,
-                                  perturb=0.03, lr=0.0001, beta=0.9,
-                                  grad_clip=2.5, mom_clip=1.5, max_solutions=2)
+                                  perturb=0.03, lr=0.0001, max_solutions=2)
         path = self.directory / 'integrated.txt'
         counts = {'rows': 2, 'timeouts': 1, 'limits': 2}
         with patch.object(tuning, 'resolve_winners_filename', return_value=str(path)), \
@@ -249,8 +249,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sidecar['sgm_shifts']['8'], dict(zip(('time', 'nodes'),
                                                               get_sgm_shifts(8, 2, 'work'))))
         # Every timeout is counted: one per evaluation, two evaluations per iteration.
-        self.assertEqual(sidecar['evaluations'], [{'iteration': 1, 'rows': 4, 'timeouts': 2,
-                                                   'limits': 4}])
+        # The constant fake loss has no gradient: the scale sits at its floor.
+        evaluation, = sidecar['evaluations']
+        self.assertAlmostEqual(evaluation.pop('grad_scale'), 1e-5)
+        self.assertEqual(evaluation, {'iteration': 1, 'rows': 4, 'timeouts': 2, 'limits': 4})
         self.assertEqual(sidecar['timeouts_total'], 2)
         size, mode, _ = analysis.parse_run_file(path)
         self.assertEqual((size, mode), (8, 'math'))
@@ -348,6 +350,28 @@ class WorkflowTests(unittest.TestCase):
                                                     'WEIGHT_TOTAL_SCALE_S9': '1500',
                                                     'WEIGHT_TOTAL_SCALE_LE7': '3000',
                                                     'SEL_PERIOD_SCALE_S8': '0.5'})
+
+    def test_winners_file_reads_former_names(self):
+        from skyscraper_native.param_metadata import PARAM_MEMBERS
+        from skyscraper_tools.tuning.winners_file import (RENAMED_PARAMS, current_metadata,
+                                                          parse_winners_text)
+        self.assertLessEqual(set(RENAMED_PARAMS.values()), set(PARAM_MEMBERS))
+        self.assertFalse(set(RENAMED_PARAMS) & set(PARAM_MEMBERS))
+        text = ('#define PERIOD_COEF_SCALE_P25 120\n'
+                'PRUNE_MIN_ENTROPY_D1_P00 = 0\n'
+                '#define LA_PERIOD_COEF_SCALE_P25 300\n')
+        self.assertEqual(parse_winners_text(text), {'CP_PERIOD_COEF_SCALE_P25': '120',
+                                                    'LA_MIN_ENTROPY_P00': '0',
+                                                    'LA_PERIOD_COEF_SCALE_P25': '300'})
+        with self.assertRaisesRegex(ValueError, 'CP_PERIOD_COEF_SCALE_P25 is set twice'):
+            parse_winners_text('PERIOD_COEF_SCALE_P25 = 1\nCP_PERIOD_COEF_SCALE_P25 = 2\n')
+        metadata = current_metadata({
+            'active_parameters': ['CONSTR_LOCAL_MAX_ENTROPY_P50', 'SEL_PERIOD_COEF_INV'],
+            'initial_parameters': {'MAIN_CONSTR_LOCAL_MAX_ENTROPY_P00': 0.9},
+            'parameter_metadata': [{'name': 'PRUNE_MIN_ENTROPY_MAIN_PROP_CONT_P100', 'scale': 'linear'}]})
+        self.assertEqual(metadata['active_parameters'], ['CP_LINE_MAX_ENTROPY_P50', 'SEL_PERIOD_COEF_INV'])
+        self.assertEqual(metadata['initial_parameters'], {'CHECK_LINE_MAX_ENTROPY_P00': 0.9})
+        self.assertEqual(metadata['parameter_metadata'][0]['name'], 'CHECK_CONT_MIN_ENTROPY_P100')
 
     def test_winners_file_rejects_other_lines_and_duplicates(self):
         from skyscraper_tools.tuning.winners_file import parse_winners_text
