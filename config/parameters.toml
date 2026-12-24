@@ -59,7 +59,7 @@ group = "math:8"
 name = "SEL_PERIOD_SCALE_S9"
 member = "sel_period_scale_s9"
 type = "double"
-default = 0.314961230603633
+default = 0.35
 min = 0.0
 max = 128.0
 perturb = 0.0156
@@ -89,10 +89,11 @@ group = "math:8"
 name = "SEL_CACHE_COMPACT_PERIOD_S9"
 member = "sel_compact_period_s9"
 type = "double"
-default = 2.22906878819061
+default = 3.88
 min = 0.0
 max = 128.0
 perturb = 0.25
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -119,10 +120,11 @@ group = "math:8"
 name = "SEL_CACHE_RESCORE_PERIOD_S9"
 member = "sel_rescore_period_s9"
 type = "double"
-default = 4.55200772127783
+default = 3.88
 min = 0.0
 max = 128.0
 perturb = 0.156
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -150,10 +152,11 @@ group = "math:8"
 name = "SEL_CACHE_SORT_PERIOD_S9"
 member = "sel_sort_period_s9"
 type = "double"
-default = 2.00072416938738
+default = 3.88
 min = 0.0
 max = 128.0
 perturb = 0.172
+frozen = true
 group = "math:9"
 
 [[parameter]]
@@ -461,7 +464,7 @@ group = "math:8"
 name = "SEL_POWER_CONSTR_S9"
 member = "sel_power_constr_s9"
 type = "double"
-default = -2.8894747804021
+default = -2.88969057834266
 min = -3.0
 max = 2.0
 perturb = 0.0168

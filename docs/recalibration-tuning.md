@@ -71,7 +71,7 @@ Some winners were left out because they hurt the heavy tails:
   `SEL_CACHE_RESCORE_PERIOD_S9` from 3.64 (1.8M nodes on one val puzzle;
   the raised value is not recorded). Later passes did lengthen some periods
   by less: the shipped `SEL_PERIOD_SCALE_S8` is 0.94 (base 0.46, wave 2e
-  0.70) and `SEL_PERIOD_SCALE_S9` 0.51 (base 2.19), both far below the
+  0.70) and `SEL_PERIOD_SCALE_S9` 0.35 (base 2.19), both far below the
   rejected values. `SEL_CACHE_RESCORE_PERIOD_S9` is 3.88 (base and wave 2e
   3.64); since the rejected wave 2 value is not recorded, whether 3.88 is
   below it is unknown.
@@ -109,6 +109,15 @@ Some winners were left out because they hurt the heavy tails:
   five runs, although that raises the loss at the real values. With 1.0 that
   gradient is gone (0.003 % against 0.167 % of the loss between its two
   probes).
+- `SEL_CACHE_COMPACT_PERIOD_S9`, `SEL_CACHE_RESCORE_PERIOD_S9` and
+  `SEL_CACHE_SORT_PERIOD_S9` are all 3.88 and frozen (3.88, 3.88 and 3.86
+  before). The three operations are cheapest on the same step, so equal
+  periods are a sharp optimum: moving compaction or sorting alone to 3.0 or
+  4.5 costs 0.2 to 0.8 % SGM on train s9. While they are equal, only their
+  product with `SEL_PERIOD_SCALE_S9` matters. SPSA probes and moves each
+  one on its own. All five runs of its round 23 pulled them apart, to 2.23,
+  4.55 and 2.00 on average, which alone gains nothing on train s9 and costs 2.4 % on
+  `size9_lvl3`. Tune `SEL_PERIOD_SCALE_S9` instead.
 
 The le7 threshold multiplier `MIN_ENTROPY_SCALE_*_LE7` is a quadratic in
 n − 7, floored at 0.05: the shipped values give 0.758 at n = 7, 0.548 at
@@ -171,8 +180,8 @@ shipped values. The warps were retuned later
 The sections above record the values as first carried over. The defaults have
 since been retuned on the two-tier propagation schedule
 ([pruning-schedule.md](pruning-schedule.md)): sweep waves for every group,
-the warps included, then SPSA waves up to seed 7906, which the defaults hold.
-SPSA rounds 12 to 18 after it were undone: they gained nothing on train or
+the warps included, then SPSA waves up to seed 7906, then SPSA round 23 with
+its cache periods replaced (below). SPSA rounds 12 to 18 were undone: they gained nothing on train or
 val and cost 3.4 % SGM on `size9_lvl3`.
 
 Predicted work against the untuned defaults of the layer below (#125), same
@@ -180,22 +189,43 @@ solver, same puzzles, this work model (`scripts/kaggle/tail_check.py`):
 
 | Set | Puzzles | SGM | Total | p99 (ms) | Max (s) | Max nodes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| train s9 (seed 2026) | 15,000 | −42 % | −43 % | 3.05 → 1.90 | 0.109 → 0.065 | 11,047 → 4,027 |
+| train s9 (seed 2026) | 15,000 | −43 % | −38 % | 3.05 → 1.90 | 0.109 → 1.390 | 11,047 → 162,198 |
 | val s5 | 4,000 | −7 % | −9 % | 0.09 → 0.05 | 0.0002 → 0.0001 | 47 → 13 |
 | val s6 | 4,000 | −16 % | −18 % | 0.23 → 0.14 | 0.0006 → 0.0002 | 142 → 26 |
-| val s7 | 4,000 | −28 % | −30 % | 0.55 → 0.28 | 0.0007 → 0.0006 | 97 → 85 |
-| val s8 | 4,000 | −39 % | −40 % | 1.43 → 0.79 | 0.0017 → 0.0039 | 166 → 590 |
-| val s9 | 4,000 | −42 % | −44 % | 2.98 → 1.58 | 0.017 → 0.012 | 2,554 → 580 |
-| `size9_lvl1` | 9,864 | −52 % | −52 % | 4.10 → 2.91 | 0.029 → 0.015 | 2,567 → 1,454 |
-| `size9_lvl2` | 2,216 | −52 % | −51 % | 3.86 → 2.87 | 0.006 → 0.009 | 353 → 622 |
-| `size9_lvl3` | 800 | −48 % | −40 % | 3.96 → 15.67 | 0.016 → 0.026 | 150 → 554 |
+| val s7 | 4,000 | −28 % | −30 % | 0.55 → 0.28 | 0.0007 → 0.0006 | 97 → 83 |
+| val s8 | 4,000 | −39 % | −40 % | 1.43 → 0.80 | 0.0017 → 0.0039 | 166 → 590 |
+| val s9 | 4,000 | −43 % | −44 % | 2.98 → 1.80 | 0.017 → 0.026 | 2,554 → 1,984 |
+| `size9_lvl1` | 9,864 | −53 % | −53 % | 4.10 → 2.89 | 0.029 → 0.042 | 2,567 → 4,877 |
+| `size9_lvl2` | 2,216 | −53 % | −52 % | 3.86 → 3.32 | 0.006 → 0.009 | 353 → 571 |
+| `size9_lvl3` | 800 | −47 % | −38 % | 3.96 → 15.19 | 0.016 → 0.028 | 150 → 659 |
 
-No puzzle timed out. The size 9 train and val tails are better. The
-calibrated hard sets trade the other way: `size9_lvl3` p99 is 4.0 times
-higher, and the maxima of `size9_lvl2`, `size9_lvl3` and val s8 are higher.
+No puzzle timed out (limit 10 s). The size 9 train and val p99 are better,
+but the maxima on size 9, val s8 and all three calibrated sets are higher,
+and `size9_lvl3` p99 is 3.8 times higher. The train s9 maximum is a single
+puzzle, see below.
 
-The values were tuned with the lookahead that value probing replaced. They
-carry over: on the new solver their SGM is 0–5 % lower on every set (both
+SPSA round 23 (5 runs of 500 iterations with this work model) gained mainly
+through `SEL_PERIOD_SCALE_S9`; its other moves outside the cache periods
+change train and val s9 by 0.1 % at most and are kept. With the cache periods
+equal, a scan of the scale gave, against the values before it (0.27; 400,000
+train puzzles, seed 99):
+
+| `SEL_PERIOD_SCALE_S9` | SGM | Total | p99 (ms) | p99.9 (ms) | Max (s) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.27 (before) | | | 1.78 | 4.8 | 0.44 |
+| 0.315 | −1.0 % | −1.1 % | 1.78 | 4.8 | 0.26 |
+| 0.35 (shipped) | −1.5 % | −1.5 % | 1.79 | 4.9 | 0.47 |
+| 0.4 | −1.9 % | −1.6 % | 1.84 | 5.3 | 0.53 |
+
+0.4 gains little more and starts to thicken the tail. On 60,000 val puzzles
+0.35 gives −1.5 %, on `size9_lvl1` −1.8 %, on `size9_lvl2` −1.3 % and on
+`size9_lvl3` +1.2 %. Sizes 5 to 8 change by 0.1 % at most. One train puzzle
+(in the 15,000 above) goes from 3 ms and few nodes to 1.4 s and 162,198 nodes
+at every scale tested from 0.33 up, and stays at 3 ms up to 0.315. None of the
+400,000 takes over 1 s at any scale, so it did not decide the value.
+
+The values up to seed 7906 were tuned with the lookahead that value probing
+replaced. They carry over: on the new solver their SGM is 0–5 % lower on every set (both
 comparisons here use the previous work model). SPSA round 20 (5 runs from
 these values, old solver) was not applied: on the new solver it costs 0.8 %
 SGM on train s9 and 4.9 % on `size9_lvl3`.
