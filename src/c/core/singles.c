@@ -48,7 +48,7 @@ static inline void	clear_cell(t_solver_state *puzzle, t_choice single,
 
 	digits = &puzzle->run.cur_node->cells[single.cell];
 	others = *digits & ~(1 << single.digit);
-	*digits = 1 << single.digit;
+	*digits = PLACED | 1 << single.digit;
 	while (others)
 	{
 		digit = lowest_bit(others);
@@ -59,6 +59,12 @@ static inline void	clear_cell(t_solver_state *puzzle, t_choice single,
 	}
 }
 
+static inline void	fill_cell(t_node_state *node, int line)
+{
+	node->open_cells[line]--;
+	node->unfilled_lines &= ~((t_u32)(!node->open_cells[line]) << line);
+}
+
 static inline void	place_single(t_solver_state *puzzle, t_choice single)
 {
 	t_node_state	*node;
@@ -66,10 +72,8 @@ static inline void	place_single(t_solver_state *puzzle, t_choice single)
 
 	node = puzzle->run.cur_node;
 	at = &puzzle->tables.cells[single.cell];
-	node->fixed[single.cell / 64] |= 1ULL << (single.cell % 64);
-	node->num_unset--;
-	node->open_cells[at->lines[0]]--;
-	node->open_cells[at->lines[1]]--;
+	fill_cell(node, at->lines[0]);
+	fill_cell(node, at->lines[1]);
 	node->dirty_lines |= at->line_bits;
 	clear_cell(puzzle, single, at);
 	clear_line(puzzle, at, 0, single.digit);
@@ -88,7 +92,7 @@ int	place_singles(t_solver_state *puzzle)
 		single = puzzle->run.singles[--puzzle->run.single_count];
 		if (!(node->cells[single.cell] >> single.digit & 1))
 			puzzle->run.is_invalid = 1;
-		else if (!(node->fixed[single.cell / 64] >> (single.cell % 64) & 1))
+		else if (!(node->cells[single.cell] & PLACED))
 			place_single(puzzle, single);
 	}
 	return (!puzzle->run.is_invalid);

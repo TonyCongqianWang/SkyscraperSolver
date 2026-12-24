@@ -19,7 +19,7 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 	{
 		assert(puzzle->run.clues[idx][0] == 0);
 		assert(puzzle->run.clues[idx][1] == 0);
-		assert(puzzle->run.failures[idx] == 0);
+		assert(puzzle->run.line_scores[idx] == 0);
 		idx++;
 	}
 }
@@ -50,7 +50,7 @@ int	main(void)
 	assert(puzzle->run.cur_node->dirty_lines == 0xfu);
 	assert(puzzle->run.cur_node->open_lines == 0xfu);
 	assert(puzzle->run.cur_node->cells[0] == 1 << 3);
-	assert(puzzle->run.cur_node->num_unset == 16);
+	assert(puzzle->run.cur_node->unfilled_lines == 0xffu);
 	puzzle->run.single_count = 0;
 	solve_puzzle(puzzle);
 	assert(puzzle->run.solutions_found == 1);
@@ -61,7 +61,7 @@ int	main(void)
 	assert(set_puzzle_grid_to_str_vals(puzzle, grid));
 	solve_puzzle(puzzle);
 	assert(puzzle->run.solutions_found == 1);
-	assert(puzzle->run.cur_node->num_unset == 0);
+	assert(puzzle->run.cur_node->unfilled_lines == 0);
 	free_solution_storage(puzzle);
 	free(puzzle);
 	return (0);

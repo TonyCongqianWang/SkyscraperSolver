@@ -10,6 +10,7 @@ PARAMETERS = (
     ('SEL_FAILURE_WEIGHT_LE7', 'sel_failure_weight_le7', 'double', 0.2, None, 0.0, 1.0, 'linear', 0.1, False, '7'),
     ('SEL_FAILURE_WEIGHT_S8', 'sel_failure_weight_s8', 'double', 0.2, None, 0.0, 1.0, 'linear', 0.1, False, '8'),
     ('SEL_FAILURE_WEIGHT_S9', 'sel_failure_weight_s9', 'double', 0.2, None, 0.0, 1.0, 'linear', 0.1, False, '9'),
+    ('SEL_CLUE_WEIGHT', 'sel_clue_weight', 'double', 0.1, None, 0.0, 1.0, 'linear', 0.1, False, 'all'),
 )
 
 CONSTRAINTS = (

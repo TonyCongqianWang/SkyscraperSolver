@@ -617,7 +617,7 @@ script instead of SPSA:
 
 Each mode tunes the parameters of its sizes: `math7` those of sizes 5 to 7 on the
 mixed le7 dataset, `math8` and `math9` those of sizes 8 and 9. At present that is
-one branching weight per mode. Repeating `--mode` sweeps several size groups in
+one branching weight per mode and the clue weight, which all sizes share. Repeating `--mode` sweeps several size groups in
 one pass; a parameter shared by all sizes is then scored on every group. SPSA
 (`--size`) tunes the same parameters of its size group. All others stay at the
 library's compiled values. Winners of one sweep are not inherited by the next;

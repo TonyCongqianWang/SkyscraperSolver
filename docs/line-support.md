@@ -73,21 +73,29 @@ found there or by the search.
 
 A line scores
 
-    (open cells) + failure_weight × (failures)
+    (open cells) + failure_weight × (failures) − clue_weight × (sum of its clues)
 
-where the failures count how often propagation found the line impossible.
+where a failure is a check that found the line impossible, or a choice in the
+line that led to a contradiction at once.
 `select_choice` (`node_selection.c`) then takes
 
-1. the line with the highest score,
+1. the line with the highest score, among those whose clues are not yet sure to
+   be met if any is left,
 2. its tallest building that is not placed, as tall buildings decide what is
    visible,
 3. the cell for it with the fewest digits left, where the guess is most likely
    right, and among those the one whose other line scores best.
 
-`SEL_FAILURE_WEIGHT_*` (0.2) are the only tuning parameters. Average times are
-within about 3% for weights from 0.05 to 0.8. Without failures size 9 takes
-several percent longer, and single puzzles over a hundred times longer: the
-failures lead the search back to the lines that contradict an early choice.
+`SEL_FAILURE_WEIGHT_*` (0.2) and `SEL_CLUE_WEIGHT` (0.1) are the only tuning
+parameters. Average times are within about 1% for failure weights from 0.1 to
+0.8 and clue weights from 0.05 to 0.2. At size 9 the search takes 3% longer
+without failures and 4% longer without clues, and single puzzles take many times
+longer: the failures lead the search back to the lines that contradict an early
+choice.
+
+All lines are scored, and masked afterwards, without a jump per line. The part
+of the score that does not depend on the node is kept in `run.line_scores`, so
+further terms that depend on the puzzle or the search so far cost nothing here.
 
 After the chosen digit fails, it is removed from the cell and the node is
 propagated and a new choice is made, so the next choice may be in another cell.

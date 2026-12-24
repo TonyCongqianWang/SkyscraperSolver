@@ -64,3 +64,13 @@ min = 0.0
 max = 1.0
 perturb = 0.1
 group = "9"
+
+[[parameter]]
+name = "SEL_CLUE_WEIGHT"
+member = "sel_clue_weight"
+type = "double"
+default = 0.1
+min = 0.0
+max = 1.0
+perturb = 0.1
+group = "all"

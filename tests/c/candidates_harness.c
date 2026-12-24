@@ -40,10 +40,11 @@ static void check_node(const int *solution)
     {
         at = g_puzzle.tables.cells[cell];
         assert(at.lines[0] == cell % size && at.lines[1] == size + cell / size);
-        fixed = node->fixed[cell / 64] >> (cell % 64) & 1;
+        fixed = !!(node->cells[cell] & PLACED);
         unset += !fixed;
         assert(node->cells[cell] >> solution[cell] & 1);
-        assert(fixed == !(node->cells[cell] & (node->cells[cell] - 1)));
+        assert(fixed == !(node->cells[cell] & ~PLACED
+                & ((node->cells[cell] & ~PLACED) - 1)));
         assert(!fixed || (node->dirty_lines & at.line_bits) == at.line_bits);
         for (digit = 0; digit < size; digit++)
             for (side = 0; side < 2; side++)
@@ -51,11 +52,11 @@ static void check_node(const int *solution)
                     == (node->places[at.lines[side]][digit]
                         >> at.places[side] & 1));
     }
-    assert(node->num_unset == unset);
+    assert(!node->unfilled_lines == !unset);
     for (cell = 0; cell < 2 * size; cell++)
         for (digit = 0; digit < size; digit++)
             if (!(node->places[cell][digit] & (node->places[cell][digit] - 1)))
-                assert(node->fixed[0] || node->fixed[1]);
+                assert(unset < size * size);
 }
 
 /* A shuffled cyclic Latin square of digits. */
@@ -93,7 +94,7 @@ static void solve_by_removals(int size)
     start(size);
     node = g_puzzle.run.cur_node;
     check_node(solution);
-    while (node->num_unset)
+    while (node->unfilled_lines)
     {
         cell = next_rand(size * size);
         digit = next_rand(size);

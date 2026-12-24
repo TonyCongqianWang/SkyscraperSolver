@@ -39,6 +39,7 @@ SKY_CORE_SRCS = \
 	src/c/core/full_line.c \
 	src/c/core/line_join.c \
 	src/c/core/line_support.c \
+	src/c/core/line_scores.c \
 	src/c/core/line_sweep.c \
 	src/c/core/node_selection.c \
 	src/c/core/propagation.c \

@@ -13,8 +13,8 @@
 #include "propagation.h"
 #include "candidates.h"
 #include "line_support.h"
+#include "node_selection.h"
 #include "bit_ops.h"
-#include <limits.h>
 
 static inline void	remove_unsupported(t_solver_state *puzzle, int line,
 						const t_u16 *support)
@@ -63,8 +63,8 @@ static inline int	check_line(t_solver_state *puzzle, int line,
 		work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CELL, puzzle->run.size);
 		work_micro_end(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
 	}
-	puzzle->run.failures[line] += !is_feasible
-		&& puzzle->run.failures[line] < USHRT_MAX;
+	if (!is_feasible)
+		count_failure(puzzle, line);
 	return (is_feasible);
 }
 

@@ -36,7 +36,11 @@ static int	enter_child(t_solver_state *puzzle, t_choice choice)
 	puzzle->run.cur_node[1] = puzzle->run.cur_node[0];
 	puzzle->run.cur_node++;
 	queue_single(puzzle, choice.cell, choice.digit);
-	return (propagate(puzzle));
+	if (propagate(puzzle))
+		return (1);
+	count_failure(puzzle, puzzle->tables.cells[choice.cell].lines[0]);
+	count_failure(puzzle, puzzle->tables.cells[choice.cell].lines[1]);
+	return (0);
 }
 
 /* Back to the parent, whose choice has been searched and is removed. */
@@ -62,7 +66,7 @@ void	tree_search(t_solver_state *puzzle)
 	while (!search_timeout_check(&puzzle->timeout, puzzle->run.nodes_visited,
 			&puzzle->stop))
 	{
-		if (is_open && !puzzle->run.cur_node->num_unset)
+		if (is_open && !puzzle->run.cur_node->unfilled_lines)
 		{
 			store_solution(puzzle);
 			if (solution_limit_reached(puzzle))

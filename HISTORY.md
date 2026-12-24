@@ -8,8 +8,9 @@
   machine word, branching that picks a line first and small nodes. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
 - Removed the effective depth, its warps and all depth schedules. Settings that
-  depend on the depth gained nothing. Three parameters are left of 118: the
-  branching weight of line failures per size group (`SEL_FAILURE_WEIGHT_*`).
+  depend on the depth gained nothing. Four parameters are left of 118, all for
+  branching: the weight of line failures per size group (`SEL_FAILURE_WEIGHT_*`)
+  and the weight of clues (`SEL_CLUE_WEIGHT`).
   Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'

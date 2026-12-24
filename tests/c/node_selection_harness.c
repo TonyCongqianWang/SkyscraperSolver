@@ -1,6 +1,7 @@
 /* The branching choice against its definition (node_selection.h): the line with
  * the best score, its highest digit that is not placed, and the cell with the
- * fewest digits, ties going to the best crossing line and the lowest place. */
+ * fewest digits, ties going to the best crossing line and the lowest place.
+ * Lines whose clues are settled only count when no others have open cells. */
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "candidates.h"
@@ -8,7 +9,6 @@
 #include "node_selection.h"
 #include "bit_ops.h"
 #include <assert.h>
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -36,7 +36,7 @@ static int next_rand(int limit)
 static int line_score(int line)
 {
     return SCORE_UNIT * g_puzzle.run.cur_node->open_cells[line]
-        + g_puzzle.tables.failure_weight * g_puzzle.run.failures[line];
+        + g_puzzle.run.line_scores[line];
 }
 
 static int count_open(int line)
@@ -47,7 +47,7 @@ static int count_open(int line)
     for (i = 0; i < g_puzzle.run.size; i++)
     {
         cell = g_puzzle.tables.line_cells[line][i];
-        count += !(node->fixed[cell / 64] >> (cell % 64) & 1);
+        count += !(node->cells[cell] & PLACED);
     }
     return count;
 }
@@ -56,16 +56,19 @@ static void check(int size)
 {
     const t_node_state *node = g_puzzle.run.cur_node;
     int line, chosen = -1, digit, i, best = -1, best_cross = 0;
-    int cell, cross, count, fewest = 0;
+    int cell, cross, count, fewest = 0, any_open = 0;
     t_choice choice;
 
     for (line = 0; line < 2 * size; line++)
     {
         assert(node->open_cells[line] == count_open(line));
-        if (count_open(line)
+        assert((node->unfilled_lines >> line & 1) == (count_open(line) > 0));
+        any_open |= count_open(line) && node->open_lines >> line & 1;
+    }
+    for (line = 0; line < 2 * size; line++)
+        if (count_open(line) && (!any_open || node->open_lines >> line & 1)
             && (chosen < 0 || line_score(line) > line_score(chosen)))
             chosen = line;
-    }
     digit = size - 1;
     while (bit_count(node->places[chosen][digit]) <= 1)
         digit--;
@@ -101,16 +104,33 @@ int main(void)
         {
             if (!init_puzzle(&g_puzzle, size, 1))
                 return 2;
-            /* The largest weight the registry allows, and none. */
+            /* The largest clue weight the registry allows, and none. */
             if (run % 3 < 2)
-                g_puzzle.tables.failure_weight = run % 3 * SCORE_UNIT;
+                g_puzzle.tables.clue_weight = run % 3 * SCORE_UNIT;
+            for (line = 0; line < 2 * size; line++)
+                for (cell = 0; cell < 2; cell++)
+                    g_puzzle.run.clues[line][cell]
+                        = next_rand(2) ? 0 : next_rand(size) + 1;
             g_puzzle.config.prepared_size = 0;
             init_root_domain(&g_puzzle);
             for (line = 0; line < 2 * size; line++)
-                g_puzzle.run.failures[line] = next_rand(3)
-                    ? 0 : (next_rand(2) ? USHRT_MAX : next_rand(100));
+            {
+                assert(g_puzzle.run.line_scores[line]
+                    == g_puzzle.tables.clue_weight * (2 * MAX_SIZE
+                        - g_puzzle.run.clues[line][0]
+                        - g_puzzle.run.clues[line][1]));
+                if (next_rand(3) == 0)
+                    g_puzzle.run.line_scores[line] += next_rand(2)
+                        ? LINE_SCORE_LIMIT / 2 : next_rand(100000);
+            }
+            if (g_puzzle.run.is_invalid || !place_singles(&g_puzzle)
+                || !g_puzzle.run.cur_node->unfilled_lines)
+            {
+                free_solution_storage(&g_puzzle);
+                continue;
+            }
             check(size);
-            while (g_puzzle.run.cur_node->num_unset)
+            while (g_puzzle.run.cur_node->unfilled_lines)
             {
                 cell = next_rand(size * size);
                 digit = next_rand(size);
@@ -119,7 +139,8 @@ int main(void)
                 remove_candidates(&g_puzzle, cell, 1 << digit);
                 if (!place_singles(&g_puzzle))
                     break;
-                if (g_puzzle.run.cur_node->num_unset)
+                g_puzzle.run.cur_node->open_lines &= ~(1u << next_rand(2 * size));
+                if (g_puzzle.run.cur_node->unfilled_lines)
                     check(size);
             }
             free_solution_storage(&g_puzzle);

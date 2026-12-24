@@ -95,6 +95,8 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	while (++places < PLACE_SET_COUNT)
 		puzzle->tables.place_counts[places] = bit_count(places);
 	init_clue_digits(puzzle, size);
+	puzzle->tables.clue_weight = (int)(SCORE_UNIT
+			* solver_params(puzzle)->sel_clue_weight + 0.5);
 	puzzle->tables.failure_weight = (int)(SCORE_UNIT
 			* get_sel_failure_weight(solver_params(puzzle), size) + 0.5);
 }

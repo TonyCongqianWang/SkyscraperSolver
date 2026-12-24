@@ -2,7 +2,49 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Four rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Five rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 5: a general score and cheaper set-up
+
+**Goal:** the same 50%, by a more general branching formula with parameters to tune, a better order of the line checks, candidates scored in parallel, better use of the cache and smaller nodes.
+
+**Answer:** another 3% to 10% less time. Rounds 3 to 5 together save 22% to 46%, so the 50% is still missed. Set-up and scoring gave most of it.
+
+## Results
+
+12,000 validation puzzles per size (9,000 for sizes 5 and 6), `max_solutions=2`, fastest of two alternating runs. Before is `4d0762f`, the start of round 3 is `72e58e4`:
+
+| Size | Start of round 3 | before | after | Validation | Train | Held-out train | p99.9, before | after | Over 5x, all samples | Rounds 3 to 5 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.4 µs | 1.9 µs | 1.9 µs | −3% | −4% | −5% | 6 µs | 6 µs | 0 | −22% |
+| 6 | 5.2 µs | 3.9 µs | 3.7 µs | −7% | −6% | −7% | 13 µs | 11 µs | 0 | −29% |
+| 7 | 8.7 µs | 6.2 µs | 5.7 µs | −8% | −8% | −8% | 24 µs | 21 µs | 1 of 36,000 | −35% |
+| 8 | 14.3 µs | 9.3 µs | 8.7 µs | −7% | −8% | −7% | 44 µs | 43 µs | 8 of 36,000 | −39% |
+| 9 | 23.2 µs | 14.0 µs | 12.7 µs | −9% | −10% | −9% | 98 µs | 101 µs | 33 of 36,000 | −46% |
+
+- **Answers:** same status and number of solutions on every puzzle. Nothing timed out; the slowest took 1 ms.
+- **Worst single puzzle:** 53x (size 9, below 1.1 ms).
+- **Puzzles with one wrong clue** (size 9): −14%. One of an older set takes 10 ms, as before.
+- **WebAssembly:** +3%, −3% and −9% at sizes 5, 7 and 9.
+
+## What made it faster
+
+- **Transposed set-up.** The places of a line's digits are the transposed digits of its cells. Word operations now turn a whole line at once instead of one candidate at a time: −5% at size 5 and up to −10% at size 9.
+- **Unsettled lines first.** A line whose clues are sure to be met has little left to contradict.
+- **Low clues first.** Among similar lines the one with the smaller sum of clues is chosen, weighted by the new `SEL_CLUE_WEIGHT`: about 2% to 4% at size 9.
+- **Blame for guesses.** The two lines of a guess that fails at once count a failure. That is worth up to 1% at size 9, and protects against rare long searches: one unsolvable puzzle went from 109 to 10 ms.
+- **Scores without jumps.** Score and index share one number, so that choosing is a plain maximum over all lines: −2% to −4%.
+- **Smaller nodes, whole words.** Marking placed cells in the cell itself saves 8 bytes. What matters is that the size is a multiple of 8: 516 bytes instead of 528 cost 5% of the run time.
+
+## Tried without gain
+
+A size 9 puzzle causes about 10 first-level cache misses in 38,000 memory accesses, so there is nothing to win from memory order.
+
+- **A general formula:** 25 terms on the solver's work counters, searched automatically and checked on held-out puzzles. Apart from the terms above, no term gained more than 1%: candidates in the line, digits with two places, height and places of the tallest open building, places of the digit in the crossing line, products of the candidate counts, decaying failures, non-linear failures. Choosing among all lines' cells at once gave no fewer nodes.
+- **Order of the line checks:** fewest open cells first saves 1% to 1.5% of the work and costs as much to find. Checking full lines first is free and gains nothing. Failures, clues and index: within 1%.
+- **Parallel removal of candidates:** clearing a place for four digits per word took 4% to 19% longer, as only two or three digits are affected.
+- **Loops of fixed length** in the line check, both sides in step: up to 9% slower. A simulator counts many mispredicted jumps there, the processor predicts them.
+- **Queueing singles without jumps,** copying nodes in blocks, removing the givens' digits in bulk: no gain or slower.
 
 # Round 4: guess tall buildings in tight cells
 
