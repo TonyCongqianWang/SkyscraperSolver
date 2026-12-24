@@ -2,34 +2,34 @@
   "allocated_validation_status": "evaluated",
   "build_info": {
     "native_tunable": {
-      "abi": 5,
-      "commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
+      "abi": 6,
+      "commit": "fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "49b75cefd2076d37bc5fff5e0b349c230f1b489c43bb69539746934cb18bff7b",
+      "library_sha256": "6a1db0d0ff3de6b2eabde19f8968b4dfae560e227bc6472441acd295d331d301",
       "micro": false,
-      "native": "variant=native_tunable;abi=5;commit=495c35be535ce5f220500e3fa61413ea23ec7876;compiler=gcc 13.3.0",
+      "native": "variant=native_tunable;abi=6;commit=fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "native_tunable",
       "work": false
     },
     "work_timing_tunable": {
-      "abi": 5,
-      "commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
+      "abi": 6,
+      "commit": "fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "39e8057d9d2ace623a7016ad22287bcf66f44f078cd2581097698a85c08a3cae",
+      "library_sha256": "89bd12d9f9ead0fe11589663ca1b3b1f51a1d93bccf147b297d49d316e430686",
       "micro": true,
-      "native": "variant=work_timing_tunable;abi=5;commit=495c35be535ce5f220500e3fa61413ea23ec7876;compiler=gcc 13.3.0",
+      "native": "variant=work_timing_tunable;abi=6;commit=fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "work_timing_tunable",
       "work": true
     },
     "work_tunable": {
-      "abi": 5,
-      "commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
+      "abi": 6,
+      "commit": "fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "1d83e677c7eaaa98feef232aa9c598aaeb7e1365e226d8d65fbac7c3048433fc",
+      "library_sha256": "4177c729b3c6776d1e3193aa4abeb2cbecaa3081f146fcd45e8ce1786671189a",
       "micro": false,
-      "native": "variant=work_tunable;abi=5;commit=495c35be535ce5f220500e3fa61413ea23ec7876;compiler=gcc 13.3.0",
+      "native": "variant=work_tunable;abi=6;commit=fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "work_tunable",
       "work": true
@@ -55,7 +55,7 @@
     "8": 2.0,
     "9": 5.0
   },
-  "calibration_seed": "20261227",
+  "calibration_seed": "20261228",
   "calibration_sizes": [
     5,
     6,
@@ -68,7 +68,7 @@
   "compiler": "gcc 13.3.0",
   "counter_schema": "v4",
   "counter_semantics": "fixed event counts and actual variable volumes",
-  "created_at_utc": "2026-12-24T05:37:24.377629+00:00",
+  "created_at_utc": "2026-12-24T10:54:11.110597+00:00",
   "dataset_sha256": {
     "le7.sqlite": "73d1e3a2e4e3c91caaf6572edd40469f2a28f76db43b2d8e9964d1c85c4212f9",
     "s8.sqlite": "786022d4926e383006652c6d5d434eede285224688abe427672f3c6cc2db9ee5",
@@ -117,57 +117,57 @@
     "clear_ranking_coverage": 0.0,
     "clear_ranking_pairs": 0,
     "macro_clear_ranking_accuracy": null,
-    "mae_seconds": 4.107218682614399e-07,
-    "r2": 0.7898596643928408,
-    "ranking_accuracy": 0.01262538913870633,
-    "samples": 23156,
-    "within_puzzle_mae_seconds": 2.3019228036061423e-07,
-    "within_puzzle_r2": 0.02723063375694279
+    "mae_seconds": 5.710714015283598e-07,
+    "r2": 0.9052140666239241,
+    "ranking_accuracy": 0.015076683129711464,
+    "samples": 23090,
+    "within_puzzle_mae_seconds": 4.116942421256538e-07,
+    "within_puzzle_r2": 0.001974567958680451
   },
   "held_out_score_basis": "allocated_model",
   "held_out_score_by_size": {
     "size5": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 2.0922865411913237e-07,
-      "r2": 0.11784731976227758,
-      "within_puzzle_r2": -1.5013322189227907e-05
+      "mae_seconds": 3.147820515051716e-07,
+      "r2": 0.08551618480768652,
+      "within_puzzle_r2": -8.561073763235783e-07
     },
     "size6": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 4.032122280062488e-07,
-      "r2": 0.2110788076976743,
-      "within_puzzle_r2": 0.0002699169200918172
+      "mae_seconds": 5.483485707271515e-07,
+      "r2": 0.09931042345368646,
+      "within_puzzle_r2": -9.449547273043812e-05
     },
     "size7": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 5.939247664858816e-07,
-      "r2": 0.3208700887025866,
-      "within_puzzle_r2": 0.0012090605503227714
+      "mae_seconds": 8.718651988102088e-07,
+      "r2": 0.1747375805915069,
+      "within_puzzle_r2": -0.0027058121059040374
     },
     "size8": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 8.64298652523161e-07,
-      "r2": 0.6529013684653105,
-      "within_puzzle_r2": 0.05662933146926119
+      "mae_seconds": 1.1883506393163822e-06,
+      "r2": 0.21757458338181546,
+      "within_puzzle_r2": -0.0043010890516510525
     },
     "size9": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 2.0203726576997504e-06,
-      "r2": 0.5027994056666014,
-      "within_puzzle_r2": 0.12402646360116976
+      "mae_seconds": 2.3773253761834625e-06,
+      "r2": 0.9835860375189769,
+      "within_puzzle_r2": 0.037108106988393064
     }
   },
   "hyperparameters": {
     "contrast_weight": 0.0,
-    "ridge_alpha": 1e-06,
+    "ridge_alpha": 0.01,
     "weighting": "relative"
   },
-  "intercept_seconds": 4.616989945502647e-07,
+  "intercept_seconds": 2.5495640449663986e-07,
   "max_solutions": 2,
   "max_solutions_by_size": {
     "5": 2,
@@ -178,14 +178,14 @@
   },
   "merged_group_allocations": [],
   "merged_group_coefficients": {
-    "assignment": 1.4393944035915473e-08,
-    "constraint_check_call": 0.0,
-    "constraint_check_cell": 6.176880699228684e-09,
-    "domain_invalidation": 1.3073474984005915e-08,
-    "selection_call": 0.0,
-    "selection_cell": 7.840310267389535e-09,
-    "setup_cell": 7.566559446536319e-09,
-    "solution_copy": 4.8069310517460936e-08
+    "assignment": 1.089973920315656e-08,
+    "constraint_check_call": 1.4630843475033965e-08,
+    "constraint_check_cell": 3.820067309204611e-09,
+    "domain_invalidation": 2.1759688182591575e-08,
+    "selection_call": 6.459687789938441e-08,
+    "selection_cell": 7.3534673137188755e-09,
+    "setup_cell": 1.0840672906209341e-08,
+    "solution_copy": 1.6314811591336578e-07
   },
   "objective": "predicted_seconds",
   "puzzle_databases": {
@@ -263,40 +263,40 @@
     "clear_ranking_accuracy": null,
     "clear_ranking_coverage": 0.0,
     "clear_ranking_pairs": 0,
-    "complete_mae_seconds": 4.107218682614399e-07,
-    "complete_samples": 23156,
+    "complete_mae_seconds": 5.710714015283598e-07,
+    "complete_samples": 23090,
     "error_basis": "matched complete and partial search prefixes",
     "macro_clear_ranking_accuracy": null,
-    "mae_seconds": 4.107218682614399e-07,
+    "mae_seconds": 5.710714015283598e-07,
     "minimum_delta_seconds": 5e-05,
-    "noise_excluded_pairs": 11564,
+    "noise_excluded_pairs": 11541,
     "noise_model": "2x median standard errors from native repeated timings",
     "noise_z": 2.0,
     "partial_samples": 0,
     "puzzles_with_clear_comparisons": 0,
-    "r2": 0.7898596643928408,
-    "ranking_accuracy": 0.01262538913870633,
-    "ranking_pairs": 11564,
-    "samples": 23156,
-    "within_puzzle_mae_seconds": 2.3019228036061423e-07,
-    "within_puzzle_r2": 0.02723063375694279
+    "r2": 0.9052140666239241,
+    "ranking_accuracy": 0.015076683129711464,
+    "ranking_pairs": 11541,
+    "samples": 23090,
+    "within_puzzle_mae_seconds": 4.116942421256538e-07,
+    "within_puzzle_r2": 0.001974567958680451
   },
   "runtime_measure": "setup_ns + solve_ns of the native_tunable interface: elapsed monotonic-clock nanoseconds (CLOCK_MONOTONIC) around native reset, initialization and search, without Python or output-copy overhead",
   "seconds_per_count": {
-    "assignment": 1.4393944035915473e-08,
-    "constraint_check_call": 0.0,
-    "constraint_check_cell": 6.176880699228684e-09,
-    "domain_invalidation": 1.3073474984005915e-08,
-    "selection_call": 0.0,
-    "selection_cell": 7.840310267389535e-09,
-    "setup_cell": 7.566559446536319e-09,
-    "solution_copy": 4.8069310517460936e-08
+    "assignment": 1.089973920315656e-08,
+    "constraint_check_call": 1.4630843475033965e-08,
+    "constraint_check_cell": 3.820067309204611e-09,
+    "domain_invalidation": 2.1759688182591575e-08,
+    "selection_call": 6.459687789938441e-08,
+    "selection_cell": 7.3534673137188755e-09,
+    "setup_cell": 1.0840672906209341e-08,
+    "solution_copy": 1.6314811591336578e-07
   },
   "source_calibration_file": "work_calibration.json",
-  "source_git_commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
+  "source_git_commit": "fba9ee63ce3b0b7467a7ab5703e4a01bac8fad70",
   "status": "complete",
   "timeout_policy": "Every solve has a wall-clock row timeout (row_timeout). A puzzle with a TIMEOUT in any configuration or run is excluded from the fit for all of its configurations, since the fit needs complete searches, and is counted in sample_counts.excluded_timeouts. Native runs are skipped for puzzles whose counter run already timed out.",
-  "training_observations": 69844,
+  "training_observations": 69910,
   "training_sizes": [
     5,
     6,
@@ -307,6 +307,6 @@
   "unresolved_counters": [],
   "unresolved_groups": [],
   "usable_for_tuning": true,
-  "validation_observations": 23156,
+  "validation_observations": 23090,
   "warnings": []
 }
