@@ -10,90 +10,126 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "candidates.h"
+#include "placement.h"
 #include "bit_ops.h"
 
-/* The digit has its place in the cell's column (side 0) or row (side 1). */
-static inline void	clear_line(t_solver_state *puzzle, const t_cell *at,
-						int side, int digit)
-{
-	t_u16	*places;
-	int		others;
-	int		place;
-	int		crossing;
+#define CONTRADICTION -1
+#define NOTHING 0
+#define PLACED 1
 
-	places = &puzzle->run.cur_node->places[at->lines[side]][digit];
-	others = *places & ~(1 << at->places[side]);
-	*places = 1 << at->places[side];
-	crossing = (1 - side) * puzzle->run.size;
-	while (others)
+/*
+** The spots with one candidate that is not placed yet, by adding up the
+** layers: once has a bit where some layer has a candidate, twice where several
+** do. The layers are added in pairs, the ninth alone. Returns 0 if a spot has
+** none.
+*/
+static inline __attribute__((always_inline)) int
+	find_singles(const t_solver_state *puzzle, const t_scan *scan,
+		t_u64 *singles)
+{
+	const t_u64	*layers;
+	t_u64		once;
+	t_u64		twice;
+	t_u64		pair;
+	int			i;
+
+	layers = puzzle->run.cur_node->parts[scan->part].layers[scan->view];
+	once = 0;
+	twice = 0;
+	i = 0;
+	while (i < 8)
 	{
-		place = lowest_bit(others);
-		others &= others - 1;
-		shrink_cell(puzzle,
-			puzzle->tables.line_cells[at->lines[side]][place], 1 << digit);
-		shrink_places(puzzle, crossing + place, digit,
-			1 << at->places[1 - side]);
-		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
+		pair = layers[i] | layers[i + 1];
+		twice |= (layers[i] & layers[i + 1]) | (once & pair);
+		once |= pair;
+		i += 2;
 	}
-}
-
-/* The other digits leave the cell, which need not be queued again. */
-static inline void	clear_cell(t_solver_state *puzzle, t_choice single,
-						const t_cell *at)
-{
-	t_u16	*digits;
-	int		others;
-	int		digit;
-
-	digits = &puzzle->run.cur_node->cells[single.cell];
-	others = *digits & ~(1 << single.digit);
-	*digits = PLACED | 1 << single.digit;
-	while (others)
+	if (scan->part_count > 1)
 	{
-		digit = lowest_bit(others);
-		others &= others - 1;
-		shrink_places(puzzle, at->lines[0], digit, 1 << at->places[0]);
-		shrink_places(puzzle, at->lines[1], digit, 1 << at->places[1]);
-		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
+		twice |= once & layers[8];
+		once |= layers[8];
 	}
+	*singles = puzzle->run.cur_node->parts[scan->part].unplaced[scan->view]
+		& ~twice;
+	return (!(puzzle->tables.squares[scan->part] & ~once));
 }
 
-static inline void	fill_cell(t_node_state *node, int line)
+/*
+** The layer that has a spot which only one has. All layers are read, as a
+** search for that one costs mispredicted jumps.
+*/
+static inline __attribute__((always_inline)) int
+	find_layer(const t_u64 *layers, int layer_count, int bit)
 {
-	node->open_cells[line]--;
-	node->unfilled_lines &= ~((t_u32)(!node->open_cells[line]) << line);
+	int	layer;
+	int	i;
+
+	layer = 0;
+	i = 0;
+	while (++i < layer_count)
+		layer += (int)(layers[i] >> bit & 1) * i;
+	return (layer);
 }
 
-static inline void	place_single(t_solver_state *puzzle, t_choice single)
+/* One single can take the candidate of a later one. */
+static inline __attribute__((always_inline)) int
+	place_found(t_solver_state *puzzle, const t_scan *scan)
 {
-	t_node_state	*node;
-	const t_cell	*at;
+	const t_u64	*layers;
+	t_placement	placement;
+	t_u64		singles;
+	int			layer;
+	int			bit;
 
-	node = puzzle->run.cur_node;
-	at = &puzzle->tables.cells[single.cell];
-	fill_cell(node, at->lines[0]);
-	fill_cell(node, at->lines[1]);
-	node->dirty_lines |= at->line_bits;
-	clear_cell(puzzle, single, at);
-	clear_line(puzzle, at, 0, single.digit);
-	clear_line(puzzle, at, 1, single.digit);
-	work_add(&puzzle->work, WORK_ASSIGNMENT, 1);
+	if (!find_singles(puzzle, scan, &singles))
+		return (CONTRADICTION);
+	if (!singles)
+		return (NOTHING);
+	layers = puzzle->run.cur_node->parts[scan->part].layers[scan->view];
+	while (singles)
+	{
+		bit = lowest_long_bit(singles);
+		singles &= singles - 1;
+		layer = find_layer(layers, 7 + scan->part_count, bit);
+		if (!(layers[layer] >> bit & 1))
+			return (CONTRADICTION);
+		placement = (t_placement){get_candidate(scan, layer, bit), scan->view,
+			scan->part_count};
+		place(puzzle, &placement);
+	}
+	return (PLACED);
 }
 
+/* The digits of the cells first, as they give the most singles. */
+static inline __attribute__((always_inline)) int
+	scan_views(t_solver_state *puzzle, int part, int part_count)
+{
+	int	result;
+
+	result = place_found(puzzle, &(t_scan){DIGIT, part, part_count});
+	if (result == NOTHING)
+		result = place_found(puzzle, &(t_scan){COLUMN, part, part_count});
+	if (result == NOTHING)
+		result = place_found(puzzle, &(t_scan){ROW, part, part_count});
+	return (result);
+}
+
+/* Starts over after each view that had singles. */
 int	place_singles(t_solver_state *puzzle)
 {
-	const t_node_state	*node;
-	t_choice			single;
+	int	result;
 
-	node = puzzle->run.cur_node;
-	while (puzzle->run.single_count && !puzzle->run.is_invalid)
+	result = PLACED;
+	if (puzzle->run.size < MAX_SIZE)
 	{
-		single = puzzle->run.singles[--puzzle->run.single_count];
-		if (!(node->cells[single.cell] >> single.digit & 1))
-			puzzle->run.is_invalid = 1;
-		else if (!(node->cells[single.cell] & PLACED))
-			place_single(puzzle, single);
+		while (result == PLACED)
+			result = scan_views(puzzle, 0, 1);
 	}
-	return (!puzzle->run.is_invalid);
+	while (result == PLACED)
+	{
+		result = scan_views(puzzle, 0, PART_COUNT);
+		if (result == NOTHING)
+			result = scan_views(puzzle, 1, PART_COUNT);
+	}
+	return (result == NOTHING);
 }

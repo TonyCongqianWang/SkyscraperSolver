@@ -11,30 +11,21 @@
 /* ************************************************************************** */
 
 #include "size_tables.h"
-#include "bit_ops.h"
+#include "spots.h"
 #include "line_support.h"
 #include "node_selection.h"
 #include "params_config.h"
 #include <string.h>
 
-static void	init_cells(t_size_tables *tables, int size)
+static void	init_line_cells(t_size_tables *tables, int size)
 {
 	int	cell;
-	int	col;
-	int	row;
 
 	cell = -1;
 	while (++cell < size * size)
 	{
-		col = cell % size;
-		row = cell / size;
-		tables->cells[cell].lines[0] = col;
-		tables->cells[cell].lines[1] = size + row;
-		tables->cells[cell].places[0] = row;
-		tables->cells[cell].places[1] = col;
-		tables->cells[cell].line_bits = 1u << col | 1u << (size + row);
-		tables->line_cells[col][row] = cell;
-		tables->line_cells[size + row][col] = cell;
+		tables->line_cells[cell % size][cell / size] = cell;
+		tables->line_cells[size + cell / size][cell % size] = cell;
 	}
 }
 
@@ -49,7 +40,8 @@ static void	set_clue_digits(t_solver_state *puzzle, int size, t_u16 *digits)
 	i = -1;
 	while (++i < size * size)
 	{
-		if (!line.removed || line.places[i / size] >> i % size & 1)
+		if (line.kept[get_part(i / size, i % size)]
+			& puzzle->tables.spots[i / size][i % size])
 			digits[i % size] |= 1 << i / size;
 	}
 }
@@ -59,13 +51,13 @@ static void	init_clue_digits(t_solver_state *puzzle, int size)
 {
 	t_u8	*clues;
 	int		pair;
-	int		digit;
 
 	puzzle->run.cur_node = &puzzle->run.nodes[0];
 	clues = puzzle->run.clues[0];
-	digit = -1;
-	while (++digit < size)
-		puzzle->run.cur_node->places[0][digit] = (1 << size) - 1;
+	puzzle->run.cur_node->parts[0].layers[COLUMN][0]
+		= puzzle->tables.squares[0];
+	puzzle->run.cur_node->parts[1].layers[COLUMN][0]
+		= puzzle->tables.squares[1];
 	memset(puzzle->tables.clue_digits, 0, sizeof(puzzle->tables.clue_digits));
 	pair = -1;
 	while (++pair < (size + 1) * (size + 1))
@@ -82,7 +74,6 @@ static void	init_clue_digits(t_solver_state *puzzle, int size)
 void	prepare_size_tables(t_solver_state *puzzle)
 {
 	int	size;
-	int	places;
 
 	solver_config_ensure(&puzzle->config);
 	size = puzzle->run.size;
@@ -90,10 +81,8 @@ void	prepare_size_tables(t_solver_state *puzzle)
 		return ;
 	puzzle->config.prepared_size = size;
 	puzzle->tables.size = size;
-	init_cells(&puzzle->tables, size);
-	places = -1;
-	while (++places < PLACE_SET_COUNT)
-		puzzle->tables.place_counts[places] = bit_count(places);
+	init_line_cells(&puzzle->tables, size);
+	init_spots(&puzzle->tables, size);
 	init_clue_digits(puzzle, size);
 	puzzle->tables.clue_weight = (int)(SCORE_UNIT
 			* solver_params(puzzle)->sel_clue_weight + 0.5);

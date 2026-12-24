@@ -11,23 +11,37 @@
 /* ************************************************************************** */
 
 #include "root_domain.h"
-#include "candidates.h"
 #include "node_selection.h"
+#include "candidates.h"
 #include "bit_ops.h"
 #include <string.h>
 
-#define BYTE_ONES 0x0101010101010101ULL
-/* Bit k of byte k. */
-#define DIAGONAL 0x8040201008040201ULL
-#define LOW_BITS 0x7f7f7f7f7f7f7f7fULL
+/* The cell's digits fill a column of its line's layer. */
+static inline __attribute__((always_inline)) void
+	set_digits(t_part *parts, t_candidate cell, int view,
+						t_u64 digits)
+{
+	t_u64	*first;
+	t_u64	*second;
+	int		place;
+
+	first = &parts[0].layers[view][cell.at[view]];
+	second = &parts[1].layers[view][cell.at[view]];
+	place = cell.at[!view];
+	if (place < 8)
+		*first |= spread_bits(digits & 0xff) << place;
+	else
+		*second |= (digits & 0xff) << SIDE_SHIFT;
+	*second |= (digits >> 8) << place;
+}
 
 /* A cell keeps what the clues of both lines and its given leave. */
-static void	set_root_cells(t_solver_state *puzzle)
+static void	set_root_cells(t_solver_state *puzzle, t_part *parts)
 {
-	const t_u16		*clue_digits[MAX_LINE_COUNT];
-	const t_cell	*at;
-	int				digits;
-	int				i;
+	const t_u16	*clue_digits[MAX_LINE_COUNT];
+	t_candidate	cell;
+	int			digits;
+	int			i;
 
 	i = -1;
 	while (++i < 2 * puzzle->run.size)
@@ -36,91 +50,74 @@ static void	set_root_cells(t_solver_state *puzzle)
 	i = -1;
 	while (++i < puzzle->run.squared_size)
 	{
-		at = &puzzle->tables.cells[i];
-		digits = clue_digits[at->lines[0]][at->places[0]]
-			& clue_digits[at->lines[1]][at->places[1]];
+		cell.at[COLUMN] = i % puzzle->run.size;
+		cell.at[ROW] = i / puzzle->run.size;
+		digits = clue_digits[cell.at[COLUMN]][cell.at[ROW]]
+			& clue_digits[puzzle->run.size + cell.at[ROW]][cell.at[COLUMN]];
 		if (puzzle->run.given_grid[i])
 			digits &= 1 << (puzzle->run.given_grid[i] - 1);
-		puzzle->run.cur_node->cells[i] = digits;
-		if (!digits)
-			puzzle->run.is_invalid = 1;
-		else if (!(digits & (digits - 1)))
-			queue_single(puzzle, i, lowest_bit(digits));
+		set_digits(parts, cell, COLUMN, digits);
+		set_digits(parts, cell, ROW, digits);
 		work_add(&puzzle->work, WORK_SETUP_CELL, 1);
 	}
 }
 
-/* Bit 0 of byte k for bit k of an eight bit mask. */
-static inline t_u64	spread_bits(t_u64 mask)
+/* A digit's places in the rows are the rows of its map. */
+static void	set_digit_map(t_solver_state *puzzle, t_part *parts, int digit)
 {
-	return (((mask * BYTE_ONES & DIAGONAL) + LOW_BITS) >> 7 & BYTE_ONES);
+	t_u64	places;
+	int		row;
+
+	row = -1;
+	while (++row < puzzle->run.size)
+	{
+		places = get_layer_row(puzzle->run.cur_node, ROW, row, digit);
+		if (row < 8)
+		{
+			parts[0].layers[DIGIT][digit] |= (places & 0xff) << 8 * row;
+			parts[1].layers[DIGIT][digit] |= (places >> 8)
+				<< (SIDE_SHIFT + row);
+		}
+		else
+			parts[1].layers[DIGIT][digit] |= places;
+	}
 }
 
-/*
-** Turns the digits of the line's cells into the places of its digits. The
-** first eight of each fill a word, byte d for digit d: a cell's digits are
-** spread over the bytes and shifted to its place.
-*/
-static void	set_line_places(t_solver_state *puzzle, int line)
+static void	init_lines(t_solver_state *puzzle)
 {
-	t_u16	*places;
-	t_u64	first_eight;
-	int		digits;
-	int		i;
+	t_node_state	*node;
+	int				line;
 
-	places = puzzle->run.cur_node->places[line];
-	first_eight = 0;
-	digits = 0;
-	i = -1;
-	while (++i < puzzle->run.size)
+	node = puzzle->run.cur_node;
+	line = -1;
+	while (++line < 2 * puzzle->run.size)
 	{
-		digits = puzzle->run.cur_node->cells[
-			puzzle->tables.line_cells[line][i]];
-		places[8] |= (digits >> 8) << i;
-		if (i < 8)
-			first_eight |= spread_bits(digits & 0xff) << i;
+		node->open_cells[line] = puzzle->run.size;
+		node->unfilled_lines |= 1ULL << line;
+		if (puzzle->run.clues[line][0] || puzzle->run.clues[line][1])
+			node->open_lines |= 1ULL << line;
 	}
-	i = -1;
-	while (++i < 8)
-		places[i] = (first_eight >> 8 * i & 0xff)
-			| (digits >> i & (puzzle->run.size > 8)) << 8;
-}
-
-static void	queue_line_singles(t_solver_state *puzzle, int line)
-{
-	int	digit;
-	int	places;
-
-	digit = -1;
-	while (++digit < puzzle->run.size)
-	{
-		places = puzzle->run.cur_node->places[line][digit];
-		if (!places)
-			puzzle->run.is_invalid = 1;
-		else if (!(places & (places - 1)))
-			queue_single(puzzle, puzzle->tables.line_cells[line][
-				lowest_bit(places)], digit);
-	}
-	if (puzzle->run.clues[line][0] || puzzle->run.clues[line][1])
-		puzzle->run.cur_node->open_lines |= 1u << line;
+	node->dirty_lines = node->open_lines;
+	init_line_scores(puzzle);
 }
 
 void	init_root_domain(t_solver_state *puzzle)
 {
-	int	i;
+	t_part	*parts;
+	int		i;
 
 	puzzle->run.cur_node = &puzzle->run.nodes[0];
 	memset(puzzle->run.cur_node, 0, sizeof(*puzzle->run.cur_node));
-	puzzle->run.cur_node->unfilled_lines = (1u << 2 * puzzle->run.size) - 1;
-	memset(puzzle->run.cur_node->open_cells, puzzle->run.size,
-		2 * puzzle->run.size);
-	init_line_scores(puzzle);
-	set_root_cells(puzzle);
+	init_lines(puzzle);
+	parts = puzzle->run.cur_node->parts;
+	set_root_cells(puzzle, parts);
 	i = -1;
-	while (++i < 2 * puzzle->run.size)
+	while (++i < puzzle->run.size)
+		set_digit_map(puzzle, parts, i);
+	i = -1;
+	while (++i < VIEW_COUNT)
 	{
-		set_line_places(puzzle, i);
-		queue_line_singles(puzzle, i);
+		parts[0].unplaced[i] = puzzle->tables.squares[0];
+		parts[1].unplaced[i] = puzzle->tables.squares[1];
 	}
-	puzzle->run.cur_node->dirty_lines = puzzle->run.cur_node->open_lines;
 }

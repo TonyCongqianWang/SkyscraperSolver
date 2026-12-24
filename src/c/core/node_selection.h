@@ -35,7 +35,7 @@
 # define SCORE_UNIT 1024
 # define LINE_SCORE_LIMIT 134217728
 
-t_choice	select_choice(const t_solver_state *puzzle);
+t_candidate	select_choice(const t_solver_state *puzzle);
 /* line_scores.c: the scores without the open cells. */
 void		init_line_scores(t_solver_state *puzzle);
 void		count_failure(t_solver_state *puzzle, int line);

@@ -35,8 +35,10 @@ SKY_NORM_DIRS = \
 # Solver core: search, propagation, selection and solution storage.
 SKY_CORE_SRCS = \
 	src/c/core/bit_ops.c \
+	src/c/core/byte_masks.c \
 	src/c/core/candidates.c \
 	src/c/core/full_line.c \
+	src/c/core/layer_rows.c \
 	src/c/core/line_join.c \
 	src/c/core/line_support.c \
 	src/c/core/line_scores.c \
@@ -52,6 +54,7 @@ SKY_CORE_SRCS = \
 	src/c/core/singles.c \
 	src/c/core/size_tables.c \
 	src/c/core/solution_storage.c \
+	src/c/core/spot_tables.c \
 	src/c/core/tree_search.c
 
 # Instance configuration: the algorithm parameters.

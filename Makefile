@@ -3,7 +3,7 @@ NAME = skyscraper_solver
 CC = gcc
 # The solver writes masks one by one and reads them right after; vectorized
 # reads would have to wait for those writes.
-CFLAGS = -Wall -Wextra -Werror -O3 -fno-tree-vectorize -flto
+CFLAGS = -Wall -Wextra -Werror -O3 -flto
 PYTHON ?= python
 
 # Source membership of every build component (CLI, library, WASM, Python

@@ -11,13 +11,14 @@
 /* ************************************************************************** */
 
 #include "line_support.h"
+#include "candidates.h"
 #include <limits.h>
 
 /*
 ** From the tallest building down, one is seen if it stands before all taller
 ** ones. The masks have one place each, so they compare like the places.
 */
-static inline int	count_seen(const t_u16 *places, int size, int direction)
+static inline int	count_seen(const int *places, int size, int direction)
 {
 	int	nearest;
 	int	seen;
@@ -39,10 +40,16 @@ static inline int	count_seen(const t_u16 *places, int size, int direction)
 
 int	is_full_line_valid(const t_solver_state *puzzle, int line)
 {
-	const t_u16	*places;
 	const t_u8	*clues;
+	int			places[MAX_SIZE];
+	int			view;
+	int			digit;
 
-	places = puzzle->run.cur_node->places[line];
+	view = line >= puzzle->run.size;
+	digit = -1;
+	while (++digit < puzzle->run.size)
+		places[digit] = get_layer_row(puzzle->run.cur_node, view,
+				line - view * puzzle->run.size, digit);
 	clues = puzzle->run.clues[line];
 	return ((!clues[0]
 			|| clues[0] == count_seen(places, puzzle->run.size, 1))

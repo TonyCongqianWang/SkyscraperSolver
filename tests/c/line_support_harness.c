@@ -8,10 +8,11 @@
  *   computed here state by state: around the tallest building, each side is a
  *   sequence of digits below it in which a building may count twice; k cells
  *   reach at least digit k - 1, and one side's tallest is the second tallest
- *   digit.
+ *   digit. A side that may end in all its states keeps every digit if the
+ *   tallest building has one place.
  * - A line of single candidates is decided exactly, also by the shorter check
  *   for full lines.
- * - removed is 0 only if the line keeps every candidate: the relaxation
+ * - has_lost is 0 only if the line keeps every candidate: the relaxation
  *   supports all, or every permutation obeys the clues.
  * - Its result is a fixed point: a second run changes nothing.
  * - is_open is 0 only if every permutation within the domains obeys the clues.
@@ -19,6 +20,7 @@
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "line_support.h"
+#include "spots.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,12 +150,28 @@ static void side_support(t_side *s, int *support)
         support[0] |= s->back[1][digit][1] << digit;
 }
 
+/* Whether the side may end in every state it can reach. */
+static int is_free(const t_side *s)
+{
+    int top, count;
+
+    for (top = 0; s->cells && top < s->n; top++)
+        for (count = 1; count <= s->cells; count++)
+            if (s->reach[s->cells][top][count]
+                != s->back[s->cells][top][count])
+                return 0;
+    return 1;
+}
+
 static void relax(const int *domain, int n, const int *clues)
 {
     static t_side sides[2];
     int support[2][MAX_SIZE];
-    int place, i, a, b, ok[2][2];
+    int place, i, a, b, ok[2][2], is_fixed, places = 0;
 
+    for (place = 0; place < n; place++)
+        places += domain[place] >> (n - 1) & 1;
+    is_fixed = places == 1;
     for (place = 0; place < n; place++)
     {
         if (!(domain[place] >> (n - 1) & 1))
@@ -183,6 +201,9 @@ static void relax(const int *domain, int n, const int *clues)
             if (ok[1 - i][1])
                 wanted(&sides[i], clues[i], 0, 1);
             side_support(&sides[i], support[i]);
+            for (a = 0; is_fixed && is_free(&sides[i])
+                && a < sides[i].cells; a++)
+                support[i][a] = sides[i].digits[a] & ((1 << (n - 1)) - 1);
         }
         for (a = 0; a < place; a++)
             g_relaxed[a] |= support[0][a];
@@ -196,19 +217,20 @@ static int solve(const int *domain, int n, const int *clues, int line,
     t_line_support *result)
 {
     t_node_state *node = &g_puzzle.run.nodes[0];
-    int i, digit;
+    int i, digit, view = line >= n, missing = (1 << n) - 1;
 
     g_puzzle.run.cur_node = node;
     memset(node, 0, sizeof(*node));
     for (i = 0; i < n; i++)
     {
-        node->cells[g_puzzle.tables.line_cells[line][i]] = domain[i];
+        missing &= ~domain[i];
         for (digit = 0; digit < n; digit++)
-            node->places[line][digit] |= (domain[i] >> digit & 1) << i;
+            if (domain[i] >> digit & 1)
+                node->parts[get_part(digit, i)].layers[view][line - view * n]
+                    |= g_puzzle.tables.spots[digit][i];
     }
-    for (digit = 0; digit < n; digit++)
-        if (!node->places[line][digit])
-            return 0;
+    if (missing)
+        return 0;
     g_puzzle.run.clues[line][0] = clues[0];
     g_puzzle.run.clues[line][1] = clues[1];
     return find_line_support(&g_puzzle, line, result);
@@ -219,7 +241,8 @@ static int cell_support(const t_line_support *result, int n, int cell)
     int digit, digits = 0;
 
     for (digit = 0; digit < n; digit++)
-        digits |= (result->places[digit] >> cell & 1) << digit;
+        digits |= !!(result->kept[get_part(digit, cell)]
+            & g_puzzle.tables.spots[digit][cell]) << digit;
     return digits;
 }
 
@@ -265,18 +288,18 @@ static void check(const int *domain, int n, const int *clues)
         return;
     g_feasible++;
     for (i = 0; i < n; i++)
-        support[i] = result.is_open ? cell_support(&result, n, i) : domain[i];
+        support[i] = cell_support(&result, n, i);
     for (i = 0; i < n; i++)
         pruned += support[i] != domain[i];
     g_pruned += pruned;
     if (!result.is_open && g_free != g_obeying)
         fail("line closed too early", domain, n, clues);
-    if (!result.is_open && result.removed)
+    if (!result.is_open && result.has_lost)
         fail("closed line loses digits", domain, n, clues);
     if (!result.is_open)
         return;
-    if (!result.removed != !pruned)
-        fail("removed is wrong", domain, n, clues);
+    if (!result.has_lost != !pruned)
+        fail("has_lost is wrong", domain, n, clues);
     for (i = 0; i < n; i++)
     {
         if (g_exact[i] & ~support[i])
@@ -284,7 +307,7 @@ static void check(const int *domain, int n, const int *clues)
         if (support[i] != g_relaxed[i])
             fail("support differs from the relaxation", domain, n, clues);
     }
-    if (solve(support, n, clues, line, &again) && again.removed)
+    if (solve(support, n, clues, line, &again) && again.has_lost)
         fail("not a fixed point", domain, n, clues);
 }
 
@@ -302,8 +325,7 @@ static void check_tables(int n)
             digits = solve(domain, n, clues, 0, &result) ? -1 : 0;
             for (i = 0; i < n; i++)
                 if (g_puzzle.tables.clue_digits[clues[0]][clues[1]][i]
-                    != ((result.removed ? cell_support(&result, n, i) : domain[i])
-                        & digits))
+                    != (cell_support(&result, n, i) & digits))
                     fail("clue_digits", domain, n, clues);
         }
 }

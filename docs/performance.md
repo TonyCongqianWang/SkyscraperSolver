@@ -1,6 +1,6 @@
 # Compiler profiles and performance
 
-The default build is `-Wall -Wextra -Werror -O3 -fno-tree-vectorize -flto` for
+The default build is `-Wall -Wextra -Werror -O3 -flto` for
 the CLI and the same optimisation flags for the Python libraries. It was
 `-O2 -flto` when the measurements below were made, with an older solver; the
 current one is up to 9% faster with the new flags

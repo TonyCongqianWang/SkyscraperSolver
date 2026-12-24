@@ -27,7 +27,6 @@
 ** the tallest and c buildings are seen". The tallest digit of the line hides
 ** everything behind it, so 8 bytes and 8 bits suffice for size 9.
 */
-# define STATE_ONES 0x0101010101010101ULL
 
 /*
 ** One side of the line, cells numbered from its clue on. digits holds the
@@ -51,15 +50,17 @@ typedef struct s_line_side
 }	t_line_side;
 
 /*
-** is_open: whether the clues can still rule out something; if not, every way to
-** complete the line obeys them. removed: the places that some digit loses;
-** places: those left per digit, only complete if removed is not 0.
+** kept: the line's layer in its view, less the candidates without support;
+** has_lost: whether there were any. is_fixed: whether the tallest building had
+** one place. is_open: whether the clues can still rule out something; if not,
+** every way to complete the line obeys them.
 */
 typedef struct s_line_support
 {
 	t_line_side	sides[2];
-	t_u16		places[MAX_SIZE];
-	int			removed;
+	t_u64		kept[PART_COUNT];
+	int			is_fixed;
+	int			has_lost;
 	int			is_open;
 }	t_line_support;
 

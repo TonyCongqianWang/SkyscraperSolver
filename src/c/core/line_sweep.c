@@ -11,8 +11,7 @@
 /* ************************************************************************** */
 
 #include "line_support.h"
-
-#define LOW_BITS 0x7f7f7f7f7f7f7f7fULL
+#include "bit_ops.h"
 
 /* The states of each count above their lowest and below their highest digit. */
 static inline t_u64	spread_up(t_u64 states)
@@ -34,7 +33,7 @@ static inline t_u64	spread_down(t_u64 states)
 /* Bit 0 of each byte that is not zero. */
 static inline t_u64	used_bytes(t_u64 states)
 {
-	return ((states | ((states & LOW_BITS) + LOW_BITS)) >> 7 & STATE_ONES);
+	return ((states | ((states & LOW_BITS) + LOW_BITS)) >> 7 & BYTE_ONES);
 }
 
 /*
@@ -51,15 +50,15 @@ void	sweep_out(t_line_side *side)
 
 	if (!side->end)
 		return ;
-	reach = side->digits >> side->first & STATE_ONES;
+	reach = side->digits >> side->first & BYTE_ONES;
 	side->reach[1] = reach;
 	side->needed[1] = 0;
 	k = 1;
 	while (k < side->end && reach)
 	{
-		cell = side->digits >> (side->first + k * side->step) & STATE_ONES;
+		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
 		side->hidden[k] = spread_up(reach);
-		reach = ((side->hidden[k] << 1 & 0xfe * STATE_ONES
+		reach = ((side->hidden[k] << 1 & 0xfe * BYTE_ONES
 					& ((cell << 8) - cell))
 				| (reach & (cell | -cell) << 8)) & ~0ULL << 8 * k;
 		side->reach[++k] = reach;
@@ -82,7 +81,7 @@ void	sweep_back(t_line_side *side)
 	while (k > 1)
 	{
 		needed |= side->needed[k--];
-		cell = side->digits >> (side->first + k * side->step) & STATE_ONES;
+		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
 		seen = (needed & ((cell << 8) - cell)) >> 1 & LOW_BITS;
 		stay = needed & side->reach[k] & (cell | -cell) << 8;
 		side->support |= (cell & used_bytes((seen & side->hidden[k])

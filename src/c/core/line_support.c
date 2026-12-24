@@ -18,7 +18,8 @@
 ** comes first only itself is seen: reach[0] then holds a state that stands
 ** for no cells passed. A clue of 1 allows nothing else.
 */
-static inline void	init_side(const t_solver_state *puzzle, int line,
+static inline __attribute__((always_inline)) void
+	init_side(const t_solver_state *puzzle, int line,
 						t_line_side *side, int is_far)
 {
 	int	clue;
@@ -28,7 +29,7 @@ static inline void	init_side(const t_solver_state *puzzle, int line,
 	side->step = 1 - 2 * is_far;
 	side->right_count = ~0ULL;
 	if (clue > 1)
-		side->right_count = STATE_ONES << (clue - 2);
+		side->right_count = BYTE_ONES << (clue - 2);
 	side->reach[0] = clue <= 1;
 	if (clue == 1)
 		side->end = 0;
@@ -39,70 +40,103 @@ static inline void	init_side(const t_solver_state *puzzle, int line,
 /*
 ** Neither side needs the cell farthest from its clue, which the tallest
 ** building hides if it is not there itself. So the cells fit a byte: the near
-** side leaves out the last cell, the far side the first.
+** side leaves out the last cell, the far side the first. Returns the places
+** of the tallest building.
 */
-static inline void	init_digits(t_line_support *line, int size,
-						const t_u16 *places)
+static inline __attribute__((always_inline)) int
+	init_digits(t_line_support *line, int size)
 {
 	t_u64	near;
 	t_u64	far;
-	int		i;
+	int		tallest;
 
-	near = 0;
-	far = 0;
-	i = size - 1;
-	while (--i >= 0)
+	near = line->kept[0];
+	far = near >> 1 & LOW_BITS;
+	if (size == MAX_SIZE)
 	{
-		near = near << 8 | (places[i] & 0xff);
-		far = far << 8 | places[i] >> 1;
+		far |= spread_bits(line->kept[1] >> SIDE_SHIFT) << 7;
+		tallest = line->kept[1] & ((1 << SIDE_SHIFT) - 1);
 	}
+	else
+	{
+		tallest = near >> 8 * (size - 1);
+		near &= ~(~0ULL << 8 * (size - 1));
+		far &= ~(~0ULL << 8 * (size - 1));
+	}
+	line->is_fixed = !(tallest & (tallest - 1));
 	line->sides[0].digits = near;
 	line->sides[1].digits = far;
+	return (tallest);
 }
 
-/* Joins what both sides leave of the digits below the tallest. */
-static inline void	gather_support(t_line_support *line, int size,
-						const t_u16 *places)
+/* Joins what both sides and the tallest building leave of the candidates. */
+static inline __attribute__((always_inline)) void
+	gather_support(t_line_support *line, int size, int tallest)
 {
-	int	left;
-	int	i;
+	t_u64	near;
+	t_u64	far;
+	t_u64	side;
 
-	i = -1;
-	while (++i < size - 1)
+	near = line->sides[0].support;
+	far = line->sides[1].support;
+	near |= (far & LOW_BITS) << 1;
+	side = tallest;
+	if (size == MAX_SIZE)
+		side |= (t_u64)gather_bits(far >> 7 & BYTE_ONES) << SIDE_SHIFT;
+	else
+		near |= (t_u64)tallest << 8 * (size - 1);
+	line->has_lost = (line->kept[0] & ~near) || (line->kept[1] & ~side);
+	line->kept[0] &= near;
+	line->kept[1] &= side;
+}
+
+/*
+** If the tallest building has one place, a side that may end in any of its
+** states only loses repeats of a cell's only digit: not worth the way back.
+*/
+static inline __attribute__((always_inline)) void
+	support_side(t_line_side *side, int is_fixed)
+{
+	int	first;
+
+	if (!is_fixed || side->needed[side->end] != side->reach[side->end])
 	{
-		left = (line->sides[0].support >> 8 * i & 0xff)
-			| (line->sides[1].support >> 8 * i & 0xff) << 1;
-		line->places[i] = left;
-		line->removed |= places[i] & ~left;
+		sweep_back(side);
+		return ;
 	}
+	first = side->first;
+	if (side->step < 0)
+		first -= side->end - 1;
+	side->support = side->digits & ((1ULL << side->end) - 1) * BYTE_ONES
+		<< first;
 }
 
 int	find_line_support(const t_solver_state *puzzle, int line,
 		t_line_support *result)
 {
-	const t_u16	*places;
-	int			size;
-	int			tallest;
+	const t_part	*parts;
+	int				view;
+	int				size;
+	int				tallest;
 
-	places = puzzle->run.cur_node->places[line];
 	size = puzzle->run.size;
-	tallest = places[size - 1];
+	view = line >= size;
+	parts = puzzle->run.cur_node->parts;
+	result->kept[0] = parts[0].layers[view][line - view * size];
+	result->kept[1] = parts[1].layers[view][line - view * size];
+	tallest = init_digits(result, size);
 	result->sides[0].end = highest_bit(tallest);
 	result->sides[1].end = size - 1 - lowest_bit(tallest);
-	init_digits(result, size, places);
 	init_side(puzzle, line, &result->sides[0], 0);
 	init_side(puzzle, line, &result->sides[1], 1);
 	sweep_out(&result->sides[0]);
 	sweep_out(&result->sides[1]);
-	result->places[size - 1] = join_places(result, size, tallest);
-	if (!result->places[size - 1])
-		return (0);
-	result->removed = 0;
-	if (!result->is_open)
-		return (1);
-	sweep_back(&result->sides[0]);
-	sweep_back(&result->sides[1]);
-	result->removed = tallest & ~result->places[size - 1];
-	gather_support(result, size, places);
+	tallest = join_places(result, size, tallest);
+	result->has_lost = 0;
+	if (!tallest || !result->is_open)
+		return (tallest != 0);
+	support_side(&result->sides[0], result->is_fixed);
+	support_side(&result->sides[1], result->is_fixed);
+	gather_support(result, size, tallest);
 	return (1);
 }

@@ -14,9 +14,17 @@
 # define BIT_OPS_H
 # include "types.h"
 
+/* Bit 0, and all bits but the last, of each byte of a word. */
+# define BYTE_ONES 0x0101010101010101ULL
+# define LOW_BITS 0x7f7f7f7f7f7f7f7fULL
+
 /* Index of the lowest and the highest set bit of a non-zero mask. */
 int		lowest_bit(t_u32 mask);
+int		lowest_long_bit(t_u64 mask);
 int		highest_bit(t_u32 mask);
 int		bit_count(t_u32 mask);
+/* A mask of eight bits as bit 0 of each byte, and back. */
+t_u64	spread_bits(t_u64 mask);
+t_u32	gather_bits(t_u64 bytes);
 
 #endif

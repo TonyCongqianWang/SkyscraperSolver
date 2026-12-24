@@ -318,7 +318,7 @@ The `counter_diagnostics` reason distinguishes `not_benchmarked`,
 states, not calibration-fatal errors.
 
 The controlled microbenchmark uses actual C operations, repeated under
-`-O3 -fno-tree-vectorize -flto` to amortize timer overhead. It is a separate C harness
+`-O3 -flto` to amortize timer overhead. It is a separate C harness
 (`src/python/skyscraper_tools/calibration/work_micro_controlled.c`, compiled with `--cc`, default
 `gcc`), not the solver CLI, so it stays as it is. The independent
 section-timing check uses `val`-split puzzles and never changes
@@ -419,7 +419,7 @@ repository restructuring (see "Known limitations" in
 | `constraint_check_call`, `constraint_check_cell` | runs of line support, and the cells of their lines |
 | `selection_call`, `selection_cell` | branches chosen, each entering a new node, and the cells of the chosen lines |
 | `assignment` | cells placed |
-| `domain_invalidation` | digits removed from cells |
+| `domain_invalidation` | digits removed from cells by line support or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
 The deployed model is one calibration (seed 20261223) on a shared 4-core cloud

@@ -17,6 +17,11 @@ int	lowest_bit(t_u32 mask)
 	return (__builtin_ctz(mask));
 }
 
+int	lowest_long_bit(t_u64 mask)
+{
+	return (__builtin_ctzll(mask));
+}
+
 int	highest_bit(t_u32 mask)
 {
 	return (31 - __builtin_clz(mask));
