@@ -46,8 +46,9 @@ int	main(void)
 	assert(puzzle->run.clues[0][0] == 1 && puzzle->run.clues[0][1] == 0);
 	assert(puzzle->run.clues[3][1] == 2);
 	init_root_domain(puzzle);
-	assert(puzzle->run.cur_node->dirty_lines == 0xfu);
-	assert(puzzle->run.cur_node->open_lines == 0xfu);
+	assert(puzzle->run.cur_node->dirty_lines == 0);
+	assert(puzzle->run.cur_node->open_clues
+		== (6u | 1ull << (CLUE_SHIFT + 3)));
 	assert(cell_digits(puzzle, 0) == 1 << 3);
 	assert(puzzle->run.cur_node->unfilled_lines == 0xffu);
 	solve_puzzle(puzzle);

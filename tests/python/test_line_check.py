@@ -1,4 +1,4 @@
-"""Exact line support (#85) against a brute-force permutation oracle."""
+"""Clue checks of a line against a reference and a permutation oracle."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,13 +10,13 @@ from native_build import link_harness
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class LineSupportTests(unittest.TestCase):
+class LineCheckTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'Requires the solver compiler')
-    def test_support_matches_brute_force(self):
+    def test_checks_match_brute_force(self):
         (ROOT / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as temporary:
-            binary = Path(temporary) / 'line_support_test'
-            harness = ROOT / 'tests/c/line_support_harness.c'
+            binary = Path(temporary) / 'line_check_test'
+            harness = ROOT / 'tests/c/line_check_harness.c'
             compiled = link_harness(harness, binary)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,

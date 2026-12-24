@@ -37,12 +37,10 @@ SKY_CORE_SRCS = \
 	src/c/core/bit_ops.c \
 	src/c/core/byte_masks.c \
 	src/c/core/candidates.c \
-	src/c/core/full_line.c \
+	src/c/core/clue_tables.c \
 	src/c/core/layer_rows.c \
-	src/c/core/line_join.c \
-	src/c/core/line_support.c \
+	src/c/core/line_check.c \
 	src/c/core/line_scores.c \
-	src/c/core/line_sweep.c \
 	src/c/core/node_selection.c \
 	src/c/core/propagation.c \
 	src/c/core/puzzle_init.c \

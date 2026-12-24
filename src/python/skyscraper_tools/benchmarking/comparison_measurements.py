@@ -112,6 +112,7 @@ def interface_rows(result, refs):
             'seconds': float(seconds[index]),
             'nodes': int(result.nodes[index]),
             'main_nodes': int(result.main_nodes[index]),
+            'clue_checks': int(result.clue_checks[index]),
             'solutions': int(result.solutions_found[index]),
             'status': row_status(status), 'raw_status': Status(status).name,
             'worker': int(result.worker[index]),

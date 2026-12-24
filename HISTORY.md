@@ -4,7 +4,7 @@
 
 - Finding up to two solutions takes about 85% to 96% less time on the training
   puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
-  size). The solver core is rewritten: one line-support relaxation that fits a
+  size). The solver core is rewritten: clue checks that fit a
   machine word, branching that picks a line first, and candidates stored as bit
   planes in which all singles are found at once. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
@@ -15,13 +15,17 @@
   Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
-  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 5.
+  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 6.
 - Removed the CLI's `SOLVER_CPU_TIMEOUT`, `SOLVER_WORK_TIMEOUT` and
   `SOLVER_MAIN_NODE_LIMIT` variables, its SEARCH_STATUS line and the
   `WORK_TIMEOUT` build.
 - Removed value probing, the scheduled propagation pass, the clue-bound check
-  and the line entropies. Every changed line runs line support. See
+  and the line entropies. The clues of a line are checked once
+  its tallest building is placed, each until it is settled. See
   [docs/line-support.md](docs/line-support.md).
+- New result field `clue_checks`: how many clues the propagation checked, in all
+  builds and interfaces (command line, Python, native, web). With `nodes`, which
+  now only counts guesses, it measures the size of a search.
 - The work counter schema is `WORK_COUNTERS v4` with 8 counters. Work models of
   earlier schemas are rejected; the committed one is recalibrated.
 - The coordinate sweep can try multiples (`--factors`) and confirm changes on a

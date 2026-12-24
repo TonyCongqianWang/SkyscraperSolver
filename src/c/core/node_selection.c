@@ -43,9 +43,11 @@ static inline __attribute__((always_inline)) int
 	t_u64	ranked;
 	int		line;
 
-	candidates = puzzle->run.cur_node->unfilled_lines;
-	if (candidates & puzzle->run.cur_node->open_lines)
-		candidates &= puzzle->run.cur_node->open_lines;
+	candidates = puzzle->run.cur_node->open_clues;
+	candidates |= candidates >> CLUE_SHIFT;
+	candidates &= puzzle->run.cur_node->unfilled_lines;
+	if (!candidates)
+		candidates = puzzle->run.cur_node->unfilled_lines;
 	best = 0;
 	line = -1;
 	while (++line < 2 * puzzle->run.size)

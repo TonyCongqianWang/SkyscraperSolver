@@ -15,7 +15,7 @@
 # include "puzzle_structs.h"
 
 /*
-** Places singles and runs line support on the lines they touch until nothing
+** Places singles and checks the clues of the lines they touch until nothing
 ** changes; 0 on a contradiction.
 */
 int	propagate(t_solver_state *puzzle);

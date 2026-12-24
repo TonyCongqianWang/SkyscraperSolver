@@ -29,7 +29,7 @@ PUZZLES = {7: load_puzzles("benchmarkSet7_easy500.txt", 2),
 def summary(result, row):
     entry = result.rows[row]
     return (Status(entry.status), entry.solutions_found, entry.nodes, entry.main_nodes,
-            bytes(result.solution_grids(row)))
+            entry.clue_checks, bytes(result.solution_grids(row)))
 
 
 class BudgetTests(unittest.TestCase):
@@ -297,7 +297,7 @@ class BudgetTests(unittest.TestCase):
                 solver = self.solver(variant)
                 info = solver.build_info()
                 self.assertEqual(info["variant"], variant)
-                self.assertEqual(info["abi"], 5)
+                self.assertEqual(info["abi"], 6)
                 self.assertEqual(info["abi"], solver._library.dll.sky_abi_version())
                 self.assertTrue(info["compiler"])
                 self.assertNotEqual(info["compiler"], "unknown")

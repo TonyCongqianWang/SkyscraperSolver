@@ -19,6 +19,11 @@ t_u64	spread_bits(t_u64 mask)
 		& BYTE_ONES);
 }
 
+t_u64	used_bytes(t_u64 bytes)
+{
+	return ((bytes | ((bytes & LOW_BITS) + LOW_BITS)) >> 7 & BYTE_ONES);
+}
+
 t_u32	gather_bits(t_u64 bytes)
 {
 	return (bytes * 0x0102040810204080ULL >> 56);

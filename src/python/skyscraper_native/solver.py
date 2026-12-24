@@ -27,7 +27,7 @@ class Status(IntEnum):
     TIMEOUT = 6
 
 
-ABI_VERSION = 5
+ABI_VERSION = 6
 WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v4")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
@@ -36,7 +36,7 @@ _FLOAT_FORMATS = frozenset("fd")
 
 class Row(C.Structure):
     _fields_ = [(name, C.c_uint64) for name in (
-        "solutions_found", "nodes", "main_nodes", "setup_ns", "solve_ns", "stored"
+        "solutions_found", "nodes", "main_nodes", "clue_checks", "setup_ns", "solve_ns", "stored"
     )] + [("status", C.c_uint32), ("_reserved", C.c_uint32)]
 
 

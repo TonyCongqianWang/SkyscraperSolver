@@ -75,4 +75,5 @@ class NativeBackend:
                                   for k in range(0, len(packed), cells))
             yield SolveResult(
                 _STATUS.get(Status(row.status), ApiStatus.ERROR), row.solutions_found,
-                solutions, self.name, {"nodes": row.nodes, "main_nodes": row.main_nodes})
+                solutions, self.name, {"nodes": row.nodes, "main_nodes": row.main_nodes,
+                                       "clue_checks": row.clue_checks})

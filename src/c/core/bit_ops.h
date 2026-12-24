@@ -26,5 +26,7 @@ int		bit_count(t_u32 mask);
 /* A mask of eight bits as bit 0 of each byte, and back. */
 t_u64	spread_bits(t_u64 mask);
 t_u32	gather_bits(t_u64 bytes);
+/* Bit 0 of each byte that is not zero. */
+t_u64	used_bytes(t_u64 bytes);
 
 #endif

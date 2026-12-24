@@ -324,7 +324,7 @@ The controlled microbenchmark uses actual C operations, repeated under
 section-timing check uses `val`-split puzzles and never changes
 coefficients.
 Timing disagreements and their source measurements remain visible.
-It runs line support, the choice of a branch and assignments on states of sizes
+It runs clue checks, the choice of a branch and assignments on states of sizes
 3 to 9. Each is an affine experiment: the fixed cost per call and the cost per
 cell (for assignments: per removed digit) follow from how the time grows with
 the size. Assignments change the state, so their time is the difference to a
@@ -416,10 +416,10 @@ repository restructuring (see "Known limitations" in
 | Counter | Counts |
 |---|---|
 | `setup_cell` | cells of the root set up |
-| `constraint_check_call`, `constraint_check_cell` | runs of line support, and the cells of their lines |
+| `constraint_check_call`, `constraint_check_cell` | clues checked against their side of a line, and the cells of these sides |
 | `selection_call`, `selection_cell` | branches chosen, each entering a new node, and the cells of the chosen lines |
 | `assignment` | cells placed |
-| `domain_invalidation` | digits removed from cells by line support or after their branch was searched, not by a placement |
+| `domain_invalidation` | digits removed from cells by clue checks or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
 The deployed model is one calibration (seed 20261227) of the solver of commit

@@ -58,15 +58,19 @@ typedef struct s_part
 }		t_part;
 
 /*
-** One node of the search. dirty_lines gained a placed cell since line support
-** last ran on them; open_lines have clues that are not yet sure to be met.
+** One node of the search. dirty_lines gained a placed cell since they were last
+** checked. open_clues are not yet sure to be met: from bit 0 on the first clue
+** of each line, from bit CLUE_SHIFT on the last. A clue of 1 only places the
+** tallest building, which the root does.
 ** open_cells counts the cells of each line that were not placed;
 ** unfilled_lines have such cells.
 */
+# define CLUE_SHIFT 32
+
 typedef struct s_node_state
 {
 	t_u64	dirty_lines;
-	t_u64	open_lines;
+	t_u64	open_clues;
 	t_u64	unfilled_lines;
 	t_part	parts[PART_COUNT];
 	t_u8	open_cells[MAX_LINE_COUNT];
@@ -89,7 +93,8 @@ typedef struct s_solution
 ** to single_solution, which is written before it is read like those after
 ** it. clues[line] holds the clue at the line's first place, then the one at
 ** its last; line_scores[line] is the part of its score that
-** does not depend on the node (node_selection.h).
+** does not depend on the node (node_selection.h). clue_checks counts the clues
+** checked against their side of a line, the unit of propagation work.
 */
 typedef struct s_puzzle_run
 {
@@ -101,6 +106,7 @@ typedef struct s_puzzle_run
 	t_sol_count		max_solutions;
 	t_sol_count		solutions_found;
 	t_node_count	nodes_visited;
+	t_node_count	clue_checks;
 	t_solution		*solutions;
 	int				solutions_owned;
 	t_node_state	*cur_node;
@@ -112,8 +118,8 @@ typedef struct s_puzzle_run
 /*
 ** What only depends on the size and the parameters. spots[y][x] is the bit of
 ** a spot in its part, crosses[part][y][x] those of the other spots in its row
-** and column, squares[part] all of them. clue_digits holds what line support
-** leaves of an empty line by its clues. The weights are those of
+** and column, squares[part] all of them. clue_digits holds what the clues
+** leave of an empty line. The weights are those of
 ** node_selection.h.
 */
 typedef struct s_size_tables

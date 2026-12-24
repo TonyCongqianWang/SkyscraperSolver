@@ -51,3 +51,12 @@ int	get_unplaced_digits(const t_node_state *node, int view, int layer)
 	return (gather_bits(first >> layer & BYTE_ONES)
 		| (second >> layer & 1) << 8);
 }
+
+/* Row y of the spots without a placed candidate. */
+int	get_unplaced_places(const t_node_state *node, int view, int y)
+{
+	if (y > 7)
+		return (node->parts[1].unplaced[view] & ((1 << SIDE_SHIFT) - 1));
+	return ((node->parts[0].unplaced[view] >> 8 * y & 0xff)
+		| (node->parts[1].unplaced[view] >> (SIDE_SHIFT + y) & 1) << 8);
+}

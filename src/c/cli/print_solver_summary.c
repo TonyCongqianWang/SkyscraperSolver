@@ -25,6 +25,7 @@ static void	print_solver_summary(t_solver_state *puzzle)
 	print_value("Solutions found", puzzle->run.solutions_found);
 	print_value("Nodes visited", puzzle->run.nodes_visited);
 	print_value("Main nodes visited", puzzle->run.nodes_visited);
+	print_value("Clue checks", puzzle->run.clue_checks);
 	print_work_counters(&puzzle->work, puzzle->run.solutions_found,
 		puzzle->run.nodes_visited);
 	fflush(stdout);

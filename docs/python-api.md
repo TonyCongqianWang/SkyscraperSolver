@@ -40,7 +40,7 @@ counts = [r.solution_count for r in
   - Zero counts every solution and returns none.
 - **Results.** `SolveResult` has `status`, `solution_count`, `solutions`
   (row-major tuples), `backend` and backend-specific `details` (for example
-  native `nodes` and `main_nodes`; these keys are not part of the contract).
+  native `nodes`, `main_nodes` and `clue_checks`; these keys are not part of the contract).
 - **Statuses.** `Status` values are `complete` (exhausted: the count is exact),
   `limit` (`max_solutions` reached), `timeout`, `cancelled`, `invalid` (the
   backend rejected the instance before search) and `error`.

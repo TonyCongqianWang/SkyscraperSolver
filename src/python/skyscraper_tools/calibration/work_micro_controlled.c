@@ -9,7 +9,7 @@
 #include "root_domain.h"
 #include "candidates.h"
 #include "placement.h"
-#include "line_support.h"
+#include "clue_check.h"
 #include "node_selection.h"
 #include "work_instrumentation.h"
 #include "monotonic_clock.h"
@@ -106,25 +106,28 @@ static void bench_setup(int repeats, int round)
     check_work_units("setup_cell", WORK_SETUP_CELL, repeats / 49 * 49ULL);
 }
 
-/* Line support on an open line with one clue. */
-static void bench_line_support(int size, int repeats, int round)
+/* A clue of 2 on all cells of a line but its tallest building, all empty. */
+static void bench_clue_check(int size, int repeats, int round)
 {
-    t_line_support result;
+    t_clue_side side = {0};
     int i;
     double start;
 
-    prepare(size);
-    for (i = 0; i < 2 * size; i++)
-        puzzle.run.clues[i][i % 2] = 2;
+    side.digits = (BYTE_ONES >> 8 * (MAX_SIZE - size))
+        * ((1ULL << (size - 1)) - 1);
+    side.step = 1;
+    side.cell_count = size - 1;
+    side.clue = 2;
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        if (!find_line_support(&puzzle, i % (2 * size), &result))
-            fail("Benchmark line is infeasible");
-        barrier(&result);
+        barrier(&side);
+        if (!check_clue(&side))
+            fail("Benchmark side is infeasible");
+        barrier(&side);
     }
     emit_affine("constraint_check_call", round, repeats,
-                (long long)repeats * size, elapsed(start));
+                (long long)repeats * (size - 1), elapsed(start));
 }
 
 /* The choice of a branch and the copy of the node it is tried in. */
@@ -211,7 +214,7 @@ int main(int argc, char **argv)
     bench_setup(repeats, round);
     for (size = 3; size <= MAX_SIZE; size++)
     {
-        bench_line_support(size, repeats, round);
+        bench_clue_check(size, repeats, round);
         bench_selection(size, repeats, round);
         bench_assignment(size, repeats, round);
     }
