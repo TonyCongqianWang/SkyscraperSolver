@@ -60,7 +60,7 @@ A size 5 puzzle already takes only two nodes and 2.3 µs, so there is little sea
 ## Things to know
 
 - **The work model was recalibrated** for the new counters (`WORK_COUNTERS v4`). The SGM references of the tuning objective still describe an older solver.
-- **The speed relies on automatic vectorization.** Built with `-fno-tree-vectorize` the solver returns the same answers but takes 13% (size 5) to 94% (size 9) longer. GCC vectorizes at `-O2` from version 12 on; older versions need `-O3`. The WebAssembly build has no vector code by default, see below.
+- **The speed relies on automatic vectorization.** Built with `-fno-tree-vectorize` the solver returns the same answers but takes 13% (size 5) to 94% (size 9) longer. GCC vectorizes at `-O2` from version 12 on; older versions need `-O3`. For WebAssembly see below.
 - **Tuning tools stay,** with four parameters to tune. Winners files that name removed parameters are rejected.
 
 ## WebAssembly
@@ -68,18 +68,18 @@ A size 5 puzzle already takes only two nodes and 2.3 µs, so there is little sea
 SGM time on 3,000 training puzzles per size with Emscripten 7.0.5 in Node 22, best
 of three or four runs, solver only (no text parsing). Runs differ by a few percent:
 
-| Size | Before (`98fdadf`) | Now, `make wasm` | Now, with SIMD | Native |
+| Size | Before (`98fdadf`) | Now, without SIMD | Now, with SIMD (default) | Native |
 |---|---|---|---|---|
 | 5 | 3.6 µs | 2.4 µs | 2.2 µs | 2.3 µs |
 | 7 | 17.1 µs | 12.6 µs | 9.1 µs | 9.3 µs |
 | 8 | 59.6 µs | 26.1 µs | 15.5 µs | 15.6 µs |
 | 9 | 152.9 µs | 44.4 µs | 26.1 µs | 24.3 µs |
 
-"With SIMD" is `make wasm WASM_FLAGS="-O3 -flto -msimd128 -fno-unroll-loops"`. Both
-flags are needed. With `-msimd128` alone Clang unrolls the scoring loops before it
-could vectorize them, which gains nothing; `-fno-unroll-loops` alone is 7% to 21%
-slower. The build is not the default because browsers without WebAssembly SIMD
-(before Chrome 91, Firefox 89 and Safari 16.4) cannot load it.
+`make wasm` builds both. `solver.js` loads the SIMD binary, and
+`solver-nosimd.wasm` in browsers without WebAssembly SIMD, mainly Safari 15.4
+to 16.3. Older browsers cannot run the loader that Emscripten 7 generates. The SIMD build needs `-msimd128 -fno-unroll-loops`:
+with `-msimd128` alone Clang unrolls the scoring loops before it could vectorize
+them, which gains nothing. Without SIMD, `-fno-unroll-loops` is 7% to 21% slower.
 
 # Round 1: line support, branching and setup
 

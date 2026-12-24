@@ -62,6 +62,8 @@ class StaticAssetsTests(unittest.TestCase):
                     directory.mkdir(exist_ok=True)
                     (directory / "solver.js").write_text("// test fixture")
                     (directory / "solver.wasm").write_bytes(b"\x00asm")
+                # Only the newest build has the binary without SIMD.
+                (assets / channels[-1] / "solver-nosimd.wasm").write_bytes(b"\x00asm")
                 site = EndpointRegistry(root)
                 site.add_asset("/assets/index.json", kind="json")
                 self.assertEqual(register_solver_assets(site, root), "v1.0.0")
@@ -70,6 +72,9 @@ class StaticAssetsTests(unittest.TestCase):
                 self.assertIn("/assets/solver/versions.json", routes)
                 for channel in channels:
                     self.assertIn(f"/assets/solver/{channel}/solver.wasm", routes)
+                self.assertEqual(
+                    [route for route in sorted(routes) if "nosimd" in route],
+                    [f"/assets/solver/{channels[-1]}/solver-nosimd.wasm"])
                 self.assertEqual(json.loads((assets / "versions.json").read_text()), manifest)
                 # A missing version binary must prevent publishing a broken option.
                 (assets / channels[-1] / "solver.wasm").unlink()

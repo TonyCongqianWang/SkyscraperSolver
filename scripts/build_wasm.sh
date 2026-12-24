@@ -4,12 +4,13 @@
 # Usage: scripts/build_wasm.sh [CHECKOUT] [OUTPUT_JS]
 #   CHECKOUT   source tree to build (default: this repository)
 #   OUTPUT_JS  loader to write, relative to the caller's directory
-#              (default: CHECKOUT/web/solver.js); the .wasm goes beside it.
+#              (default: CHECKOUT/web/solver.js); the .wasm goes beside it, and
+#              solver-nosimd.wasm where the checkout has the SIMD build.
 #
 # The website also builds published release tags. Their layout decides the
 # source selection: checkouts with src/c/components.mk use `make wasm`;
 # earlier (flat src/) releases use the command they were published with.
-# Both use the same Emscripten flags.
+# The flat releases have no SIMD build.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

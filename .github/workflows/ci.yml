@@ -99,6 +99,7 @@ jobs:
               - 'Makefile'
               - 'scripts/build_wasm.sh'
               - 'web/worker.js'
+              - 'web/simd_fallback.js'
               - 'web/smoke_test.cjs'
               - '.github/workflows/ci.yml'
             pages:

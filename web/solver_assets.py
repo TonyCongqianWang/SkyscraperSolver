@@ -27,4 +27,8 @@ def register_solver_assets(site, output):
     for loader in sorted(loaders):
         site.add_asset(f"/assets/solver/{loader}", description="WebAssembly solver loader", kind="javascript")
         site.add_asset(f"/assets/solver/{loader[:-3]}.wasm", description="Compiled WebAssembly solver", kind="wasm")
+        # Releases before the SIMD build have a single binary.
+        fallback = f"assets/solver/{loader[:-3]}-nosimd.wasm"
+        if (output / fallback).exists():
+            site.add_asset(f"/{fallback}", description="WebAssembly solver for browsers without SIMD", kind="wasm")
     return default["tag"]
