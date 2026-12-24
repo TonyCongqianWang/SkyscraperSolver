@@ -129,6 +129,7 @@ typedef struct s_size_tables
 	int		failure_weight;
 	int		clue_weight;
 	int		distance_weight;
+	int		wait_clue;
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
 	t_u64	spots[MAX_SIZE][MAX_SIZE];

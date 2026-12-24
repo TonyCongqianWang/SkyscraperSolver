@@ -26,8 +26,8 @@ static inline __attribute__((always_inline)) int
 	choose_line(const t_solver_state *puzzle)
 {
 	t_u64	candidates;
-	t_u64	best;
-	t_u64	ranked;
+	t_u32	best;
+	t_u32	ranked;
 	int		line;
 
 	candidates = puzzle->run.cur_node->open_clues;
@@ -39,8 +39,8 @@ static inline __attribute__((always_inline)) int
 	line = -1;
 	while (++line < 2 * puzzle->run.size)
 	{
-		ranked = rank(score_line(puzzle, line), line)
-			& -(t_u64)(candidates >> line & 1);
+		ranked = (t_u32)rank(score_line(puzzle, line), line)
+			& -(t_u32)(candidates >> line & 1);
 		if (ranked > best)
 			best = ranked;
 	}

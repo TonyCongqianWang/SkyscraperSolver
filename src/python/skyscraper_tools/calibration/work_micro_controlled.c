@@ -175,7 +175,8 @@ static void bench_assignment(int size, int repeats, int round)
     {
         *puzzle.run.cur_node = clean;
         for (k = 0; k < size; k++)
-            remove_candidate(&puzzle, (t_candidate){{k, i % size, k}});
+            remove_candidate(&puzzle, (t_candidate){{k, i % size, k}},
+                VIEW_COUNT);
         place_candidate(&puzzle, (t_candidate){{i % size,
                 i / size % size, i % size}});
         barrier(&puzzle);

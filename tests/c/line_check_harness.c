@@ -15,6 +15,10 @@
  * - A line of single candidates is decided exactly.
  * - has_lost says whether a candidate was removed; it is removed in all views.
  * - A side without a clue is left alone, also if a cell is empty.
+ * - While only the tallest building is placed, a side whose clue is not below
+ *   wait_clue is left alone too, and stays open.
+ * - A side with one cell is settled without a check: the root leaves it a clue
+ *   of 2, and the search for singles a digit.
  * - The result is a fixed point: a second run changes nothing.
  * - The prepared tables hold what the clues leave of the empty line, over all
  *   places of the tallest building. */
@@ -247,20 +251,31 @@ static void fail(const char *what, const int *domain, int n, const int *clues)
     exit(1);
 }
 
-static void check(const int *domain, int n, const int *clues)
+static void check(const int *domain, int n, const int *given)
 {
     int i, place = 0, single = 1, digits = 0, pruned = 0, has_lost = 0;
     int feasible, found, line = n > 1 ? (g_cases & 1 ? n + 1 : 1) : 0;
-    int is_open;
+    int is_open, is_alone = next_rand(2), clues[2], waits[2], cells_of[2];
     t_u64 before, cells;
 
     memset(g_exact, 0, sizeof(g_exact));
     memset(g_relaxed, 0, sizeof(g_relaxed));
     g_free = g_obeying = 0;
     g_cases++;
-    permute(domain, n, clues, 0, 0);
     while (!(domain[place] >> (n - 1) & 1))
         place++;
+    cells_of[0] = place;
+    cells_of[1] = n - 1 - place;
+    for (i = 0; i < 2; i++)
+    {
+        waits[i] = is_alone && cells_of[i] != 1
+            && given[i] >= g_puzzle.tables.wait_clue;
+        clues[i] = waits[i] ? 0 : given[i];
+        if (cells_of[i] == 1 && given[i] > 1 && (given[i] > 2
+                || !(domain[i ? n - 1 : 0] & ((1 << (n - 1)) - 1))))
+            return;
+    }
+    permute(domain, n, clues, 0, 0);
     /* The root rules out a clue of 1 with cells before the tallest building. */
     if ((clues[0] == 1 && place) || (clues[1] == 1 && place < n - 1))
         return;
@@ -270,11 +285,13 @@ static void check(const int *domain, int n, const int *clues)
         single &= !(domain[i] & (domain[i] - 1));
         digits |= domain[i];
     }
-    set_line(domain, n, clues, line);
+    set_line(domain, n, given, line);
+    g_puzzle.run.cur_node->open_cells[line] = is_alone ? n - 1 : n;
     before = g_puzzle.run.clue_checks;
     cells = g_puzzle.run.cells_checked;
     feasible = check_line(&g_puzzle, line, &has_lost);
-    if (g_puzzle.run.clue_checks - before > (t_u64)((clues[0] > 1) + (clues[1] > 1)))
+    if (g_puzzle.run.clue_checks - before > (t_u64)((clues[0] > 1 && cells_of[0] != 1)
+            + (clues[1] > 1 && cells_of[1] != 1)))
         fail("too many checks", domain, n, clues);
     if (g_puzzle.run.cells_checked - cells > (t_u64)(n - 1))
         fail("too many cells", domain, n, clues);
@@ -290,7 +307,7 @@ static void check(const int *domain, int n, const int *clues)
     for (i = 0; i < 2; i++)
     {
         is_open = g_puzzle.run.cur_node->open_clues >> (line + i * CLUE_SHIFT) & 1;
-        if (is_open != (clues[i] > 1 && !g_settled[i]))
+        if (is_open != (waits[i] || (clues[i] > 1 && !g_settled[i])))
             fail("clue wrongly open or closed", domain, n, clues);
     }
     if (!(g_puzzle.run.cur_node->open_clues) && g_free != g_obeying)

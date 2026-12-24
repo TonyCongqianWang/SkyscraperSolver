@@ -2,7 +2,70 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Eight rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Nine rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 9: checks that wait, and cheaper checks
+
+**Goal:** 10% less time at sizes 8 and 9 than before round 8, first by better decisions, then by cheaper nodes and checks. Do the early exits still pay, and are there better ones?
+
+**Answer:** rounds 8 and 9 together save 4% to 9% at size 8 and 3% to 7% at size 9, depending on the puzzles and the run, and 6% and 9% in WebAssembly. That is short of 10% in native builds. Better decisions gave nothing more. The gain is from a new early exit, a shorter check and less bookkeeping.
+
+## Results
+
+8,000 validation puzzles per size, `max_solutions=2`, fastest of seven alternating runs, against round 7 and round 8:
+
+| Size | Time, round 7 | Round 8 | Round 9 | Nodes, 7 → 8 → 9 | Clue checks | Cells checked | p99.9 |
+|---|---|---|---|---|---|---|---|
+| 5 | 1.3 µs | 0% | +7% | 1.9 → 1.9 → 1.9 | 18.7 → 18.7 → 14.5 | 48 → 48 → 43 | 4 → 4 → 4 µs |
+| 6 | 2.7 µs | 0% | +1% | 4.8 → 4.8 → 4.9 | 33 → 33 → 27 | 106 → 106 → 93 | 9 → 8 → 9 µs |
+| 7 | 4.6 µs | −2% | −3% | 9.2 → 9.2 → 9.2 | 54 → 53 → 44 | 205 → 200 → 174 | 15 → 14 → 15 µs |
+| 8 | 6.7 µs | −2% | −4% | 15.5 → 15.8 → 15.8 | 80 → 78 → 65 | 346 → 335 → 291 | 29 → 29 → 31 µs |
+| 9 | 10.7 µs | −2% | −3% | 24.1 → 24.9 → 25.1 | 112 → 108 → 94 | 544 → 524 → 466 | 86 → 83 → 98 µs |
+
+On 4,000 training puzzles the change since round 7 is −8% at size 8 and −4% at size 9. Repeated runs differ by about 1%, and size 5 by several.
+
+No puzzle timed out. The slowest of 8,000 took 0.9 ms before round 8 and 1.8 ms now. One corrupted puzzle takes 26 ms, 18 ms after round 8 and at most 2 ms before it.
+
+WebAssembly in Node.js (SIMD build, 3,000 validation puzzles), against round 7: −3% at size 7, −6% at size 8 and −9% at size 9.
+
+## The early exits
+
+| Early exit | Effect |
+|---|---|
+| **Settled** (old): the walk back is left out if every walk ends right | Pays. Always walking back costs 3% to 5%. 34% to 40% of the checks stop here. |
+| **Waiting** (new): only the tallest building is placed and the clue is 3 or more | 11% to 12% fewer cells, 0.3% more nodes, 2% to 3% less time |
+| **One cell** (new): such a side always meets its clue | 0.3% to 1.3% |
+| Stop walking back once everything reachable is needed | Would save 4% of the steps of the walk back, less than the jump costs |
+| Walks of constant length without any jump, both sides at once | +19% to +23% |
+| One loop per length, by a switch | +4% to +8% |
+| Both sides in one word, or both walks in separate loops | +4% to +10% |
+
+Brute force loses as the walk back is the expensive half (about 10 cycles per cell, 5 on the way there) and sides have 4 to 5 cells on average out of 8.
+
+`CHECK_WAIT_CLUE` has a sharp lower end. With 2 the clues of 2 wait as well, which makes the search 5% to 6% larger at sizes 8 and 9, and with 4 the gain is mostly lost.
+
+## Cheaper checks
+
+- **The walk back spreads two sets of states at once.** Seen digits need the states above them, hidden digits need to know if a taller building stays. The second fits in the one bit per byte that the first leaves free. A check in isolation went from 76 to 63 cycles at size 9.
+- **Lost candidates leave the line's own layer at once,** and one by one only in the other two views: up to 1%.
+- **Lines are ranked in 32 bits:** up to 1%.
+- How a condition is written matters as much as some of these: with the same work, `||` instead of `|` in the test for a waiting check cost up to 4%.
+
+## Pairs of changes
+
+Most single changes are exhausted, so some were tried together, with the counts on training puzzles:
+
+- **All branching weights and all conditions for waiting at once:** 39 weights tuned together with CMA-ES save 2% of the predicted work before their own cost.
+- **Waiting with two buildings placed as well,** for clues of 4 or more: 5% fewer cells, but 4% more nodes at size 9. Less than 1% in total.
+- **Two guesses, then one propagation.** Most guesses are right, so a pair could share its propagation, and a failed pair is taken back one by one. It does not save checks: +4% to +8% predicted work. After all clues are settled it only turns singles into guesses.
+- **A limit on the rounds of checks per node,** with the rest left to the next node: 0% to +3%. Repeating until nothing changes pays.
+
+## Tried without gain
+
+- **A separate rule once all clues are settled.** That is 7 of 26 guesses at size 9, but no rule saves more than 1%.
+- **Singles right after the first loss** instead of after the batch: +1% to +2.5%. Other orders of the views: ±1%, up to +26%.
+- **A list of clues instead of a list of lines:** −1% to +3%.
+- Compiling with `-O2` or without vectorization: +1% to +8%.
 
 # Round 8: how much is left, and guesses near the clue
 

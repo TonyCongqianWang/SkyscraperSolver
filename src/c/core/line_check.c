@@ -50,7 +50,28 @@ static inline __attribute__((always_inline)) void
 	sides[1].cell_count = puzzle->run.size - 1 - tallest;
 }
 
-/* A clue that is settled is not checked again in this subtree. */
+/*
+** A clue that is settled is not checked again in this subtree. A side with one
+** cell always meets its clue, which is 2 as the empty line allows no other.
+** While only the tallest building is placed, a clue from wait_clue on rarely
+** rules out more than on the empty line, so it waits for the next building.
+*/
+static inline __attribute__((always_inline)) int
+	is_check_due(t_solver_state *puzzle, int line,
+						t_u64 bit, const t_clue_side *side)
+{
+	if (!(puzzle->run.cur_node->open_clues & bit))
+		return (0);
+	if (side->cell_count == 1)
+	{
+		puzzle->run.cur_node->open_clues &= ~bit;
+		return (0);
+	}
+	return ((side->clue < puzzle->tables.wait_clue)
+		| (puzzle->run.cur_node->open_cells[line] != puzzle->run.size - 1));
+}
+
+/* Without a check nothing is lost. */
 static inline __attribute__((always_inline)) int
 	check_side(t_solver_state *puzzle, int line, int is_last,
 						t_clue_side *side)
@@ -60,11 +81,11 @@ static inline __attribute__((always_inline)) int
 
 	bit = 1ULL << (line + is_last * CLUE_SHIFT);
 	side->lost = 0;
-	if (!(puzzle->run.cur_node->open_clues & bit))
+	side->clue = puzzle->run.clues[line][is_last];
+	if (!is_check_due(puzzle, line, bit, side))
 		return (1);
 	side->first = is_last * (puzzle->run.size - 2);
 	side->step = 1 - 2 * is_last;
-	side->clue = puzzle->run.clues[line][is_last];
 	puzzle->run.clue_checks++;
 	puzzle->run.cells_checked += side->cell_count;
 	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL, 1);
@@ -78,8 +99,8 @@ static inline __attribute__((always_inline)) int
 }
 
 /*
-** Always inlined for a fixed view: with a variable one the candidates would
-** pass through memory.
+** The line's own layer loses all at once. Always inlined for a fixed view: with
+** a variable one the candidates would pass through memory.
 */
 static inline __attribute__((always_inline)) void
 	remove_lost(t_solver_state *puzzle, int view, int layer,
@@ -93,10 +114,11 @@ static inline __attribute__((always_inline)) void
 	while (++scan.part < PART_COUNT)
 	{
 		spots = lost[scan.part];
+		puzzle->run.cur_node->parts[scan.part].layers[view][layer] &= ~spots;
 		while (spots)
 		{
 			remove_candidate(puzzle, get_candidate(&scan, layer,
-					lowest_long_bit(spots)));
+					lowest_long_bit(spots)), view);
 			spots &= spots - 1;
 		}
 	}

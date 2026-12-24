@@ -13,8 +13,10 @@ from skyscraper_native.build import VARIANTS
 from skyscraper_native.solver import _pointer
 
 ROOT = Path(__file__).resolve().parents[2]
-# A 9x9 puzzle with a clue at every column, so the root runs line support.
+# A 9x9 puzzle with a clue at every column. The tallest building of the second
+# is given, four cells behind its clue, so the root checks that clue.
 TOP_CLUES = bytes([1]) + bytes([2] * 8) + bytes(27)
+TALL_GIVEN = bytes(4 * 9 + 1) + bytes([9]) + bytes(81 - 4 * 9 - 2)
 
 
 def main(directory):
@@ -53,7 +55,8 @@ def main(directory):
         if variant == "work_timing_tunable":
             dll.guard_mode(-2, storage.data)
             # Enough nodes that the sampled sections read the clock.
-            broken = solver.solve(TOP_CLUES, max_solutions=0, micro=True,
+            broken = solver.solve(TOP_CLUES, givens=TALL_GIVEN,
+                                  max_solutions=0, micro=True,
                                   main_node_limit=1000, workspace=workspace)
             assert broken.rows[0].status == Status.ERROR
             # Signal during an instrumented line check. The work done
@@ -61,7 +64,8 @@ def main(directory):
             # checkpoint; a node limit ends the enumeration should no line
             # run (a TIMEOUT instead of a hang).
             dll.guard_mode(-1, storage.data)
-            hard = solver.solve(TOP_CLUES, max_solutions=0, micro=True, work=True,
+            hard = solver.solve(TOP_CLUES, givens=TALL_GIVEN, max_solutions=0,
+                                micro=True, work=True,
                                 main_node_limit=100000, workspace=workspace)
             assert hard.rows[0].status == Status.CANCELLED, Status(hard.rows[0].status).name
             line_work = hard.work[solver.work_names.index("constraint_check_call")]
@@ -69,7 +73,8 @@ def main(directory):
             # The stop also wins over a node budget that the same checkpoint
             # would trip.
             dll.guard_mode(-1, storage.data)
-            raced = solver.solve(TOP_CLUES, max_solutions=0, main_node_limit=2,
+            raced = solver.solve(TOP_CLUES, givens=TALL_GIVEN,
+                                 max_solutions=0, main_node_limit=2,
                                  workspace=workspace)
             assert raced.rows[0].status == Status.CANCELLED
         if variant.startswith("work"):

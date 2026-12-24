@@ -44,7 +44,7 @@ static inline void remove_digits(t_solver_state *puzzle, int cell, int digits)
     for (digit = 0; digits >> digit; digit++)
         if (digits >> digit & 1)
             remove_candidate(puzzle,
-                candidate_of(puzzle->run.size, cell, digit));
+                candidate_of(puzzle->run.size, cell, digit), VIEW_COUNT);
 }
 
 #endif

@@ -9,10 +9,11 @@
   planes in which all singles are found at once. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
 - Removed the effective depth, its warps and all depth schedules. Settings that
-  depend on the depth gained nothing. Five parameters are left, all for branching: the weight
+  depend on the depth gained nothing. Six parameters are left. Five are for branching: the weight
   of line failures per size group (`SEL_FAILURE_WEIGHT_*`), of clues
   (`SEL_CLUE_WEIGHT`) and of the distance to the open clue
-  (`SEL_DISTANCE_WEIGHT`).
+  (`SEL_DISTANCE_WEIGHT`). `CHECK_WAIT_CLUE` is the lowest clue whose check
+  waits for a second building in the line.
   Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'

@@ -84,3 +84,13 @@ min = 0.0
 max = 4.0
 perturb = 0.1
 group = "all"
+
+[[parameter]]
+name = "CHECK_WAIT_CLUE"
+member = "check_wait_clue"
+type = "int"
+default = 3
+min = 2
+max = 10
+perturb = 0.1
+group = "all"

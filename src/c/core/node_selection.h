@@ -35,7 +35,8 @@
 **    only the digits count. Among equals the one whose other line scores best.
 **
 ** Remaining ties go to the lowest line and the lowest place. Scores are in units
-** of 1 / SCORE_UNIT, never negative and below LINE_SCORE_LIMIT.
+** of 1 / SCORE_UNIT, never negative and below LINE_SCORE_LIMIT, so that the rank
+** of a line has 32 bits.
 */
 # define SCORE_UNIT 1024
 # define LINE_SCORE_LIMIT 134217728

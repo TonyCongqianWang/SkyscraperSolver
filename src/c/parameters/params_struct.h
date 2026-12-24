@@ -16,7 +16,7 @@
 #ifndef PARAMS_STRUCT_H
 # define PARAMS_STRUCT_H
 
-# define PARAM_COUNT 5
+# define PARAM_COUNT 6
 
 /*
 ** The raw algorithm parameters. Each solver instance holds its
@@ -31,6 +31,7 @@ typedef struct s_solver_params
 	double	sel_failure_weight_s9;
 	double	sel_clue_weight;
 	double	sel_distance_weight;
+	int		check_wait_clue;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

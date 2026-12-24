@@ -48,7 +48,7 @@ static int	enter_child(t_solver_state *puzzle, t_candidate choice)
 static int	leave_child(t_solver_state *puzzle, t_candidate choice)
 {
 	puzzle->run.cur_node--;
-	remove_candidate(puzzle, choice);
+	remove_candidate(puzzle, choice, VIEW_COUNT);
 	return (propagate(puzzle));
 }
 
