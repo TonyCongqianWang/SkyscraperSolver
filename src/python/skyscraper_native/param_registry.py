@@ -76,7 +76,7 @@ PARAMETERS = (
     ('CP_LINE_MIN_ENTROPY_P25', 'cp_line_min_entropy_p25', 'double', 0.0183520864293244, None, 0.0, 1.0, 'linear', 0.8, False, 'strategy:prune-line'),
     ('CP_LINE_MIN_ENTROPY_P50', 'cp_line_min_entropy_p50', 'double', 1.0, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
     ('CP_LINE_MIN_ENTROPY_P100', 'cp_line_min_entropy_p100', 'double', 0.150164297230049, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
-    ('CP_LINE_MAX_ENTROPY_P1_64', 'cp_line_max_entropy_p1_64', 'double', 0.977162348191814, None, 0.0, 1.0, 'linear', 0.8, False, 'strategy:prune-line'),
+    ('CP_LINE_MAX_ENTROPY_P1_64', 'cp_line_max_entropy_p1_64', 'double', 1.0, None, 0.0, 1.0, 'linear', 0.8, True, 'strategy:prune-line'),
     ('CP_LINE_MAX_ENTROPY_P25', 'cp_line_max_entropy_p25', 'double', 0.998046223518977, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
     ('CP_LINE_MAX_ENTROPY_P50', 'cp_line_max_entropy_p50', 'double', 0.989311879066995, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),
     ('CP_LINE_MAX_ENTROPY_P100', 'cp_line_max_entropy_p100', 'double', 0.909440652722879, None, 0.0, 1.0, 'linear', 0.2, True, 'strategy:prune-line'),

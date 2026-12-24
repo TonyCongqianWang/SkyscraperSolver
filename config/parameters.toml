@@ -768,10 +768,11 @@ group = "strategy:prune-line"
 name = "CP_LINE_MAX_ENTROPY_P1_64"
 member = "cp_line_max_entropy_p1_64"
 type = "double"
-default = 0.977162348191814
+default = 1.0
 min = 0.0
 max = 1.0
 perturb = 0.8
+frozen = true
 group = "strategy:prune-line"
 
 [[parameter]]

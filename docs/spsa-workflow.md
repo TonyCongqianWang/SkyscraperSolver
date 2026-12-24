@@ -633,14 +633,14 @@ so 20 for `math7`, 15 for `math8` and 15 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 64, of which 28 are frozen, so 36
+`strategy` still tunes all shared parameters: 64, of which 29 are frozen, so 35
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
 | `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
-| `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
+| `prune-line` | 2 | Visibility-propagation line thresholds and their paired bounds |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
 | `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
@@ -770,6 +770,7 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
 | `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
+| `CP_LINE_MAX_ENTROPY_P1_64` | 1.0 | 1.0 (gate off; frozen later, see `docs/recalibration-tuning.md`) |
 | `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
 | `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
 
