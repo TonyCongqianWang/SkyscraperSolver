@@ -238,6 +238,15 @@ SGM on train s9 (200,000 puzzles) and val s9 (100,000), −0.5 % on
 scale alone gives the same gain, so SPSA finds nothing more to gain in the
 other parameters here.
 
+SPSA rounds 26 to 31 are not applied. Together they raised
+`SEL_PERIOD_SCALE_S9` to 0.406 and moved the other parameters only slightly.
+On the same sets they give −0.3 % SGM on train and val s9, −0.4 % on
+`size9_lvl1`, −0.9 % on `size9_lvl2` and no change on `size9_lvl3`, but raise
+p99.9 from 5.2 to 5.8 ms on val s9 and from 5.3 to 5.7 ms on train s9. In all
+30 runs `SEL_PERIOD_SCALE_S9` had significantly more loss spikes on its high
+side. With the scale kept at 0.376 the other moves gain at most 0.1 % on train
+and val s9.
+
 The values up to seed 7906 were tuned with the lookahead that value probing
 replaced. They carry over: on the new solver their SGM is 0–5 % lower on every set (both
 comparisons here use the previous work model). SPSA round 20 (5 runs from
