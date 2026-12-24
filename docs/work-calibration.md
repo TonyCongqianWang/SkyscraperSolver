@@ -422,42 +422,56 @@ repository restructuring (see "Known limitations" in
 | `domain_invalidation` | digits removed from cells by clue checks or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
-The deployed model is one calibration (seed 20261228) of the solver of commit
-`fba9ee6`, on a shared 4-core cloud machine, an Intel Xeon @ 2.10 GHz, with a
-quarter of the default sample: 24,000, 12,000, 6,000, 3,000 and 1,500 puzzles of
-sizes 5 to 9. No puzzle timed out and no counters had to be merged.
+The deployed model is the mean of five Kaggle calibrations (seeds 7501 to 7505,
+`kaggle_v1343` to `kaggle_v1347`) of the solver of commit `a892053`, round 10 of
+[solver-speedups.md](solver-speedups.md). All ran on Intel machines with gcc
+11.4.0, `--perturb 0.06` and 96,000 / 48,000 / 24,000 / 12,000 / 6,000 puzzles of
+sizes 5 to 9. No puzzle timed out and no counters had to be merged. The machine
+factors were 0.93, 0.92, 0.96, 1.11 and 0.91, and no seed was rescaled.
 
-It replaces the model of seed 20261227, because a check now covers one clue and
-its side of a line instead of the whole line.
+It replaces the model of seed 20261228, one calibration of commit `fba9ee6`
+(round 7) on a shared Xeon @ 2.10 GHz with gcc 13.3.0. The five Kaggle machines
+also calibrated `fba9ee6`, which separates the machine and its compiler from the
+later code changes. Costs in ns per count:
 
-Its recorded held-out scores look poor within a size: R² is 0.91 overall and
-0.09 to 0.98 within a size. Solves take 1 to 12 µs, and the median of two timings
-is mostly noise. Against the fastest of 8 timings of 3,000 validation puzzles
-per size, at failure weights 0, 0.1, 0.2 and 1, both models compare as follows:
+| Counter | Previous model | Kaggle, `fba9ee6` | Kaggle, `a892053` (deployed) | Machine and compiler | Code |
+|---|---:|---:|---:|---:|---:|
+| intercept | 255.0 | 212.7 | 454.2 | ×0.83 | ×2.14 |
+| `setup_cell` | 10.8 | 17.7 | 14.9 | ×1.63 | ×0.84 |
+| `constraint_check_call` | 14.6 | 16.9 | 30.1 | ×1.16 | ×1.78 |
+| `constraint_check_cell` | 3.8 | 10.6 | 7.2 | ×2.76 | ×0.68 |
+| `selection_call` | 64.6 | 110.8 | 111.8 | ×1.72 | ×1.01 |
+| `selection_cell` | 7.4 | 10.7 | 9.7 | ×1.45 | ×0.90 |
+| `assignment` | 10.9 | 24.2 | 16.9 | ×2.22 | ×0.70 |
+| `domain_invalidation` | 21.8 | 31.8 | 35.2 | ×1.46 | ×1.11 |
+| `solution_copy` | 163.2 | 203.0 | 186.2 | ×1.24 | ×0.92 |
 
-| Size | R², new | old | Median relative error, new | old | Predicted / measured mean, new | old | Pairs over 2 µs apart, ranked right by the new model |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 5 | -1.08 | 0.19 | 0.38 | 0.23 | 1.36 | 1.20 | (no pair) |
-| 7 | 0.65 | 0.84 | 0.17 | 0.08 | 1.16 | 0.91 | 100% of 39 |
-| 8 | 0.77 | 0.89 | 0.16 | 0.10 | 1.15 | 0.90 | 100% of 226 |
-| 9 | 0.97 | 0.83 | 0.05 | 0.20 | 1.02 | 0.80 | 99.8% of 632 |
+The split between counters that grow together is uncertain: for `fba9ee6` the
+costs of a check and of its cells vary by 42% and 30% between the seeds, for
+`a892053` by 2% and 13%.
 
-The new model is right at size 9 and too high at the small sizes, by 36% at
-size 5. A second calibration (seed 20261229) shows the same: 1.27, 1.17, 1.18 and
-1.04. The calibration solves every puzzle in a different order and takes the
-median, the comparison takes the fastest of many runs in a row; that difference
-may weigh more on short solves, but this was not tested. Size 6 was not checked.
+The recorded held-out scores are dominated by noise and a few very slow timings,
+as solves take 3 to 23 µs on average and are timed twice. Against 3,000 validation puzzles
+per size at failure weights 0, 0.1, 0.2 and 1, the fastest of 100 timings on one
+pinned core of another machine, with one factor per size removed:
 
-The machine changes between two speeds about 25% apart, sometimes within a
-check, so absolute times are only right to about 30%. Use the model to compare
-settings of one size, not sizes with each other or single size 5 puzzles, and
-recalibrate on a machine with a steady clock if absolute times matter.
+| Size | R², new | Previous | Median relative error, new | Previous | Kaggle measured / predicted, new | Previous |
+|---|---:|---:|---:|---:|---:|---:|
+| 5 | 0.908 | 0.893 | 4.5% | 4.8% | 0.88 | 1.40 |
+| 6 | 0.961 | 0.949 | 3.5% | 3.9% | 0.91 | 1.47 |
+| 7 | 0.978 | 0.969 | 2.6% | 3.1% | 0.90 | 1.47 |
+| 8 | 0.978 | 0.970 | 2.5% | 3.0% | 0.88 | 1.44 |
+| 9 | 0.969 | 0.977 | 2.5% | 3.2% | 0.95 | 1.57 |
 
-After round 9 of [solver-speedups.md](solver-speedups.md) made checks cheaper, a
-calibration of the same size (seed 9) gave costs within 17% of the deployed ones:
-16% more for a check, 4% less for each of its cells and 17% less for a cell of
-the selection. That is less than the drift of the machine, and its fit was no
-better, so the model was kept.
+The last two columns compare the mean time of validation puzzles on Kaggle, the
+fastest of three solves, with the mean prediction at the default weights. The
+calibration takes the median of two solves in random order, which is slower.
+
+Both models rank all pairs of weights more than 2 µs apart correctly (1,383 at
+size 9). The new model mainly corrects the scale: the previous one predicted 29%
+to 36% too little time for Kaggle machines. Conclusions about settings of one size
+hardly depend on which of the two is used. The machines differ by about 20%, so
+absolute times are only right to about that.
 
 ## The schema v3 model
 
