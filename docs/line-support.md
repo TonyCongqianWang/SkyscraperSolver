@@ -58,7 +58,8 @@ become faster since.
 
 Some lines cannot violate their clues any more, whatever completes them. They
 are dropped from the open lines for the rest of the subtree, and later changes
-do not queue them.
+do not queue them. The check that finds this also skips its backward walk, as
+there is nothing to remove.
 
 ## The root
 
@@ -72,23 +73,21 @@ found there or by the search.
 
 A line scores
 
-    open_weight × (open cells) + failure_weight × (failures)
+    (open cells) + failure_weight × (failures)
 
 where the failures count how often propagation found the line impossible.
 `select_choice` (`node_selection.c`) then takes
 
 1. the line with the highest score,
-2. its digit with the fewest places left, so that both outcomes, placed or
-   removed, settle something,
-3. the place whose crossing line has the highest score − (places left for the
-   digit in that line)².
+2. its tallest building that is not placed, as tall buildings decide what is
+   visible,
+3. the cell for it with the fewest digits left, where the guess is most likely
+   right, and among those the one whose other line scores best.
 
-`SEL_OPEN_WEIGHT_*` (12) and `SEL_FAILURE_WEIGHT` (1) are the only tuning
-parameters. Average times are within 1% for open weights from 6 to 25 and
-failure weights from 0.3 to 4. Without failures a size 9 puzzle takes 6% longer
-on average and the p99.9 is more than twice as high: they lead the search back
-to the lines that contradict an early choice. Far higher failure weights bring
-single puzzles that take thousands of times longer.
+`SEL_FAILURE_WEIGHT_*` (0.2) are the only tuning parameters. Average times are
+within about 3% for weights from 0.05 to 0.8. Without failures size 9 takes
+several percent longer, and single puzzles over a hundred times longer: the
+failures lead the search back to the lines that contradict an early choice.
 
 After the chosen digit fails, it is removed from the cell and the node is
 propagated and a new choice is made, so the next choice may be in another cell.

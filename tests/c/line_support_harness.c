@@ -11,7 +11,8 @@
  *   digit.
  * - A line of single candidates is decided exactly, also by the shorter check
  *   for full lines.
- * - removed is 0 only if every candidate is supported.
+ * - removed is 0 only if the line keeps every candidate: the relaxation
+ *   supports all, or every permutation obeys the clues.
  * - Its result is a fixed point: a second run changes nothing.
  * - is_open is 0 only if every permutation within the domains obeys the clues.
  * - The prepared tables hold the support of the empty line. */
@@ -264,10 +265,16 @@ static void check(const int *domain, int n, const int *clues)
         return;
     g_feasible++;
     for (i = 0; i < n; i++)
-        support[i] = cell_support(&result, n, i);
+        support[i] = result.is_open ? cell_support(&result, n, i) : domain[i];
     for (i = 0; i < n; i++)
         pruned += support[i] != domain[i];
     g_pruned += pruned;
+    if (!result.is_open && g_free != g_obeying)
+        fail("line closed too early", domain, n, clues);
+    if (!result.is_open && result.removed)
+        fail("closed line loses digits", domain, n, clues);
+    if (!result.is_open)
+        return;
     if (!result.removed != !pruned)
         fail("removed is wrong", domain, n, clues);
     for (i = 0; i < n; i++)
@@ -277,10 +284,7 @@ static void check(const int *domain, int n, const int *clues)
         if (support[i] != g_relaxed[i])
             fail("support differs from the relaxation", domain, n, clues);
     }
-    if (!result.is_open && g_free != g_obeying)
-        fail("line closed too early", domain, n, clues);
-    if (solve(support, n, clues, line, &again)
-        && memcmp(again.places, result.places, n * sizeof(*again.places)))
+    if (solve(support, n, clues, line, &again) && again.removed)
         fail("not a fixed point", domain, n, clues);
 }
 
@@ -298,7 +302,8 @@ static void check_tables(int n)
             digits = solve(domain, n, clues, 0, &result) ? -1 : 0;
             for (i = 0; i < n; i++)
                 if (g_puzzle.tables.clue_digits[clues[0]][clues[1]][i]
-                    != (cell_support(&result, n, i) & digits))
+                    != ((result.removed ? cell_support(&result, n, i) : domain[i])
+                        & digits))
                     fail("clue_digits", domain, n, clues);
         }
 }

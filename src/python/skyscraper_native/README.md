@@ -26,7 +26,7 @@ first_grid = bytes(result.solution_grids(0))  # 16 row-major entries
 
 worker = Solver("work_tunable")
 default_parameters = worker.get_default_parameters()
-worker.set_parameters({"SEL_OPEN_WEIGHT_S9": 1.2})
+worker.set_parameters({"SEL_FAILURE_WEIGHT_S9": 0.3})
 result = worker.solve_batch(clues * 2, size=4, max_solutions=2, grids=True, work=True)
 worker.reset_parameters()
 ```

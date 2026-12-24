@@ -2,16 +2,15 @@
 
 ### Unreleased
 
-- Finding up to two solutions takes about 83% to 95% less time on the training
+- Finding up to two solutions takes about 85% to 96% less time on the training
   puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
   size). The solver core is rewritten: one line-support relaxation that fits a
   machine word, branching that picks a line first and small nodes. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
 - Removed the effective depth, its warps and all depth schedules. Settings that
-  depend on the depth gained nothing. Four parameters are left of 118: a
-  branching weight per size group (`SEL_OPEN_WEIGHT_*`) and the weight of
-  line failures (`SEL_FAILURE_WEIGHT`). Winners files that
-  name removed parameters are rejected.
+  depend on the depth gained nothing. Three parameters are left of 118: the
+  branching weight of line failures per size group (`SEL_FAILURE_WEIGHT_*`).
+  Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
   `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 5.

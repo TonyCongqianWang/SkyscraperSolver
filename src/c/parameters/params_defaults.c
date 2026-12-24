@@ -16,10 +16,9 @@
 #include "params_struct.h"
 
 static const t_solver_params	g_default_params = {
-	.sel_open_weight_le7 = 12.0,
-	.sel_open_weight_s8 = 12.0,
-	.sel_open_weight_s9 = 12.0,
-	.sel_failure_weight = 1.0,
+	.sel_failure_weight_le7 = 0.2,
+	.sel_failure_weight_s8 = 0.2,
+	.sel_failure_weight_s9 = 0.2,
 };
 
 const t_solver_params	*solver_params_default(void)

@@ -34,12 +34,12 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_MODEL, BadStatu
                                  WatchdogError, database_identity, load_model,
                                  open_database, refs_identity)
 
-PARAMETER = 'SEL_OPEN_WEIGHT_LE7'
+PARAMETER = 'SEL_FAILURE_WEIGHT_LE7'
 
 
 def spsa_args(**overrides):
-    values = dict(size=7, seed=5, log=None, batch_size=12, iterations=1,
-                  alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01, directions=2, objective=WORK, max_solutions=2,
+    values = dict(size=7, seed=5, log=None, batch_size=60, iterations=1,
+                  alpha=0.0, gamma=0.0, perturb=4.0, lr=0.01, directions=2, objective=WORK, max_solutions=2,
                   comparison_count=2000, compare_train=True)
     values.update(overrides)
     return argparse.Namespace(**values)
@@ -99,11 +99,11 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(evaluation['timeout_penalty'], 4.0)
         self.assertEqual(metadata['datasets']['train']['group'], 'le7')
         self.assertEqual(metadata['datasets']['train']['seed'], 11)
-        # Two evaluations (+/-) of each of two directions, 6 puzzles each.
-        self.assertEqual(metadata['evaluations'][0]['rows'], 24)
+        # Two evaluations (+/-) of each of two directions, half the batch each.
+        self.assertEqual(metadata['evaluations'][0]['rows'], 2 * args.batch_size)
         self.assertEqual(metadata['timeouts_total'], metadata['evaluations'][0]['timeouts'])
-        # The first 10% of the 12-puzzle panel goes to the comparison.
-        self.assertEqual(sum(len(r) for r in first.train_refs.values()), 2)
+        # The first 10% of the panel goes to the comparison.
+        self.assertEqual(sum(len(r) for r in first.train_refs.values()), args.batch_size // 10)
 
     def test_seeded_spsa_iteration_on_native_tunable(self):
         args = spsa_args(objective=TIME_NODES, seed=9)
@@ -224,7 +224,7 @@ class TuningInterfaceTests(unittest.TestCase):
             run = runner.run  # a node limit stands in for the timeout
             runner.run = lambda *args, **options: run(*args, **{**options, 'main_node_limit': 2})
             reports = comparison.run_comparison(
-                runner, tasks, {'SEL_OPEN_WEIGHT_S9': 0.5}, repeats=2, warmup=1,
+                runner, tasks, {'SEL_FAILURE_WEIGHT_S9': 0.5}, repeats=2, warmup=1,
                 timeout=1e-9, timeout_penalty=4.0, records_path=str(records))
         self.assertEqual(len(reports), 1)
         report = reports[0]

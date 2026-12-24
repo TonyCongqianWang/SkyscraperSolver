@@ -102,12 +102,11 @@ typedef struct s_cell
 /*
 ** What only depends on the size and the parameters. clue_digits holds what
 ** line support leaves of an empty line by its clues, place_counts how many
-** places a mask has. The weights are those of node_selection.h.
+** places a mask has. failure_weight is that of node_selection.h.
 */
 typedef struct s_size_tables
 {
 	int		size;
-	int		open_weight;
 	int		failure_weight;
 	t_cell	cells[MAX_CELL_COUNT];
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];

@@ -38,47 +38,44 @@ static void	init_cells(t_size_tables *tables, int size)
 	}
 }
 
-/*
-** Runs line support on column 0 of an empty grid with every pair of clues.
-** The column's clues are zero before and after.
-*/
-static void	init_clue_digits(t_solver_state *puzzle, int size)
+/* What the clues of column 0 leave of it when it is empty. */
+static void	set_clue_digits(t_solver_state *puzzle, int size, t_u16 *digits)
 {
 	t_line_support	line;
-	t_u8			*clues;
-	int				pair;
 	int				i;
+
+	if (!find_line_support(puzzle, 0, &line))
+		return ;
+	i = -1;
+	while (++i < size * size)
+	{
+		if (!line.removed || line.places[i / size] >> i % size & 1)
+			digits[i % size] |= 1 << i / size;
+	}
+}
+
+/* For every pair of clues. The column's clues are zero before and after. */
+static void	init_clue_digits(t_solver_state *puzzle, int size)
+{
+	t_u8	*clues;
+	int		pair;
+	int		digit;
 
 	puzzle->run.cur_node = &puzzle->run.nodes[0];
 	clues = puzzle->run.clues[0];
-	i = -1;
-	while (++i < size)
-		puzzle->run.cur_node->places[0][i] = (1 << size) - 1;
+	digit = -1;
+	while (++digit < size)
+		puzzle->run.cur_node->places[0][digit] = (1 << size) - 1;
 	memset(puzzle->tables.clue_digits, 0, sizeof(puzzle->tables.clue_digits));
 	pair = -1;
 	while (++pair < (size + 1) * (size + 1))
 	{
 		clues[0] = pair / (size + 1);
 		clues[1] = pair % (size + 1);
-		if (!find_line_support(puzzle, 0, &line))
-			continue ;
-		i = -1;
-		while (++i < size * size)
-			puzzle->tables.clue_digits[clues[0]][clues[1]][i % size]
-				|= (line.places[i / size] >> i % size & 1) << i / size;
+		set_clue_digits(puzzle, size,
+			puzzle->tables.clue_digits[clues[0]][clues[1]]);
 	}
 	memset(clues, 0, 2);
-}
-
-static void	init_weights(t_solver_state *puzzle, int size)
-{
-	const t_solver_params	*params;
-
-	params = solver_params(puzzle);
-	puzzle->tables.open_weight = (int)(SCORE_UNIT
-			* get_sel_open_weight(params, size) + 0.5);
-	puzzle->tables.failure_weight = (int)(SCORE_UNIT
-			* params->sel_failure_weight + 0.5);
 }
 
 /* config.prepared_size is 0 after a change of the parameters. */
@@ -98,5 +95,6 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	while (++places < PLACE_SET_COUNT)
 		puzzle->tables.place_counts[places] = bit_count(places);
 	init_clue_digits(puzzle, size);
-	init_weights(puzzle, size);
+	puzzle->tables.failure_weight = (int)(SCORE_UNIT
+			* get_sel_failure_weight(solver_params(puzzle), size) + 0.5);
 }

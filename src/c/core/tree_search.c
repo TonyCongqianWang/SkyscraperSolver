@@ -42,10 +42,13 @@ static int	enter_child(t_solver_state *puzzle, t_choice choice)
 /* Back to the parent, whose choice has been searched and is removed. */
 static int	leave_child(t_solver_state *puzzle, t_choice choice)
 {
+	const t_cell	*at;
+
 	puzzle->run.cur_node--;
 	puzzle->run.is_invalid = 0;
 	puzzle->run.single_count = 0;
-	remove_digits(puzzle, choice.cell, 1 << choice.digit);
+	at = &puzzle->tables.cells[choice.cell];
+	remove_places(puzzle, at->lines[0], choice.digit, 1 << at->places[0]);
 	return (propagate(puzzle));
 }
 

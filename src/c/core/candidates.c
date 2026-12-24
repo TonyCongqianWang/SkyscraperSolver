@@ -48,23 +48,6 @@ void	shrink_cell(t_solver_state *puzzle, int cell, int digits)
 		queue_single(puzzle, cell, lowest_bit(*left));
 }
 
-void	remove_digits(t_solver_state *puzzle, int cell, int digits)
-{
-	const t_cell	*at;
-	int				digit;
-
-	at = &puzzle->tables.cells[cell];
-	shrink_cell(puzzle, cell, digits);
-	while (digits)
-	{
-		digit = lowest_bit(digits);
-		digits &= digits - 1;
-		shrink_places(puzzle, at->lines[0], digit, 1 << at->places[0]);
-		shrink_places(puzzle, at->lines[1], digit, 1 << at->places[1]);
-		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
-	}
-}
-
 void	remove_places(t_solver_state *puzzle, int line, int digit, int places)
 {
 	int	crossing;

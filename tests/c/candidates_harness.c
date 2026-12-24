@@ -9,6 +9,16 @@
 #include <assert.h>
 #include <string.h>
 
+static void remove_candidates(t_solver_state *puzzle, int cell, int digits)
+{
+    const t_cell *at = &puzzle->tables.cells[cell];
+    int digit;
+
+    for (digit = 0; digits >> digit; digit++)
+        if (digits >> digit & 1)
+            remove_places(puzzle, at->lines[0], digit, 1 << at->places[0]);
+}
+
 static t_solver_state g_puzzle;
 static unsigned int g_rng = 2463534242u;
 
@@ -97,7 +107,7 @@ static void solve_by_removals(int size)
                 remove_places(&g_puzzle, at.lines[side], digit,
                     1 << at.places[side]);
             else
-                remove_digits(&g_puzzle, cell, 1 << digit);
+                remove_candidates(&g_puzzle, cell, 1 << digit);
         }
         assert(place_singles(&g_puzzle));
         check_node(solution);
@@ -113,7 +123,7 @@ static void contradictions(int size)
     assert(!place_singles(&g_puzzle) && g_puzzle.run.is_invalid);
     free_solution_storage(&g_puzzle);
     start(size);
-    remove_digits(&g_puzzle, 0, (1 << size) - 1);
+    remove_candidates(&g_puzzle, 0, (1 << size) - 1);
     assert(!place_singles(&g_puzzle));
 }
 

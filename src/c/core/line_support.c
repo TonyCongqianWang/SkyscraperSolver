@@ -97,6 +97,9 @@ int	find_line_support(const t_solver_state *puzzle, int line,
 	result->places[size - 1] = join_places(result, size, tallest);
 	if (!result->places[size - 1])
 		return (0);
+	result->removed = 0;
+	if (!result->is_open)
+		return (1);
 	sweep_back(&result->sides[0]);
 	sweep_back(&result->sides[1]);
 	result->removed = tallest & ~result->places[size - 1];

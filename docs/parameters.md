@@ -82,8 +82,8 @@ Each `[[parameter]]` entry has:
 `[[constraint]]` entries (`low`, `high`, `eps`) are tuning constraints:
 `value(low) <= value(high) + eps`.
 
-The solver has four parameters: the weight of open cells per size
-group and the weight of line failures ([line-support.md](line-support.md)). None is an integer, frozen, log-scaled or
+The solver has three parameters: the weight of line failures per size
+group ([line-support.md](line-support.md)). None is an integer, frozen, log-scaled or
 constrained at the moment; `tests/python/sample_parameters.toml` is a registry
 that uses these features, so that the tools stay tested with them.
 
@@ -108,7 +108,7 @@ vector order. Append new parameters; never reorder or rename them.
 | `make generate` | Regenerate every file. |
 | `make check-generated` | Fail if any file differs from its input. CI runs this check in the `generated-files` job. |
 | `python -m skyscraper_tools.parameters write` / `check` | The same for the parameter files only. |
-| `python -m skyscraper_tools.parameters write --set NAME=VALUE` | Generate the parameter files with overridden defaults for a one-off build; `config/parameters.toml` is unchanged, so `check` then fails until a plain `write`. `NAME` may be a glob (`'SEL_OPEN_WEIGHT_*=8'`). An unknown name, a glob without a match, an invalid number or a value outside `[min, max]` is an error; `--allow-out-of-bounds` admits the last. |
+| `python -m skyscraper_tools.parameters write --set NAME=VALUE` | Generate the parameter files with overridden defaults for a one-off build; `config/parameters.toml` is unchanged, so `check` then fails until a plain `write`. `NAME` may be a glob (`'SEL_FAILURE_WEIGHT_*=0.5'`). An unknown name, a glob without a match, an invalid number or a value outside `[min, max]` is an error; `--allow-out-of-bounds` admits the last. |
 
 The normal CLI build (`make`, every variant) never runs Python.
 

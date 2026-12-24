@@ -51,10 +51,9 @@ typedef struct s_line_side
 }	t_line_side;
 
 /*
-** places: the places left per digit; removed: those of any digit that are
-** not left. is_open: whether the clues may still
-** rule out something after digits are removed; if not, every way to complete
-** the line obeys them.
+** is_open: whether the clues can still rule out something; if not, every way to
+** complete the line obeys them. removed: the places that some digit loses;
+** places: those left per digit, only complete if removed is not 0.
 */
 typedef struct s_line_support
 {

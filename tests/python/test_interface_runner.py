@@ -158,11 +158,11 @@ def test_parameters_apply_and_are_cached(pools):
     # keeps the pool usable.
     chunks = sum(s["chunks"] for s in pool.worker_stats())
     with pytest.raises(ValueError, match="range"):
-        pool.run(CLUES_7, parameters={"SEL_OPEN_WEIGHT_S9": 1e9})
+        pool.run(CLUES_7, parameters={"SEL_FAILURE_WEIGHT_S9": 1e9})
     with pytest.raises(KeyError):
         pool.run(CLUES_7, parameters={"NOT_A_PARAMETER": 1.0})
     with pytest.raises(TypeError):
-        pool.run(CLUES_7, parameters={"SEL_OPEN_WEIGHT_S9": "1"})
+        pool.run(CLUES_7, parameters={"SEL_FAILURE_WEIGHT_S9": "1"})
     assert sum(s["chunks"] for s in pool.worker_stats()) == chunks
     assert pool.parameters == pool.default_parameters
     assert_same(defaults, run_mixed(pool))
@@ -173,7 +173,7 @@ def test_fixed_variant_rejects_parameters():
         with InterfaceRunner("native_fixed", workers=workers) as runner:
             assert not runner.tunable
             with pytest.raises(ValueError, match="fixed parameters"):
-                runner.run(CLUES_7, parameters={"SEL_OPEN_WEIGHT_S9": 0.5})
+                runner.run(CLUES_7, parameters={"SEL_FAILURE_WEIGHT_S9": 0.5})
             with pytest.raises(ValueError, match="work variant"):
                 runner.set_work_model(MODEL)
             with pytest.raises(ValueError, match="work variant"):

@@ -309,10 +309,10 @@ class BudgetTests(unittest.TestCase):
                 self.assertIsNone(info["work_model_sha256"])
         solver = self.model_solver()
         self.addCleanup(solver.reset_parameters)
-        solver.set_parameters({"SEL_OPEN_WEIGHT_S9": 1.2})
+        solver.set_parameters({"SEL_FAILURE_WEIGHT_S9": 0.3})
         info = solver.build_info()
         self.assertEqual(info["work_model_sha256"], self.model_sha)
-        self.assertEqual(info["parameters"]["SEL_OPEN_WEIGHT_S9"], 1.2)
+        self.assertEqual(info["parameters"]["SEL_FAILURE_WEIGHT_S9"], 0.3)
 
 
 class EnvironmentIsolationTests(unittest.TestCase):

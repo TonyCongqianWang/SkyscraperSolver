@@ -2,11 +2,54 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Three rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Four rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 4: guess tall buildings in tight cells
+
+**Goal:** the rest of the 50% that round 3 missed, by better guesses, a better order of the line checks, and fewer needless checks.
+
+**Answer:** another 7% to 16% less time. Rounds 3 and 4 together save 19% to 40%, so the 50% is still missed. Better guesses gave most of it, one kind of needless work a little, and the order of the checks nothing.
+
+## Results
+
+15,000 validation puzzles per size (10,000 for sizes 5 and 6), `max_solutions=2`. Round 4 against its start (`a55b98d`, fastest of three alternating runs), and both rounds against `72e58e4` (separate runs, fastest of two):
+
+| Size | Before round 4 | after | Validation | Train | Held-out train | p99.9, before | after | Worst single puzzle, all samples | Over 5x | Rounds 3 and 4 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.1 µs | 1.9 µs | −7% | −7% | −7% | 5 µs | 5 µs | 1.7x | 0 | −19% |
+| 6 | 3.6 µs | 3.3 µs | −9% | −10% | −11% | 11 µs | 10 µs | 2.3x | 0 | −25% |
+| 7 | 7.9 µs | 7.0 µs | −11% | −11% | −12% | 31 µs | 26 µs | 5.4x | 2 of 45,000 | −29% |
+| 8 | 12.8 µs | 11.1 µs | −13% | −12% | −15% | 64 µs | 53 µs | 7.4x | 11 of 45,000 | −34% |
+| 9 | 16.7 µs | 14.2 µs | −15% | −16% | −16% | 159 µs | 106 µs | 81x (1.6 ms) | 74 of 45,000 | −40% |
+
+The machine's speed changes between runs, so compare times only within a run.
+
+- **Answers:** same status and number of solutions on every puzzle, also with corrupted clues and givens. Nothing timed out.
+- **Slowest puzzle:** 2.1 ms in these samples. One corrupted size 9 puzzle takes 6 to 10 ms.
+- **No gain without solutions:** the infeasible sets take the same time (+1%) and corrupted size 9 puzzles −1%. A set of 110 size 9 puzzles picked for being hard for earlier versions is 2% slower, with a worst case of 324 µs instead of 121 µs. `8_easy50` and `9_small` take 21% and 22% less.
+- **WebAssembly:** −12%, −17% and −26% at sizes 5, 7 and 9.
+
+## What made it faster
+
+- **A tall building in a tight cell.** For every guess on 2,500 to 6,000 training puzzles per size, a full search told whether it could still be completed. At size 9 the old rule guessed wrong in 7.8% of the cases. A model learned from 18 features got 5.5%, and just adding the number of digits left in the cell to the old rule 5.4%. In the solver, two simplifications then worked as well or better: take the line's tallest unplaced building instead of the digit with the fewest places, and let the digits left in the cell decide alone, with the crossing line only for ties.
+- **Settled lines skip the backward sweep.** When every way to complete a line obeys its clues, there is nothing to remove.
+- **No single is queued by its own placement.**
+- **One weight less.** Only the ratio of the two branching weights still matters, so `SEL_FAILURE_WEIGHT_*` says how many open cells a failure counts for.
+
+## Tried without gain
+
+- **Order of the line checks:** highest index first (+0.5%), alternating rows and columns (+3%), fewest or most open cells, most failures, highest clues (+5% to +11%). Choosing a line costs more than a better order saves.
+- **Two open cells left:** trying both fillings settles the line exactly, so it needs no check once it is full. At sizes 7 to 9 only 4% to 9% of the checks are of this kind, and most of them settle the line already: −1% at size 5 at first, +0.4% to +2% in the final solver.
+- **Settled sides:** the side of a line in front of or behind its tallest building can be settled alone. Skipping its sweep gained nothing more. Not checking the line after a placement on a settled side took 24% longer at size 9: that building is no longer available to the other side, and the check would have found it.
+- **Trying every guess and keeping the one that settles most:** a third fewer nodes at size 7, but three times as many at size 9, as the most restrictive guess is often wrong.
+- **Choosing the cell with the fewest digits first:** 8 to 11 times the time at size 9.
+- Clues in the choice of the line or the place, the tallest building of the whole grid first, a closed form for clue 2 (+4% to +8%), copying nodes word by word.
 
 # Round 3: choosing the line first
 
 **Goal:** cut the SGM time by another 50%, and test whether line support should be skipped on some lines or nodes.
+
+_This describes the solver of `a55b98d`. Round 4 replaced its choice of digit and place._
 
 **Answer: the goal was missed.** The time falls by 13% to 28%, with a smaller tail at every size but a few much slower single puzzles at size 9. Skipping line support never paid.
 

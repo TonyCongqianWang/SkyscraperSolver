@@ -22,13 +22,13 @@ void	solver_config_ensure(t_solver_config *config)
 	config->ready = 1;
 }
 
-double	get_sel_open_weight(const t_solver_params *params, int size)
+double	get_sel_failure_weight(const t_solver_params *params, int size)
 {
 	if (size <= 7)
-		return (params->sel_open_weight_le7);
+		return (params->sel_failure_weight_le7);
 	if (size == 8)
-		return (params->sel_open_weight_s8);
-	return (params->sel_open_weight_s9);
+		return (params->sel_failure_weight_s8);
+	return (params->sel_failure_weight_s9);
 }
 
 #ifdef SKY_MUTABLE_PARAMETERS

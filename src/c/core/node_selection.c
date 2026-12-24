@@ -16,7 +16,7 @@
 
 static inline int	score_line(const t_solver_state *puzzle, int line)
 {
-	return (puzzle->tables.open_weight * puzzle->run.cur_node->open_cells[line]
+	return (SCORE_UNIT * puzzle->run.cur_node->open_cells[line]
 		+ puzzle->tables.failure_weight * puzzle->run.failures[line]);
 }
 
@@ -44,50 +44,39 @@ static inline int	choose_line(const t_solver_state *puzzle)
 
 static inline int	choose_digit(const t_solver_state *puzzle, int line)
 {
-	int	fewest;
-	int	chosen;
-	int	count;
-	int	digit;
+	const t_u16	*places;
+	int			digit;
 
-	fewest = INT_MAX;
-	chosen = 0;
-	digit = puzzle->run.size;
-	while (--digit >= 0)
-	{
-		count = puzzle->tables.place_counts[
-			puzzle->run.cur_node->places[line][digit]];
-		if (count > 1 && count < fewest)
-		{
-			fewest = count;
-			chosen = digit;
-		}
-	}
-	return (chosen);
+	places = puzzle->run.cur_node->places[line];
+	digit = puzzle->run.size - 1;
+	while (!(places[digit] & (places[digit] - 1)))
+		digit--;
+	return (digit);
 }
 
-static inline int	choose_place(const t_solver_state *puzzle, int line,
-						int digit)
+/* The digits left in a cell outweigh the score of its other line. */
+static inline int	choose_cell(const t_solver_state *puzzle, int line,
+						int places)
 {
-	int	places;
-	int	crossing;
-	int	best;
-	int	chosen;
-	int	score;
+	const t_u8	*cells;
+	int			crossing;
+	int			best;
+	int			chosen;
+	int			score;
 
-	places = puzzle->run.cur_node->places[line][digit];
+	cells = puzzle->tables.line_cells[line];
+	crossing = (line < puzzle->run.size) * puzzle->run.size;
 	best = INT_MIN;
 	chosen = 0;
 	while (places)
 	{
-		crossing = (line < puzzle->run.size) * puzzle->run.size
-			+ lowest_bit(places);
-		score = puzzle->tables.place_counts[
-			puzzle->run.cur_node->places[crossing][digit]];
-		score = score_line(puzzle, crossing) - SCORE_UNIT * score * score;
+		score = score_line(puzzle, crossing + lowest_bit(places))
+			- LINE_SCORE_LIMIT * puzzle->tables.place_counts[
+			puzzle->run.cur_node->cells[cells[lowest_bit(places)]]];
 		if (score > best)
 		{
 			best = score;
-			chosen = lowest_bit(places);
+			chosen = cells[lowest_bit(places)];
 		}
 		places &= places - 1;
 	}
@@ -101,7 +90,7 @@ t_choice	select_choice(const t_solver_state *puzzle)
 
 	line = choose_line(puzzle);
 	choice.digit = choose_digit(puzzle, line);
-	choice.cell = puzzle->tables.line_cells[line][
-		choose_place(puzzle, line, choice.digit)];
+	choice.cell = choose_cell(puzzle, line,
+			puzzle->run.cur_node->places[line][choice.digit]);
 	return (choice);
 }

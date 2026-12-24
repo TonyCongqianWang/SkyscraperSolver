@@ -18,19 +18,21 @@
 ** The digit to try next, in a cell that is not placed. It is chosen in three
 ** steps, the first by the score of a line,
 **
-**   open_weight * (open cells) + failure_weight * (failures)
+**   (open cells) + failure_weight * (failures)
 **
 ** 1. the line with the best score: much of it is left to settle, or it often
 **    contradicted an earlier choice, which should be refuted soon;
-** 2. its digit with the fewest places left, so that both outcomes of the
-**    choice settle something;
-** 3. the place of that digit whose crossing line has the best score less
-**    (places of the digit in that line)^2.
+** 2. its highest digit that is not placed, as tall buildings decide what is
+**    visible;
+** 3. the cell for it with the fewest digits left, where the choice is most
+**    likely right, and among those the one whose other line scores best.
 **
-** Ties go to the lowest line, the highest digit and the lowest place. Scores
-** are in units of 1 / SCORE_UNIT.
+** Remaining ties go to the lowest line and the lowest place. Scores are in units
+** of 1 / SCORE_UNIT and at most LINE_SCORE_LIMIT, of which an int holds
+** more than MAX_SIZE.
 */
-# define SCORE_UNIT 64
+# define SCORE_UNIT 1024
+# define LINE_SCORE_LIMIT 134217728
 
 t_choice	select_choice(const t_solver_state *puzzle);
 

@@ -13,7 +13,7 @@ import numpy as np
 import skyscraper_tools.benchmarking.compare_performance as comparison
 from skyscraper_tools.benchmarking.comparison_statistics import pair_outcome, validate_policy
 
-TUNED = {'SEL_OPEN_WEIGHT_S8': 0.5}
+TUNED = {'SEL_FAILURE_WEIGHT_S8': 0.5}
 
 
 def row(index, status='ok', seconds=1, nodes=100, solutions=1):
