@@ -629,7 +629,7 @@ parameters plus four cache-period controls), plus the size dependence of the ent
 `MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
 `src/c/parameters/params_size_poly.c`), less the frozen ones (see
 [Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 20 for `math7`, 15 for `math8` and 12 for `math9`.
+so 13 for `math7`, 12 for `math8` and 7 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
