@@ -162,10 +162,10 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertAlmostEqual(scaled[0], mean_log_shifted(seconds, 10 * shift, ref))
         self.assertAlmostEqual(scaled[1], mean_log_shifted(nodes, 10 * node_shift, node_ref))
         self.assertEqual(scaled[2:], plain[2:])
-        # A 10% gain on 999 puzzles that blows the 1000th up to 1.5 s wins at
+        # A 10% gain on 999 puzzles that makes the 1000th 1500 times slower wins at
         # the p75 shift but loses at the sweep's scale.
-        faster = [0.0009] * 999 + [1.5]
-        clean = [0.001] * 1000
+        faster = [0.9 * ref] * 999 + [1500 * ref]
+        clean = [ref] * 1000
         for scale, worse in ((1.0, False), (sweep_tune.SWEEP_SHIFT_SCALE, True)):
             def loss(values):
                 return size_losses(9, 2, values, [100] * len(values), "work", scale)[0]

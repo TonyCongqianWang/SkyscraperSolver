@@ -2,7 +2,59 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Seven rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Eight rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 8: how much is left, and guesses near the clue
+
+**Goal:** fewer cell checks and fewer guesses. First find the ceiling with expensive heuristics, then distil the cheap part.
+
+**Answer:** the ceiling is low. A one-step lookahead that costs nothing would save about 9% of the predicted work. One cheap term, the distance to the open clue, saves 2% to 4% of the time at sizes 7 to 9 and 4% to 5% of the checked cells. No other feature paid for itself.
+
+## Results
+
+4,000 validation puzzles per size, `max_solutions=2`, fastest of seven alternating runs:
+
+| Size | Time, before | after | Change | Nodes | Clue checks | Cells checked | p99.9, before | after |
+|---|---|---|---|---|---|---|---|---|
+| 5 | 1.3 µs | 1.3 µs | +1% (noise) | 1.9 → 1.9 | 18.7 → 18.7 | 48 → 48 | 3 µs | 4 µs |
+| 6 | 2.6 µs | 2.6 µs | 0% | 4.7 → 4.7 | 32.6 → 32.4 | 105 → 104 | 7 µs | 7 µs |
+| 7 | 4.3 µs | 4.3 µs | −2% | 9.3 → 9.4 | 54.6 → 53.3 | 208 → 202 | 14 µs | 13 µs |
+| 8 | 7.1 µs | 7.0 µs | −3% | 15.5 → 15.7 | 79.9 → 77.2 | 347 → 333 | 39 µs | 35 µs |
+| 9 | 11.6 µs | 11.2 µs | −4% | 23.8 → 24.1 | 109.4 → 104.4 | 534 → 505 | 81 µs | 69 µs |
+
+The tail is unchanged on average, but single puzzles change a lot in both directions. In 90,000 training and validation puzzles of size 9 the worst before was 25 ms of predicted work and is 4.9 ms now. In 49,000 corrupted ones, mostly unsolvable, it was 2 ms and is 17.5 ms.
+
+WebAssembly in Node.js (SIMD build, 3,000 validation puzzles): −0.5% at size 7, −2% at size 8 and −5% at size 9.
+
+## The ceiling
+
+Predicted work against the rule of round 7, on training puzzles and without the cost of the heuristic itself:
+
+| Search | Size 8 | Size 9 |
+|---|---|---|
+| The best of 256 randomized runs of each puzzle, luck included | −21% | −24% |
+| Trying every place of the chosen digit and scoring the outcome, with the distance (6 tuned weights) | −9% | −9% to −11% |
+| A linear score over line, digit and place with 37 tuned weights | −3% to −4% | −4% to −5% |
+| Postponing checks by a score of 16 features | −1% | −1% |
+| **The distance term (in the solver)** | −2% | −3% |
+
+- **Why guesses cannot drop much:** about 20 of the 23 guesses before the first solution at size 9 lead straight to it. Only 2 to 3 are taken back. The search is short because the propagation is strong, not because it is lucky.
+- **Why checks cannot drop much:** three in four checks settle a clue, rule out candidates or find a contradiction. Among the rest no cheap property predicts the outcome well enough to skip more.
+
+## What made it faster
+
+The 37 weights were tuned with CMA-ES, a black-box optimizer, on predicted work, with new puzzles in every step. Leaving out one feature at a time showed that beyond the terms already in the solver only two or three matter. The largest is the distance: a tall building near the open clue settles the clue early and hides the cells behind it, so later checks are shorter. It is a term that is linear in the place, one multiplication per candidate. `SEL_DISTANCE_WEIGHT` sets it, and any value from 0.5 to 4 gives most of the gain.
+
+## Tried without gain
+
+- **Guessing two candidates per node** before propagating: 15% fewer nodes at size 9, but 6% more cells and 5% to 14% more work, depending on when it is used.
+- **Preferring guesses that leave another cell or digit with a single option:** about 5% fewer nodes, less than 1% less predicted work, and it needs the number of candidates of every neighbour.
+- **Variants of the distance:** weighted by the clue, counting unplaced cells only, of the other line, or with a weight of its own for the tallest building.
+- **Tuning all weights again:** the others stay. The optimum is flat, and two seeds disagree about the direction.
+
+## Tuning tools
+
+The coordinate sweep could not tell parameters apart: its shifts still came from a solver 20 to 250 times slower. They are measured again ([spsa-workflow.md](spsa-workflow.md)).
 
 # Round 7: one clue at a time
 

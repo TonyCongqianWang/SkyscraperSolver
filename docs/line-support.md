@@ -122,12 +122,20 @@ line that led to a contradiction at once.
    be met if any is left,
 2. its tallest building that is not placed, as tall buildings decide what is
    visible,
-3. the cell for it with the fewest digits left, where the guess is most likely
-   right, and among those the one whose other line scores best.
+3. the cell for it with the least
 
-`SEL_FAILURE_WEIGHT_*` (0.2) and `SEL_CLUE_WEIGHT` (0.1) are the only tuning
-parameters. Average times are within about 1% for failure weights from 0.1 to
-0.8 and clue weights from 0.05 to 0.2. At size 9 the search takes 3% longer
+       (digits left) + distance_weight × (steps to the clue that is open)
+
+   and among equals the one whose other line scores best. With few digits left
+   the guess is most likely right. A tall building near the clue hides most of
+   the line, so the clue is settled early and later checks have fewer cells. If
+   both clues of the line are open the distances add up to the same everywhere,
+   so only the digits count, as when both are settled.
+
+`SEL_FAILURE_WEIGHT_*` (0.2), `SEL_CLUE_WEIGHT` (0.1) and `SEL_DISTANCE_WEIGHT`
+(1.25) are the only tuning parameters. Average times are within about 1% for
+failure weights from 0.1 to 0.3, clue weights from 0.05 to 0.2 and distance
+weights from 1 to 3. At size 9 the search takes 3% longer
 without failures and 4% longer without clues, and single puzzles take many times
 longer: the failures lead the search back to the lines that contradict an early
 choice.

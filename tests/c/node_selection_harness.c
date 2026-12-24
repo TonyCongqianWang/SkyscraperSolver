@@ -62,7 +62,7 @@ static void check(int size)
 {
     const t_node_state *node = g_puzzle.run.cur_node;
     int line, chosen = -1, digit, i, best = -1, best_cross = 0;
-    int cell, cross, count, fewest = 0, any_open = 0;
+    int cell, cross, cost, least = 0, any_open = 0, steps;
     t_candidate choice;
 
     for (line = 0; line < 2 * size; line++)
@@ -84,11 +84,20 @@ static void check(int size)
         cross = chosen < size ? size + i : i;
         if (!has_candidate(&g_puzzle, DIGIT, candidate_of(size, cell, digit)))
             continue;
-        count = bit_count(cell_digits(&g_puzzle, cell));
-        if (best >= 0 && (count > fewest || (count == fewest
+        cost = SCORE_UNIT * bit_count(cell_digits(&g_puzzle, cell));
+        /* Steps to the open clue; if both or none are open, none count. */
+        steps = 0;
+        if ((node->open_clues >> chosen & 1)
+            && !(node->open_clues >> (chosen + CLUE_SHIFT) & 1))
+            steps = i;
+        else if (!(node->open_clues >> chosen & 1)
+            && (node->open_clues >> (chosen + CLUE_SHIFT) & 1))
+            steps = size - 1 - i;
+        cost += steps * g_puzzle.tables.distance_weight;
+        if (best >= 0 && (cost > least || (cost == least
                     && line_score(cross) <= line_score(best_cross))))
             continue;
-        fewest = count;
+        least = cost;
         best_cross = cross;
         best = cell;
     }
@@ -111,9 +120,12 @@ int main(void)
         {
             if (!init_puzzle(&g_puzzle, size, 1))
                 return 2;
-            /* The largest clue weight the registry allows, and none. */
+            /* The largest weights the registry allows, and none. */
             if (run % 3 < 2)
+            {
                 g_puzzle.tables.clue_weight = run % 3 * SCORE_UNIT;
+                g_puzzle.tables.distance_weight = run % 3 * 4 * SCORE_UNIT;
+            }
             for (line = 0; line < 2 * size; line++)
                 for (cell = 0; cell < 2; cell++)
                     g_puzzle.run.clues[line][cell]

@@ -82,8 +82,9 @@ Each `[[parameter]]` entry has:
 `[[constraint]]` entries (`low`, `high`, `eps`) are tuning constraints:
 `value(low) <= value(high) + eps`.
 
-The solver has four parameters: the weight of line failures per size group and
-the weight of clues ([line-support.md](line-support.md)). None is an integer,
+The solver has five parameters: the weight of line failures per size group and
+the weights of clues and of the distance to the open clue
+([line-support.md](line-support.md)). None is an integer,
 frozen, log-scaled or constrained at the moment; `tests/python/sample_parameters.toml` is a registry
 that uses these features, so that the tools stay tested with them.
 
