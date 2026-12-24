@@ -629,7 +629,7 @@ parameters plus four cache-period controls), plus the size dependence of the ent
 `MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
 `src/c/parameters/params_size_poly.c`), less the frozen ones (see
 [Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 13 for `math7`, 12 for `math8` and 7 for `math9`.
+so 10 for `math7`, 10 for `math8` and 7 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
@@ -772,11 +772,10 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
 | `CP_LINE_MAX_ENTROPY_P1_64` | 1.0 | 1.0 (gate off; frozen later, see `docs/recalibration-tuning.md`) |
 | `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
-| `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
 
-The three `SEL_CACHE_*_PERIOD_S9` are frozen for another reason: they only
-work well when equal, and then `SEL_PERIOD_SCALE_S9` tunes them together (see
-`docs/recalibration-tuning.md`).
+The `SEL_CACHE_*_PERIOD_*` of every size are frozen for another reason: they
+only work well when equal within a size, and then `SEL_PERIOD_SCALE_*` tunes
+them together (see `docs/recalibration-tuning.md`).
 
 In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
 added every parameter whose curve never rose by 0.002 over its whole sweep
