@@ -422,39 +422,33 @@ repository restructuring (see "Known limitations" in
 | `domain_invalidation` | digits removed from cells by line support or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
-The deployed model is one calibration (seed 20261223) on a shared 4-core cloud
-machine, an Intel Xeon @ 2.10 GHz, with a quarter of the default sample: 24,000,
-12,000, 6,000, 3,000 and 1,500 puzzles of sizes 5 to 9. No puzzle timed out and
-no counters had to be merged.
+The deployed model is one calibration (seed 20261227) of the solver of commit
+`495c35b`, on a shared 4-core cloud machine, an Intel Xeon @ 2.10 GHz, with a
+quarter of the default sample: 24,000, 12,000, 6,000, 3,000 and 1,500 puzzles of
+sizes 5 to 9. No puzzle timed out and no counters had to be merged.
 
-It was measured on the solver of commit `70d47b1`. The model names the parent
-commit `72e58e4`, because the libraries were built shortly before the commit.
+It replaces the model of seed 20261223, because `domain_invalidation` no longer
+counts the digits that a placement removes.
 
-Its recorded held-out scores look poor within a size: R² is 0.89 overall and
-0.18 to 0.88 within a size, and only one pair of settings was clear of the
-noise. Solves now take 2 to 20 µs, and the median of two timings is mostly
-noise. Against the fastest of 12 timings of 3,000 validation puzzles per size,
-at open-cell weights 2, 6, 12 and 30, the same model does well:
+Its recorded held-out scores look poor within a size: R² is 0.79 overall and
+0.12 to 0.65 within a size, and no pair of settings was clear of the noise.
+Solves take 1 to 15 µs, and the median of two timings is mostly noise. Against
+the fastest of 8 timings of 3,000 validation puzzles per size, at failure
+weights 0, 0.1, 0.2 and 1, both models compare as follows:
 
-| Size | R² | Median relative error | Predicted / measured mean | Pairs over 2 µs apart, ranked right |
-|---|---:|---:|---:|---:|
-| 5 | 0.78 | 0.07 | 0.95 | (no pair) |
-| 7 | 0.94 | 0.05 | 0.95 | 100% of 237 |
-| 8 | 0.95 | 0.08 | 0.92 | 99.8% of 948 |
-| 9 | 0.93 | 0.06 | 0.96 | 100% of 2,039 |
+| Size | R², new | old | Median relative error, new | old | Predicted / measured mean, new | old | Pairs over 2 µs apart, ranked right by the new model |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 0.70 | 0.37 | 0.07 | 0.16 | 1.06 | 1.17 | (no pair) |
+| 7 | 0.78 | 0.92 | 0.09 | 0.04 | 0.90 | 1.02 | 100% of 40 |
+| 8 | 0.95 | 0.82 | 0.03 | 0.13 | 0.99 | 1.12 | 100% of 182 |
+| 9 | 0.97 | 0.92 | 0.04 | 0.09 | 0.96 | 1.09 | 99.8% of 448 |
 
-Size 6 was not checked. Use the model to compare settings, not single size 5
-puzzles.
+Size 6 was not checked. The machine changes between two speeds about 25% apart,
+sometimes within a check, so absolute times are only right to about 30%. Use the
+model to compare settings, not single size 5 puzzles, and recalibrate on a
+machine with a steady clock if absolute times matter.
 
-The model was kept for the solver of commit `03613d5`, which has a cheaper
-set-up and other branching. The cloud machine by then changed between two speeds
-about 25% apart, sometimes within a check. A new calibration (seed 20261225) fitted
-the faster speed and this model the slower one. When the speed was steady, both
-ranked over 99% of the pairs of settings over 2 µs apart correctly. So the model
-still compares settings, but its absolute times are only right to about 30%.
-Recalibrate on a machine with a steady clock if they matter.
-
-## The previous model
+## The schema v3 model
 
 _This and the averaging notes below describe the schema v3 model that the
 rewritten solver ([solver-speedups.md](solver-speedups.md)) made obsolete. It is
