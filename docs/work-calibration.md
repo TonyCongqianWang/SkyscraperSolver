@@ -446,6 +446,14 @@ at open-cell weights 2, 6, 12 and 30, the same model does well:
 Size 6 was not checked. Use the model to compare settings, not single size 5
 puzzles.
 
+The model was kept for the solver of commit `03613d5`, which has a cheaper
+set-up and other branching. The cloud machine by then changed between two speeds
+about 25% apart, sometimes within a check. A new calibration (seed 20261225) fitted
+the faster speed and this model the slower one. When the speed was steady, both
+ranked over 99% of the pairs of settings over 2 µs apart correctly. So the model
+still compares settings, but its absolute times are only right to about 30%.
+Recalibrate on a machine with a steady clock if they matter.
+
 ## The previous model
 
 _This and the averaging notes below describe the schema v3 model that the
