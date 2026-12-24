@@ -73,7 +73,9 @@ the cell it adds
 and takes the best score. `weight` (`SEL_CANDIDATE_WEIGHT_*`, 1.4) and
 `failure_weight` (`SEL_FAILURE_WEIGHT`, 1) are the only tuning parameters. The
 square is fixed: average times are within 5% for exponents from 1 to 2.2, and
-the size 9 tail is best at 2. The failures count how often propagation found the
+the size 9 tail is best at 2. Negative exponents and a
+lexicographic order, which prefer a digit that is tight in one line over one that is
+tight in both, took 3% to 11% longer at size 9 and up to 10% longer at size 8. The failures count how often propagation found the
 line impossible, up to the count at which the 16-bit scores could overflow
 (`selection_weights.c`; 142 at size 9 with the default weights). They lead the search back to the lines that contradict
 an early choice; without them that contradiction is found again and again
