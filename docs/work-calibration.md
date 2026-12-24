@@ -454,40 +454,42 @@ _This and the averaging notes below describe the schema v3 model that the
 rewritten solver ([solver-speedups.md](solver-speedups.md)) made obsolete. It is
 in the repository's history._
 
-The model was the mean of five Kaggle calibrations (seeds 7331 to
-7335, commit `7c0277a`, `--perturb 0.06`, relative-error fit, 96,000 /
+The model was the mean of five Kaggle calibrations (seeds 7441 to
+7445, commit `fe115c1`, `--perturb 0.06`, relative-error fit, 96,000 /
 48,000 / 24,000 / 12,000 / 6,000 puzzles of sizes 5 to 9), all on Intel Xeon
-@ 2.20GHz machines. Each seed's machine factor, the median actual/predicted
-ratio of the other four seeds' mean model on its held-out rows, was 0.94 to
-1.07, inside the seed-to-seed fit spread, so no seed was rescaled
-(`machine_scale_factors` are all 1). `seconds_per_count` and
-`intercept_seconds` (3.2 µs) are the plain means and `held_out_score` is the
+@ 2.20GHz machines. It is the first model fitted on the solver with value
+probing instead of the lookahead. Each seed's machine factor, the median
+actual/predicted ratio of the other four seeds' mean model on its held-out
+rows, was 0.955 to 1.005, inside the seed-to-seed fit spread, so no seed was
+rescaled (`machine_scale_factors` are all 1). `seconds_per_count` and
+`intercept_seconds` (4.7 µs) are the plain means and `held_out_score` is the
 mean of the five seeds' scores; `merged_group_coefficients`,
 `merged_group_allocations`, `held_out_score_by_size`, `hyperparameters` and
-`calibration_seed` are the fit metadata of seed 7332, the first of
+`calibration_seed` are the fit metadata of seed 7441, the first of
 `averaged_calibration_seeds` (`allocation_note`). The averaging script is
 `scripts/kaggle/average_models.py`, run without `--scale`. The five source runs
-(`kaggle_v1073` to `kaggle_v1077`) are not in the repository, so the model
+(`kaggle_v1283` to `kaggle_v1287`) are not in the repository, so the model
 cannot be rebuilt from the repository alone.
 
 On the five held-out splits pooled (each may share puzzles with other seeds'
-training splits), against the previous, absolute-error model:
+training splits), against the previous model (seeds 7331 to 7335, fitted
+before value probing) on the same rows:
 
-| Size | R² | Median relative error | Clear-ranking accuracy |
-|---|---:|---:|---:|
-| 5 | 0.72 (was −0.17) | 0.07 (0.43) | 0.966 (0.962) |
-| 6 | 0.95 (0.78) | 0.08 (0.40) | 0.994 (0.993) |
-| 7 | 0.985 (0.988) | 0.06 (0.20) | 0.997 (0.992) |
-| 8 | 0.986 (0.990) | 0.04 (0.08) | 0.998 (0.992) |
-| 9 | 0.988 (0.988) | 0.04 (0.06) | 0.995 (0.987) |
+| Size | R² | Median relative error | Actual / predicted | Clear-ranking accuracy |
+|---|---:|---:|---:|---:|
+| 5 | 0.711 (was 0.703) | 0.064 (0.093) | 0.97 (0.94) | 0.986 (0.986) |
+| 6 | 0.884 (0.860) | 0.077 (0.078) | 0.97 (0.99) | 0.977 (0.974) |
+| 7 | 0.993 (0.968) | 0.055 (0.074) | 1.00 (1.07) | 0.998 (0.996) |
+| 8 | 0.992 (0.980) | 0.044 (0.095) | 1.02 (1.10) | 0.998 (0.989) |
+| 9 | 0.994 (0.985) | 0.039 (0.076) | 1.01 (1.06) | 0.995 (0.987) |
 
-Only 1.4% of size-5 and 12% of size-6 pairs are clear of timing noise, so
+Only 2.0% of size-5 and 5.4% of size-6 pairs are clear of timing noise, so
 their clear-ranking accuracy rests on few pairs. The previous model
-over-predicted size 5 by about 1.5x relative to size 9; the new one is
-within ±5% across sizes, which matters because the loss compares sizes
-through their own shifts and references. The pooled scores were computed
-from the per-seed held-out rows, which are not in the repository; the
-model's own `held_out_score_by_size` is seed 7332's split alone.
+under-predicted sizes 7 to 9 by 6 to 10%. The new one is within 3.5% at every
+size, which matters because the loss compares sizes through their own shifts
+and references. The pooled scores were computed from the per-seed held-out
+rows, which are not in the repository; the model's own
+`held_out_score_by_size` is seed 7441's split alone.
 
 How this model was put together, as far as the repository records it:
 
@@ -495,24 +497,17 @@ How this model was put together, as far as the repository records it:
   each seed's machine factor, divides a seed's coefficients by it only with
   `--scale`, and writes `coefficient_allocation_method`
   `mean_of_seed_models`; without `--scale` it stores 1 for every seed in
-  `machine_scale_factors`, as committed. The script now builds
-  `allocation_note` from its inputs. For these five runs it would write
-  "Mean of 5 Kaggle calibration(s) (seeds in averaged_calibration_seeds;
-  commit 7c0277a; perturb 0.06)" and the five factors with "they were not
-  applied (no --scale)". The committed note was written by the script's
-  first committed version (`373da7e`), which hard-coded the perturbation
-  and the machine type; it differs in wording only: it also names the
-  machine type, which the script no longer records, and says the factors
-  (0.950, 0.966, 1.074, 0.943, 1.014, in the order of
-  `averaged_calibration_seeds`) are within the fit spread.
+  `machine_scale_factors`, as committed. It builds `allocation_note` from
+  its inputs, with the five factors (0.999, 0.955, 0.982, 1.005, 0.957, in
+  the order of `averaged_calibration_seeds`).
 - **`hyperparameters`.** Each seed's calibration picks its own
   `ridge_alpha` and `contrast_weight` on an inner holdout
   (`choose_regularization` in `calibrate_work.py`, ridge grid 0, 1e-6,
   1e-4, 1e-2). A mean of five seed models has no single value: the field
-  holds seed 7332's choice (`ridge_alpha` 0.0, `contrast_weight` 4.0,
-  `weighting` relative), and the repository does not record the other
-  seeds' choices. Nothing reads this field: it is metadata only and does
-  not affect predictions.
+  holds seed 7441's choice (`ridge_alpha` 0.0, `contrast_weight` 16.0,
+  `weighting` relative). The others all chose `ridge_alpha` 0.0, and
+  `contrast_weight` 0, 16, 1 and 16 (seeds 7442 to 7445). Nothing reads this
+  field: it is metadata only and does not affect predictions.
 
 ## Adaptive controlled timing and zero-weight groups
 
