@@ -8,23 +8,45 @@ static inline t_candidate candidate_of(int size, int cell, int digit)
     return (t_candidate){{cell % size, cell / size, digit}};
 }
 
-/* The bit of the candidate in one view. */
-static inline int has_candidate(const t_solver_state *puzzle, int view,
-    t_candidate candidate)
+static inline int has_spot(const t_solver_state *puzzle, const t_u64 *words,
+    int view, t_spot spot)
 {
-    t_spot spot = get_spot(candidate, view);
+    int part = get_part(spot.y, spot.x);
 
-    return !!(puzzle->run.cur_node->parts[get_part(spot.y, spot.x)]
-        .layers[view][spot.layer] & puzzle->tables.spots[spot.y][spot.x]);
+    return !!(words[part ? BORDER : view] >> BORDER_BITS * view * part
+        & puzzle->tables.spots[part][spot.y][spot.x]);
 }
 
 static inline int is_unplaced(const t_solver_state *puzzle, int view,
     t_candidate candidate)
 {
-    t_spot spot = get_spot(candidate, view);
+    return has_spot(puzzle, puzzle->run.cur_node->unplaced, view,
+        get_spot(candidate, view));
+}
 
-    return !!(puzzle->run.cur_node->parts[get_part(spot.y, spot.x)]
-        .unplaced[view] & puzzle->tables.spots[spot.y][spot.x]);
+/* The bit of the candidate in one view, which may be outdated. */
+static inline int has_bit(const t_solver_state *puzzle, int view,
+    t_candidate candidate)
+{
+    t_u64 words[WORD_COUNT];
+    t_spot spot = get_spot(candidate, view);
+    int i;
+
+    for (i = 0; i < WORD_COUNT; i++)
+        words[i] = puzzle->run.cur_node->layers[i][spot.layer];
+    return has_spot(puzzle, words, view, spot);
+}
+
+/* Whether the view has the candidate. The bit of a placed spot is outdated,
+ * unless it is the placed candidate itself, which all views have. */
+static inline int has_candidate(const t_solver_state *puzzle, int view,
+    t_candidate candidate)
+{
+    return has_bit(puzzle, view, candidate)
+        && (is_unplaced(puzzle, view, candidate)
+            || (has_bit(puzzle, COLUMN, candidate)
+                && has_bit(puzzle, ROW, candidate)
+                && has_bit(puzzle, DIGIT, candidate)));
 }
 
 static inline int cell_digits(const t_solver_state *puzzle, int cell)

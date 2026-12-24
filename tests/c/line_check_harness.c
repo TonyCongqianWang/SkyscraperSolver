@@ -14,6 +14,7 @@
  *   permutation within the domains obeys it.
  * - A line of single candidates is decided exactly.
  * - has_lost says whether a candidate was removed; it is removed in all views.
+ * - Outdated candidates (puzzle_structs.h) are ignored.
  * - A side without a clue is left alone, also if a cell is empty.
  * - While only the tallest building is placed, a side whose clue is not below
  *   wait_clue is left alone too, and stays open.
@@ -25,7 +26,7 @@
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "line_check.h"
-#include "spots.h"
+#include "candidate_access.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +36,7 @@ static unsigned int g_rng = 2463534242u;
 static int g_exact[MAX_SIZE], g_relaxed[MAX_SIZE];
 static int g_free, g_obeying, g_settled[2];
 static int g_perm[MAX_SIZE];
-static unsigned long g_cases, g_feasible, g_pruned;
+static unsigned long g_cases, g_feasible, g_pruned, g_outdated;
 
 static int next_rand(int limit)
 {
@@ -186,27 +187,77 @@ static int relax(const int *domain, int n, const int *clues, int place)
     return 1;
 }
 
-/* Column or row 1 (0 for size 1), as they are stored differently. */
+/* The candidate of a digit in a cell of the line. */
+static t_candidate line_candidate(int n, int line, int cell, int digit)
+{
+    t_candidate c;
+    int other = line >= n;
+
+    c.at[other] = line - other * n;
+    c.at[!other] = cell;
+    c.at[DIGIT] = digit;
+    return c;
+}
+
+/* Sets or clears the spot of a candidate in the words of its view. */
+static void mark(t_u64 *words, t_candidate c, int view, int value)
+{
+    t_spot spot = get_spot(c, view);
+    int part = get_part(spot.y, spot.x);
+    t_u64 *word = &words[part ? BORDER : view];
+    t_u64 bit = g_puzzle.tables.spots[part][spot.y][spot.x]
+        << BORDER_BITS * view * part;
+
+    *word = value ? *word | bit : *word & ~bit;
+}
+
+static void mark_layer(t_candidate c, int view)
+{
+    t_node_state *node = g_puzzle.run.cur_node;
+    t_u64 words[WORD_COUNT];
+    int i, layer = get_spot(c, view).layer;
+
+    for (i = 0; i < WORD_COUNT; i++)
+        words[i] = node->layers[i][layer];
+    mark(words, c, view, 1);
+    for (i = 0; i < WORD_COUNT; i++)
+        node->layers[i][layer] = words[i];
+}
+
+/* Column or row 1 (0 for size 1), as they are stored differently. A digit that
+ * is alone in its cell and has no other may be placed. A digit that an open cell
+ * lacks may be outdated: placed in the line that crosses there, which leaves its
+ * bit in the layer of this line. */
 static void set_line(const int *domain, int n, const int *clues, int line)
 {
     t_node_state *node = &g_puzzle.run.nodes[0];
-    int i, digit, view, other = line >= n;
-    t_candidate c;
-    t_spot spot;
+    int i, k, digit, view, places, placed[MAX_SIZE];
 
     g_puzzle.run.cur_node = node;
     memset(node, 0, sizeof(*node));
+    memcpy(node->unplaced, g_puzzle.tables.all_spots, sizeof(node->unplaced));
     for (i = 0; i < n * n; i++)
         for (view = 0; view < VIEW_COUNT; view++)
+            if (domain[i / n] >> i % n & 1)
+                mark_layer(line_candidate(n, line, i / n, i % n), view);
+    for (i = 0; i < n; i++)
+    {
+        for (digit = 0; !(domain[i] >> digit & 1) && digit < n - 1;)
+            digit++;
+        for (places = k = 0; k < n; k++)
+            places += domain[k] >> digit & 1;
+        placed[i] = domain[i] == 1 << digit && places == 1 && next_rand(2)
+            ? digit : -1;
+        for (view = 0; placed[i] >= 0 && view < VIEW_COUNT; view++)
+            mark(node->unplaced, line_candidate(n, line, i, digit), view, 0);
+    }
+    for (i = 0; i < n * n; i++)
+        if (placed[i / n] < 0 && !(domain[i / n] >> i % n & 1) && next_rand(2))
         {
-            digit = i % n;
-            c.at[other] = line - other * n;
-            c.at[!other] = i / n;
-            c.at[DIGIT] = digit;
-            spot = get_spot(c, view);
-            if (domain[i / n] >> digit & 1)
-                node->parts[get_part(spot.y, spot.x)].layers[view][spot.layer]
-                    |= g_puzzle.tables.spots[spot.y][spot.x];
+            mark(node->unplaced, line_candidate(n, line, i / n, i % n),
+                line >= n, 0);
+            mark_layer(line_candidate(n, line, i / n, i % n), line >= n);
+            g_outdated++;
         }
     for (i = 0; i < 2; i++)
     {
@@ -218,21 +269,13 @@ static void set_line(const int *domain, int n, const int *clues, int line)
 /* The digits of a cell, which must be the same in all views. */
 static int get_line_digits(int n, int line, int cell)
 {
-    int digit, view, count, digits = 0, other = line >= n;
-    t_candidate c;
-    t_spot spot;
+    int digit, view, count, digits = 0;
 
     for (digit = 0; digit < n; digit++)
     {
-        c.at[other] = line - other * n;
-        c.at[!other] = cell;
-        c.at[DIGIT] = digit;
         for (view = count = 0; view < VIEW_COUNT; view++)
-        {
-            spot = get_spot(c, view);
-            count += !!(g_puzzle.run.cur_node->parts[get_part(spot.y, spot.x)]
-                .layers[view][spot.layer] & g_puzzle.tables.spots[spot.y][spot.x]);
-        }
+            count += has_candidate(&g_puzzle, view,
+                line_candidate(n, line, cell, digit));
         if (count % VIEW_COUNT)
             return -1;
         digits |= (count > 0) << digit;
@@ -432,5 +475,6 @@ int main(void)
     }
     printf("%lu cases, %lu feasible, %lu cells pruned\n",
         g_cases, g_feasible, g_pruned);
-    return g_feasible > 50000 && g_pruned > 50000 ? 0 : 3;
+    return g_feasible > 50000 && g_pruned > 50000
+        && g_outdated > 50000 ? 0 : 3;
 }

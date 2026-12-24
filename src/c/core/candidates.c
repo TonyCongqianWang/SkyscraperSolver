@@ -14,8 +14,5 @@
 
 void	place_candidate(t_solver_state *puzzle, t_candidate candidate)
 {
-	if (puzzle->run.size < MAX_SIZE)
-		place(puzzle, &(t_placement){candidate, VIEW_COUNT, 1});
-	else
-		place(puzzle, &(t_placement){candidate, VIEW_COUNT, PART_COUNT});
+	place(puzzle, candidate, puzzle->run.size == MAX_SIZE);
 }

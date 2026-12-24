@@ -38,7 +38,6 @@ SKY_CORE_SRCS = \
 	src/c/core/byte_masks.c \
 	src/c/core/candidates.c \
 	src/c/core/clue_tables.c \
-	src/c/core/layer_rows.c \
 	src/c/core/line_check.c \
 	src/c/core/line_scores.c \
 	src/c/core/node_selection.c \

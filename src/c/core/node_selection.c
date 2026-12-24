@@ -11,23 +11,20 @@
 /* ************************************************************************** */
 
 #include "node_selection.h"
-#include "candidates.h"
+#include "layer_rows.h"
 #include "bit_ops.h"
 
-static inline __attribute__((always_inline)) int
-	score_line(const t_solver_state *puzzle, int line)
-{
-	return (SCORE_UNIT * puzzle->run.cur_node->open_cells[line]
-		+ puzzle->run.line_scores[line]);
-}
-
-/* Every line is scored and masked: skipping some costs mispredicted jumps. */
+/*
+** Every line is scored, and masked if it is not among the candidates: skipping
+** some costs mispredicted jumps. Without shifts by the line, compilers can score
+** several at once.
+*/
 static inline __attribute__((always_inline)) int
 	choose_line(const t_solver_state *puzzle)
 {
 	t_u64	candidates;
-	t_u32	best;
-	t_u32	ranked;
+	int		best;
+	int		ranked;
 	int		line;
 
 	candidates = puzzle->run.cur_node->open_clues;
@@ -37,10 +34,10 @@ static inline __attribute__((always_inline)) int
 		candidates = puzzle->run.cur_node->unfilled_lines;
 	best = 0;
 	line = -1;
-	while (++line < 2 * puzzle->run.size)
+	while (++line < MAX_LINE_COUNT)
 	{
-		ranked = (t_u32)rank(score_line(puzzle, line), line)
-			& -(t_u32)(candidates >> line & 1);
+		ranked = (int)rank(score_line(puzzle, line), line)
+			& -(int)(((t_u32)candidates & puzzle->tables.line_bits[line]) != 0);
 		if (ranked > best)
 			best = ranked;
 	}
@@ -61,28 +58,34 @@ static inline __attribute__((always_inline)) int
 		* ((int)(open & 1) - (int)(open >> CLUE_SHIFT & 1)));
 }
 
+/* The fewer digits a place has left, the more it is worth. */
+static inline __attribute__((always_inline)) int
+	score_place(const t_solver_state *puzzle, int line, t_spots spots,
+						int place)
+{
+	return (SCORE_UNIT * (MAX_SIZE - bit_count(get_column(spots, place)))
+		+ MAX_SIZE * puzzle->tables.distance_weight
+		- get_slope(puzzle, line) * place);
+}
+
 /* The place itself outweighs the score of its other line. */
 static inline __attribute__((always_inline)) int
-	choose_place(const t_solver_state *puzzle, int view,
-						int layer, int places)
+	choose_place(const t_solver_state *puzzle, int line,
+						t_spots spots, int places)
 {
 	int		crossing;
-	int		slope;
 	int		place;
 	t_u64	best;
 	t_u64	ranked;
 
-	crossing = (view == COLUMN) * puzzle->run.size;
-	slope = get_slope(puzzle, view * puzzle->run.size + layer);
+	crossing = (line < puzzle->run.size) * puzzle->run.size;
 	best = 0;
 	while (places)
 	{
 		place = lowest_bit(places);
 		places &= places - 1;
-		ranked = rank((t_u64)LINE_SCORE_LIMIT * (SCORE_UNIT * (MAX_SIZE
-						- count_digits(puzzle->run.cur_node, view, layer,
-							place)) + MAX_SIZE * puzzle->tables.distance_weight
-					- slope * place)
+		ranked = rank((t_u64)LINE_SCORE_LIMIT
+				* score_place(puzzle, line, spots, place)
 				+ score_line(puzzle, crossing + place), place);
 		if (ranked > best)
 			best = ranked;
@@ -92,19 +95,18 @@ static inline __attribute__((always_inline)) int
 
 t_candidate	select_choice(const t_solver_state *puzzle)
 {
-	int	line;
-	int	view;
-	int	layer;
-	int	digit;
-	int	place;
+	t_candidate	choice;
+	t_spots		spots;
+	int			line;
+	int			view;
 
 	line = choose_line(puzzle);
 	view = line >= puzzle->run.size;
-	layer = line - view * puzzle->run.size;
-	digit = highest_bit(get_unplaced_digits(puzzle->run.cur_node, view, layer));
-	place = choose_place(puzzle, view, layer,
-			get_layer_row(puzzle->run.cur_node, view, layer, digit));
-	if (view == COLUMN)
-		return ((t_candidate){{layer, place, digit}});
-	return ((t_candidate){{place, layer, digit}});
+	choice.at[view] = line - view * puzzle->run.size;
+	choice.at[DIGIT] = highest_bit(get_column(get_unplaced(
+					puzzle->run.cur_node, !view), choice.at[view]));
+	spots = get_candidates(puzzle->run.cur_node, view, choice.at[view]);
+	choice.at[!view] = choose_place(puzzle, line, spots,
+			get_row(spots, choice.at[DIGIT]));
+	return (choice);
 }

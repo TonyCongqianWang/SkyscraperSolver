@@ -15,57 +15,51 @@
 # include "spots.h"
 
 /*
-** Places a candidate. Defined here as it is worth an own copy for each number
-** of parts and each view that finds singles: in that view, found_in, the
-** candidate has its spot for itself. VIEW_COUNT stands for none.
+** Removes the candidates that a placed one rules out from its layer in a view.
+** Those of its spot in other layers are left (puzzle_structs.h).
 */
-typedef struct s_placement
-{
-	t_candidate	candidate;
-	int			found_in;
-	int			part_count;
-}		t_placement;
-
-/* The candidates of the spot leave all layers. */
 static inline __attribute__((always_inline)) void
-	clear_spot(t_part *part, const t_placement *placement, int view,
-		t_u64 spot)
+	place_in_view(t_solver_state *puzzle, t_candidate candidate, int view,
+		int has_border)
 {
-	int	i;
+	t_node_state	*node;
+	t_spot			spot;
 
-	part->unplaced[view] &= ~spot;
-	if (view == placement->found_in)
+	node = puzzle->run.cur_node;
+	spot = get_spot(candidate, view);
+	node->layers[view][spot.layer]
+		&= ~puzzle->tables.crosses[0][spot.y][spot.x];
+	node->unplaced[view] &= ~puzzle->tables.spots[0][spot.y][spot.x];
+	if (!has_border)
 		return ;
-	i = -1;
-	while (++i < 7 + placement->part_count)
-		part->layers[view][i] &= ~spot;
+	node->layers[BORDER][spot.layer]
+		&= ~(puzzle->tables.crosses[1][spot.y][spot.x] << BORDER_BITS * view);
+	node->unplaced[BORDER]
+		&= ~(puzzle->tables.spots[1][spot.y][spot.x] << BORDER_BITS * view);
 }
 
 /*
-** The candidate's own layer only loses the spots in its row and column. It is
-** written once, at the end, so that nothing waits for it.
+** Its column and row are touched and have a cell less to fill. Defined here as
+** it is worth an own copy with and without a border.
 */
 static inline __attribute__((always_inline)) void
-	place_in_view(t_solver_state *puzzle, const t_placement *placement,
-		int view)
+	place(t_solver_state *puzzle, t_candidate candidate, int has_border)
 {
-	t_part	*parts;
-	t_spot	spot;
-	t_u64	first;
-	t_u64	second;
+	t_node_state	*node;
+	int				lines[2];
 
-	parts = puzzle->run.cur_node->parts;
-	spot = get_spot(placement->candidate, view);
-	first = parts[0].layers[view][spot.layer]
-		& ~puzzle->tables.crosses[0][spot.y][spot.x];
-	second = parts[1].layers[view][spot.layer]
-		& ~puzzle->tables.crosses[1][spot.y][spot.x];
-	clear_spot(parts + (get_part(spot.y, spot.x)
-			& (placement->part_count - 1)), placement, view,
-		puzzle->tables.spots[spot.y][spot.x]);
-	parts[0].layers[view][spot.layer] = first;
-	if (placement->part_count > 1)
-		parts[1].layers[view][spot.layer] = second;
+	place_in_view(puzzle, candidate, COLUMN, has_border);
+	place_in_view(puzzle, candidate, ROW, has_border);
+	place_in_view(puzzle, candidate, DIGIT, has_border);
+	node = puzzle->run.cur_node;
+	lines[0] = candidate.at[COLUMN];
+	lines[1] = puzzle->run.size + candidate.at[ROW];
+	node->dirty_lines |= 1ULL << lines[0] | 1ULL << lines[1];
+	node->open_cells[lines[0]]--;
+	node->open_cells[lines[1]]--;
+	node->unfilled_lines &= ~((t_u64)(!node->open_cells[lines[0]]) << lines[0]
+			| (t_u64)(!node->open_cells[lines[1]]) << lines[1]);
+	work_add(&puzzle->work, WORK_ASSIGNMENT, 1);
 }
 
 /* Not from the view done, where the caller did it; VIEW_COUNT for none. */
@@ -73,75 +67,59 @@ static inline __attribute__((always_inline)) void
 	remove_candidate(t_solver_state *puzzle,
 						t_candidate candidate, int done)
 {
-	t_spot	spot;
-	int		view;
+	t_node_state	*node;
+	t_spot			spot;
+	int				view;
+	int				part;
 
+	node = puzzle->run.cur_node;
 	view = -1;
 	while (++view < VIEW_COUNT)
 	{
 		if (view == done)
 			continue ;
 		spot = get_spot(candidate, view);
-		puzzle->run.cur_node->parts[get_part(spot.y, spot.x)]
-			.layers[view][spot.layer] &= ~puzzle->tables.spots[spot.y][spot.x];
+		part = get_part(spot.y, spot.x);
+		node->layers[view + part * (BORDER - view)][spot.layer]
+			&= ~(puzzle->tables.spots[part][spot.y][spot.x]
+				<< part * BORDER_BITS * view);
 	}
 	work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
 }
 
-/* One part of all layers of a view. */
-typedef struct s_scan
-{
-	int	view;
-	int	part;
-	int	part_count;
-}		t_scan;
-
-/* The candidate of a layer at the spot of a bit. */
+/* The candidate of a layer at a bit of the square or, if so, the border. */
 static inline __attribute__((always_inline)) t_candidate
-	get_candidate(const t_scan *scan, int layer,
-								int bit)
+	get_candidate(int view, int layer, int is_border, int bit)
 {
 	t_candidate	candidate;
+	int			is_side;
 	int			x;
 	int			y;
 
 	x = bit & 7;
 	y = bit >> 3;
-	if (scan->part && bit < SIDE_SHIFT)
+	if (is_border)
 	{
-		x = bit;
-		y = MAX_SIZE - 1;
+		is_side = bit >= BORDER_SIDE;
+		x = bit + is_side * (MAX_SIZE - 1 - bit);
+		y = MAX_SIZE - 1 + is_side * (bit - BORDER_SIDE - MAX_SIZE + 1);
 	}
-	else if (scan->part)
-	{
-		x = MAX_SIZE - 1;
-		y = bit - SIDE_SHIFT;
-	}
-	candidate.at[scan->view] = layer;
-	candidate.at[scan->view == COLUMN] = x;
-	candidate.at[DIGIT - (scan->view == DIGIT)] = y;
+	candidate.at[view] = layer;
+	candidate.at[view == COLUMN] = x;
+	candidate.at[DIGIT - (view == DIGIT)] = y;
 	return (candidate);
 }
 
-/* Its column and row are touched and have a cell less to fill. */
-static inline __attribute__((always_inline)) void
-	place(t_solver_state *puzzle, const t_placement *placement)
+/* The same by the word, where the last holds the borders of all views. */
+static inline __attribute__((always_inline)) t_candidate
+	get_in_word(int word, int layer, int bit)
 {
-	t_node_state	*node;
-	int				lines[2];
+	int	view;
 
-	place_in_view(puzzle, placement, COLUMN);
-	place_in_view(puzzle, placement, ROW);
-	place_in_view(puzzle, placement, DIGIT);
-	node = puzzle->run.cur_node;
-	lines[0] = placement->candidate.at[COLUMN];
-	lines[1] = puzzle->run.size + placement->candidate.at[ROW];
-	node->dirty_lines |= 1ULL << lines[0] | 1ULL << lines[1];
-	node->open_cells[lines[0]]--;
-	node->open_cells[lines[1]]--;
-	node->unfilled_lines &= ~((t_u64)(!node->open_cells[lines[0]]) << lines[0]
-			| (t_u64)(!node->open_cells[lines[1]]) << lines[1]);
-	work_add(&puzzle->work, WORK_ASSIGNMENT, 1);
+	if (word != BORDER)
+		return (get_candidate(word, layer, 0, bit));
+	view = (bit >= BORDER_BITS) + (bit >= 2 * BORDER_BITS);
+	return (get_candidate(view, layer, 1, bit - BORDER_BITS * view));
 }
 
 #endif

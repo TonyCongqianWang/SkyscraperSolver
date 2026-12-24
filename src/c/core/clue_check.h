@@ -48,6 +48,17 @@ typedef struct s_clue_side
 	int		is_settled;
 }	t_clue_side;
 
+/*
+** The way from the clue: the states in front of cell k, and the counts of those
+** with a lower tallest building, spread to all digits above it. The arrays are
+** in a struct as compilers unroll the loops only if they see the bounds.
+*/
+typedef struct s_walk
+{
+	t_u64	reach[MAX_SIZE];
+	t_u64	hidden[MAX_SIZE];
+}	t_walk;
+
 /* The states of each count above their lowest and below their highest digit. */
 static inline __attribute__((always_inline)) t_u64
 	spread_up(t_u64 states)
@@ -75,74 +86,74 @@ static inline __attribute__((always_inline)) t_u64
 ** digits, cell | -cell every state from the lowest of them on.
 */
 static inline __attribute__((always_inline)) t_u64
-	sweep_out(const t_clue_side *side, t_u64 *reach,
-						t_u64 *hidden)
+	sweep_out(const t_clue_side *side, t_walk *walk)
 {
 	t_u64	states;
 	t_u64	cell;
+	t_u64	seen;
 	int		k;
 
 	states = side->digits >> side->first & BYTE_ONES;
-	reach[1] = states;
+	walk->reach[1] = states;
 	k = 1;
 	while (k < side->cell_count)
 	{
 		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
-		hidden[k] = spread_up(states);
-		states = ((hidden[k] << 1 & 0xfe * BYTE_ONES & ((cell << 8) - cell))
-				| (states & (cell | -cell) << 8)) & ~0ULL << 8 * k;
-		reach[++k] = states;
+		walk->hidden[k] = spread_up(states);
+		seen = walk->hidden[k] << 1 & 0xfe * BYTE_ONES & ((cell << 8) - cell);
+		states = (seen | (states & (cell | -cell) << 8)) & ~0ULL << 8 * k;
+		walk->reach[++k] = states;
 	}
 	return (states);
 }
 
 /*
-** From the last cell to the first: the digits on a way to a needed state. Seen
+** From the last cell to the first: the digits on no way to a needed state. Seen
 ** ones come from a lower state, hidden ones are lower than a state that stays.
 ** Both are spread down at once, the latter as bit 7: it is free, as no 8
 ** buildings are seen before the last of 8 cells. Adding LOW_BITS sets it in
 ** the bytes with a state.
 */
 static inline __attribute__((always_inline)) t_u64
-	sweep_back(const t_clue_side *side, const t_u64 *reach,
-						const t_u64 *hidden, t_u64 needed)
+	sweep_back(const t_clue_side *side, const t_walk *walk,
+						t_u64 needed)
 {
-	t_u64	support;
+	t_u64	lost;
 	t_u64	cell;
 	t_u64	seen;
 	t_u64	lower;
 	int		k;
 
-	support = 0;
+	lost = 0;
 	k = side->cell_count;
 	while (--k > 0)
 	{
 		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
 		seen = (needed & ((cell << 8) - cell)) >> 1 & LOW_BITS;
-		needed &= reach[k] & (cell | -cell) << 8;
+		needed &= walk->reach[k] & (cell | -cell) << 8;
 		lower = spread_down(seen | ((needed + LOW_BITS) & ~LOW_BITS));
-		support |= ((lower | ((seen & hidden[k]) + LOW_BITS)) >> 7 & cell)
+		lost |= (cell & ~((lower | ((seen & walk->hidden[k]) + LOW_BITS)) >> 7))
 			<< (side->first + k * side->step);
-		needed |= lower & reach[k];
+		needed |= lower & walk->reach[k];
 	}
-	return (support | used_bytes(needed) << side->first);
+	cell = side->digits >> side->first & BYTE_ONES;
+	return (lost | (cell & ~used_bytes(needed)) << side->first);
 }
 
 /* Sets lost and is_settled; 0 when the side cannot be filled. */
 static inline __attribute__((always_inline)) int
 	check_clue(t_clue_side *side)
 {
-	t_u64	reach[MAX_SIZE];
-	t_u64	hidden[MAX_SIZE];
+	t_walk	walk;
 	t_u64	states;
 	t_u64	needed;
 
-	states = sweep_out(side, reach, hidden);
+	states = sweep_out(side, &walk);
 	needed = states & BYTE_ONES << (side->clue - 2);
 	side->is_settled = needed == states;
 	side->lost = 0;
 	if (needed && !side->is_settled)
-		side->lost = side->digits & ~sweep_back(side, reach, hidden, needed);
+		side->lost = sweep_back(side, &walk, needed);
 	return (needed != 0);
 }
 

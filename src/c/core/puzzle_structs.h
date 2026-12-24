@@ -26,7 +26,6 @@
 # define ROW 1
 # define DIGIT 2
 # define VIEW_COUNT 3
-# define PART_COUNT 2
 /* A child places at least one cell, so a path has at most this many nodes. */
 # define MAX_NODE_COUNT 82
 
@@ -44,24 +43,33 @@
 ** map of the grid. So one spot in all layers of a view is, in this order, a
 ** digit's places in a row, its places in a column, or the digits of a cell.
 **
-** unplaced holds the spots whose candidate has not been placed. A square of
-** size 9 does not fit a word: the first part is its first 8 by 8 spots, the
-** second its last row, from bit 0 on, and the rest of its last column, from
-** bit SIDE_SHIFT on. Smaller sizes only use the first.
+** A square of size 9 does not fit a word. The word of a view holds its first 8
+** by 8 spots. The rest, its border, takes 17 bits: the last row, from bit 0 on,
+** and the rest of the last column, from bit BORDER_SIDE on. The borders of all
+** views share a fourth word, each from bit BORDER_BITS * view on.
 */
-# define SIDE_SHIFT 16
+# define PART_COUNT 2
+# define BORDER 3
+# define WORD_COUNT 4
+# define BORDER_BITS 17
+# define BORDER_SIDE 9
 
-typedef struct s_part
+/* Spots of one view: in its word, and in its border, from bit 0 on. */
+typedef struct s_spots
 {
-	t_u64	unplaced[VIEW_COUNT];
-	t_u64	layers[VIEW_COUNT][MAX_SIZE];
-}		t_part;
+	t_u64	square;
+	t_u64	border;
+}		t_spots;
 
 /*
-** One node of the search. dirty_lines gained a placed cell since they were last
-** checked. open_clues are not yet sure to be met: from bit 0 on the first clue
-** of each line, from bit CLUE_SHIFT on the last. A clue of 1 only places the
-** tallest building, which the root does.
+** One node of the search. unplaced holds the spots whose candidate has not been
+** placed. Placing a candidate removes the ones it rules out from its own three
+** layers only. In other layers its spots may keep candidates; they are outdated
+** and never read, as the spot is no longer unplaced.
+** dirty_lines gained a placed cell since they were last checked. open_clues are
+** not yet sure to be met: from bit 0 on the first clue of each line, from bit
+** CLUE_SHIFT on the last. A clue of 1 only places the tallest building, which
+** the root does.
 ** open_cells counts the cells of each line that were not placed;
 ** unfilled_lines have such cells.
 */
@@ -72,7 +80,8 @@ typedef struct s_node_state
 	t_u64	dirty_lines;
 	t_u64	open_clues;
 	t_u64	unfilled_lines;
-	t_part	parts[PART_COUNT];
+	t_u64	unplaced[WORD_COUNT];
+	t_u64	layers[WORD_COUNT][MAX_SIZE];
 	t_u8	open_cells[MAX_LINE_COUNT];
 }		t_node_state;
 
@@ -117,11 +126,12 @@ typedef struct s_puzzle_run
 }		t_puzzle_run;
 
 /*
-** What only depends on the size and the parameters. spots[y][x] is the bit of
-** a spot in its part, crosses[part][y][x] those of the other spots in its row
-** and column, squares[part] all of them. clue_digits holds what the clues
-** leave of an empty line. The weights are those of
-** node_selection.h.
+** What only depends on the size and the parameters. A spot has its bit in the
+** square (part 0) or in the border (part 1): spots[part][y][x] is this bit, or 0
+** in the other part, crosses[part][y][x] those of the other spots in its row and
+** column. all_spots are those of all views. line_bits[line] is the bit of a
+** line, clue_digits holds what the clues leave of an empty line. The weights are
+** those of node_selection.h.
 */
 typedef struct s_size_tables
 {
@@ -130,11 +140,12 @@ typedef struct s_size_tables
 	int		clue_weight;
 	int		distance_weight;
 	int		wait_clue;
+	t_u32	line_bits[MAX_LINE_COUNT];
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
-	t_u64	spots[MAX_SIZE][MAX_SIZE];
+	t_u64	spots[PART_COUNT][MAX_SIZE][MAX_SIZE];
 	t_u64	crosses[PART_COUNT][MAX_SIZE][MAX_SIZE];
-	t_u64	squares[PART_COUNT];
+	t_u64	all_spots[WORD_COUNT];
 }		t_size_tables;
 
 /*
