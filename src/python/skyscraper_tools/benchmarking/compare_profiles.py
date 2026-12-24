@@ -52,6 +52,7 @@ import sys
 import time
 
 from skyscraper_tools.repository import ROOT
+from skyscraper_tools.solver_output import SEARCH_COUNTS, read_count, read_search_counts
 
 SETS = ROOT / "benchmark_sets"
 NAME = "skyscraper_solver"
@@ -104,17 +105,9 @@ def build(profiles, jobs):
 
 
 def parse(output):
-    """[(solutions, nodes)] per instance."""
-    rows, solutions, nodes = [], None, None
-    for line in output.splitlines():
-        if line.startswith("Solutions found:"):
-            solutions = int(line.split(":")[1])
-        elif line.startswith("Nodes visited:"):
-            nodes = int(line.split(":")[1])
-        elif line.startswith("--- END_OF_INSTANCE"):
-            rows.append((solutions, nodes))
-            solutions = nodes = None
-    return rows
+    """[(solutions, nodes, clue checks, cells checked)] per instance."""
+    return [(read_count(text, "Solutions found"), *read_search_counts(text).values())
+            for text in output.split("--- END_OF_INSTANCE ---")[:-1]]
 
 
 PIN_CPUS = None  # set by --pin: CPUs for the timed processes
@@ -144,7 +137,8 @@ def run(path, stdin_path, max_solutions):
 
 def signature(rows):
     digest = hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
-    return f"{len(rows)}:{sum(s for s, _ in rows)}:{sum(n for _, n in rows)}:{digest}"
+    totals = ":".join(str(sum(column)) for column in zip(*rows))
+    return f"{len(rows)}:{totals}:{digest}"
 
 
 def parallel(path, stdin_path, max_solutions, copies):
@@ -232,7 +226,7 @@ def measure(profiles, work_dir, loads, rounds, copies, use_cachegrind):
                 entry["wall"].setdefault(name, []).append(wall)
                 if entry["signature"].setdefault(name, signature(rows)) != signature(rows):
                     raise RuntimeError(f"{profile} changed its results on {name}")
-                entry["nodes"][name] = sum(n for _, n in rows)
+                entry["nodes"][name] = sum(row[1] for row in rows)
         print(f"round {round_index + 1}/{rounds} done", file=sys.stderr, flush=True)
     for round_index in range(rounds if copies > 1 else 0):
         for profile in _rotated(profiles, round_index):
@@ -280,7 +274,8 @@ def library_timing(library_dirs, loads, rounds):
                     for row in result.rows:
                         setup += row.setup_ns
                         solve += row.solve_ns
-                        rows.append((row.solutions_found, row.nodes))
+                        rows.append((row.solutions_found,
+                                     *(getattr(row, name) for name in SEARCH_COUNTS)))
                 entry = samples[key].setdefault(name, {"setup_ns": [], "solve_ns": []})
                 entry["setup_ns"].append(setup)
                 entry["solve_ns"].append(solve)
@@ -454,7 +449,7 @@ def main(argv=None):
         _control_path = args.work_dir / f"{NAME}_{CONTROL}"
         shutil.copy2(binary(profiles[0]), _control_path)
         profiles.insert(1, CONTROL)
-    tiny_nodes = sum(n for _, n in run(binary(profiles[0]), args.work_dir / "tiny.txt", 2)[2])
+    tiny_nodes = sum(row[1] for row in run(binary(profiles[0]), args.work_dir / "tiny.txt", 2)[2])
     results = measure(profiles, args.work_dir, loads, args.rounds, args.parallel, args.cachegrind)
     if args.output:
         args.output.write_text(json.dumps({"profiles": results, "tiny_nodes": tiny_nodes,

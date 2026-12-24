@@ -17,7 +17,7 @@ CHANGE = {"SEL_FAILURE_WEIGHT_LE7": 1.0, "SEL_FAILURE_WEIGHT_S9": 0.0}
 
 
 def signature(row):
-    return row.solutions_found, row.nodes, row.main_nodes, row.clue_checks
+    return row.solutions_found, row.nodes, row.clue_checks, row.cells_checked
 
 
 def line_arguments(values):
@@ -26,8 +26,8 @@ def line_arguments(values):
 
 def read_cli(stdout):
     totals = tuple(int(re.search(rf"^{name}: (\d+)$", stdout, re.M)[1])
-                   for name in ("Solutions found", "Nodes visited", "Main nodes visited",
-                                "Clue checks"))
+                   for name in ("Solutions found", "Nodes visited", 
+                                "Clue checks", "Cells checked"))
     grid = bytes(int(value) for line in stdout.splitlines()
                  if re.fullmatch(r"\d(?: \d)*", line) for value in line.split())
     counter_line = re.search(r"^WORK_COUNTERS v4 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)

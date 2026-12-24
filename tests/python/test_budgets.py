@@ -28,8 +28,8 @@ PUZZLES = {7: load_puzzles("benchmarkSet7_easy500.txt", 2),
 
 def summary(result, row):
     entry = result.rows[row]
-    return (Status(entry.status), entry.solutions_found, entry.nodes, entry.main_nodes,
-            entry.clue_checks, bytes(result.solution_grids(row)))
+    return (Status(entry.status), entry.solutions_found, entry.nodes, entry.clue_checks,
+            entry.cells_checked, bytes(result.solution_grids(row)))
 
 
 class BudgetTests(unittest.TestCase):
@@ -63,8 +63,8 @@ class BudgetTests(unittest.TestCase):
             expected = [row[0] for row in self.rows(self.solver(), main_node_limit=nodes)]
             for row, free in zip(expected, full):
                 if row[0] == Status.TIMEOUT:
-                    self.assertEqual(row[3], nodes)
-                    self.assertGreaterEqual(free[3], nodes)
+                    self.assertEqual(row[2], nodes)
+                    self.assertGreaterEqual(free[2], nodes)
                 else:
                     self.assertEqual(row, free)
             for variant in ("native_tunable", *WORK_VARIANTS):
@@ -120,7 +120,7 @@ class BudgetTests(unittest.TestCase):
         # stops, whatever the defaults.
         work = solver.solve(clues, givens=givens, work_seconds=0.000003)
         self.assertEqual(work.rows[0].status, Status.TIMEOUT)
-        limit = 10 * work.rows[0].main_nodes
+        limit = 10 * work.rows[0].nodes
         both = solver.solve(clues, givens=givens, work_seconds=0.000003, main_node_limit=limit)
         self.assertEqual(summary(both, 0), summary(work, 0))
 
@@ -297,7 +297,7 @@ class BudgetTests(unittest.TestCase):
                 solver = self.solver(variant)
                 info = solver.build_info()
                 self.assertEqual(info["variant"], variant)
-                self.assertEqual(info["abi"], 6)
+                self.assertEqual(info["abi"], 7)
                 self.assertEqual(info["abi"], solver._library.dll.sky_abi_version())
                 self.assertTrue(info["compiler"])
                 self.assertNotEqual(info["compiler"], "unknown")

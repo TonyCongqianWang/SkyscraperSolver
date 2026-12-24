@@ -168,8 +168,8 @@ For each block and configuration, in this order:
    The runtime fitted is the median of the repeats; the spread is saved as
    a stability proxy.
 
-Native runs must agree with the counter run on status, solutions, nodes
-and main nodes, or calibration stops. Each run solves with
+Native runs must agree with the counter run on status, solutions, nodes,
+clue checks and cells checked, or calibration stops. Each run solves with
 `--max-solutions` **2** by default: find a solution and prove uniqueness,
 the tuning objective (`0` enumerates, `1` stops at the first solution).
 The previous per-size modes (size-7 enumeration, first solution for 8/9)

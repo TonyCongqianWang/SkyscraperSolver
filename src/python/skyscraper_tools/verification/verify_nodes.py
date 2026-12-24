@@ -4,6 +4,7 @@ import sys
 import os
 
 from skyscraper_tools.repository import ROOT
+from skyscraper_tools.solver_output import SEARCH_COUNTS, format_counts, read_search_counts
 
 def run_solver(binary, options, clues):
     cmd = [binary] + options + [clues]
@@ -14,17 +15,10 @@ def run_solver(binary, options, clues):
     if proc.returncode != 0:
         return {"error": f"Exit code {proc.returncode}. Stderr: {proc.stderr.strip()}"}
     
-    nodes_visited = None
-    for line in proc.stdout.splitlines():
-        if line.startswith("Nodes visited:"):
-            try:
-                nodes_visited = int(line.split(":")[1].strip())
-            except ValueError:
-                pass
-            break
-    if nodes_visited is None:
+    counts = read_search_counts(proc.stdout)
+    if counts["nodes"] is None:
         return {"error": f"Could not find nodes visited in output: {proc.stdout}"}
-    return {"nodes": nodes_visited}
+    return counts
 
 def run_test_set(bin_ref, bin_cand, file_path, label, count):
     print(f"\nEvaluating {label} ({count} instances from {file_path})...")
@@ -48,14 +42,15 @@ def run_test_set(bin_ref, bin_cand, file_path, label, count):
             print(f"Error running candidate on instance {idx}: {res_cand['error']}")
             return False
             
-        n_ref = res_ref["nodes"]
-        n_cand = res_cand["nodes"]
-        
-        if n_ref != n_cand:
-            print(f"[MISMATCH] Instance {idx}: Ref = {n_ref}, Cand = {n_cand}")
+        # An older binary does not report every count: compare the shared ones.
+        shared = [name for name in SEARCH_COUNTS
+                  if res_ref[name] is not None and res_cand[name] is not None]
+        if any(res_ref[name] != res_cand[name] for name in shared):
+            print(f"[MISMATCH] Instance {idx}: Ref = {format_counts(res_ref)}; "
+                  f"Cand = {format_counts(res_cand)}")
             mismatches += 1
         else:
-            print(f"[OK] Instance {idx}: Nodes visited = {n_ref}")
+            print(f"[OK] Instance {idx}: {format_counts(res_cand)}")
             
     print(f"Set {label} complete. Mismatches = {mismatches}")
     return mismatches == 0

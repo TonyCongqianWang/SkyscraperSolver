@@ -66,6 +66,7 @@ static inline __attribute__((always_inline)) int
 	side->step = 1 - 2 * is_last;
 	side->clue = puzzle->run.clues[line][is_last];
 	puzzle->run.clue_checks++;
+	puzzle->run.cells_checked += side->cell_count;
 	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL, 1);
 	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CELL, side->cell_count);
 	work_micro_begin(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);

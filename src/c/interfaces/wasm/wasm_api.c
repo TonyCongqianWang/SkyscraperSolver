@@ -1,7 +1,8 @@
 /* Minimal synchronous C API for the WebAssembly worker.
  * Inputs use the same space-separated clue/grid format as the native CLI
  * (core/puzzle_text.h); an empty grid string means no givens.
- * Result: "count|nodes|size|first-solution-row-major-digits|clue-checks",
+ * Result: "count|nodes|size|first-solution-row-major-digits|clue-checks|
+ * cells-checked",
  * or "ERR:reason".
  * The result is owned by this module and overwritten by the next invocation.
  *
@@ -78,7 +79,8 @@ const char *solve_web(const char *clues, const char *grid, int max_solutions)
         for (i = 0; i < size * size; ++i)
             result[used++] = (char)('0' + web_grids[i]);
     }
-    snprintf(result + used, sizeof(result) - used, "|%llu",
-        (unsigned long long)row.clue_checks);
+    snprintf(result + used, sizeof(result) - used, "|%llu|%llu",
+        (unsigned long long)row.clue_checks,
+        (unsigned long long)row.cells_checked);
     return result;
 }

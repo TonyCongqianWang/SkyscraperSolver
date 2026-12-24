@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-#define SKY_ABI_VERSION 6
+#define SKY_ABI_VERSION 7
 #define SKY_STRING(x) #x
 #define SKY_XSTRING(x) SKY_STRING(x)
 #ifndef SKY_VARIANT
@@ -329,8 +329,8 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
 #endif
     r->solutions_found = p->run.solutions_found;
     r->nodes = p->run.nodes_visited;
-    r->main_nodes = p->run.nodes_visited;
     r->clue_checks = p->run.clue_checks;
+    r->cells_checked = p->run.cells_checked;
     r->stored = p->run.max_solutions == 0 && p->run.solutions_found > 0
         ? 1 : p->run.solutions_found;
     if (b->grids.data)

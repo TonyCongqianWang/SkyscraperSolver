@@ -61,7 +61,7 @@ DEFAULT_LIBRARY_DIR = _INTERFACE_DIR / "build"
 BUILD_COMMAND = "python -m skyscraper_native.build"
 # Row in the ABI layout of skyscraper_native.solver.Row.
 ROW_DTYPE = np.dtype([(name, np.uint64) for name in (
-    "solutions_found", "nodes", "main_nodes", "clue_checks", "setup_ns", "solve_ns",
+    "solutions_found", "nodes", "clue_checks", "cells_checked", "setup_ns", "solve_ns",
     "stored")]
     + [("status", np.uint32), ("_reserved", np.uint32)])
 _UINT64_MAX = 2**64 - 1
@@ -114,7 +114,7 @@ class RunResult:
 
     - ``status`` (N,) uint32: ``skyscraper_native.Status`` values. Rows that
       never started (after ``cancel``) are ``Status.UNPROCESSED``.
-    - ``solutions_found``, ``nodes``, ``main_nodes``, ``clue_checks``, ``stored`` (N,) uint64.
+    - ``solutions_found``, ``nodes``, ``clue_checks``, ``cells_checked``, ``stored`` (N,) uint64.
     - ``setup_ns``, ``solve_ns`` (N,) uint64: monotonic nanoseconds when
       ``timing=True``, else zero.
     - ``worker`` (N,) int32: index of the worker that ran the row (0 for
@@ -131,14 +131,14 @@ class RunResult:
       and ``wall_seconds`` (elapsed time of the whole run).
     """
 
-    __slots__ = ("status", "solutions_found", "nodes", "main_nodes",
-                 "clue_checks", "stored", "setup_ns", "solve_ns", "worker", "work", "work_names", "micro",
+    __slots__ = ("status", "solutions_found", "nodes", "clue_checks",
+                 "cells_checked", "stored", "setup_ns", "solve_ns", "worker", "work", "work_names", "micro",
                  "micro_ticks_per_second", "grids", "size", "max_solutions",
                  "cancelled", "wall_seconds")
 
     # Fields that do not depend on the worker count or on timing.
-    DETERMINISTIC_FIELDS = ("status", "solutions_found", "nodes", "main_nodes",
-                            "clue_checks", "stored", "work", "grids")
+    DETERMINISTIC_FIELDS = ("status", "solutions_found", "nodes", "clue_checks",
+                            "cells_checked", "stored", "work", "grids")
 
     def __init__(self, **fields):
         for name in self.__slots__:
@@ -1148,7 +1148,7 @@ class InterfaceRunner:
         return RunResult(
             status=np.zeros(count, np.uint32),
             **{name: np.zeros(count, np.uint64) for name in (
-                "solutions_found", "nodes", "main_nodes", "clue_checks", "stored", "setup_ns",
+                "solutions_found", "nodes", "clue_checks", "cells_checked", "stored", "setup_ns",
                 "solve_ns")},
             worker=np.full(count, -1, np.int32),
             work=np.zeros((count, width), np.uint64) if options["work"] else None,
@@ -1170,7 +1170,7 @@ class InterfaceRunner:
     def _store(result, chunk, reply, worker):
         start, stop = chunk
         _, _, rows, work, micro, grids = reply
-        for name in ("solutions_found", "nodes", "main_nodes", "clue_checks", "stored",
+        for name in ("solutions_found", "nodes", "clue_checks", "cells_checked", "stored",
                      "setup_ns", "solve_ns", "status"):
             getattr(result, name)[start:stop] = rows[name]
         result.worker[start:stop] = np.where(rows["status"] != Status.UNPROCESSED, worker, -1)

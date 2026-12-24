@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 
 from skyscraper_tools.repository import ROOT
+from skyscraper_tools.solver_output import SEARCH_COUNTS, result_counts
 
 from skyscraper_tools.calibration.work_collinearity import analyze_and_merge, collapse_row  # noqa: E402
 from skyscraper_tools.calibration.work_ranking import ranking_diagnostics  # noqa: E402
@@ -77,7 +78,8 @@ WARMUP_MAX_NODES = 20000
 NATIVE_PRIMER = "one_discarded_full_grid_solve_per_worker_after_applying_the_parameters"
 # 3: the run plan records puzzles_per_size per size ({"7": n7, ...}) instead
 # of one int for every size (2), as the default counts differ by size.
-JOURNAL_VERSION = 3
+# 4: events record clue_checks and cells_checked instead of main_nodes.
+JOURNAL_VERSION = 4
 # Statuses of a finished search (skyscraper_native.Status names).
 FINISHED = ("COMPLETE", "LIMIT")
 RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: elapsed "
@@ -556,8 +558,8 @@ def bind_journal(raw_path, manifest, resume):
         if version != JOURNAL_VERSION:
             raise ValueError(
                 f"Journal {raw_path} has journal version {version}; this calibration "
-                f"writes and resumes version {JOURNAL_VERSION} only (its run plan "
-                "records the puzzle count per size). Preserve it and use a new "
+                f"writes and resumes version {JOURNAL_VERSION} only (its run "
+                "plan or its events record other fields). Preserve it and use a new "
                 "--output path, or --fresh.")
         if stored != manifest:
             differing = sorted(key for key in set(stored) | set(manifest)
@@ -633,7 +635,7 @@ def load_journal(path, blocks, configurations, timed, native_repeats, max_soluti
                 else:
                     raise ValueError("unknown run kind")
                 if any(type(event[name]) is not int or event[name] < 0
-                       for name in ("solutions", "nodes", "main_nodes")):
+                       for name in ("solutions", *SEARCH_COUNTS)):
                     raise ValueError("invalid solver counts")
                 if key in completed:
                     raise ValueError("duplicate solver row")
@@ -661,8 +663,8 @@ def _event(puzzle, config, kind, repeat, max_solutions, result, j):
         "configuration": config["name"], "parameters": config["parameters"],
         "kind": kind, "repeat": repeat, "max_solutions": max_solutions,
         "status": _status_name(result.status[j]),
-        "solutions": int(result.solutions_found[j]), "nodes": int(result.nodes[j]),
-        "main_nodes": int(result.main_nodes[j]), "worker": int(result.worker[j]),
+        "solutions": int(result.solutions_found[j]), **result_counts(result, j),
+        "worker": int(result.worker[j]),
     }
     if kind in COUNTER_KINDS:
         event["counters"] = {name: int(value) for name, value in
@@ -848,7 +850,7 @@ def measure_block(block, configs, arrays, runners, options, journal, timed=()):
             measured = natives[config["name"]][i]
             for event in measured:
                 if any(event[field] != leader[field] for field in
-                       ("status", "solutions", "nodes", "main_nodes")):
+                       ("status", "solutions", *SEARCH_COUNTS)):
                     raise RuntimeError(
                         f"Native and {kind} runs differ for {puzzle['identity']} "
                         f"({config['name']}): the variants must search identically")
@@ -861,7 +863,7 @@ def measure_block(block, configs, arrays, runners, options, journal, timed=()):
                 "size": puzzle["size"], "clues": puzzle["clues"], "givens": puzzle["givens"],
                 "max_solutions": options["max_solutions"],
                 "status": leader["status"], "solutions": leader["solutions"],
-                "nodes": leader["nodes"], "main_nodes": leader["main_nodes"],
+                **{name: leader[name] for name in SEARCH_COUNTS},
                 "complete": True,
                 "counters": leader["counters"],
                 "counter_source": kind,

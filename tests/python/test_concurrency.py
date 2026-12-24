@@ -35,8 +35,8 @@ STOPPED = (Status.CANCELLED, Status.UNPROCESSED)
 
 def rows(result, work=False):
     """Everything a row reports, without timing."""
-    entries = [(row.status, row.solutions_found, row.nodes, row.main_nodes,
-                row.clue_checks, row.stored)
+    entries = [(row.status, row.solutions_found, row.nodes, row.clue_checks,
+                row.cells_checked, row.stored)
                for row in result.rows]
     grids = [bytes(result.solution_grids(i)) for i in range(len(result.rows))]
     counters = list(result.work) if work else None

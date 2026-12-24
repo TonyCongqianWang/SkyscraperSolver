@@ -24,6 +24,7 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	prepare_size_tables(puzzle);
 	puzzle->run.nodes_visited = 0;
 	puzzle->run.clue_checks = 0;
+	puzzle->run.cells_checked = 0;
 	memset(puzzle->run.line_scores, 0, sizeof(puzzle->run.line_scores));
 	return (1);
 }

@@ -5,6 +5,7 @@ import time
 import argparse
 from multiprocessing import Pool
 
+from skyscraper_tools.solver_output import format_counts, read_search_counts
 from skyscraper_tools.symmetry import get_symmetries, canonize_nums as canonize
 
 def load_and_canonize_files(filepaths, is_exclude_set=False):
@@ -49,12 +50,10 @@ def run_pre_screen(args):
             return idx, cmd_str, origin, "error", 0, 999999999, timeout
 
         sols = 0
-        nodes = 0
+        nodes = read_search_counts(res.stdout)["nodes"] or 0
         for line in res.stdout.splitlines():
             if line.startswith("Solutions found:"):
                 sols = int(line.split(":")[1].strip())
-            elif line.startswith("Nodes visited:"):
-                nodes = int(line.split(":")[1].strip())
 
         return idx, cmd_str, origin, "success", sols, nodes, t1 - t0
     except subprocess.TimeoutExpired:
@@ -74,19 +73,16 @@ def run_full_enum(args):
         t1 = time.time()
 
         if res.returncode == 0:
-            nodes = 0
             sols_found = 0
             for line in res.stdout.splitlines():
-                if line.startswith("Nodes visited:"):
-                    nodes = int(line.split(":")[1].strip())
-                elif line.startswith("Solutions found:"):
+                if line.startswith("Solutions found:"):
                     sols_found = int(line.split(":")[1].strip())
             return {
                 "idx": idx,
                 "cmd_str": cmd_str,
                 "origin": origin,
                 "status": "success",
-                "nodes": nodes,
+                "counts": read_search_counts(res.stdout),
                 "sols_found": sols_found,
                 "time": t1 - t0
             }
@@ -238,7 +234,7 @@ def main():
 
                     if r["status"] == "success":
                         solved_count += 1
-                        print(f"  -> Solved: Process ID {r['idx']} [{r['origin']}] in {r['time']:.2f}s (Sols: {r['sols_found']}, Nodes: {r['nodes']})", flush=True)
+                        print(f"  -> Solved: Process ID {r['idx']} [{r['origin']}] in {r['time']:.2f}s (Sols: {r['sols_found']}, {format_counts(r['counts'])})", flush=True)
                         
                         # Direct incremental writes followed by immediate flush to prevent buffer losses
                         if out_f:

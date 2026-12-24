@@ -37,9 +37,13 @@ def summarize(rows, shifts, node_rows=None, timeout=DEFAULT_TIMEOUT,
     if node_rows is None:
         node_rows = [row for row in rows if row.get('status', 'ok') == 'ok']
     nodes = [row['nodes'] for row in node_rows]
+    checks = {name: [row[name] for row in node_rows if row.get(name) is not None]
+              for name in ('clue_checks', 'cells_checked')}
     return {
         'total_nodes': sum(nodes) if nodes else None,
         'sgm_nodes': shifted_geo_mean(nodes, shifts[1]) if nodes else None,
+        **{f'total_{name}': sum(values) if values else None
+           for name, values in checks.items()},
         'total_time': sum(times) if times else None,
         'sgm_time': shifted_geo_mean(times, shifts[0]) if times else None,
     }
@@ -118,6 +122,8 @@ def print_summary(rounds, log_print, penalty, tolerance):
     summary = {}
     metrics = [('total_nodes', 'Total Nodes (paired solved)'),
                ('sgm_nodes', 'SGM Nodes (paired solved)'),
+               ('total_clue_checks', 'Total Clue Checks (paired solved)'),
+               ('total_cells_checked', 'Total Cells Checked (paired solved)'),
                ('total_time', f'PAR-{penalty:g} Total Time'),
                ('sgm_time', f'PAR-{penalty:g} SGM Time')]
     log_print('| Metric | Baseline (median) | Optimized (median) | Median paired diff | Diff range |')

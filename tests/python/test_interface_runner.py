@@ -120,9 +120,9 @@ def test_matches_direct_solve_batch(pools):
                             grids=True, main_node_limit=[0, 0, 4, 0, 1, 0], chunk_size=2)
     for row, entry in enumerate(expected.rows):
         assert result.status[row] == entry.status
-        assert (result.solutions_found[row], result.nodes[row], result.main_nodes[row],
-                result.clue_checks[row], result.stored[row]) == (
-                    entry.solutions_found, entry.nodes, entry.main_nodes, entry.clue_checks,
+        assert (result.solutions_found[row], result.nodes[row], result.clue_checks[row],
+                result.cells_checked[row], result.stored[row]) == (
+                    entry.solutions_found, entry.nodes, entry.clue_checks, entry.cells_checked,
                     entry.stored)
         assert bytes(result.solution_grids(row)) == bytes(expected.solution_grids(row))
     # The in-process runner uses the same library state as this Solver.

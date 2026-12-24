@@ -4,9 +4,9 @@ makeSolver().then((Module) => {
   const clues = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0";
   const result = Module.ccall("solve_web", "string",
     ["string", "string", "number"], [clues, "", 2]);
-  const [count, nodes, size, grid, clueChecks] = result.split("|");
+  const [count, nodes, size, grid, clueChecks, cellsChecked] = result.split("|");
   if (count !== "2" || size !== "4" || grid.length !== 16 ||
-      !/^\d+$/.test(clueChecks)) {
+      !/^\d+$/.test(clueChecks) || !/^\d+$/.test(cellsChecked)) {
     throw new Error("Unexpected WebAssembly result: " + result);
   }
   // Use the actual solution returned above, rather than an unrelated Latin square.

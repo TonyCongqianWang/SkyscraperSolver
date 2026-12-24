@@ -15,7 +15,7 @@
   Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
-  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 6.
+  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 7.
 - Removed the CLI's `SOLVER_CPU_TIMEOUT`, `SOLVER_WORK_TIMEOUT` and
   `SOLVER_MAIN_NODE_LIMIT` variables, its SEARCH_STATUS line and the
   `WORK_TIMEOUT` build.
@@ -23,9 +23,12 @@
   and the line entropies. The clues of a line are checked once
   its tallest building is placed, each until it is settled. See
   [docs/line-support.md](docs/line-support.md).
-- New result field `clue_checks`: how many clues the propagation checked, in all
-  builds and interfaces (command line, Python, native, web). With `nodes`, which
-  now only counts guesses, it measures the size of a search.
+- The size of a search is reported as `nodes` (guesses), `clue_checks` and
+  `cells_checked` (the cells of the checked sides), in all builds and interfaces
+  (command line, Python, native, web). `main_nodes`, which had become the same as
+  `nodes`, is gone, also from the output ("Main nodes visited"). The benchmark,
+  verification, calibration and puzzle bank tools read the new counts through
+  `skyscraper_tools.solver_output`.
 - The work counter schema is `WORK_COUNTERS v4` with 8 counters. Work models of
   earlier schemas are rejected; the committed one is recalibrated.
 - The coordinate sweep can try multiples (`--factors`) and confirm changes on a

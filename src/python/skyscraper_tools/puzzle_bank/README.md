@@ -27,7 +27,9 @@ The levels are heuristic solver-search thresholds, not human-tested ratings.
 
 For a fresh bank, set `"difficulty_policy": "linear_main_nodes"` in its
 quota config and point `--output` to a separate directory. This policy
-scores a puzzle as `total_nodes + 4 * main_nodes`. The v2 collection config
+scores a puzzle as `total_nodes + 4 * main_nodes`. The two are the same
+number since the solver has no lookahead; new banks also store
+`clue_checks` and `cells_checked`. The v2 collection config
 uses the historical `quadratic_main_nodes` policy. Both use inclusive caps
 of 25, 50, 100, 200, 400, 1,200, 3,600, 10,800, 32,400, and 97,200.
 Scores above 97,200 are Extreme+++++. Set unused tiers to zero or omit

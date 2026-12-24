@@ -21,7 +21,8 @@ class FakeSolver:
     def solve_batch(self, clues, *, size, max_solutions, timing):
         self.calls += 1
         nodes = 10 + (self.calls > 1 and self.drift)
-        row = SimpleNamespace(setup_ns=1, solve_ns=2, solutions_found=1, nodes=nodes)
+        row = SimpleNamespace(setup_ns=1, solve_ns=2, solutions_found=1, nodes=nodes,
+                              clue_checks=20, cells_checked=70)
         return SimpleNamespace(rows=[row] * len(clues))
 
 
@@ -73,11 +74,13 @@ class LibraryBuildNameTests(unittest.TestCase):
 
 class SignatureTests(unittest.TestCase):
     def test_parse_and_signature(self):
-        output = ("Solutions found: 2\nNodes visited: 5\n--- END_OF_INSTANCE ---\n"
-                  "Solutions found: 0\nNodes visited: 3\n--- END_OF_INSTANCE ---\n")
+        output = ("Solutions found: 2\nNodes visited: 5\nClue checks: 20\n"
+                  "Cells checked: 70\n--- END_OF_INSTANCE ---\n"
+                  "Solutions found: 0\nNodes visited: 3\nClue checks: 4\n"
+                  "Cells checked: 9\n--- END_OF_INSTANCE ---\n")
         rows = compare_profiles.parse(output)
-        self.assertEqual(rows, [(2, 5), (0, 3)])
-        self.assertTrue(compare_profiles.signature(rows).startswith("2:2:8:"))
+        self.assertEqual(rows, [(2, 5, 20, 70), (0, 3, 4, 9)])
+        self.assertTrue(compare_profiles.signature(rows).startswith("2:2:8:24:79:"))
 
 
 if __name__ == "__main__":

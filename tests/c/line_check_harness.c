@@ -252,7 +252,7 @@ static void check(const int *domain, int n, const int *clues)
     int i, place = 0, single = 1, digits = 0, pruned = 0, has_lost = 0;
     int feasible, found, line = n > 1 ? (g_cases & 1 ? n + 1 : 1) : 0;
     int is_open;
-    t_u64 before;
+    t_u64 before, cells;
 
     memset(g_exact, 0, sizeof(g_exact));
     memset(g_relaxed, 0, sizeof(g_relaxed));
@@ -272,9 +272,12 @@ static void check(const int *domain, int n, const int *clues)
     }
     set_line(domain, n, clues, line);
     before = g_puzzle.run.clue_checks;
+    cells = g_puzzle.run.cells_checked;
     feasible = check_line(&g_puzzle, line, &has_lost);
     if (g_puzzle.run.clue_checks - before > (t_u64)((clues[0] > 1) + (clues[1] > 1)))
         fail("too many checks", domain, n, clues);
+    if (g_puzzle.run.cells_checked - cells > (t_u64)(n - 1))
+        fail("too many cells", domain, n, clues);
     if (feasible != found)
         fail("feasibility differs from the relaxation", domain, n, clues);
     if (g_obeying && !feasible)

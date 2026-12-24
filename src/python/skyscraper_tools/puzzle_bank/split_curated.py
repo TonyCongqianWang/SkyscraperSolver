@@ -16,8 +16,9 @@ import time
 
 import numpy as np
 
+from skyscraper_tools.solver_output import SEARCH_COUNTS
 from .curate import SCORE_LEVELS, score_difficulty
-from .generate_unique import square_symmetries
+from .generate_unique import published_counts, square_symmetries
 from .variants import BatchVariantSampler, VariantSource
 
 ROLES = ("training", "multiplayer")
@@ -28,8 +29,8 @@ ASCII_DIGITS = b"0123456789"
 TO_ASCII = bytes.maketrans(DIGIT_VALUES, ASCII_DIGITS)
 FROM_ASCII = bytes.maketrans(ASCII_DIGITS, DIGIT_VALUES)
 COUNTS = re.compile(rb"^Solutions found: (\d+)\nNodes visited: (\d+)\n"
-                    rb"Main nodes visited: (\d+)\n", re.M)
-INSERT = "INSERT INTO puzzle VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    rb"Clue checks: (\d+)\nCells checked: (\d+)\n", re.M)
+INSERT = "INSERT INTO puzzle VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS metadata (manifest TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS checkpoint (
@@ -37,7 +38,7 @@ CREATE TABLE IF NOT EXISTS checkpoint (
 );
 CREATE TABLE IF NOT EXISTS puzzle (
     id BLOB PRIMARY KEY, size INTEGER, role TEXT, tier TEXT, group_id TEXT, base_id TEXT,
-    solution BLOB, variant BLOB, nodes INTEGER, main_nodes INTEGER
+    solution BLOB, variant BLOB, nodes INTEGER, clue_checks INTEGER, cells_checked INTEGER
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS by_bucket ON puzzle(role, size, tier);
 """
@@ -126,11 +127,11 @@ def verify_batch(solver, candidates, timeout):
         match = COUNTS.search(frame)
         if not match:
             raise RuntimeError(f"missing solver counts for seed {puzzle.base}")
-        solutions, nodes, main = map(int, match.groups())
+        solutions, *counts = map(int, match.groups())
         grid = b"".join(frame[match.end():].split()).translate(FROM_ASCII)
         if solutions != 1 or grid != bytes(puzzle.solution):
             raise RuntimeError(f"variant from seed {puzzle.base} failed solution verification")
-        results.append((puzzle, nodes, main))
+        results.append((puzzle, dict(zip(SEARCH_COUNTS, counts))))
     return results, 0
 
 
@@ -231,8 +232,8 @@ def collect_role(db, size, role, pool, quotas, multiplier, keys, seen, cfg, args
                 accepted = []
                 for results, missed in islice(queued, args.workers):
                     timeouts += missed
-                    for puzzle, nodes, main in results:
-                        tier = score_difficulty(nodes, main, policy=cfg["difficulty_policy"])
+                    for puzzle, search in results:
+                        tier = score_difficulty(search["nodes"], search["nodes"], policy=cfg["difficulty_policy"])
                         quota = quotas.get(tier, 0)
                         if counts[tier] >= quota * multiplier:
                             continue
@@ -241,7 +242,7 @@ def collect_role(db, size, role, pool, quotas, multiplier, keys, seen, cfg, args
                             continue
                         accepted.append((puzzle.key, size, role, tier, puzzle.group, puzzle.base,
                                          bytes(puzzle.solution), bytes(puzzle.clues + puzzle.givens),
-                                         nodes, main))
+                                         *search.values()))
                         counts[tier] += 1
                         collected += 1
                         if fills_quota:
@@ -291,12 +292,12 @@ def export_split(db, output, cfg, *, roles=ROLES):
                 for tier, limit in entry["selected"].items():
                     rows = db.execute("SELECT * FROM puzzle WHERE role=? AND size=? AND tier=? "
                                       "ORDER BY id LIMIT ?", (role, entry["size"], tier, limit))
-                    for key, n, _, _, group, base, solution, variant, total, main in rows:
+                    for key, n, _, _, group, base, solution, variant, *found in rows:
                         row = dict(id=f"{cfg['version']}:{key.hex()}", size=n, difficulty=tier,
                                    solution_group_id=group, minimal_puzzle_id=base,
                                    canonical_solution=list(solution), clues=list(variant[:4*n]),
-                                   givens=list(variant[4*n:]), nodes_visited=total,
-                                   main_nodes_visited=main)
+                                   givens=list(variant[4*n:]),
+                                   **published_counts(dict(zip(SEARCH_COUNTS, found))))
                         stream.write(json.dumps(row, separators=(",", ":")) + "\n")
         pending.replace(path)
     pending = output / "statistics.tmp"

@@ -22,11 +22,12 @@ enum sky_status {
     SKY_CANCELLED = 3, SKY_INVALID = 4, SKY_ERROR = 5, SKY_TIMEOUT = 6
 };
 enum sky_capability { SKY_TUNABLE = 1, SKY_WORK = 2, SKY_MICRO = 4 };
-/* nodes: search nodes; main_nodes is the same number. clue_checks: how often
- * propagation checked one clue against its side of a line. Both are
- * deterministic and counted in every variant. */
+/* The size of the search, deterministic and counted in every variant:
+ * nodes: guesses made, and the root; clue_checks: clues that propagation
+ * checked against their side of a line; cells_checked: the cells of these
+ * sides. */
 typedef struct {
-    uint64_t solutions_found, nodes, main_nodes, clue_checks;
+    uint64_t solutions_found, nodes, clue_checks, cells_checked;
     uint64_t setup_ns, solve_ns, stored;
     uint32_t status, reserved;
 } sky_result;

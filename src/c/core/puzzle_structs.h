@@ -94,7 +94,7 @@ typedef struct s_solution
 ** it. clues[line] holds the clue at the line's first place, then the one at
 ** its last; line_scores[line] is the part of its score that
 ** does not depend on the node (node_selection.h). clue_checks counts the clues
-** checked against their side of a line, the unit of propagation work.
+** checked against their side of a line, cells_checked the cells of these sides.
 */
 typedef struct s_puzzle_run
 {
@@ -107,6 +107,7 @@ typedef struct s_puzzle_run
 	t_sol_count		solutions_found;
 	t_node_count	nodes_visited;
 	t_node_count	clue_checks;
+	t_node_count	cells_checked;
 	t_solution		*solutions;
 	int				solutions_owned;
 	t_node_state	*cur_node;

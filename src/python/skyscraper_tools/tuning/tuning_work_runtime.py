@@ -392,7 +392,7 @@ class TuningEvaluator:
         timed_out = result.timed_out
         if self.objective == WORK:
             seconds = predict_rows(self.intercept, self.coefficients, result.work)
-            node_trips = (result.main_nodes >= self.main_node_limit
+            node_trips = (result.nodes >= self.main_node_limit
                           if self.main_node_limit else np.zeros_like(timed_out))
             watchdog = timed_out & (seconds < budget) & ~node_trips
             if watchdog.any():

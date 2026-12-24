@@ -44,11 +44,21 @@ clues are checked again. The order within a batch makes no difference.
 
 ## Counting the work
 
-`clue_checks` counts these checks, in every build: in the native result, the
-Python interface, the command line ("Clue checks") and the web interface. There
+Three counts describe the size of a search. They are deterministic and reported
+by every build: in the native result, the Python interface, the command line and
+the web interface.
+
+| Field | Command line | Counts |
+|---|---|---|
+| `nodes` | Nodes visited | guesses, and the root |
+| `clue_checks` | Clue checks | clues checked against their side of a line |
+| `cells_checked` | Cells checked | the cells of these sides |
+
+They replace the total and main nodes of earlier versions. There
 is no lookahead and no probing any more, so a node is always a guess that the
 search really makes. What happens inside a node is singles, which are cheap, and
-clue checks: about 5 per node. Compare `clue_checks` as well as `nodes` when a
+clue checks: about 5 per node with 5 cells each at size 9. The time of a check
+grows with its cells. Compare `cells_checked` as well as `nodes` when a
 change is meant to make the search smaller; a rule that saves nodes by more
 propagation gains nothing.
 

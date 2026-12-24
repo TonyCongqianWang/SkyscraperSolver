@@ -367,7 +367,10 @@ assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
             timer.join()
         self.assertEqual(result.processed, 1)
         self.assertEqual([r.status for r in result.rows], [Status.CANCELLED, Status.UNPROCESSED])
-        self.assertGreater(result.rows[0].main_nodes, 0)
+        self.assertGreater(result.rows[0].nodes, 0)
+        # Without clues there is nothing to check.
+        self.assertEqual(result.rows[0].clue_checks, 0)
+        self.assertEqual(result.rows[0].cells_checked, 0)
         self.assertEqual(result.rows[0].stored, min(result.rows[0].solutions_found, 1))
         token.request_stop()
         self.assertFalse(s.request_stop())
