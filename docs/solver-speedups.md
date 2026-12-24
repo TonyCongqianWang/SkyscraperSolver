@@ -2,7 +2,47 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Five rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Six rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 6: candidates as bit planes
+
+**Goal:** the 50% that rounds 3 to 5 missed at sizes 8 and 9, by a better order of the line checks and less bookkeeping.
+
+**Answer: goal reached.** Since the start of round 3 the time fell by 52% at size 8 and by 50% to 51% at size 9 (49.8% on the held-out training sample). A new layout of the node gave nearly all of it. The order of the checks gave little, checking all changed lines at once 2% to 5%.
+
+## Results
+
+4,000 puzzles per size and sample, `max_solutions=2`, fastest of two alternating runs. Round 3 started at `72e58e4`, round 6 at `03613d5`. Times and p99.9 are of the validation puzzles:
+
+| Size | Start of round 3 | before | after | Since round 3: validation | Train | Held-out train | p99.9, start of round 3 | before | after |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.4 µs | 1.9 µs | 1.5 µs | −37% | −38% | −38% | 7 µs | 6 µs | 5 µs |
+| 6 | 4.7 µs | 3.2 µs | 2.7 µs | −41% | −42% | −42% | 15 µs | 10 µs | 7 µs |
+| 7 | 10.1 µs | 6.6 µs | 5.3 µs | −47% | −48% | −47% | 38 µs | 26 µs | 17 µs |
+| 8 | 17.1 µs | 10.2 µs | 8.2 µs | −52% | −52% | −52% | 112 µs | 48 µs | 33 µs |
+| 9 | 27.6 µs | 14.9 µs | 13.6 µs | −51% | −51% | −50% | 258 µs | 115 µs | 114 µs |
+
+- **Answers:** same status and number of solutions on every puzzle. Nothing timed out.
+- **Worst single puzzle** against round 3: 11.6x (size 9, 0.3 ms). More than 5x slower: 1 of 12,000 at size 8, 2 of 12,000 at size 9, none at the smaller sizes.
+- **Puzzles with one wrong clue** (2,000 at size 9, three sets): −49% since round 3, −9% to −10% in this round. Hard size 9 puzzles: −55% and −14%.
+- **WebAssembly** (this round, 1,500 puzzles per size): −9%, −16%, −20% and −13% at sizes 5, 7, 8 and 9.
+
+## What made it faster
+
+- **One bit per candidate, in three views.** The old node kept the digits of each cell and the places of each digit in each line. Every removal had to update both and look for new singles. Now each candidate is a bit in three stacks of bit planes, by column, by row and by digit. Singles are not tracked at all: adding up the planes shows all cells with one digit left, and all digits with one place left, a whole view at a time.
+- **Cheap placements.** Placing a digit clears one spot in all planes and a cross in one plane. The view that found the single needs only the cross.
+- **Checks in batches.** All lines that changed are checked before the next singles are placed, instead of placing singles after every line. That saves repeated checks: −2% at size 8 and −2% to −5% at size 9.
+- **A single's plane without jumps.** Which plane a single is in is unpredictable, so it is computed instead of searched for: −3% to −5%.
+- **Values stay in registers.** Small functions are always inlined and each plane is written once per placement. Without this the same algorithm took 6% to 12% longer.
+- **Plain `-O3`.** With the new layout `-fno-tree-vectorize` no longer helps and is gone.
+
+## Tried without gain
+
+- **Order of the line checks.** With batches the order hardly matters, as nothing happens between two checks. Fixed geometric orders (reversed, columns and rows alternating) are level. Fewest open cells first is 2% to 5% slower, most open cells first is slower too.
+- **Remembering the last check of a line:** about 1 of 87 checks could be reused.
+- **Skipping the way back on a side the clue cannot restrict:** applies to a third of the sides, saves at most 1%. It is kept for lines whose tallest building has one place.
+- **Copying only the needed half of a node, one compiled solver per size, several guesses per node, postponing checks of a second round:** no gain, or not at sizes 8 and 9.
+- **Packing size 9 into one word per plane:** not faster.
 
 # Round 5: a general score and cheaper set-up
 

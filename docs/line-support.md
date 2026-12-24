@@ -1,20 +1,37 @@
 # Propagation: singles and line support
 
-A node of the search holds the candidates of every cell and, for each line and
-digit, the places left (`t_node_state`). `propagate` empties two queues:
+## The candidates
 
-- **Singles** (`singles.c`). A cell with one digit left, or a digit with one
-  place left in a line, is placed. This removes the digit from the rest of the
-  row and column and may create more singles.
-- **Line support** (`line_support.c`, `line_sweep.c`, `line_join.c`). Every clued line that
-  changed is queued once. Its clues then rule out digits, which may change more
-  lines.
+A candidate says that a digit may stand in a cell. It has a column, a row and a
+digit, and a node (`t_node_state`) stores it as one bit in three views:
 
-Both run until nothing is left to do. A line that did not change is never
-checked again: line support would find nothing new. A line without open cells
-only has its visible buildings counted (`full_line.c`). Skipping line support on
-other lines or nodes, for example almost finished ones, was slower or made no
-difference ([solver-speedups.md](solver-speedups.md#skipping-line-support)).
+| View | Layer | A spot in the layer | A spot with one candidate left |
+|---|---|---|---|
+| `COLUMN` | column | digit and row | the digit has one place in the column |
+| `ROW` | row | digit and column | the digit has one place in the row |
+| `DIGIT` | digit | row and column | the cell has one digit left |
+
+A layer of 8 x 8 spots is one 64-bit word. For size 9 a second word holds the
+last row and column of the layer; smaller sizes never touch it.
+
+## Propagation
+
+`propagate` alternates two steps until nothing changes:
+
+- **Singles** (`singles.c`). Adding up the layers of a view, with one bit for
+  "at least one" and one for "at least two", finds all of its spots with a single
+  candidate at once. A spot with none is a contradiction. Placing a single
+  (`placement.h`) removes the others of its spot in every view.
+- **Line support** (`line_support.c`, `line_sweep.c`, `line_join.c`). Every
+  clued line that changed is checked once, all in one batch. The clues rule out
+  digits, which may create singles and change other lines. A line's layer in its
+  own view is just what line support needs as input.
+
+A line that did not change is never checked again: line support would find
+nothing new. A line without open cells only has its visible buildings counted
+(`full_line.c`). The order within a batch makes no difference. Skipping line
+support on other lines or nodes, for example almost finished ones, was slower or
+made no difference ([solver-speedups.md](solver-speedups.md#skipping-line-support)).
 
 ## The relaxation
 
@@ -60,6 +77,11 @@ Some lines cannot violate their clues any more, whatever completes them. They
 are dropped from the open lines for the rest of the subtree, and later changes
 do not queue them. The check that finds this also skips its backward walk, as
 there is nothing to remove.
+
+A side can be settled on its own: if the tallest building has one place and every
+walk to it ends with a right count, the clue removes nothing there and the walk
+back is skipped. All that is lost is a digit that the forgotten used buildings
+would have ruled out, which the singles find anyway.
 
 ## The root
 
