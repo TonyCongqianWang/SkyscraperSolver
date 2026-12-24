@@ -9,7 +9,9 @@
  *   sequence of digits below it in which a building may count twice; k cells
  *   reach at least digit k - 1, and one side's tallest is the second tallest
  *   digit.
- * - A line of single candidates is decided exactly.
+ * - A line of single candidates is decided exactly, also by the shorter check
+ *   for full lines.
+ * - removed is 0 only if every candidate is supported.
  * - Its result is a fixed point: a second run changes nothing.
  * - is_open is 0 only if every permutation within the domains obeys the clues.
  * - The prepared tables hold the support of the empty line. */
@@ -211,6 +213,15 @@ static int solve(const int *domain, int n, const int *clues, int line,
     return find_line_support(&g_puzzle, line, result);
 }
 
+static int cell_support(const t_line_support *result, int n, int cell)
+{
+    int digit, digits = 0;
+
+    for (digit = 0; digit < n; digit++)
+        digits |= (result->places[digit] >> cell & 1) << digit;
+    return digits;
+}
+
 static void fail(const char *what, const int *domain, int n, const int *clues)
 {
     int i;
@@ -225,7 +236,7 @@ static void fail(const char *what, const int *domain, int n, const int *clues)
 static void check(const int *domain, int n, const int *clues)
 {
     t_line_support result, again;
-    int i, feasible, single = 1, placeable = 0, digits = 0;
+    int i, support[MAX_SIZE], feasible, single = 1, placeable = 0, digits = 0, pruned = 0;
     int line = n > 1 ? (g_cases & 1 ? n : 1) : 0;
 
     memset(g_exact, 0, sizeof(g_exact));
@@ -247,21 +258,29 @@ static void check(const int *domain, int n, const int *clues)
         fail("feasibility differs from the relaxation", domain, n, clues);
     if (single && feasible != (g_obeying > 0))
         fail("complete line misjudged", domain, n, clues);
+    if (single && g_free && is_full_line_valid(&g_puzzle, line) != g_obeying)
+        fail("full line misjudged", domain, n, clues);
     if (!feasible)
         return;
     g_feasible++;
     for (i = 0; i < n; i++)
+        support[i] = cell_support(&result, n, i);
+    for (i = 0; i < n; i++)
+        pruned += support[i] != domain[i];
+    g_pruned += pruned;
+    if (!result.removed != !pruned)
+        fail("removed is wrong", domain, n, clues);
+    for (i = 0; i < n; i++)
     {
-        if (g_exact[i] & ~result.support[i])
+        if (g_exact[i] & ~support[i])
             fail("supported digit dropped", domain, n, clues);
-        if (result.support[i] != g_relaxed[i])
+        if (support[i] != g_relaxed[i])
             fail("support differs from the relaxation", domain, n, clues);
-        g_pruned += result.support[i] != domain[i];
     }
     if (!result.is_open && g_free != g_obeying)
         fail("line closed too early", domain, n, clues);
-    if (solve(result.support, n, clues, line, &again)
-        && memcmp(again.support, result.support, n * sizeof(int)))
+    if (solve(support, n, clues, line, &again)
+        && memcmp(again.places, result.places, n * sizeof(*again.places)))
         fail("not a fixed point", domain, n, clues);
 }
 
@@ -279,7 +298,7 @@ static void check_tables(int n)
             digits = solve(domain, n, clues, 0, &result) ? -1 : 0;
             for (i = 0; i < n; i++)
                 if (g_puzzle.tables.clue_digits[clues[0]][clues[1]][i]
-                    != (result.support[i] & digits))
+                    != (cell_support(&result, n, i) & digits))
                     fail("clue_digits", domain, n, clues);
         }
 }

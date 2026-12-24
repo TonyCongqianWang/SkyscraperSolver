@@ -32,7 +32,8 @@ static inline void	clear_line(t_solver_state *puzzle, const t_cell *at,
 		others &= others - 1;
 		shrink_cell(puzzle,
 			puzzle->tables.line_cells[at->lines[side]][place], 1 << digit);
-		remove_place(puzzle, crossing + place, digit, at->places[1 - side]);
+		shrink_places(puzzle, crossing + place, digit,
+			1 << at->places[1 - side]);
 		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
 	}
 }
@@ -47,6 +48,8 @@ static inline void	place_single(t_solver_state *puzzle, t_choice single)
 	at = &puzzle->tables.cells[single.cell];
 	node->fixed[single.cell / 64] |= 1ULL << (single.cell % 64);
 	node->num_unset--;
+	node->open_cells[at->lines[0]]--;
+	node->open_cells[at->lines[1]]--;
 	node->dirty_lines |= at->line_bits;
 	others = node->cells[single.cell] & ~(1 << single.digit);
 	if (others)

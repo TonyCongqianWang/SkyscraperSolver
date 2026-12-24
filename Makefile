@@ -1,7 +1,9 @@
 NAME = skyscraper_solver
 
 CC = gcc
-CFLAGS = -Wall -Wextra -Werror -O2 -flto
+# The solver writes masks one by one and reads them right after; vectorized
+# reads would have to wait for those writes.
+CFLAGS = -Wall -Wextra -Werror -O3 -fno-tree-vectorize -flto
 PYTHON ?= python
 
 # Source membership of every build component (CLI, library, WASM, Python
@@ -137,30 +139,18 @@ check-generated:
 norm:
 	$(PYTHON) scripts/check_norminette.py $(SKY_NORM_DIRS)
 
-# Browser solver with Emscripten (not part of the normal CLI build): one loader
-# and two binaries, solver.wasm with SIMD and solver-nosimd.wasm for browsers
-# without it (web/simd_fallback.js). Clang unrolls the scoring loops before it
-# could vectorize them unless told not to. cmp: the binaries share the loader.
+# Browser solver with Emscripten (not part of the normal CLI build).
 EMCC ?= emcc
 WASM_OUTPUT ?= web/solver.js
 WASM_FLAGS = -O3 -flto
-WASM_SIMD_FLAGS = -msimd128 -fno-unroll-loops
-WASM_NOSIMD_DIR = $(dir $(WASM_OUTPUT))nosimd
-WASM_LINK = $(LIBRARY_INCLUDES) $(SKY_WASM_SRCS) \
-		--pre-js web/simd_fallback.js \
+wasm:
+	$(EMCC) $(WASM_FLAGS) $(LIBRARY_INCLUDES) $(SKY_WASM_SRCS) \
 		-s INVOKE_RUN=0 -s MODULARIZE=1 \
 		-s EXPORT_NAME=createSkyscraperSolver \
 		-s EXPORTED_FUNCTIONS='["_solve_web"]' \
 		-s EXPORTED_RUNTIME_METHODS='["ccall"]' \
-		-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864
-wasm:
-	$(EMCC) $(WASM_FLAGS) $(WASM_SIMD_FLAGS) $(WASM_LINK) -o $(WASM_OUTPUT)
-	mkdir -p $(WASM_NOSIMD_DIR)
-	$(EMCC) $(WASM_FLAGS) $(WASM_LINK) -o $(WASM_NOSIMD_DIR)/$(notdir $(WASM_OUTPUT))
-	cmp $(WASM_OUTPUT) $(WASM_NOSIMD_DIR)/$(notdir $(WASM_OUTPUT))
-	mv $(WASM_NOSIMD_DIR)/$(notdir $(WASM_OUTPUT:.js=.wasm)) $(WASM_OUTPUT:.js=-nosimd.wasm)
-	rm $(WASM_NOSIMD_DIR)/$(notdir $(WASM_OUTPUT))
-	rmdir $(WASM_NOSIMD_DIR)
+		-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864 \
+		-o $(WASM_OUTPUT)
 
 # Skip including dependency files if we are cleaning/rebuilding
 ifeq ($(filter clean fclean re debug instrumented norm wasm generate check-generated,$(MAKECMDGOALS)),)

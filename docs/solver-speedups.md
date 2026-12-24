@@ -2,9 +2,77 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Two rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Three rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 3: choosing the line first
+
+**Goal:** cut the SGM time by another 50%, and test whether line support should be skipped on some lines or nodes.
+
+**Answer: the goal was missed.** The time falls by 13% to 28%, with a smaller tail at every size but a few much slower single puzzles at size 9. Skipping line support never paid.
+
+## Results
+
+Baseline is commit `72e58e4`, the result of round 2. 15,000 puzzles per size and sample (10,000 for sizes 5 and 6), fastest of three alternating runs, `max_solutions=2`. Times and p99.9 are of the validation puzzles.
+
+| Size | SGM, before | after | Train | Held-out train | Validation | p99.9, before | after | Worst single puzzle, all samples | Puzzles over 5x |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.3 µs | 2.0 µs | −13% | −13% | −13% | 7 µs | 5 µs | 1.4x | 0 |
+| 6 | 5.2 µs | 4.3 µs | −17% | −16% | −17% | 17 µs | 14 µs | 2.4x | 0 |
+| 7 | 10.0 µs | 7.9 µs | −21% | −21% | −21% | 38 µs | 31 µs | 4.7x | 0 |
+| 8 | 17.0 µs | 12.7 µs | −25% | −25% | −25% | 83 µs | 64 µs | 5.7x | 4 of 45,000 |
+| 9 | 27.1 µs | 19.5 µs | −27% | −28% | −28% | 268 µs | 180 µs | 130x (3.4 ms) | 68 of 45,000 |
+
+- **Answers:** same status and number of solutions on every puzzle, also with corrupted clues and givens. Nothing timed out; the slowest puzzle takes 3.9 ms.
+- **`max_solutions=1`** (3,000 puzzles per size): 13% to 25% less.
+- **Benchmark sets:** `7_easy500` −19%, `8_easy50` −23%, `9_small` −30%, the size 7 and 8 infeasible sets −6% and −11%.
+
+## What made it faster
+
+- **Line, then digit, then place.** The solver used to score every candidate of the grid. Now it scores the lines and looks only into the best one ([line-support.md](line-support.md#branching)). That is less work per choice and also gives 5% to 11% fewer nodes.
+- **Full lines are only counted.** A line without open cells needs no line support, just the number of visible buildings.
+- **Line support on whole digits.** Its input and output are the places per digit, as the node stores them, so no table lookup per cell is needed, and a line that loses nothing is left at once.
+- **The root** reads the clue masks once per line.
+- **Compiler flags** `-O3 -fno-tree-vectorize`. Vectorized loops read masks that were just written one by one, and wait for those writes.
+
+## Skipping line support
+
+The idea: on an almost solved grid, guessing should be cheaper than checking. Change in SGM time on 3,000 training puzzles per size:
+
+| Skip line support | Size 5 | 7 | 8 | 9 |
+|---|---|---|---|---|
+| on lines with at most 2 open cells | +0.1% | +2.1% | +4.6% | +6.2% |
+| when at most 4 cells of the grid are open | −1.2% | −0.2% | −0.1% | −0.2% |
+| at most 8 | −0.5% | −0.1% | −0.1% | −0.2% |
+| at most 12 | +2.8% | +0.6% | +0.1% | 0.0% |
+| at most 18 | +22.8% | +3.8% | +1.3% | +0.5% |
+
+Also without gain: a limit on the candidates of a line (+11% and more at size 8), checking only some lines per node, only until the first failure or only at every second or third depth (+3% to +257%), and a limit on the checks at the root (−0.5% to +2.9%, with single puzzles up to 185x slower).
+
+The reason is the hit rate: whatever class of checks one looks at, by the digit placed, the open cells or the tallest building, line support finds something to remove in about half of them (20% to 80%). A check costs far less than the child node that a wrong guess opens.
+
+## What is left
+
+With a limit of two solutions, 97% (size 7) to 99.8% (size 9) of the training puzzles have a second solution, and it is found right after the first. So nearly all the time goes into reaching one solution. At size 9 that is about 18 child nodes of half a microsecond each and 4.5 µs for the root, without one dominant part. Another 50% needs fewer nodes, not cheaper ones.
+
+Tried without gain: more terms in the choice, other line orders, remembering the last conflict, dropping the search for digits with one place in a line (−7% at size 5, +21% at size 9), profile-guided optimization, unrolling and Clang.
+
+## WebAssembly
+
+SGM on 3,000 training puzzles per size, Emscripten 7.0.5 in Node 22, solver only:
+
+| Size | Round 2 with SIMD | Now, no SIMD | Change |
+|---|---|---|---|
+| 5 | 2.2 µs | 1.9 µs | −15% |
+| 6 | 4.8 µs | 4.1 µs | −15% |
+| 7 | 9.3 µs | 7.7 µs | −18% |
+| 8 | 16.2 µs | 13.0 µs | −20% |
+| 9 | 26.1 µs | 20.3 µs | −22% |
+
+SIMD changes the new solver by no more than 3% in either direction. So there is one binary again, without SIMD, and every browser gets the fast one.
 
 # Round 2: a smaller core without effective depth
+
+_This describes the solver of `72e58e4`. Round 3 replaced its branching, vectorized scoring and SIMD build._
 
 **Goal:** cut the shifted geometric mean (SGM) time by another 50%, by tuning that depends on the depth if that helps, and without the effective-depth system if not.
 
@@ -75,7 +143,7 @@ of three or four runs, solver only (no text parsing). Runs differ by a few perce
 | 8 | 59.6 µs | 26.1 µs | 15.5 µs | 15.6 µs |
 | 9 | 152.9 µs | 44.4 µs | 26.1 µs | 24.3 µs |
 
-`make wasm` builds both. `solver.js` loads the SIMD binary, and
+`make wasm` built both. `solver.js` loaded the SIMD binary, and
 `solver-nosimd.wasm` in browsers without WebAssembly SIMD, mainly Safari 15.4
 to 16.3. Older browsers cannot run the loader that Emscripten 7 generates. The SIMD build needs `-msimd128 -fno-unroll-loops`:
 with `-msimd128` alone Clang unrolls the scoring loops before it could vectorize

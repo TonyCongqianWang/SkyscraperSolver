@@ -10,8 +10,7 @@ duplicate the default build to provide stable URLs.</p>
 
 <h2>Using the solver</h2>
 <p>Load <a href="solver.js"><code>solver.js</code></a> and keep
-<a href="solver.wasm"><code>solver.wasm</code></a> beside it, and <code>solver-nosimd.wasm</code> if it is offered:
-<code>solver.js</code> loads it in browsers without WebAssembly SIMD.
+<a href="solver.wasm"><code>solver.wasm</code></a> beside it.
 Call <code>solve_web(clues, grid, max_solutions)</code> through Emscripten's
 <code>ccall</code>:</p>
 

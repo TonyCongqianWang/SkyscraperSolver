@@ -15,33 +15,14 @@
 #include "bit_ops.h"
 #include <string.h>
 
-/* The digits the clues of both lines and the given leave a cell. */
-static int	root_digits(const t_solver_state *puzzle, int cell)
-{
-	const t_cell	*at;
-	const t_u8		*clues;
-	int				digits;
-
-	at = &puzzle->tables.cells[cell];
-	clues = puzzle->run.clues[at->lines[0]];
-	digits = puzzle->tables.clue_digits[clues[0]][clues[1]][at->places[0]];
-	clues = puzzle->run.clues[at->lines[1]];
-	digits &= puzzle->tables.clue_digits[clues[0]][clues[1]][at->places[1]];
-	if (puzzle->run.given_grid[cell])
-		digits &= 1 << (puzzle->run.given_grid[cell] - 1);
-	return (digits);
-}
-
-static void	set_root_cell(t_solver_state *puzzle, int cell)
+static inline void	set_root_cell(t_solver_state *puzzle, int cell, int digits)
 {
 	const t_cell	*at;
 	t_node_state	*node;
-	int				digits;
 	int				digit;
 
 	node = puzzle->run.cur_node;
 	at = &puzzle->tables.cells[cell];
-	digits = root_digits(puzzle, cell);
 	node->cells[cell] = digits;
 	if (!digits)
 		puzzle->run.is_invalid = 1;
@@ -55,6 +36,30 @@ static void	set_root_cell(t_solver_state *puzzle, int cell)
 		node->places[at->lines[1]][digit] |= 1 << at->places[1];
 	}
 	work_add(&puzzle->work, WORK_SETUP_CELL, 1);
+}
+
+/* A cell keeps what the clues of both lines and its given leave. */
+static void	set_root_cells(t_solver_state *puzzle)
+{
+	const t_u16		*clue_digits[MAX_LINE_COUNT];
+	const t_cell	*at;
+	int				digits;
+	int				i;
+
+	i = -1;
+	while (++i < 2 * puzzle->run.size)
+		clue_digits[i] = puzzle->tables.clue_digits[puzzle->run.clues[i][0]][
+			puzzle->run.clues[i][1]];
+	i = -1;
+	while (++i < puzzle->run.squared_size)
+	{
+		at = &puzzle->tables.cells[i];
+		digits = clue_digits[at->lines[0]][at->places[0]]
+			& clue_digits[at->lines[1]][at->places[1]];
+		if (puzzle->run.given_grid[i])
+			digits &= 1 << (puzzle->run.given_grid[i] - 1);
+		set_root_cell(puzzle, i, digits);
+	}
 }
 
 static void	queue_line_singles(t_solver_state *puzzle, int line)
@@ -83,9 +88,9 @@ void	init_root_domain(t_solver_state *puzzle)
 	puzzle->run.cur_node = &puzzle->run.nodes[0];
 	memset(puzzle->run.cur_node, 0, sizeof(*puzzle->run.cur_node));
 	puzzle->run.cur_node->num_unset = puzzle->run.squared_size;
-	i = -1;
-	while (++i < puzzle->run.squared_size)
-		set_root_cell(puzzle, i);
+	memset(puzzle->run.cur_node->open_cells, puzzle->run.size,
+		2 * puzzle->run.size);
+	set_root_cells(puzzle);
 	i = -1;
 	while (++i < 2 * puzzle->run.size)
 		queue_line_singles(puzzle, i);

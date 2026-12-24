@@ -81,10 +81,7 @@ Compile Emscripten output into `public/assets/solver/solver.js` first
 staged `versions.json`, local builds and PR previews receive a single
 “Development build” option. Production stages its version manifest and each
 selected build before generating the site. The top-level `solver.js` and
-`solver*.wasm` remain copies of the default build for existing API consumers.
-`solver.wasm` uses WebAssembly SIMD. In browsers without it (mainly Safari
-before 16.4) `solver.js` loads `solver-nosimd.wasm` instead
-(`simd_fallback.js`); releases before the SIMD build have only `solver.wasm`.
+`solver.wasm` remain copies of the default build for existing API consumers.
 `web/endpoint_registry.py` is the shared route registry that creates
 intermediate indexes and the machine-readable catalog. Generated pages and
 API paths are relative, so GitHub Pages project-site prefixes work.

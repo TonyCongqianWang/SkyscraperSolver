@@ -75,7 +75,8 @@ static void start(int size)
 
 static void solve_by_removals(int size)
 {
-    int solution[MAX_CELL_COUNT], cell, digit;
+    int solution[MAX_CELL_COUNT], cell, digit, side;
+    t_cell at;
     t_node_state *node;
 
     make_solution(size, solution);
@@ -89,7 +90,15 @@ static void solve_by_removals(int size)
         if (digit == solution[cell] && next_rand(4) == 0)
             queue_single(&g_puzzle, cell, digit);
         else if (digit != solution[cell] && node->cells[cell] >> digit & 1)
-            remove_digits(&g_puzzle, cell, 1 << digit);
+        {
+            at = g_puzzle.tables.cells[cell];
+            side = next_rand(3);
+            if (side < 2)
+                remove_places(&g_puzzle, at.lines[side], digit,
+                    1 << at.places[side]);
+            else
+                remove_digits(&g_puzzle, cell, 1 << digit);
+        }
         assert(place_singles(&g_puzzle));
         check_node(solution);
     }

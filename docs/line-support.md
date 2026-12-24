@@ -6,12 +6,15 @@ digit, the places left (`t_node_state`). `propagate` empties two queues:
 - **Singles** (`singles.c`). A cell with one digit left, or a digit with one
   place left in a line, is placed. This removes the digit from the rest of the
   row and column and may create more singles.
-- **Line support** (`line_support.c`, `line_sweep.c`). Every clued line that
+- **Line support** (`line_support.c`, `line_sweep.c`, `line_join.c`). Every clued line that
   changed is queued once. Its clues then rule out digits, which may change more
   lines.
 
 Both run until nothing is left to do. A line that did not change is never
-checked again: line support would find nothing new.
+checked again: line support would find nothing new. A line without open cells
+only has its visible buildings counted (`full_line.c`). Skipping line support on
+other lines or nodes, for example almost finished ones, was slower or made no
+difference ([solver-speedups.md](solver-speedups.md#skipping-line-support)).
 
 ## The relaxation
 
@@ -47,7 +50,9 @@ validation puzzles per size. The old kernels ran on the same lines:
 | 8 | 883 ns | (covers 54%) | 612 ns | 78 ns | 13.5 | 14.1 |
 | 9 | 1623 ns | none | 756 ns | 85 ns | 21.3 | 22.6 |
 
-Nodes are geometric means of the new solver with either kind of support.
+Nodes are geometric means of the solver with either kind of support. The table
+is from round 2 of [solver-speedups.md](solver-speedups.md); the relaxation has
+become faster since.
 
 ## Closed lines
 
@@ -65,24 +70,28 @@ found there or by the search.
 
 ## Branching
 
-`select_choice` scores every open digit of every open cell. For both lines of
-the cell it adds
+A line scores
 
-    weight × (candidates left in the line) + failure_weight × (failures of the line) − (places left for the digit)²
+    open_weight × (open cells) + failure_weight × (failures)
 
-and takes the best score. `weight` (`SEL_CANDIDATE_WEIGHT_*`, 1.4) and
-`failure_weight` (`SEL_FAILURE_WEIGHT`, 1) are the only tuning parameters. The
-square is fixed: average times are within 5% for exponents from 1 to 2.2, and
-the size 9 tail is best at 2. Negative exponents and a
-lexicographic order, which prefer a digit that is tight in one line over one that is
-tight in both, took 3% to 11% longer at size 9 and up to 10% longer at size 8. The failures count how often propagation found the
-line impossible, up to the count at which the 16-bit scores could overflow
-(`selection_weights.c`; 142 at size 9 with the default weights). They lead the search back to the lines that contradict
-an early choice; without them that contradiction is found again and again
-below it. A size 9 puzzle that took 352 ms without this term takes under 2 ms.
+where the failures count how often propagation found the line impossible.
+`select_choice` (`node_selection.c`) then takes
+
+1. the line with the highest score,
+2. its digit with the fewest places left, so that both outcomes, placed or
+   removed, settle something,
+3. the place whose crossing line has the highest score − (places left for the
+   digit in that line)².
+
+`SEL_OPEN_WEIGHT_*` (12) and `SEL_FAILURE_WEIGHT` (1) are the only tuning
+parameters. Average times are within 1% for open weights from 6 to 25 and
+failure weights from 0.3 to 4. Without failures a size 9 puzzle takes 6% longer
+on average and the p99.9 is more than twice as high: they lead the search back
+to the lines that contradict an early choice. Far higher failure weights bring
+single puzzles that take thousands of times longer.
 
 After the chosen digit fails, it is removed from the cell and the node is
-propagated and scored again, so the next choice may be in another cell.
+propagated and a new choice is made, so the next choice may be in another cell.
 
 ## What was removed
 
@@ -91,5 +100,5 @@ propagated and scored again, so the next choice may be in another cell.
 | Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | Line support on both lines of a cell removes everything a probe can. |
 | Line tables, the exact position-set DP and its interval relaxation | The one-word relaxation replaces all three. |
 | The clue-bound check and its entropy thresholds (`CHECK_MIN_ENTROPY_*`) | Line support is now cheap enough for every changed line. |
-| Line entropies | Candidate counts score as well. |
+| Line entropies | Open cells score as well. |
 | Effective depth, warps and depth schedules | No setting that depends on the depth was faster ([solver-speedups.md](solver-speedups.md)). |

@@ -31,7 +31,7 @@ component lists are in [src/c/components.mk](src/c/components.mk)):
 
 ```sh
 dirs="core parameters search_control instrumentation cli"
-cc -Wall -Wextra -Werror -O2 -Iinclude $(for d in $dirs; do printf ' -Isrc/c/%s' "$d"; done) \
+cc -Wall -Wextra -Werror -O3 -Iinclude $(for d in $dirs; do printf ' -Isrc/c/%s' "$d"; done) \
   -o skyscraper_solver $(for d in $dirs; do printf ' src/c/%s/*.c' "$d"; done)
 ```
 
@@ -52,7 +52,7 @@ finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
 default of `NAME` replaced, without changing `config/parameters.toml`; `make`
 then builds with it, and `make check-generated` reports the files as out of
 date until `make generate` restores them. `NAME` may be a glob such as
-`'SEL_CANDIDATE_WEIGHT_*'`. An unknown name, a glob without a match, an invalid
+`'SEL_OPEN_WEIGHT_*'`. An unknown name, a glob without a match, an invalid
 number and a value outside the parameter's `[min, max]` are errors; only
 `--allow-out-of-bounds` admits the last.
 

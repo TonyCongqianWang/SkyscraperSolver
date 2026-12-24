@@ -2,16 +2,14 @@
 
 ### Unreleased
 
-- Finding up to two solutions takes about 80% to 93% less time on the training
+- Finding up to two solutions takes about 83% to 95% less time on the training
   puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
   size). The solver core is rewritten: one line-support relaxation that fits a
-  machine word, direct scoring of the branching candidates and small nodes. See
+  machine word, branching that picks a line first and small nodes. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
-- The browser solver uses WebAssembly SIMD, which saves 8% to 43% of its time on
-  sizes 5 to 9. Browsers without SIMD get a second binary.
 - Removed the effective depth, its warps and all depth schedules. Settings that
   depend on the depth gained nothing. Four parameters are left of 118: a
-  branching weight per size group (`SEL_CANDIDATE_WEIGHT_*`) and the weight of
+  branching weight per size group (`SEL_OPEN_WEIGHT_*`) and the weight of
   line failures (`SEL_FAILURE_WEIGHT`). Winners files that
   name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's

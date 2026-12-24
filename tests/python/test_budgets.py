@@ -17,7 +17,7 @@ WORK_COUNT = 8  # the work counters of schema v4
 
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)
-WORK_SECONDS = (0.00001, 0.0002, 0.0004, 0.0006, 0.001, 0.1)
+WORK_SECONDS = (0.000005, 0.0002, 0.0004, 0.0006, 0.001, 0.1)
 SOLUTION_LIMITS = (0, 1, 2)
 
 
@@ -309,10 +309,10 @@ class BudgetTests(unittest.TestCase):
                 self.assertIsNone(info["work_model_sha256"])
         solver = self.model_solver()
         self.addCleanup(solver.reset_parameters)
-        solver.set_parameters({"SEL_CANDIDATE_WEIGHT_S9": 1.2})
+        solver.set_parameters({"SEL_OPEN_WEIGHT_S9": 1.2})
         info = solver.build_info()
         self.assertEqual(info["work_model_sha256"], self.model_sha)
-        self.assertEqual(info["parameters"]["SEL_CANDIDATE_WEIGHT_S9"], 1.2)
+        self.assertEqual(info["parameters"]["SEL_OPEN_WEIGHT_S9"], 1.2)
 
 
 class EnvironmentIsolationTests(unittest.TestCase):

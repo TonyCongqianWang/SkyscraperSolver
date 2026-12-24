@@ -26,9 +26,9 @@
 */
 typedef struct s_solver_params
 {
-	double	sel_candidate_weight_le7;
-	double	sel_candidate_weight_s8;
-	double	sel_candidate_weight_s9;
+	double	sel_open_weight_le7;
+	double	sel_open_weight_s8;
+	double	sel_open_weight_s9;
 	double	sel_failure_weight;
 }	t_solver_params;
 

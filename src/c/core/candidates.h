@@ -20,10 +20,12 @@
 ** single; one left with none sets run.is_invalid.
 */
 void	queue_single(t_solver_state *puzzle, int cell, int digit);
-/* One side only: a place of a line's digit, or digits of a cell. */
-void	remove_place(t_solver_state *puzzle, int line, int digit, int place);
+/* One side only: places of a line's digit, or digits of a cell. */
+void	shrink_places(t_solver_state *puzzle, int line, int digit, int removed);
 void	shrink_cell(t_solver_state *puzzle, int cell, int digits);
-/* Both; the digits must be candidates of the cell. */
+/* Places of a line's digit, which must be candidates, and their cells. */
+void	remove_places(t_solver_state *puzzle, int line, int digit, int places);
+/* Both sides; the digits must be candidates of the cell. */
 void	remove_digits(t_solver_state *puzzle, int cell, int digits);
 /* singles.c: places the queued singles and those this creates. */
 int		place_singles(t_solver_state *puzzle);

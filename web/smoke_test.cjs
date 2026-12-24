@@ -1,13 +1,6 @@
 const makeSolver = require("./solver.js");
 
-async function check(expectedBinary) {
-  const loaded = [];
-  const Module = await makeSolver({
-    locateFile: (name, directory) => { loaded.push(name); return directory + name; },
-  });
-  if (loaded.join() !== expectedBinary) {
-    throw new Error("Loaded " + loaded + " instead of " + expectedBinary);
-  }
+makeSolver().then((Module) => {
   const clues = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0";
   const result = Module.ccall("solve_web", "string",
     ["string", "string", "number"], [clues, "", 2]);
@@ -35,14 +28,7 @@ async function check(expectedBinary) {
         " givens) unexpectedly has no solution: " + partial);
     }
   }
-  console.log("WASM smoke test passed (" + expectedBinary + "): " + count +
-    " solutions, " + nodes + " nodes");
-}
-
-check("solver.wasm").then(() => {
-  // An engine without SIMD rejects the probe of simd_fallback.js.
-  WebAssembly.validate = () => false;
-  return check("solver-nosimd.wasm");
+  console.log("WASM smoke test passed: " + count + " solutions, " + nodes + " nodes");
 }).catch((error) => {
   console.error(error);
   process.exitCode = 1;

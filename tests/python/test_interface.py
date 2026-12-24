@@ -259,12 +259,12 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(s.build_info()["parameters"][key], value)
             self.assertEqual(same.get_parameters()[key], defaults[key])
             self.assertEqual(other.get_parameters()[key], defaults[key])
-        for name, value in (("SEL_CANDIDATE_WEIGHT_S9", float("nan")),
-                            ("SEL_CANDIDATE_WEIGHT_LE7", -0.1),
-                            ("SEL_CANDIDATE_WEIGHT_S8", 2e9),
+        for name, value in (("SEL_OPEN_WEIGHT_S9", float("nan")),
+                            ("SEL_OPEN_WEIGHT_LE7", -0.1),
+                            ("SEL_OPEN_WEIGHT_S8", 2e9),
                             ("UNKNOWN", 0)):
             with self.assertRaises((ValueError, KeyError)):
-                s.set_parameters({"SEL_CANDIDATE_WEIGHT_S9": 0.7, name: value})
+                s.set_parameters({"SEL_OPEN_WEIGHT_S9": 0.7, name: value})
             self.assertEqual(solve(), changed)
         same.set_parameters(CHANGE)
         self.assertEqual(solve(same), changed)
@@ -282,7 +282,7 @@ class InterfaceTests(unittest.TestCase):
         dll = s._library.dll
         a, b = s.make_workspace(), s.make_workspace()
         count = dll.sky_parameter_count()
-        index = s._library.parameters["SEL_CANDIDATE_WEIGHT_S9"][0]
+        index = s._library.parameters["SEL_OPEN_WEIGHT_S9"][0]
         values = (C.c_double * count)(*(dll.sky_parameter_default(i) for i in range(count)))
         self.assertEqual(dll.sky_check_parameters(values, count), 0)
         self.assertEqual(dll.sky_check_parameters(values, count - 1), -1)
@@ -315,7 +315,7 @@ import sys
 from skyscraper_native import Solver
 
 solver = Solver("native_tunable", library_dir=sys.argv[1])
-name = "SEL_CANDIDATE_WEIGHT_S9"
+name = "SEL_OPEN_WEIGHT_S9"
 original = solver.get_parameters()[name]
 
 class ParameterUpdate(Mapping):
@@ -335,12 +335,12 @@ assert solver.get_parameters()[name] == original / 2
     def test_environment_is_ignored(self):
         env = dict(os.environ)
         env.update({"SOLVER_MAIN_NODE_LIMIT": "1",
-                    "SEL_CANDIDATE_WEIGHT_S9": "1.2"})
+                    "SEL_OPEN_WEIGHT_S9": "1.2"})
         subprocess.run([sys.executable, "-c", """
 from skyscraper_native import Solver, Status
 import sys
 solver = Solver("native_tunable", library_dir=sys.argv[1])
-assert solver.get_parameters()["SEL_CANDIDATE_WEIGHT_S9"] != 1.2
+assert solver.get_parameters()["SEL_OPEN_WEIGHT_S9"] != 1.2
 assert solver.solve(bytes(8), max_solutions=0).rows[0].status == Status.COMPLETE
 """, str(LIBRARIES)], cwd=ROOT, env=env, check=True, timeout=15)
 

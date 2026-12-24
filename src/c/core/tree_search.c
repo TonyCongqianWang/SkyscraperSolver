@@ -24,7 +24,7 @@ static t_choice	timed_select_choice(t_solver_state *puzzle)
 	work_micro_begin(&puzzle->work, WORK_SELECTION_CALL);
 	choice = select_choice(puzzle);
 	work_add(&puzzle->work, WORK_SELECTION_CALL, 1);
-	work_add(&puzzle->work, WORK_SELECTION_CELL, puzzle->run.squared_size);
+	work_add(&puzzle->work, WORK_SELECTION_CELL, puzzle->run.size);
 	work_micro_end(&puzzle->work, WORK_SELECTION_CALL);
 	return (choice);
 }

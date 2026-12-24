@@ -34,7 +34,7 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_MODEL, BadStatu
                                  WatchdogError, database_identity, load_model,
                                  open_database, refs_identity)
 
-PARAMETER = 'SEL_CANDIDATE_WEIGHT_LE7'
+PARAMETER = 'SEL_OPEN_WEIGHT_LE7'
 
 
 def spsa_args(**overrides):
@@ -224,7 +224,7 @@ class TuningInterfaceTests(unittest.TestCase):
             run = runner.run  # a node limit stands in for the timeout
             runner.run = lambda *args, **options: run(*args, **{**options, 'main_node_limit': 2})
             reports = comparison.run_comparison(
-                runner, tasks, {'SEL_CANDIDATE_WEIGHT_S9': 0.5}, repeats=2, warmup=1,
+                runner, tasks, {'SEL_OPEN_WEIGHT_S9': 0.5}, repeats=2, warmup=1,
                 timeout=1e-9, timeout_penalty=4.0, records_path=str(records))
         self.assertEqual(len(reports), 1)
         report = reports[0]

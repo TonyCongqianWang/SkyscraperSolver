@@ -36,6 +36,8 @@ SKY_NORM_DIRS = \
 SKY_CORE_SRCS = \
 	src/c/core/bit_ops.c \
 	src/c/core/candidates.c \
+	src/c/core/full_line.c \
+	src/c/core/line_join.c \
 	src/c/core/line_support.c \
 	src/c/core/line_sweep.c \
 	src/c/core/node_selection.c \
@@ -46,8 +48,6 @@ SKY_CORE_SRCS = \
 	src/c/core/puzzle_text.c \
 	src/c/core/root_domain.c \
 	src/c/core/rule_checking.c \
-	src/c/core/score_rows.c \
-	src/c/core/selection_weights.c \
 	src/c/core/singles.c \
 	src/c/core/size_tables.c \
 	src/c/core/solution_storage.c \

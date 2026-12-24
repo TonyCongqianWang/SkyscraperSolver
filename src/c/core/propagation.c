@@ -14,41 +14,58 @@
 #include "candidates.h"
 #include "line_support.h"
 #include "bit_ops.h"
+#include <limits.h>
 
 static inline void	remove_unsupported(t_solver_state *puzzle, int line,
-						const int *support)
+						const t_u16 *support)
 {
 	int	removed;
-	int	cell;
-	int	i;
+	int	digit;
 
-	i = -1;
-	while (++i < puzzle->run.size)
+	digit = -1;
+	while (++digit < puzzle->run.size)
 	{
-		cell = puzzle->tables.line_cells[line][i];
-		removed = puzzle->run.cur_node->cells[cell] & ~support[i];
+		removed = puzzle->run.cur_node->places[line][digit] & ~support[digit];
 		if (removed)
-			remove_digits(puzzle, cell, removed);
+			remove_places(puzzle, line, digit, removed);
 	}
 }
 
 static inline int	equals_support(const t_solver_state *puzzle, int line,
-						const int *support)
+						const t_u16 *support)
 {
-	int	i;
+	int	digit;
 
-	i = 0;
-	while (i < puzzle->run.size && support[i]
-		== puzzle->run.cur_node->cells[puzzle->tables.line_cells[line][i]])
-		i++;
-	return (i == puzzle->run.size);
+	digit = 0;
+	while (digit < puzzle->run.size && support[digit]
+		== puzzle->run.cur_node->places[line][digit])
+		digit++;
+	return (digit == puzzle->run.size);
 }
 
-static int	count_failure(t_solver_state *puzzle, int line)
+/* Whether the clues allow a completion; result is set if cells are open. */
+static inline int	check_line(t_solver_state *puzzle, int line,
+						t_line_support *result)
 {
-	if (puzzle->run.failures[line] < puzzle->tables.failure_limit)
-		puzzle->run.failures[line]++;
-	return (0);
+	int	is_feasible;
+
+	if (!puzzle->run.cur_node->open_cells[line])
+	{
+		result->is_open = 0;
+		result->removed = 0;
+		is_feasible = is_full_line_valid(puzzle, line);
+	}
+	else
+	{
+		work_micro_begin(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
+		is_feasible = find_line_support(puzzle, line, result);
+		work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL, 1);
+		work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CELL, puzzle->run.size);
+		work_micro_end(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
+	}
+	puzzle->run.failures[line] += !is_feasible
+		&& puzzle->run.failures[line] < USHRT_MAX;
+	return (is_feasible);
 }
 
 /*
@@ -59,23 +76,19 @@ static int	prune_line(t_solver_state *puzzle, int line)
 {
 	t_line_support	result;
 	t_node_state	*node;
-	int				is_feasible;
 
-	work_micro_begin(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
-	is_feasible = find_line_support(puzzle, line, &result);
-	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL, 1);
-	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CELL, puzzle->run.size);
-	work_micro_end(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
-	if (!is_feasible)
-		return (count_failure(puzzle, line));
+	if (!check_line(puzzle, line, &result))
+		return (0);
 	node = puzzle->run.cur_node;
 	if (!result.is_open)
 		node->open_lines &= ~(1u << line);
-	remove_unsupported(puzzle, line, result.support);
+	if (!result.removed)
+		return (1);
+	remove_unsupported(puzzle, line, result.places);
 	if (!place_singles(puzzle))
 		return (0);
 	if (node->dirty_lines >> line & 1
-		&& equals_support(puzzle, line, result.support))
+		&& equals_support(puzzle, line, result.places))
 		node->dirty_lines &= ~(1u << line);
 	return (1);
 }

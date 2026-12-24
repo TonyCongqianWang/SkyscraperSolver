@@ -13,6 +13,8 @@
 #include "size_tables.h"
 #include "bit_ops.h"
 #include "line_support.h"
+#include "node_selection.h"
+#include "params_config.h"
 #include <string.h>
 
 static void	init_cells(t_size_tables *tables, int size)
@@ -36,34 +38,6 @@ static void	init_cells(t_size_tables *tables, int size)
 	}
 }
 
-/* The entries by set of digits or places, for sizes up to MAX_SIZE. */
-static void	init_set_tables(t_size_tables *tables)
-{
-	int	set;
-	int	count;
-	int	i;
-
-	set = -1;
-	while (++set < DIGIT_SET_COUNT)
-	{
-		count = bit_count(set);
-		tables->place_counts[set] = count;
-		tables->place_squares[set] = count * count;
-		i = -1;
-		while (++i < RATED_CELLS)
-		{
-			tables->place_gaps[set][i] = NO_CANDIDATE;
-			if (count > 1 && set >> i & 1)
-				tables->place_gaps[set][i] = 0;
-		}
-		tables->digit_states[set] = 0;
-		i = -1;
-		while (++i < 8)
-			if (set >> i & 1)
-				tables->digit_states[set] |= 0xffULL << 8 * i;
-	}
-}
-
 /*
 ** Runs line support on column 0 of an empty grid with every pair of clues.
 ** The column's clues are zero before and after.
@@ -79,27 +53,39 @@ static void	init_clue_digits(t_solver_state *puzzle, int size)
 	clues = puzzle->run.clues[0];
 	i = -1;
 	while (++i < size)
-		puzzle->run.cur_node->cells[i * size] = (1 << size) - 1;
-	puzzle->run.cur_node->places[0][size - 1] = (1 << size) - 1;
+		puzzle->run.cur_node->places[0][i] = (1 << size) - 1;
+	memset(puzzle->tables.clue_digits, 0, sizeof(puzzle->tables.clue_digits));
 	pair = -1;
 	while (++pair < (size + 1) * (size + 1))
 	{
 		clues[0] = pair / (size + 1);
 		clues[1] = pair % (size + 1);
 		if (!find_line_support(puzzle, 0, &line))
-			memset(line.support, 0, sizeof(line.support));
+			continue ;
 		i = -1;
-		while (++i < size)
-			puzzle->tables.clue_digits[clues[0]][clues[1]][i]
-				= line.support[i];
+		while (++i < size * size)
+			puzzle->tables.clue_digits[clues[0]][clues[1]][i % size]
+				|= (line.places[i / size] >> i % size & 1) << i / size;
 	}
 	memset(clues, 0, 2);
+}
+
+static void	init_weights(t_solver_state *puzzle, int size)
+{
+	const t_solver_params	*params;
+
+	params = solver_params(puzzle);
+	puzzle->tables.open_weight = (int)(SCORE_UNIT
+			* get_sel_open_weight(params, size) + 0.5);
+	puzzle->tables.failure_weight = (int)(SCORE_UNIT
+			* params->sel_failure_weight + 0.5);
 }
 
 /* config.prepared_size is 0 after a change of the parameters. */
 void	prepare_size_tables(t_solver_state *puzzle)
 {
 	int	size;
+	int	places;
 
 	solver_config_ensure(&puzzle->config);
 	size = puzzle->run.size;
@@ -108,7 +94,9 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	puzzle->config.prepared_size = size;
 	puzzle->tables.size = size;
 	init_cells(&puzzle->tables, size);
-	init_set_tables(&puzzle->tables);
+	places = -1;
+	while (++places < PLACE_SET_COUNT)
+		puzzle->tables.place_counts[places] = bit_count(places);
 	init_clue_digits(puzzle, size);
-	init_selection_weights(puzzle, size);
+	init_weights(puzzle, size);
 }

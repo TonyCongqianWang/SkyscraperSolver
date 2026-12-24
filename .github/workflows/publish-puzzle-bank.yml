@@ -95,10 +95,9 @@ jobs:
             bash scripts/build_wasm.sh "scratch/$channel-solver"
             (cd "scratch/$channel-solver" && node web/smoke_test.cjs)
             mkdir -p "public/assets/solver/$channel"
-            # solver-nosimd.wasm exists from the first release with a SIMD build on.
-            cp "scratch/$channel-solver/web/solver.js" "scratch/$channel-solver"/web/solver*.wasm "public/assets/solver/$channel/"
+            cp "scratch/$channel-solver/web/solver.js" "scratch/$channel-solver/web/solver.wasm" "public/assets/solver/$channel/"
           done
-          cp "public/assets/solver/$DEFAULT_VERSION/solver.js" "public/assets/solver/$DEFAULT_VERSION"/solver*.wasm public/assets/solver/
+          cp "public/assets/solver/$DEFAULT_VERSION/solver.js" "public/assets/solver/$DEFAULT_VERSION/solver.wasm" public/assets/solver/
       - name: Build static website
         env:
           BANK_ROOT: ${{ steps.banks.outputs.bank_root }}

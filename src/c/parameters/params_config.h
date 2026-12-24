@@ -25,7 +25,7 @@
 */
 const t_solver_params	*solver_params(const t_solver_state *puzzle);
 /* The weight of the board size (node_selection.h). */
-double					get_sel_candidate_weight(
+double					get_sel_open_weight(
 							const t_solver_params *params, int size);
 
 #endif
