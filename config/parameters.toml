@@ -73,6 +73,7 @@ default = 7.72
 min = 0.0
 max = 128.0
 perturb = 0.5
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -83,6 +84,7 @@ default = 2.92
 min = 0.0
 max = 128.0
 perturb = 0.25
+frozen = true
 group = "math:8"
 
 [[parameter]]
@@ -104,6 +106,7 @@ default = 7.72
 min = 0.0
 max = 128.0
 perturb = 0.5
+frozen = true
 group = "math:7"
 
 [[parameter]]
@@ -114,6 +117,7 @@ default = 2.92
 min = 0.0
 max = 128.0
 perturb = 0.241
+frozen = true
 group = "math:8"
 
 [[parameter]]
@@ -135,13 +139,14 @@ default = 7.72
 min = 0.0
 max = 128.0
 perturb = 0.5
+frozen = true
 group = "math:7"
 
 [[parameter]]
 name = "SEL_CACHE_SORT_PERIOD_S8"
 member = "sel_sort_period_s8"
 type = "double"
-default = 0.28874460247937
+default = 2.92
 min = 0.0
 max = 128.0
 perturb = 0.125
