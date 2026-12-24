@@ -97,6 +97,18 @@ Some winners were left out because they hurt the heavy tails:
   instances.
 - `WEIGHT_CELL_CONSTR_RATIO_*` stays at most 0.998. At 1.0 the constraint
   weight is zero, and some le7 solves ran for minutes.
+- `CP_LINE_MAX_ENTROPY_P1_64` is 1.0 (its upper gate is off) and frozen. The
+  tuned value was 0.977. Both give the same predicted work and nodes while
+  `WEIGHT_CELL_CONSTR_RATIO_S9` is 0.998, but at 0.977, lowering that ratio
+  one probe width, to 0.984, makes 25 of 30,000 size 9 train puzzles time out
+  at 1 s of work. At 1.0 the ratio changes SGM by 0.1 % at most down to 0.9,
+  without timeouts. SPSA probes both parameters at once, so half of its probe
+  pairs reached that corner. All 3,261 loss spikes of round 21 had both on
+  their low side, and the timeouts gave other parameters false gradients:
+  they pushed `CP_PERIOD_COEF_SCALE_P1_64` down to its trust radius in all
+  five runs, although that raises the loss at the real values. With 1.0 that
+  gradient is gone (0.003 % against 0.167 % of the loss between its two
+  probes).
 
 The le7 threshold multiplier `MIN_ENTROPY_SCALE_*_LE7` is a quadratic in
 n − 7, floored at 0.05: the shipped values give 0.758 at n = 7, 0.548 at
