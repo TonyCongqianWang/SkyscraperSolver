@@ -427,18 +427,21 @@ machine, an Intel Xeon @ 2.10 GHz, with a quarter of the default sample: 24,000,
 12,000, 6,000, 3,000 and 1,500 puzzles of sizes 5 to 9. No puzzle timed out and
 no counters had to be merged.
 
-Its recorded held-out scores look poor: R² is 0.80 overall and 0.16 to 0.58
-within a size, and only one pair of settings was clear of the noise. Solves
-now take 2 to 30 µs, and the median of two timings is mostly noise. Against the
-fastest of 12 timings of 3,000 validation puzzles per size, at branching weights
-0.2, 0.8, 1.4 and 2.0, the same model does well:
+It was measured on the solver of commit `70d47b1`. The model names the parent
+commit `72e58e4`, because the libraries were built shortly before the commit.
+
+Its recorded held-out scores look poor within a size: R² is 0.89 overall and
+0.18 to 0.88 within a size, and only one pair of settings was clear of the
+noise. Solves now take 2 to 20 µs, and the median of two timings is mostly
+noise. Against the fastest of 12 timings of 3,000 validation puzzles per size,
+at open-cell weights 2, 6, 12 and 30, the same model does well:
 
 | Size | R² | Median relative error | Predicted / measured mean | Pairs over 2 µs apart, ranked right |
 |---|---:|---:|---:|---:|
-| 5 | 0.25 | 0.07 | 1.06 | (1 pair) |
-| 7 | 0.87 | 0.05 | 0.95 | 100% of 1,166 |
-| 8 | 0.92 | 0.07 | 0.93 | 99.9% of 3,013 |
-| 9 | 0.97 | 0.07 | 0.92 | 99.9% of 4,631 |
+| 5 | 0.78 | 0.07 | 0.95 | (no pair) |
+| 7 | 0.94 | 0.05 | 0.95 | 100% of 237 |
+| 8 | 0.95 | 0.08 | 0.92 | 99.8% of 948 |
+| 9 | 0.93 | 0.06 | 0.96 | 100% of 2,039 |
 
 Size 6 was not checked. Use the model to compare settings, not single size 5
 puzzles.
