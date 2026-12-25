@@ -12,6 +12,7 @@
 
 #include "solution_storage.h"
 #include "bit_ops.h"
+#include "placement.h"
 #include <stdint.h>
 
 size_t	solution_storage_size(t_sol_count max_sols)
@@ -45,18 +46,41 @@ int	solution_limit_reached(const t_solver_state *puzzle)
 		&& puzzle->run.solutions_found >= puzzle->run.max_solutions);
 }
 
+/* The map of each digit in a solved grid has its cells and nothing else. */
+static inline __attribute__((always_inline)) void
+	store_digit(const t_solver_state *puzzle, t_u8 *values,
+						int digit)
+{
+	t_scan		scan;
+	t_candidate	cell;
+	t_u64		spots;
+
+	scan.view = DIGIT;
+	scan.part = -1;
+	while (++scan.part < PART_COUNT)
+	{
+		spots = puzzle->run.cur_node->parts[scan.part].layers[DIGIT][digit];
+		while (spots)
+		{
+			cell = get_candidate(&scan, digit, lowest_long_bit(spots));
+			spots &= spots - 1;
+			values[cell.at[ROW] * puzzle->run.size + cell.at[COLUMN]]
+				= digit + 1;
+		}
+	}
+}
+
 void	store_solution(t_solver_state *puzzle)
 {
 	t_solution	*solution;
-	int			cell;
+	int			digit;
 
 	solution = puzzle->run.solutions;
 	if (puzzle->run.max_solutions > 1)
 		solution += puzzle->run.solutions_found;
-	cell = -1;
-	while (++cell < puzzle->run.squared_size)
-		solution->values[cell]
-			= lowest_bit(puzzle->run.cur_node->cells[cell]) + 1;
+	digit = -1;
+	while (++digit < puzzle->run.size)
+		store_digit(puzzle, solution->values, digit);
 	work_add(&puzzle->work, WORK_SOLUTION_COPY, 1);
 	puzzle->run.solutions_found++;
 }

@@ -5,7 +5,8 @@
 - Finding up to two solutions takes about 85% to 96% less time on the training
   puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
   size). The solver core is rewritten: one line-support relaxation that fits a
-  machine word, branching that picks a line first and small nodes. See
+  machine word, branching that picks a line first, and candidates stored as bit
+  planes in which all singles are found at once. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
 - Removed the effective depth, its warps and all depth schedules. Settings that
   depend on the depth gained nothing. Four parameters are left of 118, all for

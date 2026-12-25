@@ -15,17 +15,25 @@
 # include "puzzle_structs.h"
 
 /*
-** The candidates of the current node, held twice: by cell and by line and
-** digit. A cell or a line's digit left with one candidate is queued as a
-** single; one left with none sets run.is_invalid.
+** candidates.c: places a candidate, which removes all others from its cell and
+** its digit from the column and the row.
 */
-void	queue_single(t_solver_state *puzzle, int cell, int digit);
-/* One side only: places of a line's digit, or digits of a cell. */
-void	shrink_places(t_solver_state *puzzle, int line, int digit, int removed);
-void	shrink_cell(t_solver_state *puzzle, int cell, int digits);
-/* Places of a line's digit, which must be candidates, and their cells. */
-void	remove_places(t_solver_state *puzzle, int line, int digit, int places);
-/* singles.c: places the queued singles and those this creates. */
+void	place_candidate(t_solver_state *puzzle, t_candidate candidate);
+/*
+** layer_rows.c: row y of a layer as a mask, and for a column or a row of the
+** grid how many digits its cell at x has left.
+*/
+int		get_layer_row(const t_node_state *node, int view, int layer,
+			int y);
+int		count_digits(const t_node_state *node, int view, int layer,
+			int x);
+/* The digits a column or a row still has to get. */
+int		get_unplaced_digits(const t_node_state *node, int view,
+			int layer);
+/*
+** singles.c: places all candidates that are the only one of their cell or of
+** their digit in a line, until there are none; 0 on a contradiction.
+*/
 int		place_singles(t_solver_state *puzzle);
 
 #endif

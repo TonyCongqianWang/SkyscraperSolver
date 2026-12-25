@@ -1,6 +1,7 @@
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "root_domain.h"
+#include "candidate_access.h"
 #include "puzzle_solver.h"
 #include "solution_storage.h"
 #include "string_interface.h"
@@ -12,8 +13,6 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 {
 	int	idx;
 
-	assert(puzzle->run.single_count == 0);
-	assert(puzzle->run.is_invalid == 0);
 	idx = 0;
 	while (idx < 2 * size)
 	{
@@ -49,9 +48,8 @@ int	main(void)
 	init_root_domain(puzzle);
 	assert(puzzle->run.cur_node->dirty_lines == 0xfu);
 	assert(puzzle->run.cur_node->open_lines == 0xfu);
-	assert(puzzle->run.cur_node->cells[0] == 1 << 3);
+	assert(cell_digits(puzzle, 0) == 1 << 3);
 	assert(puzzle->run.cur_node->unfilled_lines == 0xffu);
-	puzzle->run.single_count = 0;
 	solve_puzzle(puzzle);
 	assert(puzzle->run.solutions_found == 1);
 	free_solution_storage(puzzle);

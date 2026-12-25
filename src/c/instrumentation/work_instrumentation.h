@@ -21,7 +21,7 @@
 **   SELECTION_CALL         branches chosen, each in a new node, and _CELL
 **                          the cells of their grids
 **   ASSIGNMENT             cells placed
-**   DOMAIN_INVALIDATION    digits removed from cells
+**   DOMAIN_INVALIDATION    digits removed from cells, except by a placement
 **   SOLUTION_COPY          solutions stored
 */
 typedef enum e_work_counter

@@ -21,10 +21,12 @@
 # define MAX_SIZE 9
 # define MAX_CELL_COUNT 81
 # define MAX_LINE_COUNT 18
-/* Marks a placed cell besides its digit. */
-# define PLACED 0x8000
-# define PLACE_SET_COUNT 512
-# define MAX_SINGLES 256
+/* The three views of the candidates; also the indexes of t_candidate.at. */
+# define COLUMN 0
+# define ROW 1
+# define DIGIT 2
+# define VIEW_COUNT 3
+# define PART_COUNT 2
 /* A child places at least one cell, so a path has at most this many nodes. */
 # define MAX_NODE_COUNT 82
 
@@ -35,29 +37,46 @@
 */
 
 /*
-** One node of the search. cells holds the candidate digits of each cell and
-** places the same candidates by line and digit. dirty_lines gained a placed
-** cell since line support last ran on them; open_lines have clues that are not
-** yet sure to be met. open_cells counts the cells of each line that were not
-** placed; unfilled_lines have such cells. The masks of lines are 64 bits wide
-** as whole words are copied faster: nodes of 516 bytes cost 5% of the run time.
+** A candidate is a digit that a cell may still get, at[COLUMN], at[ROW] and
+** at[DIGIT]. Seen by columns, a layer holds the candidates of one column as a
+** square of bits, a row per digit and a column per row of the grid. Seen by
+** rows it is the same for a row of the grid, and seen by digits a layer is a
+** map of the grid. So one spot in all layers of a view is, in this order, a
+** digit's places in a row, its places in a column, or the digits of a cell.
+**
+** unplaced holds the spots whose candidate has not been placed. A square of
+** size 9 does not fit a word: the first part is its first 8 by 8 spots, the
+** second its last row, from bit 0 on, and the rest of its last column, from
+** bit SIDE_SHIFT on. Smaller sizes only use the first.
+*/
+# define SIDE_SHIFT 16
+
+typedef struct s_part
+{
+	t_u64	unplaced[VIEW_COUNT];
+	t_u64	layers[VIEW_COUNT][MAX_SIZE];
+}		t_part;
+
+/*
+** One node of the search. dirty_lines gained a placed cell since line support
+** last ran on them; open_lines have clues that are not yet sure to be met.
+** open_cells counts the cells of each line that were not placed;
+** unfilled_lines have such cells.
 */
 typedef struct s_node_state
 {
 	t_u64	dirty_lines;
 	t_u64	open_lines;
 	t_u64	unfilled_lines;
-	t_u16	cells[MAX_CELL_COUNT];
-	t_u16	places[MAX_LINE_COUNT][MAX_SIZE];
+	t_part	parts[PART_COUNT];
 	t_u8	open_cells[MAX_LINE_COUNT];
 }		t_node_state;
 
-/* A cell and one of its digits: a single to place or the choice of a node. */
-typedef struct s_choice
+/* Also the choice of a node. */
+typedef struct s_candidate
 {
-	t_u8	cell;
-	t_u8	digit;
-}		t_choice;
+	t_u8	at[VIEW_COUNT];
+}		t_candidate;
 
 /* The values of a solved grid, row by row. */
 typedef struct s_solution
@@ -84,37 +103,29 @@ typedef struct s_puzzle_run
 	t_node_count	nodes_visited;
 	t_solution		*solutions;
 	int				solutions_owned;
-	int				is_invalid;
-	int				single_count;
 	t_node_state	*cur_node;
 	t_solution		single_solution;
-	t_choice		singles[MAX_SINGLES];
-	t_choice		choices[MAX_NODE_COUNT];
+	t_candidate		choices[MAX_NODE_COUNT];
 	t_node_state	nodes[MAX_NODE_COUNT];
 }		t_puzzle_run;
 
-/* A cell's column and row, and its place in each of them. */
-typedef struct s_cell
-{
-	t_u8	lines[2];
-	t_u8	places[2];
-	t_u32	line_bits;
-}		t_cell;
-
 /*
-** What only depends on the size and the parameters. clue_digits holds what
-** line support leaves of an empty line by its clues, place_counts how many
-** places a mask has. The weights are those of node_selection.h.
+** What only depends on the size and the parameters. spots[y][x] is the bit of
+** a spot in its part, crosses[part][y][x] those of the other spots in its row
+** and column, squares[part] all of them. clue_digits holds what line support
+** leaves of an empty line by its clues. The weights are those of
+** node_selection.h.
 */
 typedef struct s_size_tables
 {
 	int		size;
 	int		failure_weight;
 	int		clue_weight;
-	t_cell	cells[MAX_CELL_COUNT];
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
-	t_u8	place_counts[PLACE_SET_COUNT];
+	t_u64	spots[MAX_SIZE][MAX_SIZE];
+	t_u64	crosses[PART_COUNT][MAX_SIZE][MAX_SIZE];
+	t_u64	squares[PART_COUNT];
 }		t_size_tables;
 
 /*

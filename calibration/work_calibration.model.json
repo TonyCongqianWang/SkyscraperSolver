@@ -3,33 +3,33 @@
   "build_info": {
     "native_tunable": {
       "abi": 5,
-      "commit": "72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b",
+      "commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "a90571317080908b6c395a66f2c569ae3dbc97a410878db72ec426259c8a4f2a",
+      "library_sha256": "49b75cefd2076d37bc5fff5e0b349c230f1b489c43bb69539746934cb18bff7b",
       "micro": false,
-      "native": "variant=native_tunable;abi=5;commit=72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b;compiler=gcc 13.3.0",
+      "native": "variant=native_tunable;abi=5;commit=495c35be535ce5f220500e3fa61413ea23ec7876;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "native_tunable",
       "work": false
     },
     "work_timing_tunable": {
       "abi": 5,
-      "commit": "72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b",
+      "commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "4125f3ac7dcb398429ae0a27d41b7a0fb7ccf9a54f82bbbc9c264686b4c95dd1",
+      "library_sha256": "39e8057d9d2ace623a7016ad22287bcf66f44f078cd2581097698a85c08a3cae",
       "micro": true,
-      "native": "variant=work_timing_tunable;abi=5;commit=72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b;compiler=gcc 13.3.0",
+      "native": "variant=work_timing_tunable;abi=5;commit=495c35be535ce5f220500e3fa61413ea23ec7876;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "work_timing_tunable",
       "work": true
     },
     "work_tunable": {
       "abi": 5,
-      "commit": "72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b",
+      "commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "b3033346663db5d06964c1f7aa31d0a30e51ad6b2888f899ded8dddc2bed5189",
+      "library_sha256": "1d83e677c7eaaa98feef232aa9c598aaeb7e1365e226d8d65fbac7c3048433fc",
       "micro": false,
-      "native": "variant=work_tunable;abi=5;commit=72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b;compiler=gcc 13.3.0",
+      "native": "variant=work_tunable;abi=5;commit=495c35be535ce5f220500e3fa61413ea23ec7876;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "work_tunable",
       "work": true
@@ -55,7 +55,7 @@
     "8": 2.0,
     "9": 5.0
   },
-  "calibration_seed": "20261223",
+  "calibration_seed": "20261227",
   "calibration_sizes": [
     5,
     6,
@@ -68,7 +68,7 @@
   "compiler": "gcc 13.3.0",
   "counter_schema": "v4",
   "counter_semantics": "fixed event counts and actual variable volumes",
-  "created_at_utc": "2026-12-24T01:30:34.744869+00:00",
+  "created_at_utc": "2026-12-24T05:37:24.377629+00:00",
   "dataset_sha256": {
     "le7.sqlite": "73d1e3a2e4e3c91caaf6572edd40469f2a28f76db43b2d8e9964d1c85c4212f9",
     "s8.sqlite": "786022d4926e383006652c6d5d434eede285224688abe427672f3c6cc2db9ee5",
@@ -113,61 +113,61 @@
   "format": "skyscraper-work-model",
   "format_version": 1,
   "held_out_score": {
-    "clear_ranking_accuracy": 1.0,
-    "clear_ranking_coverage": 8.572653236176597e-05,
-    "clear_ranking_pairs": 1,
-    "macro_clear_ranking_accuracy": 1.0,
-    "mae_seconds": 5.476925385394667e-07,
-    "r2": 0.8883349711703796,
-    "ranking_accuracy": 0.02631804543506215,
-    "samples": 23348,
-    "within_puzzle_mae_seconds": 3.5235094207088123e-07,
-    "within_puzzle_r2": 0.13690961133197832
+    "clear_ranking_accuracy": null,
+    "clear_ranking_coverage": 0.0,
+    "clear_ranking_pairs": 0,
+    "macro_clear_ranking_accuracy": null,
+    "mae_seconds": 4.107218682614399e-07,
+    "r2": 0.7898596643928408,
+    "ranking_accuracy": 0.01262538913870633,
+    "samples": 23156,
+    "within_puzzle_mae_seconds": 2.3019228036061423e-07,
+    "within_puzzle_r2": 0.02723063375694279
   },
   "held_out_score_basis": "allocated_model",
   "held_out_score_by_size": {
     "size5": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 2.7596385571840914e-07,
-      "r2": 0.17617029310775523,
-      "within_puzzle_r2": 0.0
+      "mae_seconds": 2.0922865411913237e-07,
+      "r2": 0.11784731976227758,
+      "within_puzzle_r2": -1.5013322189227907e-05
     },
     "size6": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 5.757822783843708e-07,
-      "r2": 0.29198279172021757,
-      "within_puzzle_r2": 0.0035912465984162534
+      "mae_seconds": 4.032122280062488e-07,
+      "r2": 0.2110788076976743,
+      "within_puzzle_r2": 0.0002699169200918172
     },
     "size7": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 8.167435373367088e-07,
-      "r2": 0.610692142554343,
-      "within_puzzle_r2": 0.02054671119846485
+      "mae_seconds": 5.939247664858816e-07,
+      "r2": 0.3208700887025866,
+      "within_puzzle_r2": 0.0012090605503227714
     },
     "size8": {
       "clear_ranking_accuracy": null,
       "clear_ranking_coverage": 0.0,
-      "mae_seconds": 1.3277261319359719e-06,
-      "r2": 0.7276892797857359,
-      "within_puzzle_r2": 0.1674547304440004
+      "mae_seconds": 8.64298652523161e-07,
+      "r2": 0.6529013684653105,
+      "within_puzzle_r2": 0.05662933146926119
     },
     "size9": {
-      "clear_ranking_accuracy": 1.0,
-      "clear_ranking_coverage": 0.0026666666666666666,
-      "mae_seconds": 2.071873427766599e-06,
-      "r2": 0.8813664984131756,
-      "within_puzzle_r2": 0.43802458155468527
+      "clear_ranking_accuracy": null,
+      "clear_ranking_coverage": 0.0,
+      "mae_seconds": 2.0203726576997504e-06,
+      "r2": 0.5027994056666014,
+      "within_puzzle_r2": 0.12402646360116976
     }
   },
   "hyperparameters": {
-    "contrast_weight": 16.0,
-    "ridge_alpha": 0.0001,
+    "contrast_weight": 0.0,
+    "ridge_alpha": 1e-06,
     "weighting": "relative"
   },
-  "intercept_seconds": 5.085826014718753e-07,
+  "intercept_seconds": 4.616989945502647e-07,
   "max_solutions": 2,
   "max_solutions_by_size": {
     "5": 2,
@@ -178,14 +178,14 @@
   },
   "merged_group_allocations": [],
   "merged_group_coefficients": {
-    "assignment": 1.4914374655902544e-08,
-    "constraint_check_call": 8.5138316835062e-09,
-    "constraint_check_cell": 7.765117037871241e-09,
-    "domain_invalidation": 7.674357002773215e-09,
+    "assignment": 1.4393944035915473e-08,
+    "constraint_check_call": 0.0,
+    "constraint_check_cell": 6.176880699228684e-09,
+    "domain_invalidation": 1.3073474984005915e-08,
     "selection_call": 0.0,
-    "selection_cell": 7.265326116429959e-09,
-    "setup_cell": 8.982883684507216e-09,
-    "solution_copy": 1.5115406106919245e-08
+    "selection_cell": 7.840310267389535e-09,
+    "setup_cell": 7.566559446536319e-09,
+    "solution_copy": 4.8069310517460936e-08
   },
   "objective": "predicted_seconds",
   "puzzle_databases": {
@@ -260,43 +260,43 @@
     }
   },
   "regression_held_out_score": {
-    "clear_ranking_accuracy": 1.0,
-    "clear_ranking_coverage": 8.572653236176597e-05,
-    "clear_ranking_pairs": 1,
-    "complete_mae_seconds": 5.476925385394667e-07,
-    "complete_samples": 23348,
+    "clear_ranking_accuracy": null,
+    "clear_ranking_coverage": 0.0,
+    "clear_ranking_pairs": 0,
+    "complete_mae_seconds": 4.107218682614399e-07,
+    "complete_samples": 23156,
     "error_basis": "matched complete and partial search prefixes",
-    "macro_clear_ranking_accuracy": 1.0,
-    "mae_seconds": 5.476925385394667e-07,
+    "macro_clear_ranking_accuracy": null,
+    "mae_seconds": 4.107218682614399e-07,
     "minimum_delta_seconds": 5e-05,
-    "noise_excluded_pairs": 11664,
+    "noise_excluded_pairs": 11564,
     "noise_model": "2x median standard errors from native repeated timings",
     "noise_z": 2.0,
     "partial_samples": 0,
-    "puzzles_with_clear_comparisons": 1,
-    "r2": 0.8883349711703796,
-    "ranking_accuracy": 0.02631804543506215,
-    "ranking_pairs": 11665,
-    "samples": 23348,
-    "within_puzzle_mae_seconds": 3.5235094207088123e-07,
-    "within_puzzle_r2": 0.13690961133197832
+    "puzzles_with_clear_comparisons": 0,
+    "r2": 0.7898596643928408,
+    "ranking_accuracy": 0.01262538913870633,
+    "ranking_pairs": 11564,
+    "samples": 23156,
+    "within_puzzle_mae_seconds": 2.3019228036061423e-07,
+    "within_puzzle_r2": 0.02723063375694279
   },
   "runtime_measure": "setup_ns + solve_ns of the native_tunable interface: elapsed monotonic-clock nanoseconds (CLOCK_MONOTONIC) around native reset, initialization and search, without Python or output-copy overhead",
   "seconds_per_count": {
-    "assignment": 1.4914374655902544e-08,
-    "constraint_check_call": 8.5138316835062e-09,
-    "constraint_check_cell": 7.765117037871241e-09,
-    "domain_invalidation": 7.674357002773215e-09,
+    "assignment": 1.4393944035915473e-08,
+    "constraint_check_call": 0.0,
+    "constraint_check_cell": 6.176880699228684e-09,
+    "domain_invalidation": 1.3073474984005915e-08,
     "selection_call": 0.0,
-    "selection_cell": 7.265326116429959e-09,
-    "setup_cell": 8.982883684507216e-09,
-    "solution_copy": 1.5115406106919245e-08
+    "selection_cell": 7.840310267389535e-09,
+    "setup_cell": 7.566559446536319e-09,
+    "solution_copy": 4.8069310517460936e-08
   },
   "source_calibration_file": "work_calibration.json",
-  "source_git_commit": "72e58e4535443020d8d1c1f8fca8b1b88e4c6ceb-dirty-da97447eae6b",
+  "source_git_commit": "495c35be535ce5f220500e3fa61413ea23ec7876",
   "status": "complete",
   "timeout_policy": "Every solve has a wall-clock row timeout (row_timeout). A puzzle with a TIMEOUT in any configuration or run is excluded from the fit for all of its configurations, since the fit needs complete searches, and is counted in sample_counts.excluded_timeouts. Native runs are skipped for puzzles whose counter run already timed out.",
-  "training_observations": 69652,
+  "training_observations": 69844,
   "training_sizes": [
     5,
     6,
@@ -307,6 +307,6 @@
   "unresolved_counters": [],
   "unresolved_groups": [],
   "usable_for_tuning": true,
-  "validation_observations": 23348,
+  "validation_observations": 23156,
   "warnings": []
 }

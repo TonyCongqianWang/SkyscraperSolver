@@ -5,22 +5,13 @@
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "candidates.h"
+#include "candidate_access.h"
 #include "root_domain.h"
 #include "node_selection.h"
 #include "bit_ops.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-static void remove_candidates(t_solver_state *puzzle, int cell, int digits)
-{
-    const t_cell *at = &puzzle->tables.cells[cell];
-    int digit;
-
-    for (digit = 0; digits >> digit; digit++)
-        if (digits >> digit & 1)
-            remove_places(puzzle, at->lines[0], digit, 1 << at->places[0]);
-}
 
 static t_solver_state g_puzzle;
 static unsigned int g_rng = 2463534242u;
@@ -41,14 +32,24 @@ static int line_score(int line)
 
 static int count_open(int line)
 {
-    const t_node_state *node = g_puzzle.run.cur_node;
     int i, cell, count = 0;
 
     for (i = 0; i < g_puzzle.run.size; i++)
     {
         cell = g_puzzle.tables.line_cells[line][i];
-        count += !(node->cells[cell] & PLACED);
+        count += is_unplaced(&g_puzzle, DIGIT,
+            candidate_of(g_puzzle.run.size, cell, 0));
     }
+    return count;
+}
+
+static int count_places(int line, int digit)
+{
+    int i, count = 0;
+
+    for (i = 0; i < g_puzzle.run.size; i++)
+        count += has_candidate(&g_puzzle, DIGIT, candidate_of(g_puzzle.run.size,
+                g_puzzle.tables.line_cells[line][i], digit));
     return count;
 }
 
@@ -57,7 +58,7 @@ static void check(int size)
     const t_node_state *node = g_puzzle.run.cur_node;
     int line, chosen = -1, digit, i, best = -1, best_cross = 0;
     int cell, cross, count, fewest = 0, any_open = 0;
-    t_choice choice;
+    t_candidate choice;
 
     for (line = 0; line < 2 * size; line++)
     {
@@ -70,15 +71,15 @@ static void check(int size)
             && (chosen < 0 || line_score(line) > line_score(chosen)))
             chosen = line;
     digit = size - 1;
-    while (bit_count(node->places[chosen][digit]) <= 1)
+    while (count_places(chosen, digit) <= 1)
         digit--;
     for (i = 0; i < size; i++)
     {
         cell = g_puzzle.tables.line_cells[chosen][i];
         cross = chosen < size ? size + i : i;
-        if (!(node->places[chosen][digit] >> i & 1))
+        if (!has_candidate(&g_puzzle, DIGIT, candidate_of(size, cell, digit)))
             continue;
-        count = bit_count(node->cells[cell]);
+        count = bit_count(cell_digits(&g_puzzle, cell));
         if (best >= 0 && (count > fewest || (count == fewest
                     && line_score(cross) <= line_score(best_cross))))
             continue;
@@ -87,10 +88,11 @@ static void check(int size)
         best = cell;
     }
     choice = select_choice(&g_puzzle);
-    if (choice.cell != best || choice.digit != digit)
+    cell = choice.at[ROW] * size + choice.at[COLUMN];
+    if (cell != best || choice.at[DIGIT] != digit)
     {
         fprintf(stderr, "size %d: chose cell %d digit %d, expected %d %d\n",
-            size, choice.cell, choice.digit, best, digit);
+            size, cell, choice.at[DIGIT], best, digit);
         exit(1);
     }
 }
@@ -123,7 +125,7 @@ int main(void)
                     g_puzzle.run.line_scores[line] += next_rand(2)
                         ? LINE_SCORE_LIMIT / 2 : next_rand(100000);
             }
-            if (g_puzzle.run.is_invalid || !place_singles(&g_puzzle)
+            if (!place_singles(&g_puzzle)
                 || !g_puzzle.run.cur_node->unfilled_lines)
             {
                 free_solution_storage(&g_puzzle);
@@ -134,9 +136,10 @@ int main(void)
             {
                 cell = next_rand(size * size);
                 digit = next_rand(size);
-                if (!(g_puzzle.run.cur_node->cells[cell] >> digit & 1))
+                if (!has_candidate(&g_puzzle, DIGIT,
+                        candidate_of(size, cell, digit)))
                     continue;
-                remove_candidates(&g_puzzle, cell, 1 << digit);
+                remove_digits(&g_puzzle, cell, 1 << digit);
                 if (!place_singles(&g_puzzle))
                     break;
                 g_puzzle.run.cur_node->open_lines &= ~(1u << next_rand(2 * size));

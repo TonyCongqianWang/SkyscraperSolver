@@ -8,6 +8,7 @@
 #include "solution_storage.h"
 #include "root_domain.h"
 #include "candidates.h"
+#include "placement.h"
 #include "line_support.h"
 #include "node_selection.h"
 #include "work_instrumentation.h"
@@ -136,7 +137,7 @@ static void bench_selection(int size, int repeats, int round)
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
     {
-        sink += select_choice(&puzzle).cell;
+        sink += select_choice(&puzzle).at[COLUMN];
         puzzle.run.cur_node[1] = puzzle.run.cur_node[0];
         barrier(&puzzle);
     }
@@ -158,12 +159,11 @@ static double copy_seconds(int repeats)
     return elapsed(start);
 }
 
-/* A cell placed on an empty grid: it removes size - 1 digits from the cell
- * itself and one digit from 2 * (size - 1) others. */
+/* A cell placed on an empty grid, after size digits were removed elsewhere. */
 static void bench_assignment(int size, int repeats, int round)
 {
-    long long removed = 3LL * (size - 1) * repeats;
-    int i;
+    long long removed = (long long)size * repeats;
+    int i, k;
     double start, seconds;
 
     prepare(size);
@@ -171,9 +171,10 @@ static void bench_assignment(int size, int repeats, int round)
     for (i = 0; i < repeats; i++)
     {
         *puzzle.run.cur_node = clean;
-        queue_single(&puzzle, i % (size * size), i % size);
-        if (!place_singles(&puzzle))
-            fail("Benchmark assignment is infeasible");
+        for (k = 0; k < size; k++)
+            remove_candidate(&puzzle, (t_candidate){{k, i % size, k}});
+        place_candidate(&puzzle, (t_candidate){{i % size,
+                i / size % size, i % size}});
         barrier(&puzzle);
     }
     seconds = elapsed(start) - copy_seconds(repeats);
