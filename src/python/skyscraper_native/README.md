@@ -65,7 +65,7 @@ only the `stored` slots. `solve` includes grid output by default. Batch calls
 default to counts only. Invalid and unprocessed rows have zero stored slots.
 
 Work output is a flat native `uint64` view with shape `(count, len(work_names))`
-and the CLI's `WORK_COUNTERS v3` order. Micro-timing output has shape
+and the CLI's `WORK_COUNTERS v4` order. Micro-timing output has shape
 `(count, len(work_names), 4)`, with calls, samples, ticks, and sampled volume
 in `WORK_MICRO v1` order. Ticks represent wall-clock time, at
 `solver.micro_ticks_per_second` ticks per second. Asking for an unsupported
@@ -117,7 +117,7 @@ solver.clear_work_model()
 `set_work_model` takes a path to a model in the
 `calibration/work_calibration.model.json` format, or an equivalent mapping.
 It checks the format, the counter names and that every coefficient is finite
-and non-negative. Only Python parses the JSON. The library receives the 43
+and non-negative. Only Python parses the JSON. The library receives the
 coefficients in `work_names` order and the intercept, and computes predicted work. It returns the model's SHA-256,
 and `work_model_sha256` holds it until the model is cleared. For a path,
 that digest is of the file bytes.

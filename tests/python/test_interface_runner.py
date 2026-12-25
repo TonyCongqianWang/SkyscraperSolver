@@ -298,6 +298,20 @@ def test_row_timeout_stops_only_the_rows_that_run_too_long(workers, variant):
                 assert np.array_equal(values[~slow], getattr(free, name)[~slow]), name
 
 
+def test_row_timeout_does_not_count_the_preparation_of_a_batch(monkeypatch):
+    solve_batch = Solver.solve_batch
+
+    def slow_to_start(self, *args, **options):
+        time.sleep(0.3)
+        return solve_batch(self, *args, **options)
+
+    with InterfaceRunner("native_fixed", workers=0) as runner:
+        monkeypatch.setattr(Solver, "solve_batch", slow_to_start)
+        result = call_with_timeout(lambda: runner.run(
+            CLUES_7, max_solutions=2, chunk_size=len(CLUES_7), row_timeout=0.1))
+        assert result.complete.all()
+
+
 @pytest.mark.parametrize("workers", [0, 2])
 def test_cancel_wins_over_row_timeouts(workers):
     with InterfaceRunner("native_fixed", workers=workers) as runner:

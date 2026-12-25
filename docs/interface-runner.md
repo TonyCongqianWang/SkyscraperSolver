@@ -98,8 +98,8 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
 | `solutions_found`, `nodes`, `main_nodes`, `stored` | (N,) uint64 | |
 | `setup_ns`, `solve_ns` | (N,) uint64 | zero unless `timing=True` |
 | `worker` | (N,) int32 | worker that ran the row; -1 if it never started |
-| `work`, `work_names` | (N, 44) uint64 | when `work=True`, `WORK_COUNTERS v2` order |
-| `micro`, `micro_ticks_per_second` | (N, 44, 4) uint64 | when `micro=True`: calls, samples, ticks, volume |
+| `work`, `work_names` | (N, len(work_names)) uint64 | when `work=True`, `WORK_COUNTERS v4` order |
+| `micro`, `micro_ticks_per_second` | (N, len(work_names), 4) uint64 | when `micro=True`: calls, samples, ticks, volume |
 | `grids` | (N, max(1, max_solutions), size²) uint8 | when `grids=True`; `solution_grids(row)` |
 
 `timed_out` masks `TIMEOUT` rows and `complete` masks rows whose search
