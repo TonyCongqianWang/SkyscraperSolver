@@ -43,7 +43,7 @@ GROUPS = {
     "interface": (
         "test_interface", "test_budgets", "test_api", "test_backend_registry",
         "test_concurrency",
-        "test_native_backend", "test_package_boundaries",
+        "test_native_backend", "test_restarts", "test_package_boundaries",
     ),
     "tuning": (
         "test_aggregate_runs",

@@ -15,10 +15,22 @@
 # include "puzzle_structs.h"
 
 /*
-** Sets up the root: the digits left in each cell by its given and by what
-** the clues rule out whatever the rest of the line holds. Queues the
-** singles among them and marks the lines with clues as dirty.
+** The layers while they are built, with a border for each view: one word for
+** all of them would slow this down. lines has what the clues of each line
+** leave of its cells.
+*/
+typedef struct s_root_layers
+{
+	const t_u16	*lines[MAX_LINE_COUNT];
+	t_u64		squares[VIEW_COUNT][MAX_SIZE];
+	t_u64		borders[VIEW_COUNT][MAX_SIZE];
+}		t_root_layers;
+
+/*
+** Sets up the root. init_layers does its candidates: the digits that the given
+** of a cell and the clues of its lines leave, whatever the other cells hold.
 */
 void	init_root_domain(t_solver_state *puzzle);
+void	init_layers(t_solver_state *puzzle);
 
 #endif

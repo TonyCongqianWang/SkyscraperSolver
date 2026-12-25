@@ -72,6 +72,16 @@ class BudgetTests(unittest.TestCase):
                     self.assertEqual([row[0] for row in self.rows(
                         self.solver(variant), main_node_limit=nodes)], expected)
 
+    def test_search_that_ends_at_the_node_limit_is_complete(self):
+        """A contradiction at the root, which takes one node, and all grids of size 4."""
+        solver = self.solver()
+        for clues, solutions in ((bytes((4, 4)) + bytes(14), 0), (bytes(16), 576)):
+            with self.subTest(solutions=solutions):
+                free = summary(solver.solve(clues, max_solutions=0), 0)
+                self.assertEqual(free[:2], (Status.COMPLETE, solutions))
+                limited = solver.solve(clues, max_solutions=0, main_node_limit=free[2])
+                self.assertEqual(summary(limited, 0), free)
+
     def test_work_budget_expires_exactly_at_the_predicted_time(self):
         """TIMEOUT if and only if the row's own counters predict at least the
         budget, summed as in C (the tools' predict_rows)."""

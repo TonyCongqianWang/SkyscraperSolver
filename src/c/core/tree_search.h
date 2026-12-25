@@ -14,7 +14,7 @@
 # define TREE_SEARCH_H
 # include "puzzle_structs.h"
 
-/* Registers the solutions below the propagated current node. */
+/* Registers the solutions below the root, which is not propagated yet. */
 void	tree_search(t_solver_state *puzzle);
 
 #endif

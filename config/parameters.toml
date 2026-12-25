@@ -94,3 +94,24 @@ min = 2
 max = 10
 perturb = 0.1
 group = "all"
+
+[[parameter]]
+name = "SEARCH_RESTART_NODES"
+member = "search_restart_nodes"
+type = "int"
+default = 40
+min = 10
+max = 1000000
+perturb = 0.1
+group = "all"
+frozen = true
+
+[[parameter]]
+name = "SEARCH_RESTART_LEVELS"
+member = "search_restart_levels"
+type = "int"
+default = 2
+min = 0
+max = 20
+perturb = 0.1
+group = "all"

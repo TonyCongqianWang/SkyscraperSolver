@@ -47,11 +47,16 @@ SKY_CORE_SRCS = \
 	src/c/core/puzzle_solver.c \
 	src/c/core/puzzle_text.c \
 	src/c/core/root_domain.c \
+	src/c/core/root_layers.c \
 	src/c/core/rule_checking.c \
 	src/c/core/singles.c \
 	src/c/core/size_tables.c \
 	src/c/core/solution_storage.c \
 	src/c/core/spot_tables.c \
+	src/c/core/restarts.c \
+	src/c/core/kept_path.c \
+	src/c/core/lookahead.c \
+	src/c/core/candidate_rows.c \
 	src/c/core/tree_search.c
 
 # Instance configuration: the algorithm parameters.

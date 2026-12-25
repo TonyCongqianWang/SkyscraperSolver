@@ -67,13 +67,13 @@ the web interface.
 | `clue_checks` | Clue checks | clues checked against their side of a line |
 | `cells_checked` | Cells checked | the cells of these sides |
 
-They replace the total and main nodes of earlier versions. There
-is no lookahead and no probing any more, so a node is always a guess that the
-search really makes. What happens inside a node is singles, which are cheap, and
-clue checks: about 5 per node with 5 cells each at size 9. The time of a check
-grows with its cells. Compare `cells_checked` as well as `nodes` when a
-change is meant to make the search smaller; a rule that saves nodes by more
-propagation gains nothing.
+They replace the total and main nodes of earlier versions. The guesses that the
+lookahead of a restart tries at the root count as nodes, too; searches of fewer
+than `SEARCH_RESTART_NODES` (40) guesses have none. What happens inside a node
+is singles, which are cheap, and clue checks: about 5 per node with 5 cells each
+at size 9. The time of a check grows with its cells. Compare `cells_checked` as
+well as `nodes` when a change is meant to make the search smaller; a rule that
+saves nodes by more propagation gains nothing.
 
 ## The relaxation
 
@@ -160,6 +160,23 @@ further terms that depend on the puzzle or the search so far cost nothing here.
 
 After the chosen digit fails, it is removed from the cell and the node is
 propagated and a new choice is made, so the next choice may be in another cell.
+
+## Restarts
+
+An early guess that proves wrong late can make a search very large. So a search
+that takes `SEARCH_RESTART_NODES` (40) guesses without a solution starts again at
+the root (`restarts.h`). It may take twice as many for each of the lowest
+`SEARCH_RESTART_LEVELS` (2) levels it has come back to, and twice as many in each
+further attempt. After the first solution there are no restarts. The next
+attempt starts with what was learned:
+
+- The lines keep their failures, so the search guesses differently.
+- The **lookahead** (`lookahead.h`) tries the digits of root cells that have few
+  left, one guess and one propagation each. Digits that fail are removed, and so
+  are candidates that all other digits of the cell rule out.
+- The **kept path** (`kept_path.h`) is a copy of the nodes given up. Where the
+  search meets the same first guesses again, it takes over all that was ruled out
+  below them.
 
 ## What was removed
 

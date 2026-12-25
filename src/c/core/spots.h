@@ -28,7 +28,7 @@ typedef struct s_spot
 	int	x;
 }		t_spot;
 
-static inline __attribute__((always_inline)) t_spot
+static inline t_spot
 	get_spot(t_candidate candidate, int view)
 {
 	t_spot	spot;
@@ -44,7 +44,7 @@ static inline __attribute__((always_inline)) t_spot
 }
 
 /* Whether a spot is in the border: 1 for the last row and column of size 9. */
-static inline __attribute__((always_inline)) int
+static inline int
 	get_part(int y, int x)
 {
 	return ((y | x) >> 3);

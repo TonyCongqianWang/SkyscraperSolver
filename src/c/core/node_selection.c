@@ -19,7 +19,7 @@
 ** some costs mispredicted jumps. Without shifts by the line, compilers can score
 ** several at once.
 */
-static inline __attribute__((always_inline)) int
+static inline int
 	choose_line(const t_solver_state *puzzle)
 {
 	t_u64	candidates;
@@ -48,7 +48,7 @@ static inline __attribute__((always_inline)) int
 ** What a step away from the first clue costs: nothing if both clues are open
 ** or settled, as then the distances to the open ones add up to the same.
 */
-static inline __attribute__((always_inline)) int
+static inline int
 	get_slope(const t_solver_state *puzzle, int line)
 {
 	t_u64	open;
@@ -59,7 +59,7 @@ static inline __attribute__((always_inline)) int
 }
 
 /* The fewer digits a place has left, the more it is worth. */
-static inline __attribute__((always_inline)) int
+static inline int
 	score_place(const t_solver_state *puzzle, int line, t_spots spots,
 						int place)
 {
@@ -69,7 +69,7 @@ static inline __attribute__((always_inline)) int
 }
 
 /* The place itself outweighs the score of its other line. */
-static inline __attribute__((always_inline)) int
+static inline int
 	choose_place(const t_solver_state *puzzle, int line,
 						t_spots spots, int places)
 {

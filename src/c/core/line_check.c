@@ -14,7 +14,7 @@
 #include "clue_check.h"
 #include "node_selection.h"
 #include "layer_rows.h"
-#include "placement.h"
+#include "line_removal.h"
 #include "bit_ops.h"
 
 /*
@@ -99,36 +99,6 @@ static inline __attribute__((always_inline)) int
 	if (side->is_settled)
 		puzzle->run.cur_node->open_clues &= ~bit;
 	return (is_possible);
-}
-
-/*
-** Removes lost[0] of the square and lost[1] of the border. The line's own layer
-** loses all at once.
-*/
-static inline __attribute__((always_inline)) void
-	remove_lost(t_solver_state *puzzle, int line, const t_u64 *lost)
-{
-	t_u64	bits;
-	int		view;
-	int		layer;
-	int		part;
-
-	view = line >= puzzle->run.size;
-	layer = line - view * puzzle->run.size;
-	puzzle->run.cur_node->layers[view][layer] &= ~lost[0];
-	puzzle->run.cur_node->layers[BORDER][layer]
-		&= ~(lost[1] << BORDER_BITS * view);
-	part = -1;
-	while (++part < PART_COUNT)
-	{
-		bits = lost[part];
-		while (bits)
-		{
-			remove_candidate(puzzle, get_candidate(view, layer, part,
-					lowest_long_bit(bits)), view);
-			bits &= bits - 1;
-		}
-	}
 }
 
 int	check_line(t_solver_state *puzzle, int line, int *has_lost)

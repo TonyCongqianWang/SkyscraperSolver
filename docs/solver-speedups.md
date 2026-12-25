@@ -2,7 +2,330 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Ten rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Seventeen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 17: compiler effort, predicting misses, and learned combinations
+
+**Questions:** can compilers do more on their own, with profiles or more effort? Can checks and guesses that achieve nothing be predicted? Can the search learn more combinations of guesses that fail?
+
+**Result:** no speedup. Only 22 of the 45 forced inlinings are needed, so the others are gone. The search stays as it is.
+
+## Compiler effort
+
+Time against the build as it is, GCC 13. The profiles come from the training puzzles, the times from the validation puzzles:
+
+| Build | Size 5 | Size 7 | Size 8 | Size 9 |
+|---|---|---|---|---|
+| With a profile (PGO) | 0% | +2% | 0% | +1% to +2% |
+| No forced inlining | +3% | +3% | 0% | +4% |
+| The same, with a profile | +4% | +2% | +3% | +6% |
+| The same, with much higher inlining limits | +2% | +2% | 0% | +4% |
+| Pointer analysis across functions, one link partition, more register allocation effort | +1% | -1% | 0% | -1% |
+| Clang 18, forced inlining | | | | +3% |
+
+The standard errors are 0.3% to 1.7%, so the last GCC row is noise. Neither a profile nor higher limits replace the forced inlining. It matters in `singles.c`, `clue_check.h`, `placement.h`, `layer_rows.h` and `line_check.c`. The attribute made no measurable difference elsewhere, so those functions are plain `static inline` now.
+
+## Predicting checks that achieve nothing
+
+11% (size 7), 17% (size 8) and 20% (size 9) of the clue checks neither settle the clue nor rule out anything nor find a contradiction. Boosted decision trees predict them well (AUC 0.91 at size 9), but only for a few checks: of the 5% they are most sure of, 84% achieve nothing, of the first 20% only 65%. A skipped check that would have found something costs guesses.
+
+They are mostly checks of high clues in lines with many open cells. Rules that let these wait, too:
+
+| A check also waits if | Checks, size 9 | Guesses, size 9 | Time, size 8 | Time, size 9 |
+|---|---|---|---|---|
+| clue of 4 or more, up to two buildings placed, more than 4 cells | -4% | +3% | 0% | 0% |
+| clue of 5 or more, the same | -1% | +1% | +1% | 0% |
+| clue + open cells at least the size + 3 | +3% | +4% | +1% | +3% |
+| clue + open cells at least the size + 2 | +28% | +29% | +11% | +20% |
+
+**Guesses** have even less room: 6% of them fail at once at size 9, and 20 of 23 lead straight to the solution.
+
+## Learned combinations
+
+When a guess fails, often only a few of the guesses before it are to blame. A combination of them can be avoided in the rest of the search. Guesses on hard puzzles of size 9, first without the cost of learning:
+
+| Learned | Hard solvable | Impossible |
+|---|---|---|
+| Up to 2 guesses to blame, found by leaving out one at a time | -6% | -29% |
+| Up to 4 | -9% | -34% |
+| Every failure explained as in a SAT solver, from the reason of each removal (first 600 puzzles) | -7% | -19% |
+| **With the cost:** up to 2, by halving, only after 200 guesses | +7% | +17% |
+| **With the cost:** trying a failed guess again further up the path | +5% | +1% |
+| What each probe of the lookahead ruled out, used in both directions | -1% | -2% |
+| All earlier paths instead of the last | 0% | -1% |
+| A lookahead after the first guess as well | 0% | 0% |
+
+- **There is something to learn,** but finding out which guesses are to blame takes several propagations per failure, more than it saves.
+- **Explanations** need one replay of the path per failure, and tracking the reasons in the normal search would slow down every puzzle.
+- **What costs nothing extra** knows little that propagation does not find anyway. Its 2% come before the cost of looking it up at every node.
+- Normal puzzles gain less than 1% in every case.
+
+# Round 16: one loop for all searches
+
+**Question:** can the kinds of search share one general form, with fewer functions, so that compilers produce better code? Does size 9 get faster?
+
+**Result:** yes. The search makes exactly the same guesses and checks, in 3% to 4% less time at size 9 and 1% to 2% less at the other sizes.
+
+## The loop
+
+Guesses, the way back, the lookahead of a restart and the kept path each had their own code that changed a node and propagated it. Now every step only changes a node or moves to another one, and `tree_search` propagates in one place. The lookahead (`src/c/core/lookahead.h`) differs from the search in two points only: how the next candidate is chosen, and that a node that is still open after the propagation leads back to the root.
+
+As `propagate` has one caller now, compilers merge the loop, the propagation, the search for singles and the choice into one function of 10 KB. Only the clue checks stay a call.
+
+| Tried on top or instead, size 9 | Time |
+|---|---|
+| **One loop with one propagation** | -2% |
+| The old search with everything inlined into it (146 KB of code) | +1.4% |
+| Clue checks inlined into the loop, too | +0.5% |
+| A copy of the solver with 9 as a constant size | +0.7% |
+| The four words of a layer side by side, to search all views for singles at once | +14%: wide reads wait for the narrow writes just before them |
+| The node copied word by word, or by a string instruction | +3%, +1% |
+
+## Presolve
+
+- **The root layers of size 9** take about 850 cycles instead of 1,100. The digits of a cell are spread to a bit per byte once instead of twice, which the compiler did not find on its own, and squares and borders are built in arrays of their own.
+- **The givens** are checked in one pass over the cells instead of one per line. This gives the same answer on 1,800,000 random grids.
+
+`nodes` is now 1 instead of 0 if the clues already contradict each other at the root, as the interface describes it: the guesses, and the root.
+
+The times are for the flags of the real build. The benchmark used to export all functions, which hid the effect of merging them.
+
+# Round 15: checks in place, and a stronger lookahead
+
+**Questions:** a clue check is a small tree search of its own, with states merged. Can it change the node in place, to save moving state back and forth? And can the restarts of round 14 be refined?
+
+**Result:** the moves cost less than they seem to, but writing the result back got faster: 2% to 4% less time for sizes 7 and 8 and about 1% for size 9. Hard impossible puzzles need 14% fewer guesses on average, and hard solvable ones about as many as before.
+
+## What moving state costs
+
+Each step was done twice, which shows its cost as extra time:
+
+| Step | Size 7 | Size 8 | Size 9 |
+|---|---|---|---|
+| Copy the node for a guess (362 bytes) | 1.1% | 1.5% | 2.2% |
+| Lift the line out of the node for a check | 5.0% | 4.2% | 3.8% |
+| Write what a check ruled out back to the node | 6.0% | 6.2% | 6.9% |
+
+- **The node copy** is the most that changes in place with an undo list could save, and keeping the list costs time as well. Not tried.
+- **The line** already is a word of the node, and the check runs on it directly. What is left is masking outdated candidates and splitting it at the tallest building.
+- **Writing back** went candidate by candidate, 2.6 per check that rules out something, with table lookups for each view. The spots of a line's layer are in the same bit of every layer of the other line view, so all of them can go at once without a branch (`src/c/core/line_removal.h`). Lines on the border of size 9 keep the old way.
+
+## A stronger lookahead
+
+A restart probes the digits of root cells and dropped only those that fail. If all other digits of a cell rule out a candidate, that is gone too, whichever digit is right (necessary assignments). The probes have computed this already, and the kept path needs the same removal, so they share the code (`src/c/core/candidate_rows.h`).
+
+| Test half, final settings | Mean guesses, solvable | over 1,000 | over 5,000 | largest | Mean guesses, impossible | over 1,000 | over 5,000 | largest |
+|---|---|---|---|---|---|---|---|---|
+| Round 14 | 108 | 25 | 0 | 4,065 | 295 | 65 | 18 | 12,191 |
+| Now | 107 | 30 | 0 | 4,731 | 253 | 43 | 6 | 12,564 |
+
+In time (geometric mean) that is 5% less for solvable and 6% less for impossible ones.
+
+- **Cells to probe:** up to 2, 4, 6 digits at the first, second, third restart. One digit more each time leaves impossible puzzles 10% larger; 2, 4, 8 digits sends more solvable ones over 1,000 guesses.
+- **Repeating the probes** until nothing changes gains nothing.
+- **`SEARCH_RESTART_LEVELS` is 2 now** instead of 3, which needs 3% fewer guesses for solvable puzzles and as many for impossible ones. Without the levels the rule would be simpler, but impossible puzzles would need 12% more guesses on average.
+
+# Round 14: remembering the path, restart values, and a faster presolve
+
+**Questions:** are refuted combinations of guesses (nogoods) worth their code? Do better restart values exist, if normal puzzles may lose up to 15%? Can a lookup table speed up the presolve, which turns the clues into the first candidates?
+
+**Result:** yes to all three, and normal puzzles lose nothing. Hard impossible puzzles need 19% fewer guesses on average and hard solvable ones 13% fewer. Sizes 5 to 8 take 3% to 7% less time; size 9 stays within 1%.
+
+| Test half (as in round 13) | Mean guesses, solvable | over 1,000 | over 5,000 | largest | Mean guesses, impossible | over 1,000 | over 5,000 | largest |
+|---|---|---|---|---|---|---|---|---|
+| Round 13 | 125 | 32 | 3 | 9,965 | 364 | 81 | 21 | 27,331 |
+| Now | 108 | 25 | 0 | 4,065 | 295 | 65 | 18 | 12,191 |
+
+The shifted geometric mean of the guesses falls by 8.4% ± 0.9 and 2.0% ± 1.1. In time, the solvable ones gain about 6%. The impossible ones take as long as before on average (geometric), but the slowest takes 7 ms instead of 12.
+
+## Keeping the last path
+
+Round 13 tried nogoods as lists of guesses and called the 5% to 10% too expensive in code. There is a simpler form (`src/c/core/kept_path.h`, about 85 lines): a restart copies the path it gives up, that is its guesses and the nodes below them. A candidate missing in such a node cannot hold together with the guesses above it. When the search has the first guesses of that path placed again, it takes over what is missing. This covers the refuted guesses and everything that followed from them.
+
+| Kept, with 40 guesses and 3 levels | Mean guesses, solvable | Mean guesses, impossible |
+|---|---|---|
+| Nothing | 119.6 | 332 |
+| **The last path** | 108.4 | 289 |
+| The last four paths | 107.3 | 287 |
+
+These are prototypes; the final code differs by a few guesses. One path is enough. Before the first restart there is none, so normal puzzles only pay for one test per guess.
+
+## Restart values
+
+Guesses on the tuning half against 40 guesses and 4 levels without a kept path. The rows below keep the last path and have 3 levels:
+
+| `SEARCH_RESTART_NODES` | Normal size 9 | Normal size 8 | Hard solvable | Hard impossible |
+|---|---|---|---|---|
+| 25 | +22.5% | +1.2% | -6.2% | -1.9% |
+| 30 | +8.3% | +0.1% | -6.1% | -1.6% |
+| 35 | +1.5% | 0.0% | -6.0% | -2.0% |
+| **40** | 0.0% | 0.0% | -3.5% | -1.8% |
+| 50 | -0.1% | 0.0% | -0.4% | -1.1% |
+| 60 | 0.0% | 0.0% | +2.3% | -0.3% |
+
+So the lower end is not an edge but a slope, and below 35 there is nothing to buy with it. Fewer levels favour solvable puzzles: 2 instead of 3 gives another 4% there, but impossible ones lose 2%. A growth of the limit by 1.5 or 3 instead of 2, and a lookahead that starts with cells of one digit more or less, only trade one kind of hard puzzle for the other.
+
+## Presolve
+
+The presolve already was a lookup table: `clue_digits` has the digits each cell of an empty line keeps, for each of the (size + 1)² pairs of clues. A comparison with an exact calculation for all pairs of sizes 5 to 9 found no difference, so better entries do not exist. What took time was turning them into the bit planes of the three views. Each cell now goes into the column and the row view in one step, and the digit view is copied from the rows (`src/c/core/root_layers.c`).
+
+| Cycles | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|
+| Before | 625 | 791 | 1,065 | 1,104 | 1,265 |
+| Now | 327 | 389 | 521 | 470 | 1,200 |
+
+Size 9 gains little, as its ninth row, column and digit do not fit the same words. A table of ready bit planes per line was no faster for sizes 5 to 8 (size 9 was not tried).
+
+# Round 13: smarter restarts
+
+_Round 14 changed the values and added what the last path has ruled out. "Trying" candidates at the root is a lookahead in the terms of SAT solvers: it probes for failed literals._
+
+**Question:** round 12 restarts large searches at fixed sizes and only keeps the failures of the lines. Can a restart use more of what the search learned, and can the search itself tell when a restart is worth it?
+
+**Result:** yes to both. At a restart the root now tries candidates one by one and drops those that lead to a contradiction at once. The limit of an attempt depends on how far the search has come back up. Hard impossible puzzles need 58% fewer guesses on average, and hard solvable ones 14% fewer. Normal puzzles take the same time.
+
+## How it was measured
+
+The slowest puzzles of a set are too few and too random to compare variants. So 3,000,000 puzzles with one wrong value were made from the training and validation puzzles. Those with over 100 guesses without restarts were kept, and replaced by 3 or 7 of their mirrored and rotated versions, so that the choice of the puzzles favours no variant. One half was used to choose, the other only for the tables below: 1,393 solvable puzzles (4,179 versions) and 335 impossible ones (2,345 versions), all of size 9. Searches are cut off at 50,000 guesses, which hides part of the gain.
+
+| Test half | Mean guesses, solvable | over 1,000 | over 5,000 | Mean guesses, impossible | over 1,000 | over 5,000 |
+|---|---|---|---|---|---|---|
+| Round 12 | 146 | 36 | 3 | 867 | 122 | 51 |
+| Now | 125 | 32 | 3 | 364 | 81 | 21 |
+
+The shifted geometric mean of the guesses falls by 7.4% ± 0.7 and 6.5% ± 2.7. The slowest impossible one takes 13 ms, against 240 ms with round 12 and 140 ms without restarts. **Round 12 made impossible puzzles slower:** a proof has to cover the whole tree, so what an attempt has done is lost.
+
+## What to learn from an attempt
+
+Guesses on the tuning half, with the restart rule of round 12 or a similar one:
+
+| Kept or added at a restart | Effect |
+|---|---|
+| Failures of the lines (kept since round 12) | essential for solvable puzzles: without them the mean is more than twice as high. No effect on impossible ones |
+| **Try candidates at the root, drop those that fail at once** | impossible: mean halved. Solvable: no effect |
+| Remember refuted combinations of guesses (nogoods) | mean 5% to 10% lower, for much more code |
+| Weigh recent failures more | none, or worse |
+| Count failures per candidate, not only per line | none |
+| Guess in the line that failed last | much worse |
+| Random changes to the scores | none |
+| Try candidates below the root, too | worse with every level |
+
+**Which candidates to try** matters most. Cells with two digits are cheap to try but leave some very large searches. Trying all candidates removes most of those, but costs every solvable puzzle about 100 guesses. So the first restart tries the cells with two digits, the second those with up to three, and so on. That costs little, as each attempt is also twice as long as the last.
+
+## When to restart
+
+The best measure is how much of the tree is done: each guess takes a share of what is left at its level, and guesses so far divided by the share that is done estimate the size of the whole tree. A search that is nearly done then goes on, and one that is stuck stops early. Computing this at every node is not needed. The lowest depth the search has come back to works as well: everything below it is settled.
+
+An attempt may take `SEARCH_RESTART_NODES` (60) guesses, and twice as many for each of the lowest `SEARCH_RESTART_LEVELS` (4) levels it has come back to, so 960 once it is back at the root. Every attempt may take twice as many as the last. The guesses that try candidates at the root do not count towards the limit, but are part of the reported `nodes`.
+
+- **The first limit has a sharp lower end.** With 25 guesses the hard puzzles improve even more, but normal size 9 puzzles, which need 24 guesses on average, get 30% larger. From 50 on they do not change.
+- **Limits that grow slower are worse:** by half, by a fifth, or in the Luby sequence, which is common in SAT solvers.
+
+## Normal puzzles
+
+| Size 9 | 99.9th percentile of the guesses before | after |
+|---|---|---|
+| 45,000 training puzzles | 132 | 113 |
+
+Solving takes 0.1% to 0.3% more instructions, and the change in time is within the error of up to 0.9%. The steps of the search are inlined for that, and the full test for a restart runs only from 60 guesses on.
+
+# Round 12: restarts, and exact checks once more
+
+_Round 13 replaced the restart rule below, and found that it made impossible puzzles slower on average._
+
+**Result:** a search that gets large starts again at the root and keeps what the lines learned. The largest searches of solvable size 9 puzzles shrink by about a factor of ten, and normal puzzles take the same time. Exact line checks cost far more than they save at every place in the search, the root included.
+
+## Restarts
+
+One early wrong guess can make a search huge, as everything below it is searched before the guess is taken back. While no solution is known, the search now starts again at the root when it reaches `SEARCH_RESTART_NODES` (400) guesses, then 800, 1,600 and so on. The lines keep their failures, so the next attempt starts with the lines that caused trouble. First choices that were searched completely stay removed.
+
+Guesses, size 9, `max_solutions=2`:
+
+| Puzzles | Mean before | after | 99.99th percentile before | after | Largest before | after |
+|---|---|---|---|---|---|---|
+| 45,000 training | 24.9 | 24.5 | 505 | 439 | 14,801 | 606 |
+| 15,000 validation | 24.7 | 24.4 | 1,134 | 417 | 4,630 | 439 |
+| 90,000 mirrored | 24.6 | 24.5 | 578 | 417 | 4,978 | 763 |
+| 60,000 with one wrong value | 12.5 | 12.4 | 1,134 | 453 | 3,555 | 2,423 |
+| 4,000 corrupted, first set | 20.9 | 8.3 | | | 51,740 | 1,117 |
+| 4,000 corrupted, second set | 8.1 | 8.5 | | | 924 | 2,748 |
+| 4,000 corrupted, third set | 8.1 | 8.1 | | | 488 | 517 |
+
+The 99.9th percentile does not change. The slowest training puzzle takes 0.4 ms instead of 4.5 ms, and the slowest corrupted one of the first set 0.7 ms instead of 25 ms. Sizes 7 and 8 rarely reach 400 guesses. The change of the shifted geometric mean of the time is within the error of 0.5% at sizes 7 to 9.
+
+- **The limit hardly matters for solvable puzzles.** With 50 to 400 the largest search always stayed below 1,000 guesses.
+- **Impossible puzzles stay a lottery.** Which one is the slowest changes with every setting, and a restart can also make one slower, as in the second corrupted set. 400 had the smallest largest search over all sets, but that is partly chance.
+- **Not after the first solution.** Searching all solutions would otherwise find many of them again: up to three times the guesses at size 6.
+
+## Exact checks
+
+The clue check is approximate. How much would an exact one save, where, and can that be predicted? An exact dynamic program over the taken cells, compared with brute force on random lines, ran at every node on every changed line, until nothing changed:
+
+| Exact checks | Guesses, size 8 | Guesses, size 9 |
+|---|---|---|
+| At every node (the most there is to gain) | −7.3% | −6.7% |
+| Only at the root | −3.5% | −2.3% |
+| Down to depth 3 | −5.6% | −3.8% |
+| Only lines with up to 4 open cells | −1.4% | −0.9% |
+| Only lines with an open clue | −7.0% | −6.3% |
+| Only lines with two open clues | −2.4% | −2.1% |
+| Root, tallest building placed, an open clue | −1.6% | −1.0% |
+
+- **The root is the best single place:** 14% to 20% of the checks and 34% to 45% of those that remove something.
+- **It can be predicted partly.** 25% to 31% of the checks with two open clues remove something, 13% to 16% with one and below 1% with none. Lines with up to 3 open cells have almost nothing to gain. Contradictions are found in 1 of 10,000 checks.
+- **A hit is worth too little.** 7% of the guesses are 0.5 to 0.8 µs per puzzle, spread over 15 to 21 hits. So a hit saves about 35 ns, and a check that never misses would have to be faster than that.
+
+The fastest exact check we found keeps all sets of taken cells as the bits of a word, one word per number of visible buildings for up to 6 open cells. Placing a building in a cell is then a mask and a shift for all sets at once. It takes 0.5 to 0.9 µs with one clue and 3 to 6 open cells, up to 4 µs with 8, and more with two clues. The approximate check takes about 20 ns.
+
+| Exact checks in the solver, once at the root | Guesses, size 8 / 9 | Time, size 8 / 9 |
+|---|---|---|
+| Lines with an open clue | −1.4% / −0.8% | +201% / +318% |
+| Lines with two open clues | −0.4% / −0.2% | +77% / +147% |
+| Lines with an open clue and up to 6 open cells | −0.8% / −0.3% | +77% / +18% |
+
+**In large searches only,** exact checks after the first 100 or 200 guesses keep the search small as well: at most 307 guesses in the corrupted sets. But each guess then costs so much more that the slowest puzzles take longer than with restarts alone in all three sets tried, and both together are no better.
+
+# Round 11: remembering the results of clue checks
+
+**Question:** does the search reach the same line domains on different paths, and is there potential in caching the results of clue checks, above all the expensive ones?
+
+**Answer:** the same inputs do come back, but rarely in normal puzzles, and a check is about as cheap as a lookup. Every cache was slower or made no difference, so the solver is unchanged.
+
+## How much repeats
+
+Every check of 4,000 puzzles per set, with an unlimited cache that starts empty for each puzzle:
+
+| Puzzles | Checks per puzzle | Same input seen before in this solve | Weighted by cost |
+|---|---|---|---|
+| Validation, size 7 | 44 | 5% | 4% |
+| Validation, size 8 | 65 | 5% | 5% |
+| Validation, size 9 | 90 | 7% | 6% |
+| Corrupted, size 9 | 120 | 54% | 52% |
+| Largest search in 4,000 training puzzles, size 9 (14,800 nodes) | 34,376 | 79% | |
+
+The input is the candidates of a side and its clue, with mirrored sides counted as equal. Nearly all repeats are in the same line. Cost is estimated from the cells.
+
+- **The expensive checks repeat least:** at size 9, 14% of the sides with 2 cells, 4% of those with 8.
+- **Across puzzles more repeats.** A table that stays warm finds 22% of the checks at size 9 with 4,096 entries and 51% with a million, which is 24 MB and far outside the fast caches.
+- **Whole subproblems hardly ever repeat.** Two nodes leave the same puzzle if the candidates of the open cells, the open clues and the filled cells of their lines agree. That happened at 2 of 185,000 nodes of the validation puzzles. Remembering these nodes would save 0.6% of the nodes on training puzzles and 0.2% on corrupted ones, all in one very large search each. The two children of a guess never share a solution, so equal states need lines that no longer matter.
+
+## Timed
+
+Tables with one entry per slot, kept between puzzles, against no cache. The search is identical. Errors are about 1%:
+
+| Cache | Size 7 | Size 8 | Size 9 |
+|---|---|---|---|
+| 256 entries | +8% | +7% | +8% |
+| 4,096 entries | +9% | +9% | +9% |
+| 65,536 entries | +27% | +37% | +28% |
+| 4,096 entries, only sides with 5 cells or more | +6% | +7% | +9% |
+| 4,096 entries, only after 100 nodes | −1% | 0% | +1% |
+
+The benchmark solves the same puzzles several times and keeps the fastest run, which favours a cache. Even so, the largest search above only gets 1% faster with a cache that starts after 100 nodes, although 79% of its checks repeat, and the 33 largest searches together do not get faster.
+
+**Why:** a check takes about 63 cycles, some 20 ns. All checks of a size 9 puzzle are less than a fifth of its time, so even a free cache could save about 1% there. A lookup needs a hash, a memory access and a jump that is hard to predict.
+
+**A stronger check behind a cache** does not pay either. Exact line support saves about 6% of the nodes at size 9, but takes 1.6 µs per line. With half of the checks answered by a table, the rest would still take several times as long as the whole solve now.
 
 # Round 10: outdated candidates and one word for all borders
 

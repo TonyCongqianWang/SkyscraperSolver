@@ -16,17 +16,15 @@
 
 static void	init_lines(t_size_tables *tables, int size)
 {
-	int	cell;
+	int	i;
 
-	cell = -1;
-	while (++cell < size * size)
-	{
-		tables->line_cells[cell % size][cell / size] = cell;
-		tables->line_cells[size + cell / size][cell % size] = cell;
-	}
-	cell = -1;
-	while (++cell < MAX_LINE_COUNT)
-		tables->line_bits[cell] = 1U << cell;
+	i = -1;
+	while (++i < MAX_LINE_COUNT)
+		tables->line_bits[i] = 1U << i;
+	tables->given_digits[0] = (1 << size) - 1;
+	i = 0;
+	while (++i <= size)
+		tables->given_digits[i] = 1 << (i - 1);
 }
 
 /* config.prepared_size is 0 after a change of the parameters. */
@@ -46,6 +44,10 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	puzzle->tables.clue_weight = (int)(SCORE_UNIT
 			* solver_params(puzzle)->sel_clue_weight + 0.5);
 	puzzle->tables.wait_clue = solver_params(puzzle)->check_wait_clue;
+	puzzle->tables.restart_nodes
+		= solver_params(puzzle)->search_restart_nodes;
+	puzzle->tables.restart_levels
+		= solver_params(puzzle)->search_restart_levels;
 	puzzle->tables.distance_weight = (int)(SCORE_UNIT
 			* solver_params(puzzle)->sel_distance_weight + 0.5);
 	puzzle->tables.failure_weight = (int)(SCORE_UNIT

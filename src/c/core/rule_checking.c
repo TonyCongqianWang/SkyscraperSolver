@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 #include "rule_checking.h"
+#include <string.h>
 
 /* Buildings seen along the full line from cell from, step cells apart. */
 static int	count_visible(const t_solver_state *puzzle, int from, int step)
@@ -33,41 +34,65 @@ static int	count_visible(const t_solver_state *puzzle, int from, int step)
 	return (visible);
 }
 
-/* Whether the line repeats a value or is full and misses one of its clues. */
-static int	is_line_violated(const t_solver_state *puzzle, int line)
+/* Whether a full line misses one of its clues. */
+static int	is_clue_missed(const t_solver_state *puzzle, int line)
 {
-	const t_u8				*clues;
-	const t_u8				*cells;
-	int						seen;
-	int						bit;
-	int						i;
+	const t_u8	*clues;
+	int			first;
+	int			step;
+	int			last;
 
 	clues = puzzle->run.clues[line];
-	cells = puzzle->tables.line_cells[line];
-	seen = 0;
-	i = -1;
-	while (++i < puzzle->run.size)
+	first = line;
+	step = puzzle->run.size;
+	if (line >= puzzle->run.size)
 	{
-		bit = 1 << puzzle->run.given_grid[cells[i]];
-		if (seen & bit & ~1)
-			return (1);
-		seen |= bit;
+		first = (line - puzzle->run.size) * puzzle->run.size;
+		step = 1;
 	}
-	i--;
-	return (!(seen & 1)
-		&& ((clues[0] && clues[0] != count_visible(puzzle, cells[0],
-					(cells[i] - cells[0]) / (i + !i)))
-			|| (clues[1] && clues[1] != count_visible(puzzle,
-					cells[i], (cells[0] - cells[i]) / (i + !i)))));
+	last = first + (puzzle->run.size - 1) * step;
+	return ((clues[0] && clues[0] != count_visible(puzzle, first, step))
+		|| (clues[1] && clues[1] != count_visible(puzzle, last, -step)));
+}
+
+/* Bit d of seen[line] is set for each value d of a line; 0 if one repeats. */
+static int	collect_values(const t_solver_state *puzzle, int *seen)
+{
+	const char	*given;
+	int			line;
+	int			x;
+
+	given = puzzle->run.given_grid;
+	line = puzzle->run.size - 1;
+	while (++line < 2 * puzzle->run.size)
+	{
+		x = -1;
+		while (++x < puzzle->run.size)
+		{
+			if ((seen[line] | seen[x]) >> *given & 1)
+				return (0);
+			seen[line] |= 1 << *given & ~1;
+			seen[x] |= 1 << *given & ~1;
+			given++;
+		}
+	}
+	return (1);
 }
 
 int	check_rule_violations(const t_solver_state *puzzle)
 {
+	int	seen[MAX_LINE_COUNT];
 	int	line;
 
+	memset(seen, 0, sizeof(seen));
+	if (!collect_values(puzzle, seen))
+		return (1);
 	line = -1;
 	while (++line < 2 * puzzle->run.size)
-		if (is_line_violated(puzzle, line))
+	{
+		if (seen[line] == (2 << puzzle->run.size) - 2
+			&& is_clue_missed(puzzle, line))
 			return (1);
+	}
 	return (0);
 }
