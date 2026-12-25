@@ -25,7 +25,10 @@
 ** gone from the nodes as well.
 */
 void	keep_path(t_solver_state *puzzle);
-/* For a propagated node, which it leaves propagated; 0 on a contradiction. */
-int		apply_kept_path(t_solver_state *puzzle);
+/*
+** Removes what the next guess of the path rules out if it is placed. The node
+** is then to be propagated. 0 if there is no such guess.
+*/
+int		use_kept_path(t_solver_state *puzzle);
 
 #endif

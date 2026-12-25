@@ -2,7 +2,37 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Fifteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Sixteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 16: one loop for all searches
+
+**Question:** can the kinds of search share one general form, with fewer functions, so that compilers produce better code? Does size 9 get faster?
+
+**Result:** yes. The search makes exactly the same guesses and checks, in 3% to 4% less time at size 9 and 1% to 2% less at the other sizes.
+
+## The loop
+
+Guesses, the way back, the lookahead of a restart and the kept path each had their own code that changed a node and propagated it. Now every step only changes a node or moves to another one, and `tree_search` propagates in one place. The lookahead (`src/c/core/lookahead.h`) differs from the search in two points only: how the next candidate is chosen, and that a node that is still open after the propagation leads back to the root.
+
+As `propagate` has one caller now, compilers merge the loop, the propagation, the search for singles and the choice into one function of 10 KB. Only the clue checks stay a call.
+
+| Tried on top or instead, size 9 | Time |
+|---|---|
+| **One loop with one propagation** | -2% |
+| The old search with everything inlined into it (146 KB of code) | +1.4% |
+| Clue checks inlined into the loop, too | +0.5% |
+| A copy of the solver with 9 as a constant size | +0.7% |
+| The four words of a layer side by side, to search all views for singles at once | +14%: wide reads wait for the narrow writes just before them |
+| The node copied word by word, or by a string instruction | +3%, +1% |
+
+## Presolve
+
+- **The root layers of size 9** take about 850 cycles instead of 1,100. The digits of a cell are spread to a bit per byte once instead of twice, which the compiler did not find on its own, and squares and borders are built in arrays of their own.
+- **The givens** are checked in one pass over the cells instead of one per line. This gives the same answer on 1,800,000 random grids.
+
+`nodes` is now 1 instead of 0 if the clues already contradict each other at the root, as the interface describes it: the guesses, and the root.
+
+The times are for the flags of the real build. The benchmark used to export all functions, which hid the effect of merging them.
 
 # Round 15: checks in place, and a stronger lookahead
 

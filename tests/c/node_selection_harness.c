@@ -24,6 +24,13 @@ static int next_rand(int limit)
     return (int)(g_rng % (unsigned int)limit);
 }
 
+static int line_cell(int line, int place)
+{
+    int size = g_puzzle.run.size;
+
+    return line < size ? place * size + line : (line - size) * size + place;
+}
+
 static int line_score(int line)
 {
     return SCORE_UNIT * g_puzzle.run.cur_node->open_cells[line]
@@ -36,7 +43,7 @@ static int count_open(int line)
 
     for (i = 0; i < g_puzzle.run.size; i++)
     {
-        cell = g_puzzle.tables.line_cells[line][i];
+        cell = line_cell(line, i);
         count += is_unplaced(&g_puzzle, DIGIT,
             candidate_of(g_puzzle.run.size, cell, 0));
     }
@@ -49,7 +56,7 @@ static int count_places(int line, int digit)
 
     for (i = 0; i < g_puzzle.run.size; i++)
         count += has_candidate(&g_puzzle, DIGIT, candidate_of(g_puzzle.run.size,
-                g_puzzle.tables.line_cells[line][i], digit));
+                line_cell(line, i), digit));
     return count;
 }
 
@@ -80,7 +87,7 @@ static void check(int size)
         digit--;
     for (i = 0; i < size; i++)
     {
-        cell = g_puzzle.tables.line_cells[chosen][i];
+        cell = line_cell(chosen, i);
         cross = chosen < size ? size + i : i;
         if (!has_candidate(&g_puzzle, DIGIT, candidate_of(size, cell, digit)))
             continue;

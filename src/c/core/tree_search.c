@@ -11,7 +11,10 @@
 /* ************************************************************************** */
 
 #include "tree_search.h"
+#include "kept_path.h"
+#include "lookahead.h"
 #include "node_selection.h"
+#include "propagation.h"
 #include "restarts.h"
 #include "search_steps.h"
 #include "search_timeout.h"
@@ -29,33 +32,79 @@ static t_candidate	timed_select_choice(t_solver_state *puzzle)
 	return (choice);
 }
 
-/* Also stops at the solution limit. */
-static int	is_search_over(t_solver_state *puzzle)
+/* The next guess. Without one, the lookahead has changed the root. */
+static inline __attribute__((always_inline)) int
+	choose(t_solver_state *puzzle, t_candidate *choice)
 {
-	return (solution_limit_reached(puzzle)
-		|| search_timeout_check(&puzzle->timeout, puzzle->run.nodes_visited,
-			&puzzle->stop));
+	if (!puzzle->run.is_probing)
+	{
+		*choice = timed_select_choice(puzzle);
+		return (1);
+	}
+	if (choose_probe(puzzle, choice))
+		return (1);
+	if (!puzzle->run.is_probing)
+		start_attempt(puzzle);
+	return (0);
 }
 
+/* What a propagated node comes to; returns if it is still open. */
+static inline __attribute__((always_inline)) int
+	settle_node(t_solver_state *puzzle, int is_open)
+{
+	t_candidate	choice;
+
+	if (!is_open && puzzle->run.is_new_child)
+	{
+		choice = puzzle->run.choices[get_depth(puzzle) - 1];
+		count_failure(puzzle, choice.at[COLUMN]);
+		count_failure(puzzle, puzzle->run.size + choice.at[ROW]);
+	}
+	if (!is_open)
+		return (0);
+	if (puzzle->run.is_probing && get_depth(puzzle) > 0)
+		leave_probe(puzzle);
+	else if (!puzzle->run.is_probing && !puzzle->run.cur_node->unfilled_lines)
+	{
+		store_solution(puzzle);
+		return (0);
+	}
+	return (1);
+}
+
+/* Changes the current node or moves to another one; 0 if the search is over. */
+static inline __attribute__((always_inline)) int
+	take_step(t_solver_state *puzzle, int is_open)
+{
+	t_candidate	choice;
+
+	is_open = settle_node(puzzle, is_open);
+	if (solution_limit_reached(puzzle) || search_timeout_check(&puzzle->timeout,
+			puzzle->run.nodes_visited, &puzzle->stop))
+		return (0);
+	if (!is_open)
+		return (go_up(puzzle));
+	if (!puzzle->run.is_probing && is_restart_due(puzzle))
+		restart(puzzle);
+	if (choose(puzzle, &choice))
+		go_down(puzzle, choice);
+	return (1);
+}
+
+/*
+** All kinds of steps end in the same propagation: guesses, probes, the way back
+** and what was learned before. So compilers can make one function of the loop.
+*/
 void	tree_search(t_solver_state *puzzle)
 {
 	int	is_open;
+	int	is_changed;
 
-	is_open = 1;
-	while (!is_search_over(puzzle))
+	is_changed = 1;
+	while (is_changed)
 	{
-		if (is_open && !puzzle->run.cur_node->unfilled_lines)
-		{
-			store_solution(puzzle);
-			is_open = 0;
-		}
-		else if (is_open && is_restart_due(puzzle))
-			is_open = restart(puzzle);
-		else if (is_open)
-			is_open = enter_child(puzzle, timed_select_choice(puzzle));
-		else if (get_depth(puzzle) == 0)
-			return ;
-		else
-			is_open = leave_child(puzzle);
+		is_open = propagate(puzzle);
+		if (!is_open || !use_kept_path(puzzle))
+			is_changed = take_step(puzzle, is_open);
 	}
 }

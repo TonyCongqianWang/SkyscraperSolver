@@ -98,6 +98,23 @@ typedef struct s_solution
 	t_u8	values[MAX_CELL_COUNT];
 }		t_solution;
 
+/* Candidates by row, as the layers of the rows have them. */
+typedef struct s_candidate_rows
+{
+	t_spots	spots[MAX_SIZE];
+}		t_candidate_rows;
+
+/*
+** The lookahead of a restart (lookahead.h): the cell it is at, the digits that
+** are still to be probed there and the candidates that the others have left.
+*/
+typedef struct s_probe
+{
+	int					cell;
+	int					digits;
+	t_candidate_rows	left;
+}		t_probe;
+
 /*
 ** Per-puzzle state of one solve. reset_instance_state clears the members up
 ** to single_solution, which is written before it is read like those after
@@ -123,6 +140,9 @@ typedef struct s_puzzle_run
 	int				restarts;
 	int				returned_to;
 	int				kept_length;
+	int				kept_used;
+	int				is_new_child;
+	int				is_probing;
 	t_solution		*solutions;
 	int				solutions_owned;
 	t_node_state	*cur_node;
@@ -131,6 +151,7 @@ typedef struct s_puzzle_run
 	t_node_state	nodes[MAX_NODE_COUNT];
 	t_candidate		kept_choices[MAX_NODE_COUNT];
 	t_node_state	kept_nodes[MAX_NODE_COUNT];
+	t_probe			probe;
 }		t_puzzle_run;
 
 /*
@@ -151,7 +172,6 @@ typedef struct s_size_tables
 	int		restart_nodes;
 	int		restart_levels;
 	t_u32	line_bits[MAX_LINE_COUNT];
-	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
 	t_u16	given_digits[MAX_SIZE + 1];
 	t_u64	spots[PART_COUNT][MAX_SIZE][MAX_SIZE];

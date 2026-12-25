@@ -40,19 +40,18 @@ static int	is_placed(const t_node_state *node, t_candidate candidate)
 		>> column & 1);
 }
 
-int	apply_kept_path(t_solver_state *puzzle)
+int	use_kept_path(t_solver_state *puzzle)
 {
 	t_candidate_rows	rows;
 	int					i;
 
-	i = -1;
-	while (++i < puzzle->run.kept_length
-		&& is_placed(puzzle->run.cur_node, puzzle->run.kept_choices[i]))
-	{
-		memset(&rows, 0, sizeof(rows));
-		add_candidates(&puzzle->run.kept_nodes[i], puzzle->run.size, &rows);
-		if (!keep_only(puzzle, &rows))
-			return (0);
-	}
+	i = puzzle->run.kept_used;
+	if (i == puzzle->run.kept_length
+		|| !is_placed(puzzle->run.cur_node, puzzle->run.kept_choices[i]))
+		return (0);
+	memset(&rows, 0, sizeof(rows));
+	add_candidates(&puzzle->run.kept_nodes[i], puzzle->run.size, &rows);
+	keep_only(puzzle, &rows);
+	puzzle->run.kept_used++;
 	return (1);
 }

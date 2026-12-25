@@ -11,7 +11,6 @@
 /* ************************************************************************** */
 
 #include "puzzle_solver.h"
-#include "propagation.h"
 #include "restarts.h"
 #include "root_domain.h"
 #include "search_timeout.h"
@@ -21,8 +20,6 @@ void	solve_puzzle(t_solver_state *puzzle)
 {
 	search_timeout_init(&puzzle->timeout, &puzzle->work, &puzzle->work_model);
 	init_root_domain(puzzle);
-	if (!propagate(puzzle))
-		return ;
 	puzzle->run.nodes_visited++;
 	init_restarts(puzzle);
 	tree_search(puzzle);

@@ -14,7 +14,6 @@
 #include "bit_ops.h"
 #include "layer_rows.h"
 #include "placement.h"
-#include "propagation.h"
 
 void	add_candidates(const t_node_state *node, int size,
 			t_candidate_rows *rows)
@@ -42,7 +41,7 @@ static void	remove_spots(t_solver_state *puzzle, int row, int is_border,
 	}
 }
 
-int	keep_only(t_solver_state *puzzle, const t_candidate_rows *rows)
+void	keep_only(t_solver_state *puzzle, const t_candidate_rows *rows)
 {
 	t_spots	line;
 	int		y;
@@ -55,5 +54,4 @@ int	keep_only(t_solver_state *puzzle, const t_candidate_rows *rows)
 		remove_spots(puzzle, y, 1, line.border & ~rows->spots[y].border
 			& ((1 << BORDER_BITS) - 1));
 	}
-	return (propagate(puzzle));
 }

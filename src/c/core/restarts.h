@@ -21,10 +21,8 @@
 ** search starts again at the root with what it has learned:
 **
 ** - the lines keep their failures, so it guesses differently;
-** - a lookahead probes the digits of cells at the root, which loses those that
-**   lead to a contradiction at once (failed literals) and the candidates that
-**   all other digits of the cell rule out. The first restart probes the cells
-**   with two digits, each later one those with up to two digits more;
+** - a lookahead at the root removes candidates before the first guess
+**   (lookahead.h);
 ** - the first choices that were searched stay removed;
 ** - what the other guesses of the given up path have ruled out is used where the
 **   search meets them again (kept_path.h).
@@ -35,8 +33,9 @@
 ** back to. Each attempt may take twice as many as the last.
 */
 void	init_restarts(t_solver_state *puzzle);
-/* 0 if the root has no solution. */
-int		restart(t_solver_state *puzzle);
+/* Back to the root, where the lookahead begins. An attempt starts after it. */
+void	restart(t_solver_state *puzzle);
+void	start_attempt(t_solver_state *puzzle);
 
 /* Most searches end while the first test still holds. */
 static inline __attribute__((always_inline)) int

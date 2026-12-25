@@ -14,21 +14,10 @@
 # define CANDIDATE_ROWS_H
 # include "puzzle_structs.h"
 
-/*
-** Candidates outside of a node: spots[y] are those of row y as its layer has
-** them, the placed ones included.
-*/
-typedef struct s_candidate_rows
-{
-	t_spots	spots[MAX_SIZE];
-}		t_candidate_rows;
-
+/* Adds all candidates of a node, the placed ones included. */
 void	add_candidates(const t_node_state *node, int size,
 			t_candidate_rows *rows);
-/*
-** Removes all other candidates from the current node and propagates; 0 on a
-** contradiction.
-*/
-int		keep_only(t_solver_state *puzzle, const t_candidate_rows *rows);
+/* Removes all others from the current node. */
+void	keep_only(t_solver_state *puzzle, const t_candidate_rows *rows);
 
 #endif
