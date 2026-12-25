@@ -71,7 +71,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_set_value_edits_one_entry_and_keeps_layout(self):
         text = REGISTRY.read_text(encoding="utf-8")
-        name = "SEL_CANDIDATE_WEIGHT_S8"
+        name = "SEL_FAILURE_WEIGHT_S8"
         default = next(e for e in tomllib.loads(text)["parameter"] if e["name"] == name)["default"]
         edited = set_value(text, name, "default", "0.5")
         edited = set_value(edited, name, "tuning_default", "0.25")
@@ -86,7 +86,7 @@ class RegistryTests(unittest.TestCase):
 class OverrideTests(unittest.TestCase):
     """write --set: one-off defaults in the generated files only."""
 
-    WEIGHTS = [f"SEL_CANDIDATE_WEIGHT_{size}" for size in ("LE7", "S8", "S9")]
+    WEIGHTS = [f"SEL_FAILURE_WEIGHT_{size}" for size in ("LE7", "S8", "S9")]
 
     def setUp(self):
         (ROOT / "scratch").mkdir(exist_ok=True)
@@ -118,8 +118,8 @@ class OverrideTests(unittest.TestCase):
     def test_glob_override_writes_only_the_generated_files(self):
         registry_text = REGISTRY.read_text(encoding="utf-8")
         before = self.defaults()
-        code, out, _ = self.run_main("write", "--set", "SEL_CANDIDATE_WEIGHT_*=0.75",
-                                     "--set", "SEL_CANDIDATE_WEIGHT_S8=0.5")
+        code, out, _ = self.run_main("write", "--set", "SEL_FAILURE_WEIGHT_*=0.75",
+                                     "--set", "SEL_FAILURE_WEIGHT_S8=0.5")
         self.assertEqual(code, 0)
         after = self.defaults()
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
@@ -136,11 +136,11 @@ class OverrideTests(unittest.TestCase):
 
     def test_bounds_are_checked_unless_explicitly_allowed(self):
         before = self.defaults()
-        code, _, err = self.run_main("write", "--set", "SEL_CANDIDATE_WEIGHT_*=-1")
+        code, _, err = self.run_main("write", "--set", "SEL_FAILURE_WEIGHT_*=-1")
         self.assertEqual(code, 1)
-        self.assertIn("SEL_CANDIDATE_WEIGHT_LE7: -1.0 is outside [0", err)
+        self.assertIn("SEL_FAILURE_WEIGHT_LE7: -1.0 is outside [0", err)
         self.assertEqual(self.defaults(), before)
-        code, _, _ = self.run_main("write", "--set", "SEL_CANDIDATE_WEIGHT_*=-1",
+        code, _, _ = self.run_main("write", "--set", "SEL_FAILURE_WEIGHT_*=-1",
                                    "--allow-out-of-bounds")
         self.assertEqual(code, 0)
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
@@ -152,12 +152,12 @@ class OverrideTests(unittest.TestCase):
             generate.apply_overrides(load(SAMPLE), ["COUNT_A=1.5"])
         for assignment, message in (
                 ("UNKNOWN_PARAMETER=1", "matches no parameter"),
-                ("SEL_CANDIDATE_Z*=0", "matches no parameter"),
+                ("SEL_OPEN_Z*=0", "matches no parameter"),
                 ("sel_candidate_*=0", "matches no parameter"),
-                ("SEL_CANDIDATE_WEIGHT_S8", "is not NAME=VALUE"),
-                ("SEL_CANDIDATE_WEIGHT_S8=", "is not NAME=VALUE"),
-                ("SEL_CANDIDATE_WEIGHT_S8=abc", "is not a valid double"),
-                ("SEL_CANDIDATE_WEIGHT_S8=nan", "is not finite")):
+                ("SEL_FAILURE_WEIGHT_S8", "is not NAME=VALUE"),
+                ("SEL_FAILURE_WEIGHT_S8=", "is not NAME=VALUE"),
+                ("SEL_FAILURE_WEIGHT_S8=abc", "is not a valid double"),
+                ("SEL_FAILURE_WEIGHT_S8=nan", "is not finite")):
             with self.subTest(assignment=assignment):
                 with self.assertRaisesRegex(RegistryError, message):
                     generate.apply_overrides(registry, [assignment])
@@ -166,14 +166,14 @@ class OverrideTests(unittest.TestCase):
                 self.assertIn(message, err)
         self.assertEqual(generate.stale(self.root), [])
         # Overrides belong to write.
-        self.assertEqual(self.run_main("check", "--set", "SEL_CANDIDATE_WEIGHT_S8=0.5")[0], 2)
+        self.assertEqual(self.run_main("check", "--set", "SEL_FAILURE_WEIGHT_S8=0.5")[0], 2)
 
     def test_overrides_leave_the_loaded_registry_alone(self):
         registry = load()
-        copy, changes = generate.apply_overrides(registry, ["SEL_CANDIDATE_WEIGHT_S8=0.5",
-                                                            "SEL_CANDIDATE_WEIGHT_S8=0.25"])
-        original = next(e for e in registry["parameter"] if e["name"] == "SEL_CANDIDATE_WEIGHT_S8")
-        updated = next(e for e in copy["parameter"] if e["name"] == "SEL_CANDIDATE_WEIGHT_S8")
+        copy, changes = generate.apply_overrides(registry, ["SEL_FAILURE_WEIGHT_S8=0.5",
+                                                            "SEL_FAILURE_WEIGHT_S8=0.25"])
+        original = next(e for e in registry["parameter"] if e["name"] == "SEL_FAILURE_WEIGHT_S8")
+        updated = next(e for e in copy["parameter"] if e["name"] == "SEL_FAILURE_WEIGHT_S8")
         self.assertEqual(updated["default"], 0.25)
         self.assertNotEqual(original["default"], 0.25)
         self.assertEqual([c[2] for c in changes], [0.5, 0.25])

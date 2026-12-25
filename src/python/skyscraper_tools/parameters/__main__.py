@@ -6,7 +6,7 @@ check: exit 1 if any generated file differs from the registry (CI drift check).
 write --set NAME=VALUE (repeatable) generates the files with the default of
 NAME replaced by VALUE, for a one-off build such as a CI configuration;
 config/parameters.toml is not changed, so `check` then reports the files as
-out of date. NAME may be a glob ('SEL_CANDIDATE_WEIGHT_*=1'); it must match a
+out of date. NAME may be a glob ('SEL_FAILURE_WEIGHT_*=1'); it must match a
 parameter, and VALUE must be a valid number within the parameter's bounds
 unless --allow-out-of-bounds is given.
 """

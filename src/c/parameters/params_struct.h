@@ -26,10 +26,10 @@
 */
 typedef struct s_solver_params
 {
-	double	sel_candidate_weight_le7;
-	double	sel_candidate_weight_s8;
-	double	sel_candidate_weight_s9;
-	double	sel_failure_weight;
+	double	sel_failure_weight_le7;
+	double	sel_failure_weight_s8;
+	double	sel_failure_weight_s9;
+	double	sel_clue_weight;
 }	t_solver_params;
 
 const t_solver_params	*solver_params_default(void);

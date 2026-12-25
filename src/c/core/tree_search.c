@@ -24,7 +24,7 @@ static t_choice	timed_select_choice(t_solver_state *puzzle)
 	work_micro_begin(&puzzle->work, WORK_SELECTION_CALL);
 	choice = select_choice(puzzle);
 	work_add(&puzzle->work, WORK_SELECTION_CALL, 1);
-	work_add(&puzzle->work, WORK_SELECTION_CELL, puzzle->run.squared_size);
+	work_add(&puzzle->work, WORK_SELECTION_CELL, puzzle->run.size);
 	work_micro_end(&puzzle->work, WORK_SELECTION_CALL);
 	return (choice);
 }
@@ -36,16 +36,23 @@ static int	enter_child(t_solver_state *puzzle, t_choice choice)
 	puzzle->run.cur_node[1] = puzzle->run.cur_node[0];
 	puzzle->run.cur_node++;
 	queue_single(puzzle, choice.cell, choice.digit);
-	return (propagate(puzzle));
+	if (propagate(puzzle))
+		return (1);
+	count_failure(puzzle, puzzle->tables.cells[choice.cell].lines[0]);
+	count_failure(puzzle, puzzle->tables.cells[choice.cell].lines[1]);
+	return (0);
 }
 
 /* Back to the parent, whose choice has been searched and is removed. */
 static int	leave_child(t_solver_state *puzzle, t_choice choice)
 {
+	const t_cell	*at;
+
 	puzzle->run.cur_node--;
 	puzzle->run.is_invalid = 0;
 	puzzle->run.single_count = 0;
-	remove_digits(puzzle, choice.cell, 1 << choice.digit);
+	at = &puzzle->tables.cells[choice.cell];
+	remove_places(puzzle, at->lines[0], choice.digit, 1 << at->places[0]);
 	return (propagate(puzzle));
 }
 
@@ -59,7 +66,7 @@ void	tree_search(t_solver_state *puzzle)
 	while (!search_timeout_check(&puzzle->timeout, puzzle->run.nodes_visited,
 			&puzzle->stop))
 	{
-		if (is_open && !puzzle->run.cur_node->num_unset)
+		if (is_open && !puzzle->run.cur_node->unfilled_lines)
 		{
 			store_solution(puzzle);
 			if (solution_limit_reached(puzzle))

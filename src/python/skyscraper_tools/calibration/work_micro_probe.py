@@ -261,7 +261,8 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
         sources = [str(path) for path in sorted(components.sources("CLI"),
                                                 key=lambda path: path.name)
                    if path.name != "main.c"]
-        command = ([cc, "-Wall", "-Wextra", "-Werror", "-O2", "-flto",
+        command = ([cc, "-Wall", "-Wextra", "-Werror", "-O3",
+                    "-fno-tree-vectorize", "-flto",
                     *components.include_flags("CLI"), str(source)]
                    + sources + ["-o", str(binary)])
         subprocess.run(command, check=True, cwd=ROOT, capture_output=True,
@@ -327,7 +328,7 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
         {"attempts": attempts}, expected_names=COUNTER_NAMES)
     return {
         "method": "real_C_operations_controlled_independent_repetitions",
-        "compile_flags": ["-O2", "-flto"],
+        "compile_flags": ["-O3", "-fno-tree-vectorize", "-flto"],
         "repeats_per_point": current_repeats,
         "initial_repeats_per_point": repeats,
         "max_repeats_per_point": max_repeats,

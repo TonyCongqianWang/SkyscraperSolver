@@ -13,7 +13,7 @@ SCRATCH = ROOT / "scratch"
 LIBRARIES = Path(os.environ.get("SKY_TEST_LIBRARIES", HERE / "build"))
 # A runtime change that alters the search on the size-9 interface fixture
 # and the size-7 runner puzzles, and keeps both cheap.
-CHANGE = {"SEL_CANDIDATE_WEIGHT_LE7": 0.0, "SEL_CANDIDATE_WEIGHT_S9": 0.5}
+CHANGE = {"SEL_FAILURE_WEIGHT_LE7": 0.0, "SEL_FAILURE_WEIGHT_S9": 1.0}
 
 
 def signature(row):

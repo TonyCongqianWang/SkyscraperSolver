@@ -30,39 +30,51 @@
 # define STATE_ONES 0x0101010101010101ULL
 
 /*
-** One side of the line, cells numbered from its clue on. reach[k] holds the
+** One side of the line, cells numbered from its clue on. digits holds the
+** candidates below the tallest building, one byte per digit; cell k has bit
+** first + k * step in each. support has the same form. reach[k] holds the
 ** states after k cells, needed[k] those with the tallest digit in the next
 ** cell that complete the line. The side is passed up to cell end; right_count
 ** masks the states with the clue's count.
 */
 typedef struct s_line_side
 {
+	t_u64	digits;
+	t_u64	support;
+	int		first;
+	int		step;
 	int		end;
-	int		digits[MAX_SIZE];
-	int		support[MAX_SIZE];
 	t_u64	right_count;
-	t_u64	reach[MAX_SIZE + 1];
-	t_u64	hidden[MAX_SIZE + 1];
-	t_u64	needed[MAX_SIZE + 1];
+	t_u64	reach[MAX_SIZE];
+	t_u64	hidden[MAX_SIZE];
+	t_u64	needed[MAX_SIZE];
 }	t_line_side;
 
 /*
-** support: the digits left per cell. is_open: whether the clues may still
-** rule out something after digits are removed; if not, every way to complete
-** the line obeys them.
+** is_open: whether the clues can still rule out something; if not, every way to
+** complete the line obeys them. removed: the places that some digit loses;
+** places: those left per digit, only complete if removed is not 0.
 */
 typedef struct s_line_support
 {
 	t_line_side	sides[2];
-	int			support[MAX_SIZE];
+	t_u16		places[MAX_SIZE];
+	int			removed;
 	int			is_open;
 }	t_line_support;
 
 /* line_sweep.c */
-void	sweep_out(t_line_side *side, const t_u64 *digit_states);
-void	sweep_back(t_line_side *side, const t_u64 *digit_states);
+void	sweep_out(t_line_side *side);
+void	sweep_back(t_line_side *side);
+/*
+** line_join.c: the places left of the tallest digit; marks in needed the
+** states it can follow and sets is_open.
+*/
+int		join_places(t_line_support *line, int size, int places);
 /* line_support.c: 0 when the line cannot be completed. */
 int		find_line_support(const t_solver_state *puzzle, int line,
 			t_line_support *result);
+/* full_line.c: whether a line without open cells obeys its clues. */
+int		is_full_line_valid(const t_solver_state *puzzle, int line);
 
 #endif

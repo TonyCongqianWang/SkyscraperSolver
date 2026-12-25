@@ -23,12 +23,12 @@ void	queue_single(t_solver_state *puzzle, int cell, int digit)
 	puzzle->run.singles[puzzle->run.single_count++].digit = digit;
 }
 
-void	remove_place(t_solver_state *puzzle, int line, int digit, int place)
+void	shrink_places(t_solver_state *puzzle, int line, int digit, int removed)
 {
 	t_u16	*places;
 
 	places = &puzzle->run.cur_node->places[line][digit];
-	*places &= ~(1 << place);
+	*places &= ~removed;
 	if (!*places)
 		puzzle->run.is_invalid = 1;
 	else if (!(*places & (*places - 1)))
@@ -48,19 +48,22 @@ void	shrink_cell(t_solver_state *puzzle, int cell, int digits)
 		queue_single(puzzle, cell, lowest_bit(*left));
 }
 
-void	remove_digits(t_solver_state *puzzle, int cell, int digits)
+void	remove_places(t_solver_state *puzzle, int line, int digit, int places)
 {
-	const t_cell	*at;
-	int				digit;
+	int	crossing;
+	int	i;
 
-	at = &puzzle->tables.cells[cell];
-	shrink_cell(puzzle, cell, digits);
-	while (digits)
+	crossing = puzzle->run.size;
+	if (line >= puzzle->run.size)
+		crossing = 0;
+	shrink_places(puzzle, line, digit, places);
+	while (places)
 	{
-		digit = lowest_bit(digits);
-		digits &= digits - 1;
-		remove_place(puzzle, at->lines[0], digit, at->places[0]);
-		remove_place(puzzle, at->lines[1], digit, at->places[1]);
+		i = lowest_bit(places);
+		places &= places - 1;
+		shrink_cell(puzzle, puzzle->tables.line_cells[line][i], 1 << digit);
+		shrink_places(puzzle, crossing + i, digit,
+			1 << (line - puzzle->run.size * !crossing));
 		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION, 1);
 	}
 }

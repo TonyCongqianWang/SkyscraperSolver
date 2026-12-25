@@ -11,54 +11,88 @@
 /* ************************************************************************** */
 
 #include "node_selection.h"
-#include <limits.h>
+#include "bit_ops.h"
 
-/* The best digit of the row's best cell. */
-static inline t_choice	choose_in_row(const t_solver_state *puzzle,
-							const t_column_scores *columns,
-							const t_row_scores *row)
+/* More than twice MAX_SIZE; the index shares a number with the score. */
+#define INDEX_LIMIT 32
+
+/*
+** The score and, for ties, the index, so that the largest number belongs to
+** the best candidate with the lowest index.
+*/
+static inline t_u64	rank(t_u64 score, int index)
 {
-	t_choice	choice;
-	int			col;
-	int			lowest;
-	int			digit;
-	int			sum;
+	return (score * INDEX_LIMIT + INDEX_LIMIT - 1 - index);
+}
 
-	col = 0;
-	while (row->scores[col] != row->best)
-		col++;
-	choice.cell = puzzle->tables.line_cells[row->line][col];
-	lowest = INT_MAX;
-	digit = puzzle->run.size;
-	while (--digit >= 0)
+static inline int	score_line(const t_solver_state *puzzle, int line)
+{
+	return (SCORE_UNIT * puzzle->run.cur_node->open_cells[line]
+		+ puzzle->run.line_scores[line]);
+}
+
+/* Every line is scored and masked: skipping some costs mispredicted jumps. */
+static inline int	choose_line(const t_solver_state *puzzle)
+{
+	t_u32	candidates;
+	t_u64	best;
+	t_u64	ranked;
+	int		line;
+
+	candidates = puzzle->run.cur_node->unfilled_lines;
+	if (candidates & puzzle->run.cur_node->open_lines)
+		candidates &= puzzle->run.cur_node->open_lines;
+	best = 0;
+	line = -1;
+	while (++line < 2 * puzzle->run.size)
 	{
-		sum = columns->squares[digit][col] + puzzle->tables.place_squares[
-			puzzle->run.cur_node->places[row->line][digit]];
-		if (puzzle->run.cur_node->cells[choice.cell] >> digit & 1
-			&& sum < lowest)
-		{
-			lowest = sum;
-			choice.digit = digit;
-		}
+		ranked = rank(score_line(puzzle, line), line)
+			& -(t_u64)(candidates >> line & 1);
+		if (ranked > best)
+			best = ranked;
 	}
-	return (choice);
+	return (INDEX_LIMIT - 1 - best % INDEX_LIMIT);
+}
+
+/* The digits left in a cell outweigh the score of its other line. */
+static inline int	choose_place(const t_solver_state *puzzle, int line,
+						int places)
+{
+	const t_u8	*cells;
+	int			crossing;
+	int			place;
+	t_u64		best;
+	t_u64		ranked;
+
+	cells = puzzle->tables.line_cells[line];
+	crossing = (line < puzzle->run.size) * puzzle->run.size;
+	best = 0;
+	while (places)
+	{
+		place = lowest_bit(places);
+		places &= places - 1;
+		ranked = rank((t_u64)LINE_SCORE_LIMIT * (MAX_SIZE
+					- puzzle->tables.place_counts[
+					puzzle->run.cur_node->cells[cells[place]]])
+				+ score_line(puzzle, crossing + place), place);
+		if (ranked > best)
+			best = ranked;
+	}
+	return (INDEX_LIMIT - 1 - best % INDEX_LIMIT);
 }
 
 t_choice	select_choice(const t_solver_state *puzzle)
 {
-	t_column_scores	columns;
-	t_row_scores	row;
-	t_row_scores	best;
+	const t_u16	*places;
+	t_choice	choice;
+	int			line;
 
-	rate_columns(puzzle, &columns);
-	row.line = puzzle->run.size;
-	rate_row(puzzle, &columns, &row);
-	best = row;
-	while (++row.line < 2 * puzzle->run.size)
-	{
-		rate_row(puzzle, &columns, &row);
-		if (row.best > best.best)
-			best = row;
-	}
-	return (choose_in_row(puzzle, &columns, &best));
+	line = choose_line(puzzle);
+	places = puzzle->run.cur_node->places[line];
+	choice.digit = puzzle->run.size - 1;
+	while (!(places[choice.digit] & (places[choice.digit] - 1)))
+		choice.digit--;
+	choice.cell = puzzle->tables.line_cells[line][
+		choose_place(puzzle, line, places[choice.digit])];
+	return (choice);
 }

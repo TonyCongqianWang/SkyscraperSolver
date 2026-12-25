@@ -16,10 +16,10 @@
 #include "params_struct.h"
 
 static const t_solver_params	g_default_params = {
-	.sel_candidate_weight_le7 = 1.4,
-	.sel_candidate_weight_s8 = 1.4,
-	.sel_candidate_weight_s9 = 1.4,
-	.sel_failure_weight = 1.0,
+	.sel_failure_weight_le7 = 0.2,
+	.sel_failure_weight_s8 = 0.2,
+	.sel_failure_weight_s9 = 0.2,
+	.sel_clue_weight = 0.1,
 };
 
 const t_solver_params	*solver_params_default(void)

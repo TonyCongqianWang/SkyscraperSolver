@@ -2,9 +2,162 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Two rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Five rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 5: a general score and cheaper set-up
+
+**Goal:** the same 50%, by a more general branching formula with parameters to tune, a better order of the line checks, candidates scored in parallel, better use of the cache and smaller nodes.
+
+**Answer:** another 3% to 10% less time. Rounds 3 to 5 together save 22% to 46%, so the 50% is still missed. Set-up and scoring gave most of it.
+
+## Results
+
+12,000 validation puzzles per size (9,000 for sizes 5 and 6), `max_solutions=2`, fastest of two alternating runs. Before is `4d0762f`, the start of round 3 is `72e58e4`:
+
+| Size | Start of round 3 | before | after | Validation | Train | Held-out train | p99.9, before | after | Over 5x, all samples | Rounds 3 to 5 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.4 µs | 1.9 µs | 1.9 µs | −3% | −4% | −5% | 6 µs | 6 µs | 0 | −22% |
+| 6 | 5.2 µs | 3.9 µs | 3.7 µs | −7% | −6% | −7% | 13 µs | 11 µs | 0 | −29% |
+| 7 | 8.7 µs | 6.2 µs | 5.7 µs | −8% | −8% | −8% | 24 µs | 21 µs | 1 of 36,000 | −35% |
+| 8 | 14.3 µs | 9.3 µs | 8.7 µs | −7% | −8% | −7% | 44 µs | 43 µs | 8 of 36,000 | −39% |
+| 9 | 23.2 µs | 14.0 µs | 12.7 µs | −9% | −10% | −9% | 98 µs | 101 µs | 33 of 36,000 | −46% |
+
+- **Answers:** same status and number of solutions on every puzzle. Nothing timed out; the slowest took 1 ms.
+- **Worst single puzzle:** 53x (size 9, below 1.1 ms).
+- **Puzzles with one wrong clue** (size 9): −14%. One of an older set takes 10 ms, as before.
+- **WebAssembly:** +3%, −3% and −9% at sizes 5, 7 and 9.
+
+## What made it faster
+
+- **Transposed set-up.** The places of a line's digits are the transposed digits of its cells. Word operations now turn a whole line at once instead of one candidate at a time: −5% at size 5 and up to −10% at size 9.
+- **Unsettled lines first.** A line whose clues are sure to be met has little left to contradict.
+- **Low clues first.** Among similar lines the one with the smaller sum of clues is chosen, weighted by the new `SEL_CLUE_WEIGHT`: about 2% to 4% at size 9.
+- **Blame for guesses.** The two lines of a guess that fails at once count a failure. That is worth up to 1% at size 9, and protects against rare long searches: one unsolvable puzzle went from 109 to 10 ms.
+- **Scores without jumps.** Score and index share one number, so that choosing is a plain maximum over all lines: −2% to −4%.
+- **Smaller nodes, whole words.** Marking placed cells in the cell itself saves 8 bytes. What matters is that the size is a multiple of 8: 516 bytes instead of 528 cost 5% of the run time.
+
+## Tried without gain
+
+A size 9 puzzle causes about 10 first-level cache misses in 38,000 memory accesses, so there is nothing to win from memory order.
+
+- **A general formula:** 25 terms on the solver's work counters, searched automatically and checked on held-out puzzles. Apart from the terms above, no term gained more than 1%: candidates in the line, digits with two places, height and places of the tallest open building, places of the digit in the crossing line, products of the candidate counts, decaying failures, non-linear failures. Choosing among all lines' cells at once gave no fewer nodes.
+- **Order of the line checks:** fewest open cells first saves 1% to 1.5% of the work and costs as much to find. Checking full lines first is free and gains nothing. Failures, clues and index: within 1%.
+- **Parallel removal of candidates:** clearing a place for four digits per word took 4% to 19% longer, as only two or three digits are affected.
+- **Loops of fixed length** in the line check, both sides in step: up to 9% slower. A simulator counts many mispredicted jumps there, the processor predicts them.
+- **Queueing singles without jumps,** copying nodes in blocks, removing the givens' digits in bulk: no gain or slower.
+
+# Round 4: guess tall buildings in tight cells
+
+**Goal:** the rest of the 50% that round 3 missed, by better guesses, a better order of the line checks, and fewer needless checks.
+
+**Answer:** another 7% to 16% less time. Rounds 3 and 4 together save 19% to 40%, so the 50% is still missed. Better guesses gave most of it, one kind of needless work a little, and the order of the checks nothing.
+
+## Results
+
+15,000 validation puzzles per size (10,000 for sizes 5 and 6), `max_solutions=2`. Round 4 against its start (`a55b98d`, fastest of three alternating runs), and both rounds against `72e58e4` (separate runs, fastest of two):
+
+| Size | Before round 4 | after | Validation | Train | Held-out train | p99.9, before | after | Worst single puzzle, all samples | Over 5x | Rounds 3 and 4 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.1 µs | 1.9 µs | −7% | −7% | −7% | 5 µs | 5 µs | 1.7x | 0 | −19% |
+| 6 | 3.6 µs | 3.3 µs | −9% | −10% | −11% | 11 µs | 10 µs | 2.3x | 0 | −25% |
+| 7 | 7.9 µs | 7.0 µs | −11% | −11% | −12% | 31 µs | 26 µs | 5.4x | 2 of 45,000 | −29% |
+| 8 | 12.8 µs | 11.1 µs | −13% | −12% | −15% | 64 µs | 53 µs | 7.4x | 11 of 45,000 | −34% |
+| 9 | 16.7 µs | 14.2 µs | −15% | −16% | −16% | 159 µs | 106 µs | 81x (1.6 ms) | 74 of 45,000 | −40% |
+
+The machine's speed changes between runs, so compare times only within a run.
+
+- **Answers:** same status and number of solutions on every puzzle, also with corrupted clues and givens. Nothing timed out.
+- **Slowest puzzle:** 2.1 ms in these samples. One corrupted size 9 puzzle takes 6 to 10 ms.
+- **No gain without solutions:** the infeasible sets take the same time (+1%) and corrupted size 9 puzzles −1%. A set of 110 size 9 puzzles picked for being hard for earlier versions is 2% slower, with a worst case of 324 µs instead of 121 µs. `8_easy50` and `9_small` take 21% and 22% less.
+- **WebAssembly:** −12%, −17% and −26% at sizes 5, 7 and 9.
+
+## What made it faster
+
+- **A tall building in a tight cell.** For every guess on 2,500 to 6,000 training puzzles per size, a full search told whether it could still be completed. At size 9 the old rule guessed wrong in 7.8% of the cases. A model learned from 18 features got 5.5%, and just adding the number of digits left in the cell to the old rule 5.4%. In the solver, two simplifications then worked as well or better: take the line's tallest unplaced building instead of the digit with the fewest places, and let the digits left in the cell decide alone, with the crossing line only for ties.
+- **Settled lines skip the backward sweep.** When every way to complete a line obeys its clues, there is nothing to remove.
+- **No single is queued by its own placement.**
+- **One weight less.** Only the ratio of the two branching weights still matters, so `SEL_FAILURE_WEIGHT_*` says how many open cells a failure counts for.
+
+## Tried without gain
+
+- **Order of the line checks:** highest index first (+0.5%), alternating rows and columns (+3%), fewest or most open cells, most failures, highest clues (+5% to +11%). Choosing a line costs more than a better order saves.
+- **Two open cells left:** trying both fillings settles the line exactly, so it needs no check once it is full. At sizes 7 to 9 only 4% to 9% of the checks are of this kind, and most of them settle the line already: −1% at size 5 at first, +0.4% to +2% in the final solver.
+- **Settled sides:** the side of a line in front of or behind its tallest building can be settled alone. Skipping its sweep gained nothing more. Not checking the line after a placement on a settled side took 24% longer at size 9: that building is no longer available to the other side, and the check would have found it.
+- **Trying every guess and keeping the one that settles most:** a third fewer nodes at size 7, but three times as many at size 9, as the most restrictive guess is often wrong.
+- **Choosing the cell with the fewest digits first:** 8 to 11 times the time at size 9.
+- Clues in the choice of the line or the place, the tallest building of the whole grid first, a closed form for clue 2 (+4% to +8%), copying nodes word by word.
+
+# Round 3: choosing the line first
+
+**Goal:** cut the SGM time by another 50%, and test whether line support should be skipped on some lines or nodes.
+
+_This describes the solver of `a55b98d`. Round 4 replaced its choice of digit and place._
+
+**Answer: the goal was missed.** The time falls by 13% to 28%, with a smaller tail at every size but a few much slower single puzzles at size 9. Skipping line support never paid.
+
+## Results
+
+Baseline is commit `72e58e4`, the result of round 2. 15,000 puzzles per size and sample (10,000 for sizes 5 and 6), fastest of three alternating runs, `max_solutions=2`. Times and p99.9 are of the validation puzzles.
+
+| Size | SGM, before | after | Train | Held-out train | Validation | p99.9, before | after | Worst single puzzle, all samples | Puzzles over 5x |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | 2.3 µs | 2.0 µs | −13% | −13% | −13% | 7 µs | 5 µs | 1.4x | 0 |
+| 6 | 5.2 µs | 4.3 µs | −17% | −16% | −17% | 17 µs | 14 µs | 2.4x | 0 |
+| 7 | 10.0 µs | 7.9 µs | −21% | −21% | −21% | 38 µs | 31 µs | 4.7x | 0 |
+| 8 | 17.0 µs | 12.7 µs | −25% | −25% | −25% | 83 µs | 64 µs | 5.7x | 4 of 45,000 |
+| 9 | 27.1 µs | 19.5 µs | −27% | −28% | −28% | 268 µs | 180 µs | 130x (3.4 ms) | 68 of 45,000 |
+
+- **Answers:** same status and number of solutions on every puzzle, also with corrupted clues and givens. Nothing timed out; the slowest puzzle takes 3.9 ms.
+- **`max_solutions=1`** (3,000 puzzles per size): 13% to 25% less.
+- **Benchmark sets:** `7_easy500` −19%, `8_easy50` −23%, `9_small` −30%, the size 7 and 8 infeasible sets −6% and −11%.
+
+## What made it faster
+
+- **Line, then digit, then place.** The solver used to score every candidate of the grid. Now it scores the lines and looks only into the best one ([line-support.md](line-support.md#branching)). That is less work per choice and also gives 5% to 11% fewer nodes.
+- **Full lines are only counted.** A line without open cells needs no line support, just the number of visible buildings.
+- **Line support on whole digits.** Its input and output are the places per digit, as the node stores them, so no table lookup per cell is needed, and a line that loses nothing is left at once.
+- **The root** reads the clue masks once per line.
+- **Compiler flags** `-O3 -fno-tree-vectorize`. Vectorized loops read masks that were just written one by one, and wait for those writes.
+
+## Skipping line support
+
+The idea: on an almost solved grid, guessing should be cheaper than checking. Change in SGM time on 3,000 training puzzles per size:
+
+| Skip line support | Size 5 | 7 | 8 | 9 |
+|---|---|---|---|---|
+| on lines with at most 2 open cells | +0.1% | +2.1% | +4.6% | +6.2% |
+| when at most 4 cells of the grid are open | −1.2% | −0.2% | −0.1% | −0.2% |
+| at most 8 | −0.5% | −0.1% | −0.1% | −0.2% |
+| at most 12 | +2.8% | +0.6% | +0.1% | 0.0% |
+| at most 18 | +22.8% | +3.8% | +1.3% | +0.5% |
+
+Also without gain: a limit on the candidates of a line (+11% and more at size 8), checking only some lines per node, only until the first failure or only at every second or third depth (+3% to +257%), and a limit on the checks at the root (−0.5% to +2.9%, with single puzzles up to 185x slower).
+
+The reason is the hit rate: whatever class of checks one looks at, by the digit placed, the open cells or the tallest building, line support finds something to remove in about half of them (20% to 80%). A check costs far less than the child node that a wrong guess opens.
+
+## What is left
+
+With a limit of two solutions, 97% (size 7) to 99.8% (size 9) of the training puzzles have a second solution, and it is found right after the first. So nearly all the time goes into reaching one solution. At size 9 that is about 18 child nodes of half a microsecond each and 4.5 µs for the root, without one dominant part. Another 50% needs fewer nodes, not cheaper ones.
+
+Tried without gain: more terms in the choice, other line orders, remembering the last conflict, dropping the search for digits with one place in a line (−7% at size 5, +21% at size 9), profile-guided optimization, unrolling and Clang.
+
+## WebAssembly
+
+SGM on 3,000 training puzzles per size, Emscripten 7.0.5 in Node 22, solver only:
+
+| Size | Round 2 with SIMD | Now, no SIMD | Change |
+|---|---|---|---|
+| 5 | 2.2 µs | 1.9 µs | −15% |
+| 6 | 4.8 µs | 4.1 µs | −15% |
+| 7 | 9.3 µs | 7.7 µs | −18% |
+| 8 | 16.2 µs | 13.0 µs | −20% |
+| 9 | 26.1 µs | 20.3 µs | −22% |
+
+SIMD changes the new solver by no more than 3% in either direction. So there is one binary again, without SIMD, and every browser gets the fast one.
 
 # Round 2: a smaller core without effective depth
+
+_This describes the solver of `72e58e4`. Round 3 replaced its branching, vectorized scoring and SIMD build._
 
 **Goal:** cut the shifted geometric mean (SGM) time by another 50%, by tuning that depends on the depth if that helps, and without the effective-depth system if not.
 
@@ -60,7 +213,7 @@ A size 5 puzzle already takes only two nodes and 2.3 µs, so there is little sea
 ## Things to know
 
 - **The work model was recalibrated** for the new counters (`WORK_COUNTERS v4`). The SGM references of the tuning objective still describe an older solver.
-- **The speed relies on automatic vectorization.** Built with `-fno-tree-vectorize` the solver returns the same answers but takes 13% (size 5) to 94% (size 9) longer. GCC vectorizes at `-O2` from version 12 on; older versions need `-O3`. The WebAssembly build has no vector code by default, see below.
+- **The speed relies on automatic vectorization.** Built with `-fno-tree-vectorize` the solver returns the same answers but takes 13% (size 5) to 94% (size 9) longer. GCC vectorizes at `-O2` from version 12 on; older versions need `-O3`. For WebAssembly see below.
 - **Tuning tools stay,** with four parameters to tune. Winners files that name removed parameters are rejected.
 
 ## WebAssembly
@@ -68,18 +221,18 @@ A size 5 puzzle already takes only two nodes and 2.3 µs, so there is little sea
 SGM time on 3,000 training puzzles per size with Emscripten 7.0.5 in Node 22, best
 of three or four runs, solver only (no text parsing). Runs differ by a few percent:
 
-| Size | Before (`98fdadf`) | Now, `make wasm` | Now, with SIMD | Native |
+| Size | Before (`98fdadf`) | Now, without SIMD | Now, with SIMD (default) | Native |
 |---|---|---|---|---|
 | 5 | 3.6 µs | 2.4 µs | 2.2 µs | 2.3 µs |
 | 7 | 17.1 µs | 12.6 µs | 9.1 µs | 9.3 µs |
 | 8 | 59.6 µs | 26.1 µs | 15.5 µs | 15.6 µs |
 | 9 | 152.9 µs | 44.4 µs | 26.1 µs | 24.3 µs |
 
-"With SIMD" is `make wasm WASM_FLAGS="-O3 -flto -msimd128 -fno-unroll-loops"`. Both
-flags are needed. With `-msimd128` alone Clang unrolls the scoring loops before it
-could vectorize them, which gains nothing; `-fno-unroll-loops` alone is 7% to 21%
-slower. The build is not the default because browsers without WebAssembly SIMD
-(before Chrome 91, Firefox 89 and Safari 16.4) cannot load it.
+`make wasm` built both. `solver.js` loaded the SIMD binary, and
+`solver-nosimd.wasm` in browsers without WebAssembly SIMD, mainly Safari 15.4
+to 16.3. Older browsers cannot run the loader that Emscripten 7 generates. The SIMD build needs `-msimd128 -fno-unroll-loops`:
+with `-msimd128` alone Clang unrolls the scoring loops before it could vectorize
+them, which gains nothing. Without SIMD, `-fno-unroll-loops` is 7% to 21% slower.
 
 # Round 1: line support, branching and setup
 

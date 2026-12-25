@@ -13,7 +13,7 @@ from the timing fields and ``worker``.
     with InterfaceRunner("work_tunable", workers=3) as runner:
         runner.set_work_model("calibration/work_calibration.model.json")
         result = runner.run(clues, size=9, max_solutions=2, work=True,
-                            parameters={"SEL_CANDIDATE_WEIGHT_S9": 1.2},
+                            parameters={"SEL_FAILURE_WEIGHT_S9": 0.3},
                             work_seconds=0.5)
         penalised = result.timed_out
 
