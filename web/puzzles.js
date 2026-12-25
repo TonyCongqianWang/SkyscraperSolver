@@ -1,7 +1,7 @@
 /** Static, browser-side curated puzzle API. */
 const root = new URL("./curated/", import.meta.url);
 const cache = new Map();
-const supportedVersions = new Set(["v1", "v2"]);
+const supportedVersions = new Set(["v1", "v2", "v3"]);
 
 function readJSON(path) {
   if (!cache.has(path)) {
@@ -56,15 +56,23 @@ async function readShard(metadata, size, difficulty) {
 
 function completePuzzle(shard, puzzle) {
   const { size, difficulty } = shard;
-  if (!puzzle || typeof puzzle.id !== "string" || !puzzle.id ||
-      !Array.isArray(puzzle.clues) || puzzle.clues.length !== 4 * size ||
-      !Array.isArray(puzzle.givens) || puzzle.givens.length !== size ** 2 ||
-      !Array.isArray(puzzle.canonical_solution) ||
-      puzzle.canonical_solution.length !== size ** 2) {
+  // v3 stores strings of digits, older banks arrays. Both become new arrays, so
+  // that callers may change them without changing the cached shard.
+  const values = {};
+  for (const [field, length] of [
+    ["clues", 4 * size], ["givens", size ** 2], ["canonical_solution", size ** 2]]) {
+    const stored = puzzle?.[field];
+    if (!(Array.isArray(stored) || typeof stored === "string") || stored.length !== length) {
+      throw new Error("Invalid curated puzzle record");
+    }
+    values[field] = Array.from(stored, Number);
+  }
+  if (typeof puzzle.id !== "string" || !puzzle.id) {
     throw new Error("Invalid curated puzzle record");
   }
   return {
     ...puzzle,
+    ...values,
     puzzle_id: shard.curated_version + ":" + size + ":" + difficulty + ":" + puzzle.id,
     size,
     difficulty,

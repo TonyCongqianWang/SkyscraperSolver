@@ -6,7 +6,7 @@ on:
     paths:
       - 'web/**'
       - 'puzzle_bank/**'
-      - 'src/python/skyscraper_tools/puzzle_bank/curate.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/levels.py'
       - 'src/python/skyscraper_tools/puzzle_bank/export_api_metadata.py'
       - 'src/python/skyscraper_tools/puzzle_bank/release_assets.py'
       - 'scripts/build_wasm.sh'

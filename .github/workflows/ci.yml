@@ -199,8 +199,8 @@ jobs:
   # and tuning groups build the real solver, so they also run on solver-only
   # changes; so does the data group, whose test_puzzle_data_solver compiles the
   # solver sources. The tuning group (interface runner tests, which need the built
-  # interface libraries) and the data group (test_puzzle_data_solver, which
-  # builds its own) use the Python interface, so both run on interface
+  # interface libraries) and the data group (test_puzzle_bank, which needs them
+  # too, and test_puzzle_data_solver, which builds its own) use the Python interface, so both run on interface
   # changes too.
   pytest:
     name: pytest (${{ matrix.group }})
@@ -237,7 +237,7 @@ jobs:
             python -m pip install numpy
           fi
       - name: Build the interface libraries
-        if: env.RUN_GROUP == 'true' && matrix.group == 'tuning'
+        if: env.RUN_GROUP == 'true' && matrix.group != 'native'
         run: python -m skyscraper_native.build
       - name: Run Python tests
         if: env.RUN_GROUP == 'true'

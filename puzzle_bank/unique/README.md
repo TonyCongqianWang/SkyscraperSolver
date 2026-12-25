@@ -9,6 +9,7 @@ data release
 [puzzle-banks-v2-linear](https://github.com/TonyCongqianWang/SkyscraperSolver/releases/tag/puzzle-banks-v2-linear)
 as `unique/v1/minimal/size_N.json`.
 
-Use `bash scripts/generate_unique_banks.sh` to regenerate the current minimal banks
-and fill the curated bank. The public website exposes these files under
+This bank is an archive. New puzzles come from the
+[v3 generator](../../src/python/skyscraper_tools/puzzle_bank/README.md). The public
+website exposes these files under
 `/assets/puzzles/unique/v1/minimal/`.

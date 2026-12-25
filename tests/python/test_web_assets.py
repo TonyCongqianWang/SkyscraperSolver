@@ -1,12 +1,14 @@
 """Small fixture checks for the static website registry and curated exporter."""
 import gzip
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
-from skyscraper_tools.puzzle_bank.export_api_metadata import LEVELS, export_curated
-from skyscraper_tools.puzzle_bank.release_assets import stage_training
+from skyscraper_tools.puzzle_bank.export_api_metadata import export_bank, export_curated
+from skyscraper_tools.puzzle_bank.levels import LEVELS as V3_LEVELS, RATING
+from skyscraper_tools.puzzle_bank.release_assets import V1_LEVELS as LEVELS, stage_training
 from web.endpoint_registry import EndpointRegistry
 from web.solver_assets import register_solver_assets
 
@@ -46,6 +48,48 @@ class StaticAssetsTests(unittest.TestCase):
             write_asset()
             with self.assertRaisesRegex(ValueError, "invalid released training puzzle"):
                 stage_training(asset, root / "bank", config)
+
+    def test_v3_bank_is_exported_and_the_private_part_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            square = [1, 2, 3, 4, 2, 3, 4, 1, 3, 4, 1, 2, 4, 1, 2, 3]
+            clues = [4, 3, 2, 1, 1, 2, 2, 2, 4, 3, 2, 1, 1, 2, 2, 2]
+            shown = [1] + [0] * 15 + [0, 1] + [0] * 14
+
+            def pack(values, bits):
+                total = sum(value << bits * index for index, value in enumerate(values))
+                return total.to_bytes((len(values) * bits + 7) // 8, "little")
+
+            def write(split):
+                path = root / f"{split}.sqlite"
+                with sqlite3.connect(path) as bank:
+                    bank.execute("CREATE TABLE meta (key, value)")
+                    bank.execute("CREATE TABLE squares (id, split, size, square, clues)")
+                    bank.execute("CREATE TABLE puzzles (square_id, mask_index, mask, level, points,"
+                                 " nodes, clue_checks, cells_checked)")
+                    bank.executemany("INSERT INTO meta VALUES (?, ?)", [
+                        (key, json.dumps(value)) for key, value in dict(
+                            format="skyscraper_puzzle_bank", format_version=1, split=split,
+                            bits_per_value=4, levels=V3_LEVELS, rating=RATING).items()])
+                    bank.execute("INSERT INTO squares VALUES (7, ?, 4, ?, ?)",
+                                 (split, pack(square, 4), pack(clues, 4)))
+                    bank.execute("INSERT INTO puzzles VALUES (7, 1, ?, 11, 3500, 5, 6, 7)",
+                                 (pack(shown, 1),))
+                bank.close()
+                return path
+
+            metadata, stats = export_bank(write("training"), root / "site")
+            self.assertEqual(len(metadata["difficulties"]), 50)
+            self.assertEqual(metadata["sizes"]["4"]["medium_2"], 1)
+            self.assertEqual(sum(metadata["sizes"]["9"].values()), 0)
+            shard = json.loads((root / "site/4/medium_2.json").read_text())
+            self.assertEqual(shard["puzzles"], [{
+                "id": "7-1", "clues": "4" + "0" * 15, "givens": "02" + "0" * 14,
+                "canonical_solution": "1234234134124123", "points": 3500, "nodes_visited": 5,
+                "clue_checks": 6, "cells_checked": 7, "clue_count": 1, "given_count": 1}])
+            self.assertEqual(stats["details"]["all"]["medium_2"]["metrics"]["points"]["p50"], 3500)
+            with self.assertRaisesRegex(ValueError, "only the training bank"):
+                export_bank(write("multiplayer"), root / "private")
 
     def test_solver_versions_are_registered_and_required(self):
         for channels in [("release",), ("prerelease",), ("release", "prerelease")]:

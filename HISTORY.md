@@ -49,9 +49,14 @@
   packages to `src/python`.
 - `make PROFILE=x86-64-v3` builds a faster CLI for x86-64 CPUs from 2013 onwards.
 - The browser solver also returns the clue checks and cells checked.
+- New puzzle bank v3 for sizes 4 to 9 with 50 difficulty levels: Easy, Medium and
+  Hard 1 to 10 and Extreme 1 to 20. A level is a fixed amount of solver work, so
+  it means the same for every size. The bank is an SQLite file like the tuning
+  databases, and its new generator replaces the old one. `puzzles.js` takes
+  `version: "v3"`; the default is still v1.
 - The puzzle banks are release assets instead of files in the repository. The
-  website offers a second bank with more puzzles and difficulty levels. Its
-  difficulties were rated with an earlier solver.
+  website keeps the banks v1 and v2 as archives. They were rated with an earlier
+  solver.
 - Tuning reads the puzzle databases in `puzzle_bank/tuning_data/`. The generator
   of the older text datasets, `examples/` and `compile_ref_binaries.py` are gone.
 - The size of a search is reported as `nodes` (guesses), `clue_checks` and

@@ -31,7 +31,12 @@ const { pathToFileURL } = require("node:url");
       "v2/metadata.json": { schema_version: 1, curated_version: "v2",
         sizes: { "4": { extreme_5plus: 1 } }, difficulties: ["extreme_5plus"] },
       "v2/4/extreme_5plus.json": { size: 4, difficulty: "extreme_5plus", curated_version: "v2",
-        schema_version: 1, puzzles: [puzzle(4, "training-a")] }
+        schema_version: 1, puzzles: [puzzle(4, "training-a")] },
+      "v3/metadata.json": { schema_version: 1, curated_version: "v3",
+        sizes: { "4": { extreme_20: 1 } }, difficulties: ["extreme_20"] },
+      "v3/4/extreme_20.json": { size: 4, difficulty: "extreme_20", curated_version: "v3",
+        schema_version: 1, puzzles: [{ id: "7-1", points: 9, clues: "4000000000000000",
+          givens: "0200000000000000", canonical_solution: "1234234134124123" }] }
     };
     const calls = [];
     global.fetch = async url => {
@@ -64,6 +69,12 @@ const { pathToFileURL } = require("node:url");
       const training = await getRandomPuzzle({ version: "v2", size: 4, difficulty: "extreme_5plus" });
       assert.equal(training.puzzle_id, "v2:4:extreme_5plus:training-a");
       assert.deepEqual(await getPuzzleById(training.puzzle_id), training);
+      const digits = await getPuzzleById("v3:4:extreme_20:7-1");
+      assert.deepEqual(digits.clues, [4, ...Array(15).fill(0)]);
+      assert.deepEqual(digits.givens.slice(0, 3), [0, 2, 0]);
+      assert.deepEqual(digits.canonical_solution.slice(0, 5), [1, 2, 3, 4, 2]);
+      training.givens[0] = 9; // Callers get copies of the cached records.
+      assert.equal((await getPuzzleById(training.puzzle_id)).givens[0], 0);
       await assert.rejects(getRandomPuzzle({ size: 3 }), RangeError);
       await assert.rejects(getRandomPuzzle({ difficulty: "unknown" }), RangeError);
       await assert.rejects(getRandomPuzzle({ size: 4, difficulty: "hard" }), RangeError);

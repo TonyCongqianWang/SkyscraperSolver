@@ -60,13 +60,10 @@ GROUPS = {
         "test_work_model_export", "test_work_section_plausibility",
     ),
     "data": (
-        "test_cpsat_backend", "test_curate_puzzle_bank",
-        "test_curation_policy", "test_fill_curated",
-        "test_fill_curated_retry", "test_puzzle_data",
+        "test_cpsat_backend", "test_puzzle_bank", "test_puzzle_data",
         "test_puzzle_data_solver", "test_python_solver_verification",
         "test_reference_backends",
-        "test_size9_verification", "test_unique_puzzle_bank",
-        "test_web_assets", "test_z3_backend",
+        "test_size9_verification", "test_web_assets", "test_z3_backend",
     ),
 }
 MODULE_GROUP = {module: group for group, modules in GROUPS.items()

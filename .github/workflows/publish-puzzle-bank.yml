@@ -6,7 +6,7 @@ on:
       - 'puzzle_bank/curated/v1/**'
       - 'puzzle_bank/curated/v2/linear-quotas.json'
       - 'web/**'
-      - 'src/python/skyscraper_tools/puzzle_bank/curate.py'
+      - 'src/python/skyscraper_tools/puzzle_bank/levels.py'
       - 'src/python/skyscraper_tools/puzzle_bank/export_api_metadata.py'
       - 'src/python/skyscraper_tools/puzzle_bank/release_assets.py'
       - 'scripts/build_wasm.sh'

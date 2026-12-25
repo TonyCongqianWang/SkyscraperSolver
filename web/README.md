@@ -25,8 +25,8 @@ of earlier releases (adapter in `web/wasm_api.c`);
 To publish a new puzzle bank:
 
 1. Publish a data release whose tag starts with `puzzle-banks-`. It needs the
-   assets `puzzle-bank-v1.tar.gz` and `puzzle-bank-v2-training.jsonl.gz`. Such
-   releases do not start the workflow.
+   assets `puzzle-bank-v1.tar.gz`, `puzzle-bank-v2-training.jsonl.gz` and, for
+   v3, `puzzle-bank-v3-training.sqlite`. Such releases do not start the workflow.
 2. Set the repository variable `PUZZLE_BANK_RELEASE_TAG` to that tag. The default
    is in `web/prepare_puzzle_banks.sh`.
 3. Start the workflow "Publish puzzle-bank API and WebAssembly solver" manually
@@ -52,6 +52,8 @@ reviewed before release.
 - `/assets/puzzles/curated/v1/metadata.json`: available size/difficulty counts
 - `/assets/puzzles/curated/v1/statistics.json`: precomputed explorer statistics
 - `/assets/puzzles/curated/v1/N/LEVEL.json`: published curated shards
+- `/assets/puzzles/curated/v2/` and `/assets/puzzles/curated/v3/`: the same files for
+  these banks. v3 stores clues, givens and solutions as strings of digits.
 - `/assets/puzzles/puzzles.js`: browser-side random and ID-based puzzle API
 
 Import the API as an ES module from the deployed site:
@@ -66,10 +68,13 @@ const samePuzzle = await getPuzzleById(puzzle.puzzle_id);
 Both filters are optional. Selection is uniform across matching records,
 with replacement. The module downloads only the selected shard, caches
 in-flight and completed requests, and evicts failed requests for retry.
-For the training bank, pass `version: "v2"` with difficulty keys such as
-`extreme_1plus` or `extreme_5plus`. The curated explorer defaults to v2
-when available and displays these tiers as Extreme+ through Extreme+++++.
-Select the v1 archive in the bank menu or open the explorer with `?bank=v1`.
+The default is still `version: "v1"`. For the current bank, pass `version: "v3"`
+with difficulty keys from `easy_1` to `extreme_20`. The archive `version: "v2"` has
+keys such as `extreme_1plus` or `extreme_5plus`, shown as Extreme+ through
+Extreme+++++. The curated explorer opens the newest available bank. Select another
+in the bank menu or with `?bank=v1`.
+The clues, givens and solution are arrays of numbers for every bank. They are
+copies, so they can be changed.
 Each puzzle includes source metadata, size, difficulty, and a version-tagged `puzzle_id` (`v1:<size>:<difficulty>:<original-id>`), while preserving the original `id`. `getPuzzleById` parses that ID and loads only the corresponding shard; unknown IDs reject with `RangeError`. The API is a
 JavaScript module, not a dynamic HTTP JSON endpoint.
 
