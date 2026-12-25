@@ -22,9 +22,13 @@ void	solver_config_ensure(t_solver_config *config)
 	config->ready = 1;
 }
 
-const t_depth_tables	*depth_tables(const t_solver_state *puzzle)
+double	get_sel_candidate_weight(const t_solver_params *params, int size)
 {
-	return (&puzzle->config.tables);
+	if (size <= 7)
+		return (params->sel_candidate_weight_le7);
+	if (size == 8)
+		return (params->sel_candidate_weight_s8);
+	return (params->sel_candidate_weight_s9);
 }
 
 #ifdef SKY_MUTABLE_PARAMETERS

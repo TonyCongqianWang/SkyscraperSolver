@@ -21,7 +21,7 @@ import tempfile
 
 from skyscraper_native import components
 from skyscraper_tools.calibration.calibrate_work import (
-    COUNTER_NAMES, DEFAULT_CPU_LIMITS, DEFAULT_DATA_DIR, DEFAULT_MAX_SOLUTIONS,
+    COUNTER_NAMES, DEFAULT_ROW_TIMEOUTS, DEFAULT_DATA_DIR, DEFAULT_MAX_SOLUTIONS,
     DEFAULT_SIZES, FINISHED, ROOT, SCHEMA, CalibrationRunners, close_databases,
     database_identity, open_databases, sample_puzzles,
 )
@@ -34,7 +34,7 @@ def validate_model(model):
     if model.get("usable_for_tuning") is False:
         raise ValueError("Incomplete work model: unresolved merged group allocation")
     if model.get("fit") != "pooled" or model.get("counter_schema") != SCHEMA:
-        raise ValueError("Independent micro check requires the pooled v1 model")
+        raise ValueError("Independent micro check requires a pooled model of the current schema")
     if set(model.get("seconds_per_count", {})) != set(COUNTER_NAMES):
         raise ValueError("Model counter schema does not match solver")
 
@@ -104,7 +104,7 @@ def verify_splits(summary, collinearity, model, tolerance=2.0,
         "disagreeing_splits": sum(x["verdict"] == "disagrees" for x in checked),
         "unresolved_splits": len(results) - len(checked),
         "splits": results,
-        "interpretation": "CPU-clock ratios are independent checks, not constraints or replacement coefficients",
+        "interpretation": "wall-clock ratios are independent checks, not constraints or replacement coefficients",
     }
 
 
@@ -170,13 +170,13 @@ def verify_all_merged_groups(controlled, collinearity, model,
 
 
 def measure_micro_rows(databases, sizes, puzzles_per_size, seed, *,
-                       max_solutions=DEFAULT_MAX_SOLUTIONS, cpu_limits=None,
+                       max_solutions=DEFAULT_MAX_SOLUTIONS, row_timeouts=None,
                        workers=1, library_dir=None, split_name="val"):
     """Micro-timed rows of a seeded val-split sample at the default parameters.
 
     Rows that time out are excluded and counted; returns (rows, timeouts).
     """
-    cpu_limits = DEFAULT_CPU_LIMITS if cpu_limits is None else cpu_limits
+    row_timeouts = DEFAULT_ROW_TIMEOUTS if row_timeouts is None else row_timeouts
     puzzles, arrays = sample_puzzles(databases, sizes, puzzles_per_size, seed, split_name)
     rows, timeouts = [], {}
     with CalibrationRunners(workers, library_dir=library_dir, native=False,
@@ -185,7 +185,7 @@ def measure_micro_rows(databases, sizes, puzzles_per_size, seed, *,
         for size in sizes:
             clues, givens = arrays[size]
             result = runner.run(clues, givens=givens, max_solutions=max_solutions,
-                                work=True, micro=True, cpu_seconds=cpu_limits[size])
+                                work=True, micro=True, row_timeout=row_timeouts[size])
             if result.cancelled:
                 raise RuntimeError("Micro verification cancelled")
             timeouts[str(size)] = 0
@@ -227,7 +227,7 @@ def verify_model(model, collinearity, rows, unresolved_groups=(), timeouts=None)
         "model_source_commit": model.get("source_git_commit"),
         "puzzles": len(rows),
         "timeouts_excluded_by_size": timeouts or {},
-        "measurement": "sampled CPU clock time on independently held-out val-split puzzles",
+        "measurement": "sampled wall-clock time on independently held-out val-split puzzles",
         "overall": overall,
         "by_size": {
             "size" + str(n): summarize_plausibility(
@@ -266,9 +266,9 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                    + sources + ["-o", str(binary)])
         subprocess.run(command, check=True, cwd=ROOT, capture_output=True,
                        text=True)
-        # Check the reported DP scan units against the real counters on
+        # Check the reported work units against the real counters on
         # every invocation of the controlled benchmark. Keep instrumentation
-        # out of the actual CPU timing binary.
+        # out of the actual timing binary.
         checked_binary = Path(temp) / ("controlled_micro_checked" + suffix)
         checked_command = (command[:-2] + ["-DWORK_INSTRUMENTED",
                             "-o", str(checked_binary)])
@@ -292,24 +292,11 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                     if int(fields["round"]) != round_number:
                         raise ValueError("Controlled microbenchmark round mismatch")
                     if fields["kind"] == "individual":
-                        record = {
+                        records.append({
                             "kind": "individual", "counter": fields["counter"],
                             "round": round_number, "units": int(fields["units"]),
-                            "cpu_seconds": float(fields["cpu_seconds"]),
-                        }
-                        if fields.get("timing_scope") == "paired_residual":
-                            record.update({
-                                "timing_scope": fields["timing_scope"],
-                                "gross_cpu_seconds": float(fields["gross_cpu_seconds"]),
-                                "nested_cpu_seconds": float(fields["nested_cpu_seconds"]),
-                                "nested_invalidation_attempts_per_unit": int(
-                                    fields["nested_invalidation_attempts_per_unit"]),
-                                "nested_domain_invalidations_per_unit": int(
-                                    fields["nested_domain_invalidations_per_unit"]),
-                                "nested_dirty_enqueues_per_unit": int(
-                                    fields["nested_dirty_enqueues_per_unit"]),
-                            })
-                        records.append(record)
+                            "seconds": float(fields["seconds"]),
+                        })
                     elif fields["kind"] == "affine":
                         section = fields["section"]
                         if section not in CONTROLLED_SECTIONS:
@@ -318,7 +305,7 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                             "kind": "affine", "section": section,
                             "round": round_number, "calls": int(fields["calls"]),
                             "volume": int(fields["volume"]),
-                            "cpu_seconds": float(fields["cpu_seconds"]),
+                            "seconds": float(fields["seconds"]),
                         })
                     else:
                         raise ValueError("Unknown controlled microbenchmark kind")
@@ -369,7 +356,7 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
                     r["kind"] == "affine" and r["section"] == name
                     for r in records),
                 "timed_affine_fit": timed_affine_fit([
-                    (r["cpu_seconds"], r["calls"], r["volume"])
+                    (r["seconds"], r["calls"], r["volume"])
                     for r in records if r["kind"] == "affine"
                     and r["section"] == name]),
             }
@@ -381,7 +368,7 @@ def controlled_microbench(cc="gcc", repeats=400000, rounds=5,
 def run_verification(model_path, collinearity_path, output, *,
                      data_dir=DEFAULT_DATA_DIR, sizes=DEFAULT_SIZES,
                      puzzles_per_size=32, seed=1072,
-                     max_solutions=DEFAULT_MAX_SOLUTIONS, cpu_limits=None,
+                     max_solutions=DEFAULT_MAX_SOLUTIONS, row_timeouts=None,
                      workers=1, library_dir=None, cc="gcc",
                      controlled_repeats=400000, controlled_rounds=5,
                      controlled_result=None, diagnostic_model=None,
@@ -399,7 +386,7 @@ def run_verification(model_path, collinearity_path, output, *,
         identities = {group: database_identity(db) for group, db in databases.items()}
         rows, timeouts = measure_micro_rows(
             databases, sizes, puzzles_per_size, seed, max_solutions=max_solutions,
-            cpu_limits=cpu_limits, workers=workers, library_dir=library_dir)
+            row_timeouts=row_timeouts, workers=workers, library_dir=library_dir)
     finally:
         close_databases(databases)
     report = verify_model(model, collinearity, rows,
@@ -454,9 +441,9 @@ def main():
                         default=DEFAULT_MAX_SOLUTIONS)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--library-dir", type=Path, default=None)
-    for size, limit in DEFAULT_CPU_LIMITS.items():
-        parser.add_argument(f"--cpu-seconds-size{size}", type=float, default=limit,
-                            help=f"Per-row thread-CPU budget for size {size} (default {limit:g}s)")
+    for size, limit in DEFAULT_ROW_TIMEOUTS.items():
+        parser.add_argument(f"--row-timeout-size{size}", type=float, default=limit,
+                            help=f"Wall-clock row timeout for size {size} (default {limit:g}s)")
     parser.add_argument("--cc", default="gcc",
                         help="C compiler of the controlled microbenchmark (default gcc)")
     parser.add_argument("--controlled-repeats", type=int, default=400000)
@@ -466,8 +453,8 @@ def main():
         args.model, args.collinearity, args.output, data_dir=args.data_dir,
         sizes=tuple(sorted(set(args.sizes))), puzzles_per_size=args.puzzles_per_size,
         seed=args.seed, max_solutions=args.max_solutions,
-        cpu_limits={size: getattr(args, f"cpu_seconds_size{size}")
-                    for size in DEFAULT_CPU_LIMITS},
+        row_timeouts={size: getattr(args, f"row_timeout_size{size}")
+                    for size in DEFAULT_ROW_TIMEOUTS},
         workers=args.workers, library_dir=args.library_dir, cc=args.cc,
         controlled_repeats=args.controlled_repeats,
         controlled_rounds=args.controlled_rounds)

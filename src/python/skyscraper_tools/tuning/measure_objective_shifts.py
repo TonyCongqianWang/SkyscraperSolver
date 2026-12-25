@@ -129,7 +129,7 @@ def main(argv=None):
     datasets = {}
     with TuningEvaluator(WORK, work_model=args.work_model, work_timeout=BUDGET_SECONDS,
                          work_watchdog=WATCHDOG_SECONDS, **options) as work, \
-            TuningEvaluator(TIME_NODES, cpu_timeout=BUDGET_SECONDS, **options) as native:
+            TuningEvaluator(TIME_NODES, row_timeout=BUDGET_SECONDS, **options) as native:
         evaluators = {WORK: work, TIME_NODES: native}
         for group, sizes in GROUP_SIZES.items():
             with open_database(database_path(args.data_dir, group)) as db:

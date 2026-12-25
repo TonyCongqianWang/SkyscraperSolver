@@ -36,23 +36,15 @@ PARAM_CONSTRAINTS = list(CONSTRAINTS)
 #   log:    u = log(value / min) / log(max / min)
 # so a fixed step in u is an additive change for a linear parameter and a
 # multiplicative one for a log parameter. Bounds stay physical.
-#
-# CP_PERIOD_COEF_SCALE_* (issue #110): the tuned values (74..1267) sit at the
-# bottom of [2.5, 12500], where a linear step sized for the range overshoots
-# the small values. In log coordinates the range is log(5000) ~= 8.52, and
-# perturb_scale 0.5 makes one sweep width (--perturb 0.03) 0.03 * 0.5 * 8.52
-# ~= 0.128 in log units, a factor of about 1.14 per width: the +-0.5..+-4
-# sweep grid spans factors 1.07..1.67, and SPSA's +-c probes are +-14 %.
 LINEAR, LOG = 'linear', 'log'
 PARAM_SCALES = {row[0]: row[7] for row in PARAMETERS if row[7] != LINEAR}
 
-# FROZEN_PARAMS sit at a natural bound (issue #110): within about one sweep
-# step of 0, or of 1.0 where the entropy gate is effectively off, so
-# perturbations were clipped and wasted. They keep their current defaults and
-# are excluded from every tune mode and sweep; requesting one is an error.
+# FROZEN_PARAMS keep their current defaults and are excluded from SPSA and
+# every sweep; requesting one is an error. Meant for parameters at a natural
+# bound, whose perturbations would be clipped and wasted (issue #110).
 # Frozen is tuning policy only: any value within the bounds stays valid for
 # sky_set_parameters and other consumers.
-FROZEN_PARAMS = frozenset(row[0] for row in PARAMETERS if row[9])
+FROZEN_PARAMS = {row[0] for row in PARAMETERS if row[9]}
 
 _ROWS = {row[0]: row for row in PARAM_METADATA}
 
@@ -289,52 +281,18 @@ def require_tunable(names):
                          + ' (frozen in config/parameters.toml)')
 
 
-# Tune-mode groups, from each parameter's registry group: a strategy
-# subgroup ("strategy:<name>") or a math group by board size ("math:all",
-# "math:7", ...).
-STRATEGY_PARAM_GROUPS = {
-    "effective-depth": set(),
-    "prune-method": set(),
-    "prune-line": set(),
-    "check-main": set(),
-    "main-continue": set(),
-    "period-base": set(),
-    "probe-schedule": set(),
-}
-MATH_PARAM_GROUPS = {
-    "all": set(),
-    "7": set(),
-    "8": set(),
-    "9": set()
-}
-STRATEGY_PARAM_NAMES = set()
-EFFECTIVE_DEPTH_PARAM_NAMES = STRATEGY_PARAM_GROUPS["effective-depth"]
+# The parameters by the sizes they act on, from the registry's group: "7" for
+# the sizes up to 7, "8", "9", or "all".
+PARAM_GROUPS = {"all": set(), "7": set(), "8": set(), "9": set()}
 
 for _name, *_, _group in PARAMETERS:
-    _kind, _, _sub = _group.partition(":")
-    if _kind == "strategy":
-        STRATEGY_PARAM_GROUPS[_sub].add(_name)
-        STRATEGY_PARAM_NAMES.add(_name)
-    else:
-        MATH_PARAM_GROUPS[_sub].add(_name)
+    PARAM_GROUPS[_group].add(_name)
 
 
-def get_active_param_names(tune_mode, size, include_frozen=False):
-    """Parameters a tune mode tunes for a size, without FROZEN_PARAMS.
+def get_active_param_names(size, include_frozen=False):
+    """Parameters that act on a board size, without FROZEN_PARAMS.
 
-    include_frozen=True gives the membership before freezing, e.g. to read
-    historical runs that still tuned them.
+    include_frozen=True gives the membership before freezing.
     """
-    active_math = set(MATH_PARAM_GROUPS["all"])
-    if str(size) in MATH_PARAM_GROUPS:
-        active_math.update(MATH_PARAM_GROUPS[str(size)])
-
-    if tune_mode == "effective-depth":
-        names = set(EFFECTIVE_DEPTH_PARAM_NAMES)
-    elif tune_mode == "math":
-        names = active_math
-    elif tune_mode == "strategy":
-        names = set(STRATEGY_PARAM_NAMES)
-    else:
-        names = STRATEGY_PARAM_NAMES.union(active_math)
+    names = PARAM_GROUPS["all"] | PARAM_GROUPS[str(max(size, 7))]
     return names if include_frozen else names - FROZEN_PARAMS

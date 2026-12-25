@@ -2,6 +2,31 @@
 
 ### Unreleased
 
+- Finding up to two solutions takes about 80% to 93% less time on the training
+  puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
+  size). The solver core is rewritten: one line-support relaxation that fits a
+  machine word, direct scoring of the branching candidates and small nodes. See
+  [docs/solver-speedups.md](docs/solver-speedups.md).
+- Removed the effective depth, its warps and all depth schedules. Settings that
+  depend on the depth gained nothing. Four parameters are left of 118: a
+  branching weight per size group (`SEL_CANDIDATE_WEIGHT_*`) and the weight of
+  line failures (`SEL_FAILURE_WEIGHT`). Winners files that
+  name removed parameters are rejected.
+- Time limits are wall-clock time and live outside the solver. The runner's
+  `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
+  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 5.
+- Removed the CLI's `SOLVER_CPU_TIMEOUT`, `SOLVER_WORK_TIMEOUT` and
+  `SOLVER_MAIN_NODE_LIMIT` variables, its SEARCH_STATUS line and the
+  `WORK_TIMEOUT` build.
+- Removed value probing, the scheduled propagation pass, the clue-bound check
+  and the line entropies. Every changed line runs line support. See
+  [docs/line-support.md](docs/line-support.md).
+- The work counter schema is `WORK_COUNTERS v4` with 8 counters. Work models of
+  earlier schemas are rejected; the committed one is recalibrated.
+- The coordinate sweep can try multiples (`--factors`) and confirm changes on a
+  second panel (`--confirm`). Its modes are `math7`, `math8` and `math9`, which
+  can be combined. SPSA's `--tune-mode` is gone.
+- The reference times of the tuning objective predate these changes.
 - Work calibration samples 6000 size 9 puzzles and doubles the count for every
   smaller size, so `calibrate_work --sizes 7 8 9` now draws 24,000, 12,000 and
   6000 puzzles instead of 6000 each. The default `--sizes` is now `5 6 7 8 9`

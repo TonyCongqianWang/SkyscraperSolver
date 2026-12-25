@@ -96,6 +96,8 @@ def main(argv=None):
         data = json.loads(path.read_text())
         meta = {m['name']: m for m in data['parameter_metadata']}
         for entry in data['history']:
+            if isinstance(entry['selected'], dict):  # a family of knots in older runs
+                continue
             name = entry['parameter']
             result = curve_width(entry, meta[name], args.delta)
             if result is None:

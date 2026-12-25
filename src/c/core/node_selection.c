@@ -5,33 +5,60 @@
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2025/01/25 11:55:42 by towang            #+#    #+#             */
-/*   Updated: 2026/06/10 11:03:00 by towang           ###   ########.fr       */
+/*   Created: 2026/12/23 00:00:00 by towang            #+#    #+#             */
+/*   Updated: 2026/12/23 00:00:00 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "node_selection.h"
-#include "node_selection_transition.h"
-#include "transition_scoring.h"
-#include "grid_availability.h"
-#include "strategy_routing.h"
-#include "node_selection_cache.h"
-#include "node_selection_eval.h"
+#include <limits.h>
 
-int	try_select_transition(t_solver_state *puzzle, t_node_transition *next)
+/* The best digit of the row's best cell. */
+static inline t_choice	choose_in_row(const t_solver_state *puzzle,
+							const t_column_scores *columns,
+							const t_row_scores *row)
 {
-	t_node_select_config	config;
-	t_node_state			*node;
-	int						refresh_stale;
+	t_choice	choice;
+	int			col;
+	int			lowest;
+	int			digit;
+	int			sum;
 
-	node = puzzle->run.cur_node;
-	if (node->domain.is_complete || node->domain.is_invalid)
-		return (0);
-	select_node_select_config(puzzle, &config);
-	refresh_stale = (node->search_policy.cache_refresh
-			== CACHE_REFRESH_STALE);
-	rebuild_cache_if_stale(puzzle, &config, refresh_stale);
-	if (puzzle->run.search_failed)
-		return (0);
-	return (get_best_from_cache(puzzle, next, &config));
+	col = 0;
+	while (row->scores[col] != row->best)
+		col++;
+	choice.cell = puzzle->tables.line_cells[row->line][col];
+	lowest = INT_MAX;
+	digit = puzzle->run.size;
+	while (--digit >= 0)
+	{
+		sum = columns->squares[digit][col] + puzzle->tables.place_squares[
+			puzzle->run.cur_node->places[row->line][digit]];
+		if (puzzle->run.cur_node->cells[choice.cell] >> digit & 1
+			&& sum < lowest)
+		{
+			lowest = sum;
+			choice.digit = digit;
+		}
+	}
+	return (choice);
+}
+
+t_choice	select_choice(const t_solver_state *puzzle)
+{
+	t_column_scores	columns;
+	t_row_scores	row;
+	t_row_scores	best;
+
+	rate_columns(puzzle, &columns);
+	row.line = puzzle->run.size;
+	rate_row(puzzle, &columns, &row);
+	best = row;
+	while (++row.line < 2 * puzzle->run.size)
+	{
+		rate_row(puzzle, &columns, &row);
+		if (row.best > best.best)
+			best = row;
+	}
+	return (choose_in_row(puzzle, &columns, &best));
 }

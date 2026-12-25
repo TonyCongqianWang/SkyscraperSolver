@@ -14,6 +14,7 @@
 # define PRINT_GRID_H
 # include "puzzle_structs.h"
 
-void	print_solution_grid(t_solver_state *grid, int append_nl);
+void	print_solution_grid(const t_solution *solution, int size,
+			int append_nl);
 
 #endif

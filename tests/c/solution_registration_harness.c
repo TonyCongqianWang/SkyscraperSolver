@@ -1,12 +1,23 @@
+/* The search as a whole: solutions are stored once, up to the limit, and the
+ * number of solutions of random size 4 puzzles (any clues and givens, also
+ * contradictory ones) is the one found by trying all 576 Latin squares. */
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "puzzle_solver.h"
-#include "tree_search.h"
-#include "fixed_cells.h"
 
 static t_solver_state puzzle;
+static t_solution squares[576];
+static unsigned int g_rng = 2463534242u;
+
+static int next_rand(int limit)
+{
+    g_rng ^= g_rng << 13;
+    g_rng ^= g_rng >> 17;
+    g_rng ^= g_rng << 5;
+    return (int)(g_rng % (unsigned int)limit);
+}
 
 static void reset(int size, int limit)
 {
@@ -14,86 +25,105 @@ static void reset(int size, int limit)
     assert(init_puzzle(&puzzle, size, limit));
 }
 
-static void check_grid(const t_node_state *node)
+static void check_grid(const t_solution *solution, int size)
 {
-    int row, col, i, rows, cols;
-    int size = node->size;
-    assert(node->domain.is_complete && !node->domain.is_invalid);
+    int i, j, rows, cols;
+
     for (i = 0; i < size; ++i)
     {
         rows = 0;
         cols = 0;
-        for (row = 0; row < size; ++row)
+        for (j = 0; j < size; ++j)
         {
-            int v = get_cell_value(node, i * size + row);
-            assert(v >= 1 && v <= size);
-            rows |= 1 << (v - 1);
+            rows |= 1 << solution->values[i * size + j];
+            cols |= 1 << solution->values[j * size + i];
         }
-        for (col = 0; col < size; ++col)
-        {
-            int v = get_cell_value(node, col * size + i);
-            assert(v >= 1 && v <= size);
-            cols |= 1 << (v - 1);
-        }
-        assert(rows == (1 << size) - 1 && cols == (1 << size) - 1);
+        assert(rows == (1 << (size + 1)) - 2 && cols == rows);
     }
-}
-
-static void fill_latin(void)
-{
-    int i;
-    for (i = 0; i < puzzle.run.squared_size; ++i)
-    {
-        int value = (i / puzzle.run.size + i % puzzle.run.size) % puzzle.run.size + 1;
-        if (get_cell_value(puzzle.run.cur_node, i) == 0)
-            set_cell_val(&puzzle, i, value);
-        assert(get_cell_value(puzzle.run.cur_node, i) == value);
-    }
-    check_grid(puzzle.run.cur_node);
-}
-
-/* A complete leaf fills the next slot; at the limit it is not stored. */
-static void test_limit(void)
-{
-    t_sol_info result;
-
-    reset(4, 1);
-    fill_latin();
-    result = handle_leaf_node(&puzzle);
-    assert(result.solutions_registered == 1 && result.exhausted);
-    check_grid(&puzzle.run.solutions[0]);
-    result = handle_leaf_node(&puzzle);
-    assert(result.solutions_registered == 0 && !result.exhausted);
-    assert(puzzle.run.solutions_found == 1);
-    free_solution_storage(&puzzle);
 }
 
 static void test_unique_storage(int limit)
 {
-    t_sol_count i, j;
-    int expected = limit < 576 ? limit : 576;
+    t_sol_count i, j, expected = limit && limit < 576 ? limit : 576;
+
     reset(4, limit);
-    assert(solve_puzzle(&puzzle, -1) == expected);
-    assert(puzzle.run.solutions_found == (t_sol_count)expected);
-    for (i = 0; i < puzzle.run.solutions_found; ++i)
+    solve_puzzle(&puzzle);
+    assert(puzzle.run.solutions_found == expected);
+    for (i = 0; limit && i < puzzle.run.solutions_found; ++i)
     {
-        check_grid(&puzzle.run.solutions[i]);
+        check_grid(&puzzle.run.solutions[i], 4);
         for (j = 0; j < i; ++j)
-            assert(memcmp(puzzle.run.solutions[i].domain.valid_val_bmps,
-                          puzzle.run.solutions[j].domain.valid_val_bmps,
-                          16 * sizeof(short)) != 0);
+            assert(memcmp(puzzle.run.solutions[i].values,
+                    puzzle.run.solutions[j].values, 16) != 0);
+        if (expected == 576)
+            squares[i] = puzzle.run.solutions[i];
     }
+    if (!limit)
+        check_grid(&puzzle.run.solutions[0], 4);
+    free_solution_storage(&puzzle);
+}
+
+/* The clue of set_puzzle_clue's index: above, below, left, right. */
+static int visible(const t_solution *grid, int index)
+{
+    int k = index % 4, top = 0, count = 0, i, value;
+
+    for (i = 0; i < 4; ++i)
+    {
+        value = grid->values[index < 4 ? i * 4 + k : index < 8
+            ? (3 - i) * 4 + k : index < 12 ? k * 4 + i : k * 4 + 3 - i];
+        count += value > top;
+        top = value > top ? value : top;
+    }
+    return count;
+}
+
+static void test_random_puzzle(void)
+{
+    const t_solution *hidden = &squares[next_rand(576)];
+    int clues[16], givens[16], i, j, matches, expected = 0;
+    int clue_odds = next_rand(5), given_odds = next_rand(4);
+
+    for (i = 0; i < 16; ++i)
+    {
+        clues[i] = next_rand(4) < clue_odds ? visible(hidden, i) : 0;
+        givens[i] = next_rand(8) < given_odds ? hidden->values[i] : 0;
+        if (next_rand(60) == 0)
+            clues[i] = next_rand(5);
+        if (next_rand(60) == 0)
+            givens[i] = next_rand(5);
+    }
+    for (j = 0; j < 576; ++j)
+    {
+        matches = 1;
+        for (i = 0; matches && i < 16; ++i)
+            matches = (!clues[i] || visible(&squares[j], i) == clues[i])
+                && (!givens[i] || squares[j].values[i] == givens[i]);
+        expected += matches;
+    }
+    reset(4, 0);
+    for (i = 0; i < 16; ++i)
+    {
+        set_puzzle_clue(&puzzle, i, clues[i]);
+        puzzle.run.given_grid[i] = givens[i];
+    }
+    solve_puzzle(&puzzle);
+    assert(puzzle.run.solutions_found == (t_sol_count)expected);
     free_solution_storage(&puzzle);
 }
 
 int main(void)
 {
-    test_limit();
+    int run;
+
+    test_unique_storage(0);
     test_unique_storage(1);
     test_unique_storage(2);
     test_unique_storage(10);
     test_unique_storage(575);
     test_unique_storage(576);
     test_unique_storage(600);
+    for (run = 0; run < 20000; ++run)
+        test_random_puzzle();
     return (0);
 }

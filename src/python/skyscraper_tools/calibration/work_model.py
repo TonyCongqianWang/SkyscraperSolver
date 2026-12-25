@@ -1,8 +1,6 @@
 """Strict loader for the pooled work model (calibration/work_calibration.model.json).
 
-Standard library only: the C build (generate_work_calibration_header.py for
-`make INSTRUMENT=1 WORK_TIMEOUT=1`) and the interface tests use it without
-NumPy. tuning_work_runtime re-exports load_model and DEFAULT_MODEL.
+Standard library only: the interface tests use it without NumPy. tuning_work_runtime re-exports load_model and DEFAULT_MODEL.
 """
 import hashlib
 import json

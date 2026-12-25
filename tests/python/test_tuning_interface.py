@@ -34,11 +34,11 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_MODEL, BadStatu
                                  WatchdogError, database_identity, load_model,
                                  open_database, refs_identity)
 
-PARAMETER = 'WEIGHT_TOTAL_SCALE_LE7'
+PARAMETER = 'SEL_CANDIDATE_WEIGHT_LE7'
 
 
 def spsa_args(**overrides):
-    values = dict(size=7, tune_mode='math', seed=5, log=None, batch_size=12, iterations=1,
+    values = dict(size=7, seed=5, log=None, batch_size=12, iterations=1,
                   alpha=0.0, gamma=0.0, perturb=0.03, lr=0.01, directions=2, objective=WORK, max_solutions=2,
                   comparison_count=2000, compare_train=True)
     values.update(overrides)
@@ -110,7 +110,7 @@ class TuningInterfaceTests(unittest.TestCase):
         result, metadata = self.run_spsa(self.evaluator(TIME_NODES, workers=1), args)
         self.assertEqual(metadata['evaluation']['variant'], 'native_tunable')
         self.assertEqual(metadata['evaluation']['time_measure'], 'elapsed_seconds_setup_plus_solve')
-        self.assertEqual(metadata['evaluation']['time_budget_clock'], 'thread CPU (cpu_seconds)')
+        self.assertEqual(metadata['evaluation']['time_budget_clock'], 'wall clock (row_timeout)')
         self.assertIsNone(metadata['evaluation']['work_model_sha256'])
         self.assertEqual(metadata['objective_mode'], TIME_NODES)
         self.assertEqual(len(result.theta), len(tuning.PARAM_METADATA))
@@ -119,7 +119,7 @@ class TuningInterfaceTests(unittest.TestCase):
     def test_spsa_main_end_to_end_with_comparison(self):
         log = self.folder / 'spsa.log'
         path = self.folder / 'winners.txt'
-        argv = ['--size', '7', '--tune-mode', 'math', '--iterations', '1', '--batch-size', '20',
+        argv = ['--size', '7', '--iterations', '1', '--batch-size', '20',
                 '--directions', '2', '--max-workers', '1', '--data-dir', str(self.data),
                 '--seed', '17', '--comparison-count', '26', '--log', str(log),
                 '--report-work-prediction', '--compare-train']
@@ -178,7 +178,7 @@ class TuningInterfaceTests(unittest.TestCase):
         db = self.database('s9')
         batch = db.materialize(db.refs('train', 9))
         free = self.evaluator(TIME_NODES).evaluate(batch)
-        limited_evaluator = self.evaluator(TIME_NODES, main_node_limit=1, cpu_timeout=0.5)
+        limited_evaluator = self.evaluator(TIME_NODES, main_node_limit=1, row_timeout=0.5)
         with InterfaceRunner('native_tunable', workers=0) as runner:
             raw = runner.run(batch.clues, givens=batch.givens, max_solutions=2,
                              main_node_limit=1)
@@ -192,11 +192,14 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(limited.limits + limited.timeouts
                          + int((raw.status == Status.COMPLETE).sum()), len(batch))
 
-    def test_cpu_watchdog_aborts_the_work_objective(self):
+    def test_watchdog_aborts_the_work_objective(self):
         db = self.database('s9')
         batch = db.materialize(db.refs('train', 9))
         evaluator = self.evaluator(WORK)
-        evaluator.watchdog = 1e-9  # trips at the first checkpoint, before the work budget
+        # Rows stopped far below the work budget, as by the wall-clock watchdog.
+        run = evaluator.runner.run
+        evaluator.runner.run = lambda *args, **options: run(
+            *args, **{**options, 'main_node_limit': 1})
         with self.assertRaisesRegex(WatchdogError, 'watchdog'):
             evaluator.evaluate(batch)
 
@@ -218,8 +221,10 @@ class TuningInterfaceTests(unittest.TestCase):
         tasks = comparison.database_tasks(db, 'val', 10, 0)
         records = self.folder / 'records.jsonl'
         with InterfaceRunner('native_tunable', workers=0) as runner, redirect_stdout(io.StringIO()):
+            run = runner.run  # a node limit stands in for the timeout
+            runner.run = lambda *args, **options: run(*args, **{**options, 'main_node_limit': 2})
             reports = comparison.run_comparison(
-                runner, tasks, {'WEIGHT_TOTAL_SCALE_S9': 3000.0}, repeats=2, warmup=1,
+                runner, tasks, {'SEL_CANDIDATE_WEIGHT_S9': 0.5}, repeats=2, warmup=1,
                 timeout=1e-9, timeout_penalty=4.0, records_path=str(records))
         self.assertEqual(len(reports), 1)
         report = reports[0]
@@ -249,7 +254,7 @@ class TuningInterfaceTests(unittest.TestCase):
         train_refs = {7: db.refs('train', 7, 0, 3)}
         with redirect_stdout(io.StringIO()):
             paths = tuning.run_post_tuning_comparison(args, db, database_identity(db), train_refs,
-                                                      {PARAMETER: 3000.0})
+                                                      {PARAMETER: 0.5})
         train = json.loads(Path(paths['train']).read_text())
         val = json.loads(Path(paths['val']).read_text())
         self.assertEqual([r['dataset']['refs']['count'] for r in train], [3])
@@ -261,12 +266,12 @@ class TuningInterfaceTests(unittest.TestCase):
         args.log = str(self.folder / 'val_only.log')
         with redirect_stdout(io.StringIO()):
             paths = tuning.run_post_tuning_comparison(args, db, database_identity(db), {},
-                                                      {PARAMETER: 3000.0})
+                                                      {PARAMETER: 0.5})
         self.assertEqual(set(paths), {'val'})
 
     def test_comparison_cli_on_a_database(self):
         winners = self.folder / 'winners.txt'
-        winners.write_text(f'#define {PARAMETER} 3000\n')
+        winners.write_text(f'#define {PARAMETER} 0.5\n')
         records = self.folder / 'cli.jsonl'
         with redirect_stdout(io.StringIO()):
             status = comparison.main(['--database', str(self.data / 'le7.sqlite'), '--size', '6',
@@ -275,7 +280,7 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(status, 0)
         report = json.loads(records.with_name('cli_summary.json').read_text())[0]
         self.assertEqual((report['size'], report['dataset']['refs']['count']), (6, 6))
-        self.assertEqual(report['metadata']['tuned_parameters'], {PARAMETER: 3000.0})
+        self.assertEqual(report['metadata']['tuned_parameters'], {PARAMETER: 0.5})
         with self.assertRaisesRegex(FileNotFoundError, 'puzzle_data generate'):
             open_database(self.folder / 'missing.sqlite')
 

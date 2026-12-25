@@ -14,12 +14,6 @@
 
 #ifdef WORK_INSTRUMENTED
 
-void	work_dp_init(t_work_state *work, int size)
-{
-	work_add(work, WORK_DP_INIT_CALL, 1);
-	work_add(work, WORK_DP_INIT_WRITE, size);
-}
-
 void	work_reset(t_work_state *work)
 {
 	int	i;
@@ -42,13 +36,6 @@ unsigned long long	work_get(const t_work_state *work, t_work_counter counter)
 	if (counter >= 0 && counter < WORK_COUNT)
 		return (work->counts[counter]);
 	return (0);
-}
-
-void	work_sort_shift(t_work_state *work, t_work_counter compare,
-			t_work_counter shift)
-{
-	work_add(work, compare, 1);
-	work_add(work, shift, 1);
 }
 
 #endif

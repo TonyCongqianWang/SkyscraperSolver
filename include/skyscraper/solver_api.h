@@ -14,7 +14,7 @@
  * libraries only). Consumers: the Python bindings (ctypes) and the WASM
  * adapter. No variables are exported.
  *
- * ABI v4. All buffers are caller-owned, aligned and nonoverlapping.
+ * ABI v5. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length.
  * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {
@@ -29,12 +29,13 @@ typedef struct {
 typedef struct { void *data; size_t bytes; } sky_buffer;
 /* Per-row search budgets; zero disables each one. They are checked only at
  * the existing main-node checkpoint, and the first to expire stops the row
- * with SKY_TIMEOUT. cpu_seconds is CPU time of the calling thread.
- * work_seconds is predicted work and needs sky_set_work_model. Every row is
- * validated (finite and non-negative) before any row starts. */
+ * with SKY_TIMEOUT. Both are deterministic: work_seconds is predicted work
+ * and needs sky_set_work_model. Every row is validated (finite and
+ * non-negative) before any row starts. The solver has no budget in real
+ * time: a caller that wants one calls sky_request_stop from another thread. */
 typedef struct {
     uint64_t main_node_limit;
-    double cpu_seconds, work_seconds;
+    double work_seconds;
 } sky_budget;
 typedef struct {
     size_t count;
@@ -75,7 +76,9 @@ SKY_API void sky_clear_stop(void *workspace);
  * including any invalid budget or a work budget on a workspace without a
  * work model.
  * Results of rows not started are marked UNPROCESSED. Budgets apply to one
- * row each and are cleared before the next row and when the call returns. */
+ * row each and are cleared before the next row and when the call returns.
+ * *processed counts the finished rows and is updated as each one ends, so
+ * another thread may read it to follow the progress. */
 SKY_API int sky_solve_batch(const sky_batch *batch, size_t *processed);
 
 SKY_API size_t sky_parameter_count(void);
@@ -97,8 +100,7 @@ SKY_API int sky_reset_parameters(void *workspace);
  * work_seconds budgets and kept across its solves (a new workspace has
  * none). Coefficients are seconds per count in sky_work_name order (count
  * must equal sky_work_count()), then the intercept in seconds. All must be
- * finite and non-negative. Prediction matches the CLI's WORK_TIMEOUT build
- * bit for bit. Returns 0, or -1 without changing the model. Clearing
+ * finite and non-negative. Returns 0, or -1 without changing the model. Clearing
  * returns -1 on variants without work counters. */
 SKY_API int sky_set_work_model(void *workspace, const double *coefficients,
     size_t count, double intercept);

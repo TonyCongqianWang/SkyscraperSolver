@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import skyscraper_tools.calibration.calibrate_work as calibration
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
 
 
 def fake_blocks(per_block=1, sizes=(7, 8, 9), count=2):
@@ -35,12 +36,10 @@ class CalibrationModelTests(unittest.TestCase):
     def test_work_counter_names_describe_current_operations(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL
         actual = set(calibration.COUNTER_NAMES)
-        self.assertIn("dp_candidate_check", actual)
-        self.assertIn("cache_build_candidate", actual)
-        self.assertIn("probe_scan", actual)
-        self.assertFalse({"gac_check", "cache_build_check", "rollback"} & actual)
+        self.assertIn("constraint_check_call", actual)
+        self.assertFalse({"dp_candidate_check", "cache_build_candidate", "base_score"} & actual)
         self.assertEqual(DEFAULT_MODEL.name, "work_calibration.model.json")
-        self.assertEqual(len(actual), 44)
+        self.assertEqual(len(actual), 8)
 
     def test_refresh_rejects_averaged_model(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL
@@ -64,16 +63,16 @@ class CalibrationModelTests(unittest.TestCase):
         samples = []
         for a, b in [(0, 1), (1, 1), (2, 2), (3, 0), (4, 3), (7, 1)]:
             samples.append({
-                "counters": {"setup_cell": a, "cache_pair_copy": b},
+                "counters": {"setup_cell": a, "constraint_check_cell": b},
                 "runtime_median_seconds": 0.3 + 0.2 * a + 0.1 * b,
             })
         model = calibration.fit_nonnegative(
-            samples, ("setup_cell", "cache_pair_copy"))
+            samples, ("setup_cell", "constraint_check_cell"))
         for name, weight in model["seconds_per_count"].items():
             self.assertGreaterEqual(weight, 0.0, name)
         self.assertAlmostEqual(model["intercept_seconds"], 0.3, places=5)
         self.assertAlmostEqual(model["seconds_per_count"]["setup_cell"], 0.2, places=5)
-        self.assertAlmostEqual(model["seconds_per_count"]["cache_pair_copy"], 0.1, places=5)
+        self.assertAlmostEqual(model["seconds_per_count"]["constraint_check_cell"], 0.1, places=5)
 
     def test_ridge_shrinks_coefficients_without_penalizing_intercept(self):
         data = [{"counters": {"setup_cell": n},
@@ -126,7 +125,7 @@ class CalibrationModelTests(unittest.TestCase):
         rows = []
         for name, observed, count in (
                 ("base", 1.0, 0), ("near", 1.00001, 3),
-                ("clear", 1.01, 10)):
+                ("clear", 1.01, 10), ("same search", 1.02, 10)):
             rows.append({
                 "dataset": "fixture", "identity": "one", "size": 8,
                 "configuration": name, "max_solutions": 1,
@@ -137,9 +136,9 @@ class CalibrationModelTests(unittest.TestCase):
             })
         result = ranking_diagnostics(
             rows, lambda row: row["counters"]["setup_cell"] / 1000)
-        self.assertEqual(result["ranking_pairs"], 3)
-        self.assertEqual(result["clear_ranking_pairs"], 2)
-        self.assertEqual(result["noise_excluded_pairs"], 1)
+        self.assertEqual(result["ranking_pairs"], 6)
+        self.assertEqual(result["clear_ranking_pairs"], 4)
+        self.assertEqual(result["noise_excluded_pairs"], 2)
         self.assertEqual(result["clear_ranking_accuracy"], 1.0)
         self.assertIsNotNone(result["within_puzzle_r2"])
 
@@ -148,16 +147,16 @@ class CalibrationModelTests(unittest.TestCase):
         for index in range(12):
             for variant in (0, 1, 2):
                 counts = {name: 0 for name in calibration.COUNTER_NAMES}
-                counts["base_score"] = index ** 2 + variant
-                counts["cache_pair_copy"] = index + 3 * variant
+                counts["domain_invalidation"] = index ** 2 + variant
+                counts["constraint_check_cell"] = index + 3 * variant
                 rows.append({
                     "identity": str(index), "dataset": "fixture",
                     "line": index, "size": 8,
                     "configuration": str(variant),
                     "counters": counts,
                     "runtime_median_seconds":
-                        0.02 + 0.00002 * counts["base_score"]
-                        + 0.00001 * counts["cache_pair_copy"],
+                        0.02 + 0.00002 * counts["domain_invalidation"]
+                        + 0.00001 * counts["constraint_check_cell"],
                     "native_times_seconds": [0.01, 0.011, 0.009],
                 })
         choice = calibration.choose_regularization(
@@ -204,15 +203,15 @@ class CalibrationModelTests(unittest.TestCase):
         rows = []
         for idx in range(16):
             counts = {name: 0 for name in calibration.COUNTER_NAMES}
-            counts["cache_pair_copy"] = 3 * idx + 2
-            counts["cache_state_copy"] = 2 * counts["cache_pair_copy"]
-            counts["base_score"] = idx * idx
+            counts["constraint_check_cell"] = 3 * idx + 2
+            counts["assignment"] = 2 * counts["constraint_check_cell"]
+            counts["domain_invalidation"] = idx * idx
             rows.append({"counters": counts,
                          "runtime_median_seconds": idx + 1})
         analysis = analyze_and_merge(rows, calibration.COUNTER_NAMES)
         groups = [g["members"] for g in analysis["groups"]]
         self.assertTrue(any(
-            set(["cache_pair_copy", "cache_state_copy"]).issubset(set(g))
+            set(["constraint_check_cell", "assignment"]).issubset(set(g))
             for g in groups))
         self.assertEqual(analysis["rank_after"]["effective_rank"], 2)
         self.assertIn("setup_cell", analysis["constant_counters"])
@@ -223,15 +222,15 @@ class CalibrationModelTests(unittest.TestCase):
             for i in range(8):
                 for config, amount in (("baseline", 1), ("variant", 2)):
                     counts = {name: 0 for name in calibration.COUNTER_NAMES}
-                    counts["base_score"] = n * i + amount
-                    counts["cache_pair_copy"] = i * i + amount
+                    counts["domain_invalidation"] = n * i + amount
+                    counts["constraint_check_cell"] = i * i + amount
                     rows.append({
                         "size": n, "dataset": str(n), "line": i,
                         "identity": str(n) + ":" + str(i),
                         "configuration": config, "counters": counts,
                         "runtime_median_seconds":
-                            0.05 + 0.001 * counts["base_score"]
-                            + 0.0001 * counts["cache_pair_copy"],
+                            0.05 + 0.001 * counts["domain_invalidation"]
+                            + 0.0001 * counts["constraint_check_cell"],
                     })
         train, validation = calibration.split(rows, 0.25, 72)
         for n in (7, 8, 9):
@@ -279,7 +278,7 @@ class CalibrationModelTests(unittest.TestCase):
             self.assertEqual((plus["block"], minus["block"]), (block["name"],) * 2)
             self.assertEqual((plus["name"], minus["name"]),
                              (block["name"] + "_plus", block["name"] + "_minus"))
-            active = get_active_param_names("all", block["size"])
+            active = get_active_param_names(block["size"])
             self.assertFalse(active & FROZEN_PARAMS)
             for variant in (plus, minus):
                 self.assertEqual(set(variant["parameters"]), active)
@@ -301,9 +300,9 @@ class CalibrationModelTests(unittest.TestCase):
         for name in plus["parameters"]:
             up = to_unit(name, plus["parameters"][name]) - default[name]
             down = default[name] - to_unit(name, minus["parameters"][name])
-            if 0.02 < default[name] < 0.98 and abs(up) < 0.02:
+            if 0.02 < default[name] < 0.98 and abs(up) < 0.2:
                 symmetric += abs(up - down) < 1e-6
-        self.assertGreater(symmetric, 10)
+        self.assertGreater(symmetric, 5)
 
     def test_section_timing_takes_one_member_of_each_pair(self):
         _, blocks = fake_blocks(count=5)
@@ -423,15 +422,14 @@ class CalibrationModelTests(unittest.TestCase):
         from skyscraper_native.param_metadata import (
             FROZEN_PARAMS, PARAM_CONSTRAINTS, from_unit, to_unit)
         names = [row[0] for row in calibration.PARAM_METADATA]
-        low, high = ("CP_LINE_MIN_ENTROPY_P25",
-                     "CP_LINE_MAX_ENTROPY_P25")
+        low, high = "KNOT_0_S9", "KNOT_1_S9"
         self.assertIn(high, FROZEN_PARAMS)
         # Put the frozen side low enough that the perturbed side violates it.
         theta = calibration.default_theta()
         theta[names.index(low)] = to_unit(low, 0.6)
         theta[names.index(high)] = to_unit(high, 0.3)
         defaults = {name: from_unit(name, u) for name, u in zip(names, theta)}
-        _, blocks = fake_blocks(count=4)
+        _, blocks = fake_blocks(sizes=(9,), count=4)
         with patch.object(calibration, "default_theta", return_value=theta):
             configs = calibration.variants(blocks, True, seed=5)
         for config in configs:
@@ -446,13 +444,13 @@ class CalibrationModelTests(unittest.TestCase):
         calibration.require_feasible_sizes((7, 8, 9), True)
         theta = calibration.default_theta()
         names = [row[0] for row in calibration.PARAM_METADATA]
-        theta[names.index("NUM_SET_WARP_1_S8")] = to_unit("NUM_SET_WARP_1_S8", 0.02)
+        theta[names.index("KNOT_1_S8")] = to_unit("KNOT_1_S8", 0.02)
         with patch.object(calibration, "default_theta", return_value=theta), \
              patch.object(calibration, "get_active_param_names",
-                          return_value={"NUM_SET_WARP_0_S8"}):
+                          return_value={"KNOT_0_S8"}):
             calibration.require_feasible_sizes((8,), False)
             with self.assertRaisesRegex(InfeasibleConstraints,
-                                        r"calibration, size 8: .*NUM_SET_WARP_1_S8 \(fixed\)"):
+                                        r"calibration, size 8: .*KNOT_1_S8 \(fixed\)"):
                 calibration.require_feasible_sizes((8,), True)
             # main fails before it opens a database.
             with patch.object(calibration, "open_databases",
@@ -462,7 +460,7 @@ class CalibrationModelTests(unittest.TestCase):
 
     def test_constraint_projection_matches_spsa(self):
         from skyscraper_tools.tuning import spsa_tune
-        theta = [0.9 if "SPLIT0" in row[0] or "_MIN_ENTROPY" in row[0] else 0.1
+        theta = [0.9 if "KNOT_0" in row[0] else 0.1
                  for row in calibration.PARAM_METADATA]
         if hasattr(spsa_tune, "project_constraints"):
             self.assertEqual(calibration.project_constraints(theta),
@@ -484,30 +482,30 @@ def loadable_model(**extra):
 class BudgetDefaultTests(unittest.TestCase):
     def namespace(self, values=None):
         values = values or {}
-        return SimpleNamespace(**{f"cpu_seconds_size{size}": values.get(size)
-                                  for size in calibration.DEFAULT_CPU_LIMITS})
+        return SimpleNamespace(**{f"row_timeout_size{size}": values.get(size)
+                                  for size in calibration.DEFAULT_ROW_TIMEOUTS})
 
     def test_model_budgets_are_the_default_and_options_override_them(self):
-        model = {"calibration_cpu_seconds_by_size": {"7": 0.5, "9": 3.0}}
-        self.assertEqual(calibration.cpu_limits(self.namespace(), model),
-                         {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.5, 8: calibration.DEFAULT_CPU_LIMITS[8], 9: 3.0})
-        self.assertEqual(calibration.cpu_limits(self.namespace({9: 1.25}), model)[9], 1.25)
+        model = {"calibration_row_timeouts_by_size": {"7": 0.5, "9": 3.0}}
+        self.assertEqual(calibration.row_timeouts(self.namespace(), model),
+                         {**{5: calibration.DEFAULT_ROW_TIMEOUTS[5], 6: calibration.DEFAULT_ROW_TIMEOUTS[6]}, 7: 0.5, 8: calibration.DEFAULT_ROW_TIMEOUTS[8], 9: 3.0})
+        self.assertEqual(calibration.row_timeouts(self.namespace({9: 1.25}), model)[9], 1.25)
         # Models exported before the budgets were recorded.
-        self.assertEqual(calibration.cpu_limits(self.namespace(), {}),
-                         calibration.DEFAULT_CPU_LIMITS)
-        self.assertEqual(calibration.cpu_limits(self.namespace()),
-                         calibration.DEFAULT_CPU_LIMITS)
-        with self.assertRaisesRegex(ValueError, "size-8 CPU budget"):
-            calibration.cpu_limits(self.namespace({8: 0.0}))
+        self.assertEqual(calibration.row_timeouts(self.namespace(), {}),
+                         calibration.DEFAULT_ROW_TIMEOUTS)
+        self.assertEqual(calibration.row_timeouts(self.namespace()),
+                         calibration.DEFAULT_ROW_TIMEOUTS)
+        with self.assertRaisesRegex(ValueError, "size-8 row timeout"):
+            calibration.row_timeouts(self.namespace({8: 0.0}))
 
     def test_calibration_parser_keeps_the_documented_defaults(self):
         parser = calibration.build_parser()
         args = parser.parse_args([])
         calibration.check_arguments(parser, args)
-        self.assertEqual(args.cpu_limits, calibration.DEFAULT_CPU_LIMITS)
-        args = parser.parse_args(["--cpu-timeout-size8", "0.75"])
+        self.assertEqual(args.row_timeouts, calibration.DEFAULT_ROW_TIMEOUTS)
+        args = parser.parse_args(["--row-timeout-size8", "0.75"])
         calibration.check_arguments(parser, args)
-        self.assertEqual(args.cpu_limits[8], 0.75)
+        self.assertEqual(args.row_timeouts[8], 0.75)
 
     def test_puzzle_counts_default_per_size_and_options_override_them(self):
         parser = calibration.build_parser()
@@ -527,19 +525,19 @@ class BudgetDefaultTests(unittest.TestCase):
             pass
 
         def collect(blocks, configurations, arrays, runners, options):
-            raise Captured(options["cpu_limits"])
+            raise Captured(options["row_timeouts"])
 
         with tempfile.TemporaryDirectory() as folder:
             recorded = Path(folder) / "recorded.model.json"
             recorded.write_text(json.dumps(loadable_model(
                 calibration_sizes=[7],
-                calibration_cpu_seconds_by_size={"7": 0.25, "8": 0.5, "9": 0.75})))
+                calibration_row_timeouts_by_size={"7": 0.25, "8": 0.5, "9": 0.75})))
             old = Path(folder) / "old.model.json"
             old.write_text(json.dumps(loadable_model(calibration_sizes=[7])))
             puzzles = [{"size": 7, "database": "le7", "square": 0, "mask": 0}]
             limits = {}
             for name, model, extra in (("recorded", recorded, []), ("old", old, []),
-                                       ("override", recorded, ["--cpu-seconds-size7", "2.5"])):
+                                       ("override", recorded, ["--row-timeout-size7", "2.5"])):
                 argv = ["--model", str(model), "--seed", "1", "--source", "val",
                         "--data-dir", folder, *extra]
                 with patch.object(bench.cal, "open_databases", return_value={}), \
@@ -553,9 +551,9 @@ class BudgetDefaultTests(unittest.TestCase):
                     with self.assertRaises(Captured) as caught:
                         bench.main(argv)
                 limits[name] = caught.exception.args[0]
-        self.assertEqual(limits["recorded"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 0.25, 8: 0.5, 9: 0.75})
-        self.assertEqual(limits["old"], calibration.DEFAULT_CPU_LIMITS)
-        self.assertEqual(limits["override"], {**{5: calibration.DEFAULT_CPU_LIMITS[5], 6: calibration.DEFAULT_CPU_LIMITS[6]}, 7: 2.5, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["recorded"], {**{5: calibration.DEFAULT_ROW_TIMEOUTS[5], 6: calibration.DEFAULT_ROW_TIMEOUTS[6]}, 7: 0.25, 8: 0.5, 9: 0.75})
+        self.assertEqual(limits["old"], calibration.DEFAULT_ROW_TIMEOUTS)
+        self.assertEqual(limits["override"], {**{5: calibration.DEFAULT_ROW_TIMEOUTS[5], 6: calibration.DEFAULT_ROW_TIMEOUTS[6]}, 7: 2.5, 8: 0.5, 9: 0.75})
 
 
 class CounterRefreshExclusionTests(unittest.TestCase):
@@ -587,7 +585,7 @@ class CounterRefreshExclusionTests(unittest.TestCase):
                     int(Status.TIMEOUT if parameters == plus and bytes(row) == victim
                         else Status.COMPLETE) for row in clues])
 
-        options = {"max_solutions": 2, "cpu_limits": calibration.DEFAULT_CPU_LIMITS}
+        options = {"max_solutions": 2, "row_timeouts": calibration.DEFAULT_ROW_TIMEOUTS}
         rows, exclusions = calibration.measure_counters(
             blocks, configs, arrays, {"work": Runner()}, options)
         self.assertEqual([e["identity"] for e in exclusions], [puzzles[1]["identity"]])

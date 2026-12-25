@@ -7,6 +7,7 @@ import unittest
 
 from skyscraper_tools.tuning.spsa_statistics import binomial_sign_test, holm_adjust, adjust_direction_tests
 from skyscraper_tools.tuning.analyze_spsa_runs import parameter_statistics, analyze_files
+from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
 
 
 class SignTestTests(unittest.TestCase):
@@ -62,16 +63,16 @@ class SignTestTests(unittest.TestCase):
             for directions in (1, 4):
                 path = Path(temporary) / f'run_{directions}.txt'
                 path.write_text('SPSA WINNING PARAMETERS FOR SIZE 8 (Final; mode=math)\n'
-                                '#define WEIGHT_TOTAL_SCALE_S8 1400\n')
+                                '#define WEIGHT_S8 1400\n')
                 path.with_suffix('.json').write_text(json.dumps(dict(
-                    size=8, tune_mode='math', complete=True,
-                    initial_parameters={'WEIGHT_TOTAL_SCALE_S8': 1452.308},
-                    active_parameters=['WEIGHT_TOTAL_SCALE_S8'], config={'directions': directions})))
+                    size=8, complete=True,
+                    initial_parameters={'WEIGHT_S8': 1452.308},
+                    active_parameters=['WEIGHT_S8'], config={'directions': directions})))
                 paths.append(str(path))
             reports = analyze_files(paths)
         self.assertEqual(len(reports), 2)
         for report in reports:
-            test = report['parameters']['WEIGHT_TOTAL_SCALE_S8']['sign_test']
+            test = report['parameters']['WEIGHT_S8']['sign_test']
             self.assertEqual(test['family_tests'], 2)
             self.assertFalse(test['significant'])
 

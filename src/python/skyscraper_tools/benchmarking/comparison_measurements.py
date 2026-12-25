@@ -1,8 +1,8 @@
 """Paired solver measurements with explicit failures and stable instance IDs.
 
 Tuning comparisons measure on the Python interface (measure_batch,
-predict_batch). The CLI stream readers (search_status, parse_output,
-read_instance, stop_process) remain for the legacy dataset-generation
+predict_batch). The CLI stream readers (parse_output, read_instance,
+stop_process) remain for the legacy dataset-generation
 measurements in skyscraper_tools.generation.
 """
 import os
@@ -13,25 +13,8 @@ import time
 import numpy as np
 
 
-def search_status(lines, required=False):
-    """Recognize optional status output; older unrestricted binaries omit it."""
-    statuses = [line.strip() for line in lines
-                if line.strip().split()[:1] == ["SEARCH_STATUS"]]
-    if not statuses:
-        return "error" if required else "ok"
-    if statuses == ["SEARCH_STATUS complete"]:
-        return "ok"
-    if statuses == ["SEARCH_STATUS timeout"]:
-        return "timeout"
-    return "error"
-
-
 def parse_output(lines, elapsed):
     text = ''.join(lines)
-    status = search_status(text.splitlines())
-    if status != 'ok':
-        return {'seconds': elapsed, 'nodes': None, 'solutions': None,
-                'status': status}
     nodes = re.search(r'^Nodes visited:\s*(\d+)', text, re.M)
     solutions = re.search(r'^(?:Unique )?Solutions found:\s*(\d+)',
                           text, re.M | re.I)
@@ -145,14 +128,14 @@ def measure_batch(runner, batch, parameters=None, *, max_solutions=2, timeout=10
     """Time a PuzzleBatch on a native_tunable runner; one record per row.
 
     The first warmup * workers rows run once, unmeasured, before the batch.
-    Rows run with timing=True and a cpu_seconds=timeout budget (thread CPU
-    time); their seconds are setup_ns + solve_ns, elapsed (monotonic) native
-    time, a different clock. Timeouts and failures stay in the records.
+    Rows run with timing=True and the runner's row_timeout (wall
+    clock); their seconds are setup_ns + solve_ns, elapsed (monotonic) native
+    time. Timeouts and failures stay in the records.
     """
     if timeout <= 0 or warmup < 0:
         raise ValueError('timeout must be positive; warmup nonnegative')
     options = dict(max_solutions=max_solutions, parameters=parameters, timing=True,
-                   cpu_seconds=timeout)
+                   row_timeout=timeout)
     head = warmup_rows(batch, warmup, runner.workers)
     if head:
         runner.run(batch.clues[:head], givens=batch.givens[:head], **options)
@@ -171,7 +154,7 @@ def predict_batch(runner, model, batch, parameters=None, *, max_solutions=2,
     """
     from skyscraper_tools.tuning.tuning_work_runtime import predict_rows
     result = runner.run(batch.clues, givens=batch.givens, max_solutions=max_solutions,
-                        parameters=parameters, work=True, cpu_seconds=timeout)
+                        parameters=parameters, work=True, row_timeout=timeout)
     predicted = predict_rows(*model, result.work)
     rows = []
     for index in range(len(result)):

@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "work_instrumentation.h"
-#include "value_probe.h"
+#include "line_support.h"
 #include "skyscraper/solver_api.h"
 
 void *__wrap_malloc(size_t size) { (void)size; abort(); }
@@ -40,24 +40,11 @@ SKY_API void guard_mode(int value, void *workspace)
 SKY_API unsigned long long guard_at_stop(void) { return guard.at_stop; }
 
 int __real_clock_gettime(clockid_t clock, struct timespec *value);
-/* Mode -4 fails the thread CPU clock used by CPU budgets. Mode -5 requests
- * a stop during the second thread CPU read (the first budget check) and
- * reports a time far past any deadline, so the stop races a budget trip. */
 int __wrap_clock_gettime(clockid_t clock, struct timespec *value)
 {
-    if (guard.mode == -4 && clock == CLOCK_THREAD_CPUTIME_ID)
-        return -1;
-    if (guard.mode == -5 && clock == CLOCK_THREAD_CPUTIME_ID && ++guard.at_stop == 2)
-    {
-        sky_request_stop(guard.workspace);
-        value->tv_sec = 1 << 30;
-        value->tv_nsec = 0;
-        return 0;
-    }
     if (guard.mode > 0 && clock == CLOCK_MONOTONIC && --guard.mode == 0)
         sky_request_stop(guard.workspace);
-    if ((guard.mode == -2 && clock == CLOCK_PROCESS_CPUTIME_ID)
-        || (guard.mode == -3 && clock == CLOCK_MONOTONIC))
+    if (guard.mode == -2 && clock == CLOCK_MONOTONIC)
         return -1;
     return __real_clock_gettime(clock, value);
 }
@@ -68,12 +55,11 @@ void __cyg_profile_func_enter(void *function, void *caller)
     (void)caller;
     t_work_state *work;
 
-    if (guard.mode == -1 && function == (void *)run_value_probes)
+    if (guard.mode == -1 && function == (void *)find_line_support)
     {
         guard.mode = 0;
         work = &((t_solver_state *)guard.workspace)->work;
-        guard.at_stop = work_get(work, WORK_PROBE_SCAN)
-            + work_get(work, WORK_CONSTRAINT_CHECK_CALL);
+        guard.at_stop = work_get(work, WORK_CONSTRAINT_CHECK_CALL);
         sky_request_stop(guard.workspace);
     }
 }

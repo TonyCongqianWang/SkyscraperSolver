@@ -1,6 +1,6 @@
 """Independent section-timing plausibility checks for the pooled work fit.
 
-Timing is observational: measured CPU times NEVER enter regression fitting,
+Timing is observational: measured times NEVER enter regression fitting,
 regularization selection, or counter merging. A sampled section contains
 exactly the sampled call count and variable-volume work done in that section.
 """
@@ -10,15 +10,9 @@ import statistics
 # Each instrumented begin/end covers a call plus its measured variable volume.
 # Other counters are not timed and cannot receive plausibility scores yet.
 TIMED_SECTIONS = {
-    "cache_pair_copy_call": "cache_pair_copy",
-    "index_copy_call": "index_copy_pair",
     "constraint_check_call": "constraint_check_cell",
+    "selection_call": "selection_cell",
 }
-
-ATOMIC_SECTIONS = frozenset({
-    "cache_build_candidate", "setup_cell", "cache_state_copy",
-    "compact_check", "compact_move", "transition_compare", "transition_shift",
-})
 
 
 def micro_sections_from_array(micro, counter_names, ticks_per_second):
@@ -26,8 +20,8 @@ def micro_sections_from_array(micro, counter_names, ticks_per_second):
 
     micro is the row's (len(counter_names), 4) block of RunResult.micro:
     calls, samples, ticks and sampled volume per counter (WORK_MICRO v1),
-    with ticks of process CPU time at ticks_per_second. Only TIMED_SECTIONS
-    and ATOMIC_SECTIONS are kept; any other section with data is an error.
+    with ticks of monotonic time at ticks_per_second. Only TIMED_SECTIONS
+    are kept; any other section with data is an error.
     """
     micro = [[int(value) for value in entry] for entry in
              (micro.tolist() if hasattr(micro, "tolist") else micro)]
@@ -37,16 +31,16 @@ def micro_sections_from_array(micro, counter_names, ticks_per_second):
         raise ValueError("Invalid micro timing clock rate")
     result = []
     for name, (calls, samples, ticks, volume) in zip(counter_names, micro):
-        if name not in TIMED_SECTIONS and name not in ATOMIC_SECTIONS:
+        if name not in TIMED_SECTIONS:
             if calls or samples or ticks or volume:
                 raise ValueError(f"Unexpected micro timing section {name}")
             continue
         if min(calls, samples, ticks, volume) < 0 or samples > calls:
             raise ValueError("Invalid micro timing sample counts")
         result.append({
-            "section": name, "volume_counter": TIMED_SECTIONS.get(name),
+            "section": name, "volume_counter": TIMED_SECTIONS[name],
             "calls": calls, "samples": samples, "sampled_volume": volume,
-            "sampled_cpu_seconds": ticks / ticks_per_second,
+            "sampled_seconds": ticks / ticks_per_second,
         })
     return result
 
@@ -128,16 +122,16 @@ def timed_affine_fit(pairs):
         "seconds_per_volume_relative_to_call":
             volume_coeff / call_coeff if call_coeff > 0 else None,
         "normalized_determinant": normalized,
-        "note": "Observational CPU timings include clock overhead, not fitted regression targets",
+        "note": "Observational timings include clock overhead, not fitted regression targets",
     }
 
 
 def summarize_plausibility(rows, model, counter_names):
-    """Compare held-out measured CPU timings to matched sampled work terms.
+    """Compare held-out measured timings to matched sampled work terms.
 
     Include only rows with positive samples AND measurable positive elapsed
-    section CPU time. Scores are correlations of section TOTALS across
-    puzzle/configuration observations, not accuracy of individual CPU costs.
+    section time. Scores are correlations of section TOTALS across
+    puzzle/configuration observations, not accuracy of individual costs.
     """
     weights = expanded_coefficients(model, counter_names)
     sections = {}
@@ -153,7 +147,7 @@ def summarize_plausibility(rows, model, counter_names):
                 missing += 1
                 continue
             samples += record["samples"]
-            measured = record["sampled_cpu_seconds"]
+            measured = record["sampled_seconds"]
             if measured <= 0:
                 zero_clock += 1
                 continue
@@ -172,7 +166,7 @@ def summarize_plausibility(rows, model, counter_names):
             "total_sampled_packages": samples,
             "unobserved_rows": missing,
             "zero_clock_rows": zero_clock,
-            "measured_cpu_seconds": sum_measured,
+            "measured_seconds": sum_measured,
             "model_sampled_seconds": sum_pred,
             "pearson_r": corr,
             "measured_to_model_ratio":
@@ -183,45 +177,11 @@ def summarize_plausibility(rows, model, counter_names):
             "status": ("measurable" if corr is not None
                        else "insufficient_variation_or_timing"),
         }
-    # Every elementary operation in existing merged groups also has a
-    # sampled timer. Its per-unit CPU cost supplies additional relative
-    # evidence, even when measured counter columns are collinear.
-    for name in sorted(ATOMIC_SECTIONS):
-        paired = []
-        missing = 0
-        for row in rows:
-            records = {r["section"]: r for r in row.get("micro_sections", [])}
-            record = records.get(name)
-            if record is None or not record["samples"]:
-                missing += 1
-                continue
-            if record["sampled_cpu_seconds"] <= 0:
-                continue
-            paired.append((
-                record["sampled_cpu_seconds"],
-                weights[name] * record["samples"],
-                record["samples"]))
-        measured = [x[0] for x in paired]
-        predicted = [x[1] for x in paired]
-        sample_total = sum(x[2] for x in paired)
-        sections[name] = {
-            "volume_counter": None,
-            "observations": len(paired),
-            "total_sampled_packages": sample_total,
-            "unobserved_rows": missing,
-            "measured_cpu_seconds": sum(measured),
-            "model_sampled_seconds": sum(predicted),
-            "timed_unit_seconds": (
-                sum(measured) / sample_total if sample_total else None),
-            "pearson_r": pearson(measured, predicted),
-            "status": "measurable" if sample_total else "unmeasured",
-        }
     correlations = [data["pearson_r"] for data in sections.values()
                     if data["pearson_r"] is not None]
     observed_work = 0.0
     timed_work = 0.0
-    timed_names = (set(TIMED_SECTIONS) | set(TIMED_SECTIONS.values())
-                   | set(ATOMIC_SECTIONS))
+    timed_names = set(TIMED_SECTIONS) | set(TIMED_SECTIONS.values())
     for row in rows:
         counts = row.get("counters")
         if counts is None:
@@ -239,11 +199,11 @@ def summarize_plausibility(rows, model, counter_names):
             statistics.mean(correlations) if correlations else None),
         "score_definition": "unweighted mean per-section Pearson correlation",
         "scored_sections": len(correlations),
-        "possible_sections": len(TIMED_SECTIONS) + len(ATOMIC_SECTIONS),
+        "possible_sections": len(TIMED_SECTIONS),
         "observations": len(rows),
         "sections": sections,
         "interpretation": (
-            "Correlation of observed CPU-clock section totals with fitted "
+            "Correlation of observed wall-clock section totals with fitted "
             "cost of the SAME sampled calls/volumes. Independent diagnostic "
             "only; clock overhead and CPU effects bias absolute ratios."),
     }

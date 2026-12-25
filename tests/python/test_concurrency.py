@@ -20,8 +20,7 @@ from pathlib import Path
 
 from skyscraper_native import Cancellation, Solver, Status
 from skyscraper_native import components
-from skyscraper_native.build import (LIBRARY_DEFINES, ROOT, SUFFIX, VARIANTS,
-                                     WORK_MODEL_DEFINES, WORK_MODEL_FLAGS)
+from skyscraper_native.build import ROOT, SUFFIX, VARIANTS, WORK_MODEL_FLAGS
 from native_helpers import CHANGE, LIBRARIES, MODEL, SCRATCH, load_puzzles
 
 # (clues, givens) of three sizes, interleaved by the jobs.
@@ -218,15 +217,15 @@ class ConcurrencyTests(unittest.TestCase):
                 pass
             return original(vector, count)
 
-        updates = ({"SEL_PERIOD_SCALE_LE7": 1.5}, {"SEL_PERIOD_SCALE_S8": 2.5})
+        updates = ({"SEL_CANDIDATE_WEIGHT_LE7": 1.5}, {"SEL_CANDIDATE_WEIGHT_S8": 0.5})
         dll.sky_check_parameters = check
         try:
             self.run_threads([lambda u=u: solver.set_parameters(u) for u in updates])
         finally:
             dll.sky_check_parameters = original
         parameters = solver.get_parameters()
-        self.assertEqual(parameters["SEL_PERIOD_SCALE_LE7"], 1.5)
-        self.assertEqual(parameters["SEL_PERIOD_SCALE_S8"], 2.5)
+        self.assertEqual(parameters["SEL_CANDIDATE_WEIGHT_LE7"], 1.5)
+        self.assertEqual(parameters["SEL_CANDIDATE_WEIGHT_S8"], 0.5)
 
     def test_build_info_reports_one_configuration(self):
         solver = self.solver("work_tunable")
@@ -298,7 +297,7 @@ class ConcurrencyTests(unittest.TestCase):
                 f"{len(clues) // 4} {' '.join(map(str, clues))} "
                 f"{' '.join(map(str, givens or bytes(len(clues) ** 2 // 16)))}\n"
                 for clues, givens in PUZZLES))
-            defines = (*VARIANTS["work_tunable"], *LIBRARY_DEFINES, *WORK_MODEL_DEFINES)
+            defines = VARIANTS["work_tunable"]
             sources = [*components.sources("LIBRARY"), *components.sources("NATIVE_API"),
                        *components.sources("PYTHON_ADAPTER")]
             binary = directory / "harness"

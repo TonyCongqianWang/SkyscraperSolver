@@ -10,6 +10,8 @@ import json
 import math
 from pathlib import Path
 
+from skyscraper_tools.calibration.work_counters import SCHEMA
+
 
 FORMAT = "skyscraper-work-model"
 FORMAT_VERSION = 1
@@ -34,7 +36,7 @@ def make_compact_model(report, source_file=None, created_at=None):
     grouped = model["collinearity"]["groups"]
     coefficients = model["seconds_per_count"]
     allocation = report.get("pooled_unmerging")
-    if provenance["schema"] != "v2":
+    if provenance["schema"] != SCHEMA:
         raise ValueError("Unsupported work counter schema")
     if not allocation:
         raise ValueError("Pooled model requires measured post-fit unmerging")
@@ -168,7 +170,7 @@ def make_compact_model(report, source_file=None, created_at=None):
             ("perturbation_c", "calibration_perturbation_c"),
             ("perturbation_radius_multiplier", "calibration_perturbation_radius"),
             ("max_solutions", "max_solutions"),
-            ("cpu_seconds_by_size", "calibration_cpu_seconds_by_size"),
+            ("row_timeouts_by_size", "calibration_row_timeouts_by_size"),
             ("native_repeats", "calibration_native_repeats"),
             ("build_info", "build_info"),
             ("runtime_measure", "runtime_measure"),

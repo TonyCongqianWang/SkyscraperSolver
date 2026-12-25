@@ -23,7 +23,7 @@ from skyscraper_tools.tuning.spsa_metrics import SGM_SHIFTS, get_sgm_shifts, mea
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
                               DEFAULT_BATCH_SIZES, GROUP_SIZES, REFERENCES, SIZE_WEIGHTS, group_losses,
                               size_losses, spsa_components, sweep_score)
-from skyscraper_tools.tuning.tuning_work_runtime import (CPU_TIMEOUTS, DEFAULT_MODEL, WORK_TIMEOUTS, Evaluation,
+from skyscraper_tools.tuning.tuning_work_runtime import (ROW_TIMEOUTS, DEFAULT_MODEL, WORK_TIMEOUTS, Evaluation,
                                  _available_cpus, apportion, effective_work_budget, load_model,
                                  model_coefficients, predict_rows, resolve_budget, size_shares)
 from skyscraper_tools.calibration.calibrate_work import COUNTER_NAMES, SCHEMA
@@ -65,7 +65,7 @@ class WorkModelTests(unittest.TestCase):
         self.assertFalse(model.get("unresolved_groups"))
         self.assertEqual(DEFAULT_MODEL.parent.name, "calibration")
         self.assertEqual(model["fit"], "pooled")
-        self.assertEqual(len(model["seconds_per_count"]), 44)
+        self.assertEqual(len(model["seconds_per_count"]), 8)
         self.assertEqual(len(sha), 64)
 
     def test_unavailable_fresh_calibration_is_rejected(self):
@@ -227,7 +227,7 @@ class ObjectiveTableTests(unittest.TestCase):
 
     def test_budgets_and_apportioning(self):
         self.assertEqual(resolve_budget(WORK_TIMEOUTS, 5), WORK_TIMEOUTS[7])
-        self.assertEqual(resolve_budget(CPU_TIMEOUTS, 9), CPU_TIMEOUTS[9])
+        self.assertEqual(resolve_budget(ROW_TIMEOUTS, 9), ROW_TIMEOUTS[9])
         self.assertEqual(resolve_budget(0.25, 8), 0.25)
         self.assertEqual([size_group(s) for s in range(5, 10)], [7, 7, 7, 8, 9])
         self.assertEqual(apportion(26, [1, 5, 20]), [1, 5, 20])
@@ -322,7 +322,7 @@ class MetadataTests(unittest.TestCase):
     def test_budget_options_are_validated(self):
         for argv in (["--work-timeout", "0"], ["--work-timeout", "nan"],
                      ["--work-timeout", "20"], ["--timeout-penalty", "0.5"],
-                     ["--cpu-timeout", "-1"], ["--main-node-limit", "-1"],
+                     ["--row-timeout", "-1"], ["--main-node-limit", "-1"],
                      ["--comparison-count", "0"]):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr"):
@@ -338,7 +338,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(effective_work_budget(0.3, [9]), 0.3)
         for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", "1.0"]),
                             (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", "0.05"]),
-                            (sweep_tune.parse_args, ["--mode", "strategy", "--work-watchdog", "0.5"])):
+                            (sweep_tune.parse_args, ["--mode", "math8", "--mode", "math9", "--work-watchdog", "0.5"])):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr", io.StringIO()) as stderr:
                 parse(argv)

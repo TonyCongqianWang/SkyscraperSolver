@@ -27,8 +27,8 @@ class Status(IntEnum):
     TIMEOUT = 6
 
 
-ABI_VERSION = 4
-WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v2")
+ABI_VERSION = 5
+WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v4")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
 _FLOAT_FORMATS = frozenset("fd")
@@ -57,8 +57,7 @@ class _Batch(C.Structure):
 class Budget(C.Structure):
     """One row's search budgets in the ABI layout. Zero disables a budget."""
 
-    _fields_ = [("main_node_limit", C.c_uint64), ("cpu_seconds", C.c_double),
-                ("work_seconds", C.c_double)]
+    _fields_ = [("main_node_limit", C.c_uint64), ("work_seconds", C.c_double)]
 
 
 @dataclass
@@ -171,14 +170,13 @@ class Workspace:
             self._library.dll.sky_request_stop(self._address)
             return True
 
-    def _solve(self, batch, token, identity):
+    def _solve(self, batch, token, identity, processed):
         """Run one batch as `identity`; the caller holds self._lock.
 
         A stop request naming another identity (an earlier batch on this
         workspace) does not reach this one.
         """
         dll = self._library.dll
-        processed = C.c_size_t()
         bound = False
         with self._stop_lock:
             dll.sky_clear_stop(self._address)
@@ -303,14 +301,13 @@ def _budget_values(value, count, name, integer):
     return [_budget_scalar(item, name, integer) for item in items]
 
 
-def _budgets(count, main_node_limit, cpu_seconds, work_seconds):
+def _budgets(count, main_node_limit, work_seconds):
     columns = (_budget_values(main_node_limit, count, "main_node_limit", True),
-               _budget_values(cpu_seconds, count, "cpu_seconds", False),
                _budget_values(work_seconds, count, "work_seconds", False))
     if all(column is None for column in columns):
         return None
     table = (Budget * count)()
-    for field, column in zip(("main_node_limit", "cpu_seconds", "work_seconds"), columns):
+    for field, column in zip(("main_node_limit", "work_seconds"), columns):
         if column is not None:
             for row, entry in zip(table, column):
                 setattr(row, field, entry)
@@ -320,7 +317,7 @@ def _budgets(count, main_node_limit, cpu_seconds, work_seconds):
 def _work_model(model, names):
     """Validate a pooled work model; return (coefficients, intercept, sha256).
 
-    A path is hashed as file bytes, matching the CLI's --work-model-sha256.
+    A path is hashed as file bytes.
     A mapping is hashed as compact JSON with sorted keys.
     """
     if isinstance(model, Mapping):
@@ -588,13 +585,17 @@ class Solver:
     def solve_batch(self, clues, *, size=None, givens=None, max_solutions=1,
                     grids=False, timing=False, work=False, micro=False,
                     workspace=None, out=None, cancellation=None,
-                    main_node_limit=None, cpu_seconds=None, work_seconds=None):
+                    main_node_limit=None, work_seconds=None, progress=None):
         """Solve a batch of same-size puzzles.
 
-        main_node_limit, cpu_seconds and work_seconds are optional per-row
+        main_node_limit and work_seconds are optional, deterministic per-row
         budgets: a scalar applied to every row, or one entry per row. Zero
         disables a budget. A row stops with Status.TIMEOUT when the first of
-        its budgets expires at a main-node checkpoint.
+        its budgets expires at a main-node checkpoint. work_seconds is
+        predicted work and needs an instrumented variant. There is no budget
+        in real time: request a stop from another thread instead, as the
+        runner's row_timeout does. progress, a ctypes.c_size_t, then holds the
+        number of finished rows while the batch runs.
 
         The batch runs on workspace, or on this Solver's own workspace, with
         this Solver's parameters and work model. Batches on different
@@ -627,7 +628,7 @@ class Solver:
             raise TypeError("cancellation must be a Cancellation token")
         if work_seconds is not None and not lib.flags & 2:
             raise ValueError("work_seconds needs a work variant")
-        budgets = _budgets(count, main_node_limit, cpu_seconds, work_seconds)
+        budgets = _budgets(count, main_node_limit, work_seconds)
         slots = max(1, limit)
         clues, givens = _readable(clues), _readable(givens)
         out = OutputBuffers() if out is None else out
@@ -657,7 +658,9 @@ class Solver:
             with self._lock:
                 self._running[workspace] = identity
             try:
-                processed = workspace._solve(batch, cancellation, identity)
+                processed = workspace._solve(
+                    batch, cancellation, identity,
+                    C.c_size_t() if progress is None else progress)
             finally:
                 with self._lock:
                     del self._running[workspace]

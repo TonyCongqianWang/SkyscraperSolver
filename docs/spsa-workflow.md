@@ -44,7 +44,7 @@ instead of a traceback.
 ## Running
 
 ```bash
-python3 -m skyscraper_tools.tuning.spsa_tune --size 8 --tune-mode math \
+python3 -m skyscraper_tools.tuning.spsa_tune --size 8 \
   --iterations 500 --seed 42 --log scratch/tune_s8.log
 python3 -m skyscraper_tools.tuning.spsa_tune --size 7 --nodes-time --iterations 500 --seed 42
 python3 -m skyscraper_tools.tuning.sweep_tune --mode math9 --seed 42
@@ -148,11 +148,10 @@ width-stepping runs record `optimizer: spsa_widths`.
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
 parsing, the initial propagation) depends on the tuned parameters too, and
 leaving it out would hide setup costs that the defaults pay. Both are elapsed
-(`CLOCK_MONOTONIC`) time of the native code, not CPU time, so they include
+(`CLOCK_MONOTONIC`) time of the native code, so they include
 any time the worker is descheduled; the workers are pinned to one CPU each to
-reduce that noise. Only the per-puzzle budget (`--cpu-timeout`, the
-interface's `cpu_seconds`) counts thread CPU time, so the budget and the
-measured time use different clocks. Sidecars name the measure
+reduce that noise. The per-puzzle limit (`--row-timeout`) is wall-clock time
+too. Sidecars name the measure
 `elapsed_seconds_setup_plus_solve` (`cpu_seconds_setup_plus_solve` in runs
 before this was corrected), and the shift and reference tables call it
 `elapsed` (`cpu` is still read as an alias).
@@ -294,9 +293,8 @@ that normalized gradient, in widths, then:
 | 9 | 0.00288 / 0.00236 / 0.133 | 0.00223 / 0.00167 / 0.104 | 926 / 798 / 69,127 |
 
 Measured with the defaults of abc9773, before the two-tier schedule (why they
-are kept: `docs/recalibration-tuning.md`), and the work model before the
-committed one, also a mean of five Kaggle calibrations; the committed model
-(`docs/work-calibration.md`) predicts 6 to 10 % more work on sizes 7 to 9. Predicted work is in the Kaggle machines'
+are kept: `docs/recalibration-tuning.md`), and the committed work model, the mean of five Kaggle calibrations
+(`docs/work-calibration.md`). Predicted work is in the Kaggle machines'
 seconds (the model's intercept is 3.2 µs): its p75 and SGM are 1.3x to 1.6x
 the local elapsed ones at every size (see
 [Known limitations](#known-limitations)); only ratios matter for the loss.
@@ -312,10 +310,10 @@ for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 
 SPSA and the sweep run every puzzle on the Python interface under per-row
 budgets (`src/python/skyscraper_native/README.md`, "Search budgets and the work model");
-no subprocess, CLI build or wall-clock timer is involved. The per-group
+no subprocess or CLI build is involved. The per-group
 defaults are:
 
-| Group | `--work-timeout` (predicted work s) | `--cpu-timeout` (thread CPU s) |
+| Group | `--work-timeout` (predicted work s) | `--row-timeout` (wall-clock s) |
 |---|---:|---:|
 | le7 | 0.05 | 0.05 |
 | s8 | 0.1 | 0.1 |
@@ -325,13 +323,12 @@ Either flag replaces the defaults of every group with one value.
 
 - **Work objective (default):** the budget is the library's `work_seconds`
   check of the predicted work (intercept + counters · coefficients of the
-  work model set with `set_work_model`), the `SOLVER_WORK_TIMEOUT` of the
-  CLI's `make INSTRUMENT=1 WORK_TIMEOUT=1` build. It is checked at the main-node checkpoint
+  work model set with `set_work_model`). It is checked at the main-node checkpoint
   and once more when the search ends, so a row that finished but used up its
   budget after the last checkpoint is also a TIMEOUT. Being predicted, it
   does not depend on the machine or its load.
-- **Work watchdog:** the same rows also get a thread-CPU budget
-  (`--work-watchdog`, default 10 s; the interface's `cpu_seconds`) that only
+- **Work watchdog:** the same rows also get a wall-clock limit
+  (`--work-watchdog`, default 10 s; the runner's `row_timeout`) that only
   stops runaway rows: predicted work is not an upper bound on the actual
   run time, and a row is not stopped by its work budget before the next
   checkpoint. It must exceed the work budget of every group the run
@@ -341,22 +338,20 @@ Either flag replaces the defaults of every group with one value.
   watchdog: that depends on the machine, so it is a measurement failure, not
   a score. The run stops with `WatchdogError`, naming `--work-watchdog` and
   the machine load as the things to change.
-- **Nodes-time objective:** the budget is `--cpu-timeout`, thread CPU time
-  of the worker (`cpu_seconds`, checked at the main-node checkpoint). The
-  scored time is elapsed native time (`setup_ns + solve_ns`, see
-  [Objective](#objective)), a different clock; on a pinned, otherwise idle
-  worker the two are close.
+- **Nodes-time objective:** the limit is `--row-timeout`, wall-clock time
+  enforced by the runner through the solver's stop flag. The scored time is
+  elapsed native time (`setup_ns + solve_ns`, see [Objective](#objective)).
 - **Node budget:** `--main-node-limit N` (default off) adds a main-search
   node budget to either objective; a trip is a charged TIMEOUT.
 
-Budgets are checked only at the existing main-node checkpoints, so a row can
+The solver checks its budgets only at main-node checkpoints, so a row can
 overshoot its budget until the next one. The defaults are 21 (le7), 11 (s8)
 and 7.5 (s9) times the slowest measured default solve in predicted work, and
-about 6, 6 and 10 times the slowest in elapsed time (the CPU budget; one run,
+about 6, 6 and 10 times the slowest in elapsed time (the wall-clock limit; one run,
 so indicative), so no default solve of the measurement timed out; they bound
 the cost of a bad candidate without biting on normal ones.
 
-A TIMEOUT row from the work, CPU or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
+A TIMEOUT row from the work, time or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
 4, PAR-4; at least 1) seconds and its nodes at the trip × the penalty, and is
 counted, never dropped: the log reports timeouts per iteration, the sweep log
 per pass, and the sidecar keeps per-iteration counts (SPSA) and
@@ -368,7 +363,7 @@ references. LIMIT (the `max_solutions` count was reached) is a complete result
 and is scored as measured.
 
 The post-tuning and standalone comparisons use their own budget,
-`--comparison-timeout` / `--timeout` (default 10 s of thread CPU per puzzle),
+`--comparison-timeout` / `--timeout` (default 10 s of wall-clock time per puzzle),
 charged `penalty × limit` (see [Post-tuning comparison](#post-tuning-comparison)).
 
 ## Sidecars
@@ -438,7 +433,7 @@ The comparison runs balanced rounds, baseline/optimized and then
 optimized/baseline (`--comparison-repeats`, a positive even number, default
 2), each arm preceded by an unmeasured warmup of
 `--comparison-warmup × workers` puzzles (default 1). Each puzzle has a
-thread-CPU (`cpu_seconds`) limit of `--comparison-timeout` (default 10 s);
+wall-clock limit of `--comparison-timeout` (default 10 s);
 timeouts are
 charged `--comparison-timeout-penalty × limit` (default 4, PAR-4) and do not
 invalidate the comparison. `--comparison-win-tolerance` defaults to 0.10.
@@ -521,7 +516,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - Objective: `max_solutions=2` replaces the -s 1 / -s 0 mixture and its mode
   weights; shifts (75th percentiles) and references are measured for it; le7
   sizes are weighted 1:2:4.
-- Budgets: per-group work and thread-CPU budgets (milliseconds to a second) replace
+- Budgets: per-group work and wall-clock budgets (milliseconds to a second) replace
   the 10-second training limit and the 100,000-node failure fallback.
   INVALID/ERROR rows stop the run instead of being charged.
 - Sweep panel flags: `--s7-panel`, `--s8-panel`, `--s9-panel` replace
@@ -535,7 +530,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - **Work model.** The committed `calibration/work_calibration.model.json`
   is the mean of five interface calibrations (relative-error fit on sizes
   5 to 9, the format 3 databases) on Kaggle Intel Xeon @ 2.20GHz machines
-  (`docs/work-calibration.md`), fitted on the solver with value probing. Its predicted work is in those
+  (#121, `docs/work-calibration.md`). Its predicted work is in those
   machines' seconds, 1.3x to 1.6x the local elapsed p75 and SGM at every
   size (table above), so a work budget is somewhat stricter than the same
   elapsed budget on this machine. The objective uses log ratios against
@@ -546,9 +541,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
   indicative. Re-measure them after every recalibration.
-- **Clocks.** Nodes-time scores and comparisons use elapsed monotonic time;
-  only the `cpu_seconds` budget and the work watchdog use thread CPU time.
-  The thread-CPU paths of Windows and macOS are not exercised in CI.
+- **Clocks.** Scores, comparisons, limits and the watchdog all use elapsed
+  monotonic time.
 - **Objective.** On the unfiltered data most puzzles of size 7 and larger
   have several solutions, so `-s 2` mostly measures disproving uniqueness
   (intended), and rarely full uniqueness proofs.
@@ -616,51 +610,18 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode math7 --seed 42 --no-compare
 ./setup_and_tune.sh --sweep --mode math8 --seed 42 --no-compare
 ./setup_and_tune.sh --sweep --mode math9 --seed 42 --no-compare
-./setup_and_tune.sh --sweep --mode strategy --seed 42
-./setup_and_tune.sh --sweep --mode effective-depth --seed 42
-./setup_and_tune.sh --sweep --mode prune-line --seed 42
-./setup_and_tune.sh --sweep --mode period-base --seed 42
-./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
+./setup_and_tune.sh --sweep --mode math8 --mode math9 --seed 42
+./setup_and_tune.sh --sweep --mode math9 --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
+./setup_and_tune.sh --sweep --mode math9 --factors 0.4,0.7,1.4,2.5 --confirm
 ```
 
-`math7`, `math8` and `math9` each tune only the size-specific math parameters: 16 per size (12 math
-parameters plus four cache-period controls), plus the size dependence of the entropy weight and thresholds
-(`math7`: the linear and quadratic terms of `WEIGHT_TOTAL_SCALE_*_LE7` and the threshold multiplier
-`MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
-`src/c/parameters/params_size_poly.c`), less the frozen ones (see
-[Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 10 for `math7`, 10 for `math8` and 7 for `math9`.
-`math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
-The le7 dataset is loaded only for `math7`; shared strategy sweeps
-(including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 64, of which 29 are frozen, so 35
-are swept. For shorter tuning sessions, select a disjoint strategy subsection
-with `--mode` (counts are of swept parameters, frozen ones excluded):
-
-| Sweep mode | Parameters | Scope |
-| --- | ---: | --- |
-| `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
-| `prune-line` | 2 | Visibility-propagation line thresholds and their paired bounds |
-| `check-main` | 8 | Main-search check: grid threshold and line bounds |
-| `main-continue` | 3 | Main-search check continuation thresholds |
-| `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
-| `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
-| `probe-schedule` | 4 | The probes' value schedule: its clock share and its own depth-dependent period coefficients |
-
-The seven subsections are the `strategy:<subgroup>` groups of
-[`config/parameters.toml`](../config/parameters.toml) (read through
-`param_metadata.py`), alongside the existing `effective-depth` group, and
-cover every strategy parameter exactly once. A subsection
-sweep holds all other parameters at their current defaults: only the swept
-parameters are sent to the library, as in SPSA, so the others keep its
-compiled values (the `PARAM_METADATA` defaults equal them unless the
-registry records a separate `tuning_default`, see [parameters.md](parameters.md)). It does not automatically inherit winners from another sweep. Apply desired winners before
-starting a later session. Each mode writes its own uniquely named winner files.
-Repeating `--mode` sweeps the union of several groups that tune the same sizes.
-
-The SPSA `--tune-mode strategy` also includes effective depth;
-`--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
-only size-specific math parameters.
+Each mode tunes the parameters of its sizes: `math7` those of sizes 5 to 7 on the
+mixed le7 dataset, `math8` and `math9` those of sizes 8 and 9. At present that is
+one branching weight per mode and the weight of failures, which all sizes share. Repeating `--mode` sweeps several size groups in
+one pass; a parameter shared by all sizes is then scored on every group. SPSA
+(`--size`) tunes the same parameters of its size group. All others stay at the
+library's compiled values. Winners of one sweep are not inherited by the next;
+apply them first. Each mode writes its own uniquely named winner files.
 
 Each invocation performs one pass in a seeded random parameter order, accepting
 the best value before moving to the next parameter. The candidate grid is the
@@ -674,6 +635,16 @@ Bounds, integer rounding and pair constraints
 can merge candidates; the script evaluates each distinct value once. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
+
+Two options generalize the pass:
+
+- `--factors 0.4,0.7,1.4,2.5` tries multiples of the current value instead of
+  offsets in perturbation widths. A parameter at 0 is left alone. This suits
+  thresholds and scales far from the middle of their range.
+- `--confirm` draws a second panel of the same size and keeps a change only if
+  it also improves the score there. The best of many candidates is partly luck
+  on its own panel; a second panel filters most of that at the cost of one
+  extra evaluation per proposed change.
 
 The fixed training panels hold `--s7-panel` (16,384) le7, `--s8-panel` (8,192)
 size-8 and `--s9-panel` (16,384) size-9 puzzles from the databases' `train`
@@ -714,9 +685,7 @@ parameter counts: in widths, every coordinate's noise is about the same. For a l
 `(value − start) / ((max − min) × perturb_scale)` and
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
-were linear, and sidecars without a `perturb_scale` used 0.285 for
-`CP_PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
-others. A mode that mixes these optimizers, or runs with different scales
+were linear, and sidecars without a `perturb_scale` get the current value. A mode that mixes these optimizers, or runs with different scales
 or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
@@ -754,41 +723,13 @@ integer parameters. Winner files, sidecar values, `apply_winners.py` and the
 Python interface still use physical values; each sidecar records every
 parameter's `scale` in `parameter_metadata`.
 
-The five `CP_PERIOD_COEF_SCALE_*` parameters are log-scaled (issue #110): their
-values (74 to 1,267) sit at the bottom of `[2.5, 12500]`, where a linear step
-sized for the range overshoots the small ones. The log range is
-`log(5000) ≈ 8.52`, and `perturb_scale` 0.5 makes one sweep width (`--perturb
-0.03`) a factor of about 1.14: the default grid spans factors 1.07 (±0.5) to
-1.67 (±4), and SPSA's ±c probes are ±14 %. The bounds are unchanged.
+No parameter is log-scaled at the moment.
 
-`FROZEN_PARAMS` (`frozen = true` in the registry) first listed parameters that sit at a natural bound, within about
-one sweep step of a hard limit, so their perturbations were clipped and wasted:
+`FROZEN_PARAMS` (`frozen = true` in the registry) are parameters that stay for
+the structure although tuning them gains nothing, for example because they sit
+at a bound. None is frozen at the moment.
 
-| Parameter | Default | Bound |
-|---|---:|---|
-| `SEL_WEIGHT_CELL_CONSTR_RATIO_LE7` | 0.0038 | 0 |
-| `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
-| `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
-| `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
-| `CP_LINE_MAX_ENTROPY_P1_64` | 1.0 | 1.0 (gate off; frozen later, see `docs/recalibration-tuning.md`) |
-| `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
-
-The `SEL_CACHE_*_PERIOD_*` of every size are frozen for another reason: they
-only work well when equal within a size, and then `SEL_PERIOD_SCALE_*` tunes
-them together (see `docs/recalibration-tuning.md`).
-
-In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
-added every parameter whose curve never rose by 0.002 over its whole sweep
-range, where it belongs to a family that is live elsewhere: a depth knot of a
-live schedule (for example `CP_PERIOD_COEF_SCALE_P00`), a size variant (for
-example `SEL_POWER_CELL_S9`), a warp knot, or a term of the effective-depth
-polynomial (`EFFECTIVE_DEPTH_CDD`). They stay for the structure. Families
-inert as a whole were removed instead. The same pass set each `perturb` so
-that SPSA's probe moves a parameter about half the distance at which its loss
-rises by 0.01.
-
-They keep their current defaults (the compiled values do not change) and are
-left out of every `--tune-mode` and sweep mode, of SPSA and sweep winner files
+Frozen parameters keep their defaults and are left out of SPSA and every sweep mode, of SPSA and sweep winner files
 and of the work-calibration perturbations. `get_active_param_names(...,
 include_frozen=True)` still gives the earlier membership, which
 `analyze_spsa_runs.py` uses for historical runs without metadata. Tuning a
@@ -798,41 +739,3 @@ frozen parameters in older winner files with a warning. Frozen is tuning
 policy only: the native interface still accepts any value within the bounds.
 To tune one again, remove its `frozen = true` from `config/parameters.toml`
 and run `make generate`.
-
-## Independent selection-cache periods
-
-Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
-three operation-specific factors:
-
-- `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
-- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the branch-selection scores,
-  including their line-entropy term (`SEL_LINE_ENTROPY_WEIGHT_*`).
-- `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
-
-These factors were seeded at 1; the tuned defaults differ per size (see
-`config/parameters.toml`). They, and `SEL_PERIOD_SCALE_*`, have bounds 0–128
-(raised from 0–16, which the December 2026 sweeps reached), and belong to the
-corresponding math tuning group, including math7. A larger factor allows more reuse. The
-existing shared `SEL_PERIOD_COEF_SQRT` and `SEL_PERIOD_COEF_INV` determine the
-progress-dependent base period. Each operation uses that period multiplied by
-its size's overall scale and its own factor (integer entropy units). Each has
-its own last-refresh entropy stamp. Zero is eager maintenance on each eligible
-cache access. Initial cache construction still populates all scores/orders.
-
-There is no tie-break: the sort is stable, so transitions with equal scores
-keep their current order. The entropy left in a transition's row and column
-enters the score itself, as an additive term weighted by
-`SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
-recomputes. Value probes record nothing for branching: they only
-prune. Sorting retains an independent schedule even after score updates.
-At a scheduled sort, unchanged scores and the same selection criterion reuse
-the current order. The refresh stamp still advances, preserving the schedule.
-
-Within a branch domains shrink, so initial candidate collection is sufficient:
-subsequent compaction removes candidates without scanning for new ones or
-reconciling old metadata. Cache mutations use branch-local copy-on-write,
-preserving parent cache state across children and probes.
-Cache state is bundled separately from candidate storage: cloning assigns the
-state struct and copies only the retained candidate/metadata prefix. Cloning
-does not compact that prefix; inactive array capacity is left untouched.
-A reused order still checks each candidate's current validity before selecting it.

@@ -35,116 +35,49 @@ SKY_NORM_DIRS = \
 # Solver core: search, propagation, selection and solution storage.
 SKY_CORE_SRCS = \
 	src/c/core/bit_ops.c \
-	src/c/core/cell_bounds.c \
-	src/c/core/cell_distance.c \
-	src/c/core/check_node_validity.c \
-	src/c/core/constraint_checking.c \
-	src/c/core/constraint_selection.c \
-	src/c/core/entropy.c \
-	src/c/core/entropy_delta.c \
-	src/c/core/entropy_weights.c \
-	src/c/core/fixed_cells.c \
-	src/c/core/grid_availability.c \
-	src/c/core/grid_interface.c \
-	src/c/core/grid_manipulation.c \
-	src/c/core/grid_update.c \
-	src/c/core/line_masks.c \
-	src/c/core/line_potential.c \
+	src/c/core/candidates.c \
 	src/c/core/line_support.c \
-	src/c/core/line_support_bwd.c \
-	src/c/core/line_support_fwd.c \
-	src/c/core/line_support_sides.c \
-	src/c/core/math_log.c \
-	src/c/core/math_pow.c \
-	src/c/core/math_sqrt.c \
-	src/c/core/node_init.c \
+	src/c/core/line_sweep.c \
 	src/c/core/node_selection.c \
-	src/c/core/node_selection_cache.c \
-	src/c/core/node_selection_cache_api.c \
-	src/c/core/node_selection_cache_compact.c \
-	src/c/core/node_selection_cache_copy.c \
-	src/c/core/node_selection_cache_init.c \
-	src/c/core/node_selection_cache_refresh.c \
-	src/c/core/node_selection_cache_rescore.c \
-	src/c/core/node_selection_cache_sort.c \
-	src/c/core/node_selection_cache_update.c \
-	src/c/core/node_selection_eval.c \
-	src/c/core/node_selection_score_strat.c \
-	src/c/core/node_selection_transition.c \
-	src/c/core/probe_schedule.c \
-	src/c/core/prune_check_constr.c \
-	src/c/core/prune_check_constr_evaluate.c \
-	src/c/core/prune_check_constr_propagate.c \
-	src/c/core/prune_method_lines.c \
-	src/c/core/prune_strat_bucket.c \
-	src/c/core/prune_strat_routing.c \
-	src/c/core/pruning_configs.c \
-	src/c/core/pruning_routines.c \
-	src/c/core/pruning_schedule.c \
-	src/c/core/push_dirty_constraints.c \
+	src/c/core/propagation.c \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \
 	src/c/core/puzzle_solver.c \
 	src/c/core/puzzle_text.c \
+	src/c/core/root_domain.c \
 	src/c/core/rule_checking.c \
-	src/c/core/search_context.c \
-	src/c/core/search_leaf.c \
-	src/c/core/search_result.c \
-	src/c/core/search_transition.c \
-	src/c/core/sel_strat_routing.c \
-	src/c/core/selection_lut.c \
-	src/c/core/singles_queue.c \
-	src/c/core/solution_info.c \
-	src/c/core/solution_registration.c \
+	src/c/core/score_rows.c \
+	src/c/core/selection_weights.c \
+	src/c/core/singles.c \
+	src/c/core/size_tables.c \
 	src/c/core/solution_storage.c \
-	src/c/core/transition_scoring.c \
-	src/c/core/tree_search.c \
-	src/c/core/tree_search_checks.c \
-	src/c/core/tree_search_frame.c \
-	src/c/core/tree_search_transition.c \
-	src/c/core/value_probe.c
+	src/c/core/tree_search.c
 
-# Instance configuration: algorithm parameters and their derived depth tables.
+# Instance configuration: the algorithm parameters.
 SKY_PARAMETERS_SRCS = \
-	src/c/parameters/params_cache_period_get.c \
 	src/c/parameters/params_config.c \
-	src/c/parameters/params_defaults.c \
-	src/c/parameters/params_depth_arrays.c \
-	src/c/parameters/params_depth_bounds.c \
-	src/c/parameters/params_depth_cubic.c \
-	src/c/parameters/params_depth_schedules.c \
-	src/c/parameters/params_effective_depth.c \
-	src/c/parameters/params_math_getters.c \
-	src/c/parameters/params_size_poly.c \
-	src/c/parameters/params_math_getters_depth.c \
-	src/c/parameters/params_math_getters_sel.c
+	src/c/parameters/params_defaults.c
 
-# Search stop requests, timeouts and budgets (all library backends).
+# Search stop requests and budgets.
 SKY_SEARCH_CONTROL_SRCS = \
 	src/c/search_control/search_stop.c \
-	src/c/search_control/search_timeout.c \
-	src/c/search_control/search_timeout_backend.c \
-	src/c/search_control/search_timeout_backend_work.c \
-	src/c/search_control/search_timeout_clock.c \
-	src/c/search_control/search_timeout_model.c \
-	src/c/search_control/search_timeout_status.c \
-	src/c/search_control/search_timeout_thread_clock.c \
-	src/c/search_control/search_timeout_work.c
+	src/c/search_control/search_timeout.c
 
 # Work counters and micro timing; each variant is selected by its own
 # preprocessor guards, so every file is always compiled.
 SKY_INSTRUMENTATION_SRCS = \
+	src/c/instrumentation/monotonic_clock.c \
 	src/c/instrumentation/work_instrumentation_disabled.c \
 	src/c/instrumentation/work_instrumentation_enabled.c \
 	src/c/instrumentation/work_instrumentation_micro_clock.c \
 	src/c/instrumentation/work_instrumentation_micro_disabled.c \
 	src/c/instrumentation/work_instrumentation_micro_enabled.c \
-	src/c/instrumentation/work_instrumentation_names.c
+	src/c/instrumentation/work_instrumentation_names.c \
+	src/c/instrumentation/work_model.c
 
 # CLI front end: argument and stdin parsing, printing (results, work
-# counters, search status), the CLI's search budget, its instance
-# configuration hook and owned (malloc) solution storage. Only the CLI and
-# the C test harnesses use it.
+# counters), the instance configuration hook and owned (malloc) solution
+# storage. Only the CLI and the C test harnesses use it.
 SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/argument_parsing.c \
 	src/c/cli/cli_instance_config.c \
@@ -152,15 +85,13 @@ SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/print_io.c \
 	src/c/cli/print_solver_summary.c \
 	src/c/cli/print_work.c \
-	src/c/cli/search_timeout_cli.c \
 	src/c/cli/solution_storage_owned.c \
 	src/c/cli/stdin_mode.c \
 	src/c/cli/stdin_tokenize.c \
 	src/c/cli/string_interface.c
 
-# CLI process entry point and its only environment reader.
+# CLI process entry point.
 SKY_CLI_ENTRY_SRCS = \
-	src/c/cli/cli_env.c \
 	src/c/cli/main.c
 
 # Native C ABI (include/skyscraper/solver_api.h): caller-owned batch solving,

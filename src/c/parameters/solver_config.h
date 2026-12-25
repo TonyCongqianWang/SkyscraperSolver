@@ -13,32 +13,6 @@
 #ifndef SOLVER_CONFIG_H
 # define SOLVER_CONFIG_H
 # include "params_struct.h"
-# include "prune_method.h"
-
-# define SCHEDULE_KNOT_COUNT 5
-# define DEPTH_STRIDE 82
-# define DEPTH_ARRAY_SIZE 6724
-
-/*
-** Tables derived from the configuration for one board size. They are
-** prepared before a solve and only read while it runs. min_entropy_scale is
-** the size's multiplier, already applied to the integer (entropy-unit)
-** schedules.
-*/
-typedef struct s_depth_tables
-{
-	double	min_entropy_scale;
-	int		prune_min_entropy[PRUNE_METHOD_COUNT][DEPTH_ARRAY_SIZE];
-	int		main_continue_min_entropy[DEPTH_ARRAY_SIZE];
-	int		main_constr_global_min_entropy[DEPTH_ARRAY_SIZE];
-	double	period_coef_scale[DEPTH_ARRAY_SIZE];
-	double	line_period_coef_scale[DEPTH_ARRAY_SIZE];
-	double	constr_local_min_entropy[DEPTH_ARRAY_SIZE];
-	double	constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	main_constr_local_min_entropy[DEPTH_ARRAY_SIZE];
-	double	main_constr_local_max_entropy[DEPTH_ARRAY_SIZE];
-	double	probe_period_coef_scale[DEPTH_ARRAY_SIZE];
-}	t_depth_tables;
 
 /*
 ** A solver instance's configuration (t_solver_state.config). It is kept
@@ -47,15 +21,14 @@ typedef struct s_depth_tables
 **                  SKY_MUTABLE_PARAMETERS they always equal the compiled
 **                  defaults, which solver_params then returns directly
 **                  (params_config.h).
-**   tables         prepared from the parameters for one board size.
-**   prepared_size  the board size the tables hold; 0 when stale.
+**   prepared_size  the board size the instance's size tables were prepared
+**                  for with these parameters; 0 when stale.
 **   ready          0 in a zeroed instance, which solver_config_ensure
 **                  gives the compiled defaults.
 */
 typedef struct s_solver_config
 {
 	t_solver_params	params;
-	t_depth_tables	tables;
 	int				prepared_size;
 	int				ready;
 }	t_solver_config;

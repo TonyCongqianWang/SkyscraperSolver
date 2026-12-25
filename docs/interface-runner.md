@@ -35,7 +35,7 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
     runner.set_work_model(path_or_mapping)   # -> sha256; work variants only
     runner.clear_work_model()
     result = runner.run(clues, *, givens=None, size=None, max_solutions=2,
-                        parameters=None, main_node_limit=None, cpu_seconds=None,
+                        parameters=None, main_node_limit=None, row_timeout=None,
                         work_seconds=None, work=False, micro=False, timing=False,
                         grids=False, chunk_size=None)
     runner.cancel()              # from another thread or a signal handler
@@ -60,12 +60,14 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
   ranges before anything runs, and a rejected set leaves the pool usable.
   `native_fixed` raises `ValueError` for any non-empty `parameters`.
   After a change, timed runs warm up first; see "Timing and warm-up".
-- **Budgets.** `main_node_limit`, `cpu_seconds` and `work_seconds` are a
+- **Budgets.** `main_node_limit`, `work_seconds` and `row_timeout` are a
   scalar for every row or one value per row; zero or `None` disables one.
-  They go to `Solver.solve_batch` unchanged, and the interface's own rules
-  validate them up front. `work_seconds` needs `set_work_model`, which
-  broadcasts the model and returns its SHA-256 (of the file bytes for a path,
-  as the CLI's `--work-model-sha256`; of the compact sorted-key JSON for a
+  The first two are the solver's own, deterministic budgets and go to
+  `Solver.solve_batch` unchanged. `row_timeout` is wall-clock time and unknown
+  to the solver: the worker watches the batch and stops the solver through its
+  stop flag, so it works for every variant, `native_fixed` included. Such a row
+  ends with `TIMEOUT`, never early and about a tenth late. `work_seconds` needs `set_work_model`, which
+  broadcasts the model and returns its SHA-256 (of the file bytes for a path; of the compact sorted-key JSON for a
   mapping).
 - **Work model.** The parent reads the model file once, or normalises a
   mapping (read-only views such as `MappingProxyType` included) to plain
@@ -96,8 +98,8 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
 | `solutions_found`, `nodes`, `main_nodes`, `stored` | (N,) uint64 | |
 | `setup_ns`, `solve_ns` | (N,) uint64 | zero unless `timing=True` |
 | `worker` | (N,) int32 | worker that ran the row; -1 if it never started |
-| `work`, `work_names` | (N, 44) uint64 | when `work=True`, `WORK_COUNTERS v2` order |
-| `micro`, `micro_ticks_per_second` | (N, 44, 4) uint64 | when `micro=True`: calls, samples, ticks, volume |
+| `work`, `work_names` | (N, len(work_names)) uint64 | when `work=True`, `WORK_COUNTERS v4` order |
+| `micro`, `micro_ticks_per_second` | (N, len(work_names), 4) uint64 | when `micro=True`: calls, samples, ticks, volume |
 | `grids` | (N, max(1, max_solutions), size²) uint8 | when `grids=True`; `solution_grids(row)` |
 
 `timed_out` masks `TIMEOUT` rows and `complete` masks rows whose search
@@ -225,7 +227,7 @@ def main():
             InterfaceRunner("work_tunable", workers=3) as counted:
         timed = native.run(clues, givens=givens, max_solutions=2,
                            parameters=configuration, timing=True,
-                           cpu_seconds=5.0)
+                           row_timeout=5.0)
         counts = counted.run(clues, givens=givens, max_solutions=2,
                              parameters=configuration, work=True)
         keep = timed.complete & counts.complete

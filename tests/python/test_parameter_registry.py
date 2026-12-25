@@ -11,22 +11,22 @@ from unittest.mock import patch
 
 from skyscraper_native import param_registry
 from skyscraper_native.param_metadata import PARAM_METADATA
-from skyscraper_tools.calibration import generate_work_calibration_header as work_header
 from skyscraper_tools.parameters import REGISTRY, RegistryError, load, set_value, validate
 from skyscraper_tools.parameters import generate
 from skyscraper_tools.parameters.__main__ import main as parameters_main
 
 ROOT = Path(__file__).resolve().parents[2]
+# Uses every registry feature, also those the solver's parameters do not need.
+SAMPLE = Path(__file__).with_name("sample_parameters.toml")
 
 
 def _data():
-    return tomllib.loads(REGISTRY.read_text(encoding="utf-8"))
+    return tomllib.loads(SAMPLE.read_text(encoding="utf-8"))
 
 
 class RegistryTests(unittest.TestCase):
     def test_generated_files_are_current(self):
         self.assertEqual(generate.stale(), [])
-        self.assertEqual(work_header.main(["--check"]), 0)
 
     def test_generation_is_deterministic_and_marked(self):
         first, second = generate.outputs(), generate.outputs()
@@ -69,16 +69,9 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaises(RegistryError):
             validate(data)
 
-    def test_frozen_is_policy_not_validity(self):
-        for entry in load()["parameter"]:
-            if entry["frozen"]:
-                self.assertLess(entry["min"], entry["max"], entry["name"])
-                self.assertIn(entry["name"],
-                              (ROOT / generate.TABLE).read_text(encoding="utf-8"))
-
     def test_set_value_edits_one_entry_and_keeps_layout(self):
         text = REGISTRY.read_text(encoding="utf-8")
-        name = "SEL_PERIOD_SCALE_S8"
+        name = "SEL_CANDIDATE_WEIGHT_S8"
         default = next(e for e in tomllib.loads(text)["parameter"] if e["name"] == name)["default"]
         edited = set_value(text, name, "default", "0.5")
         edited = set_value(edited, name, "tuning_default", "0.25")
@@ -93,8 +86,7 @@ class RegistryTests(unittest.TestCase):
 class OverrideTests(unittest.TestCase):
     """write --set: one-off defaults in the generated files only."""
 
-    PROBE_PERIODS = [f"PROBE_PERIOD_COEF_SCALE_{knot}"
-                  for knot in ("P00", "P1_64", "P25", "P50", "P100")]
+    WEIGHTS = [f"SEL_CANDIDATE_WEIGHT_{size}" for size in ("LE7", "S8", "S9")]
 
     def setUp(self):
         (ROOT / "scratch").mkdir(exist_ok=True)
@@ -126,16 +118,15 @@ class OverrideTests(unittest.TestCase):
     def test_glob_override_writes_only_the_generated_files(self):
         registry_text = REGISTRY.read_text(encoding="utf-8")
         before = self.defaults()
-        code, out, _ = self.run_main("write", "--set", "PROBE_PERIOD_COEF_SCALE_*=70",
-                                     "--set", "SEL_PERIOD_SCALE_S8=0.5")
+        code, out, _ = self.run_main("write", "--set", "SEL_CANDIDATE_WEIGHT_*=0.75",
+                                     "--set", "SEL_CANDIDATE_WEIGHT_S8=0.5")
         self.assertEqual(code, 0)
         after = self.defaults()
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
-        changed = {members[name] for name in self.PROBE_PERIODS} | {"sel_period_scale_s8"}
+        changed = {members[name] for name in self.WEIGHTS}
         self.assertEqual({m for m in after if after[m] != before[m]}, changed)
-        self.assertTrue(all(after[members[n]] == "70.0" for n in self.PROBE_PERIODS))
-        self.assertEqual(after["sel_period_scale_s8"], "0.5")
-        self.assertEqual(out.count("override "), 6)
+        self.assertEqual([after[members[n]] for n in self.WEIGHTS], ["0.75", "0.5", "0.75"])
+        self.assertEqual(out.count("override "), 4)
         self.assertEqual(REGISTRY.read_text(encoding="utf-8"), registry_text)
         self.assertEqual(generate.stale(), [])
         self.assertIn(generate.DEFAULTS, generate.stale(self.root))
@@ -145,28 +136,28 @@ class OverrideTests(unittest.TestCase):
 
     def test_bounds_are_checked_unless_explicitly_allowed(self):
         before = self.defaults()
-        code, _, err = self.run_main("write", "--set", "PROBE_PERIOD_COEF_*=0")
+        code, _, err = self.run_main("write", "--set", "SEL_CANDIDATE_WEIGHT_*=-1")
         self.assertEqual(code, 1)
-        self.assertIn("PROBE_PERIOD_COEF_SCALE_P00: 0.0 is outside [25.0", err)
+        self.assertIn("SEL_CANDIDATE_WEIGHT_LE7: -1.0 is outside [0", err)
         self.assertEqual(self.defaults(), before)
-        code, _, _ = self.run_main("write", "--set", "PROBE_PERIOD_COEF_*=0",
+        code, _, _ = self.run_main("write", "--set", "SEL_CANDIDATE_WEIGHT_*=-1",
                                    "--allow-out-of-bounds")
         self.assertEqual(code, 0)
         members = {entry["name"]: entry["member"] for entry in load()["parameter"]}
-        self.assertTrue(all(self.defaults()[members[n]] == "0.0" for n in self.PROBE_PERIODS))
+        self.assertTrue(all(float(self.defaults()[members[n]]) == -1 for n in self.WEIGHTS))
 
     def test_invalid_overrides_are_errors(self):
         registry = load()
-        int_name = next(e["name"] for e in registry["parameter"] if e["type"] == "int")
+        with self.assertRaisesRegex(RegistryError, "is not a valid int"):
+            generate.apply_overrides(load(SAMPLE), ["COUNT_A=1.5"])
         for assignment, message in (
                 ("UNKNOWN_PARAMETER=1", "matches no parameter"),
-                ("PROBE_PERIOD_COEF_Z*=0", "matches no parameter"),
-                ("probe_period_coef_*=0", "matches no parameter"),
-                ("SEL_PERIOD_SCALE_S8", "is not NAME=VALUE"),
-                ("SEL_PERIOD_SCALE_S8=", "is not NAME=VALUE"),
-                ("SEL_PERIOD_SCALE_S8=abc", "is not a valid double"),
-                ("SEL_PERIOD_SCALE_S8=nan", "is not finite"),
-                (f"{int_name}=1.5", "is not a valid int")):
+                ("SEL_CANDIDATE_Z*=0", "matches no parameter"),
+                ("sel_candidate_*=0", "matches no parameter"),
+                ("SEL_CANDIDATE_WEIGHT_S8", "is not NAME=VALUE"),
+                ("SEL_CANDIDATE_WEIGHT_S8=", "is not NAME=VALUE"),
+                ("SEL_CANDIDATE_WEIGHT_S8=abc", "is not a valid double"),
+                ("SEL_CANDIDATE_WEIGHT_S8=nan", "is not finite")):
             with self.subTest(assignment=assignment):
                 with self.assertRaisesRegex(RegistryError, message):
                     generate.apply_overrides(registry, [assignment])
@@ -175,14 +166,14 @@ class OverrideTests(unittest.TestCase):
                 self.assertIn(message, err)
         self.assertEqual(generate.stale(self.root), [])
         # Overrides belong to write.
-        self.assertEqual(self.run_main("check", "--set", "SEL_PERIOD_SCALE_S8=0.5")[0], 2)
+        self.assertEqual(self.run_main("check", "--set", "SEL_CANDIDATE_WEIGHT_S8=0.5")[0], 2)
 
     def test_overrides_leave_the_loaded_registry_alone(self):
         registry = load()
-        copy, changes = generate.apply_overrides(registry, ["SEL_PERIOD_SCALE_S8=0.5",
-                                                            "SEL_PERIOD_SCALE_S8=0.25"])
-        original = next(e for e in registry["parameter"] if e["name"] == "SEL_PERIOD_SCALE_S8")
-        updated = next(e for e in copy["parameter"] if e["name"] == "SEL_PERIOD_SCALE_S8")
+        copy, changes = generate.apply_overrides(registry, ["SEL_CANDIDATE_WEIGHT_S8=0.5",
+                                                            "SEL_CANDIDATE_WEIGHT_S8=0.25"])
+        original = next(e for e in registry["parameter"] if e["name"] == "SEL_CANDIDATE_WEIGHT_S8")
+        updated = next(e for e in copy["parameter"] if e["name"] == "SEL_CANDIDATE_WEIGHT_S8")
         self.assertEqual(updated["default"], 0.25)
         self.assertNotEqual(original["default"], 0.25)
         self.assertEqual([c[2] for c in changes], [0.5, 0.25])

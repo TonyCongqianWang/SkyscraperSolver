@@ -16,12 +16,8 @@
 
 static t_work_counter	work_micro_volume(t_work_counter counter)
 {
-	if (counter == WORK_CACHE_PAIR_COPY_CALL)
-		return (WORK_CACHE_PAIR_COPY);
-	if (counter == WORK_LINE_SCORE)
-		return (WORK_LINE_SCORE_VALUE);
-	if (counter == WORK_INDEX_COPY_CALL)
-		return (WORK_INDEX_COPY_PAIR);
+	if (counter == WORK_SELECTION_CALL)
+		return (WORK_SELECTION_CELL);
 	if (counter == WORK_CONSTRAINT_CHECK_CALL)
 		return (WORK_CONSTRAINT_CHECK_CELL);
 	return (WORK_COUNT);

@@ -34,13 +34,10 @@ IMPORT_PATHS = (ROOT / "src" / "python", TESTS)
 
 GROUPS = {
     "native": (
-        "test_cache_copy", "test_cache_schedule", "test_cell_distance",
-        "test_effective_depth", "test_line_masks",
-        "test_pruning_schedule", "test_robustness",
-        "test_root_initialization", "test_search_outcomes",
+        "test_candidates", "test_line_support",
+        "test_node_selection", "test_robustness",
+        "test_root_initialization",
         "test_solution_registration", "test_stdin_mode",
-        "test_value_probe",
-        "test_valid_depth", "test_line_support",
         "test_build_components", "test_parameter_registry",
     ),
     "interface": (

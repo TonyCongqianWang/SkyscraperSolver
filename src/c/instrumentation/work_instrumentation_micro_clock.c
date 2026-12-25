@@ -11,7 +11,7 @@
 /* ************************************************************************** */
 
 #include "work_instrumentation.h"
-#include "search_timeout.h"
+#include "monotonic_clock.h"
 
 #if defined(WORK_INSTRUMENTED) && defined(WORK_MICRO_TIMING)
 
@@ -29,7 +29,7 @@ unsigned long long	work_micro_now(t_work_state *work)
 {
 	unsigned long long	now;
 
-	if (search_timeout_cpu_nanoseconds(&now))
+	if (monotonic_nanoseconds(&now))
 		return (now);
 	work->micro.clock_failed = 1;
 	return (0);

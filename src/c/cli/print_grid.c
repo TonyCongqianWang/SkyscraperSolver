@@ -12,19 +12,19 @@
 
 #include "print_grid.h"
 #include "print_io.h"
-#include "fixed_cells.h"
 
-void	print_solution_grid(t_solver_state *puzzle, int append_nl)
+void	print_solution_grid(const t_solution *solution, int size,
+			int append_nl)
 {
 	int		counter;
 	char	val;
 
 	counter = 0;
-	while (counter < puzzle->run.squared_size)
+	while (counter < size * size)
 	{
-		val = '0' + get_cell_value(puzzle->run.cur_node, counter);
+		val = '0' + solution->values[counter];
 		put_char(val);
-		if (counter % puzzle->run.size != puzzle->run.size - 1)
+		if (counter % size != size - 1)
 		{
 			put_char(' ');
 		}

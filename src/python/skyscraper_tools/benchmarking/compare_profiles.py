@@ -9,10 +9,10 @@ tool records, per profile:
   against the first profile, which should be ``baseline``;
 - with ``--control``, the same for ``control``, a byte-identical copy of the
   first profile's binary: its differences are measurement noise;
-- user CPU time per workload, from interleaved rounds (the profile order
+- wall time per workload, from interleaved rounds (the profile order
   rotates every round; --pin fixes the CPU), as the median and as per-round
   ratios to the reference;
-- CPU time per search node;
+- wall time per search node;
 - parallel throughput: ``--parallel`` copies of the representative workload
   at once, in separate rounds after the single-process ones;
 - with ``--cachegrind``, simulated instruction counts and cache misses on a
@@ -129,18 +129,17 @@ def _pin(index):
 
 
 def run(path, stdin_path, max_solutions):
-    """(user CPU seconds, wall seconds, rows) of one --stdin run."""
+    """(wall seconds, rows) of one --stdin run."""
     with open(stdin_path, "rb") as stdin:
         start = time.perf_counter()
         proc = subprocess.Popen([str(path), "--stdin", "-s", str(max_solutions)],
                                 stdin=stdin, stdout=subprocess.PIPE, preexec_fn=_pin(0))
         output = proc.stdout.read()
-        _, status, usage = os.wait4(proc.pid, 0)
+        proc.wait()
         wall = time.perf_counter() - start
-        proc.returncode = os.waitstatus_to_exitcode(status)
     if proc.returncode:
         raise RuntimeError(f"{path} exited with {proc.returncode}")
-    return usage.ru_utime, wall, parse(output.decode())
+    return wall, parse(output.decode())
 
 
 def signature(rows):
@@ -223,14 +222,13 @@ def measure(profiles, work_dir, loads, rounds, copies, use_cachegrind):
     """Single-process rounds first, then the parallel rounds: a parallel run
     slows the single-process run that follows it, so mixing them biases
     whichever profile comes next."""
-    results = {p: {"static": static_summary(binary(p)), "cpu": {}, "wall": {}, "signature": {},
+    results = {p: {"static": static_summary(binary(p)), "wall": {}, "signature": {},
                    "nodes": {}} for p in profiles}
     for round_index in range(rounds):
         for profile in _rotated(profiles, round_index):
             for name, (max_solutions, _) in loads.items():
-                cpu, wall, rows = run(binary(profile), work_dir / f"{name}.txt", max_solutions)
+                wall, rows = run(binary(profile), work_dir / f"{name}.txt", max_solutions)
                 entry = results[profile]
-                entry["cpu"].setdefault(name, []).append(cpu)
                 entry["wall"].setdefault(name, []).append(wall)
                 if entry["signature"].setdefault(name, signature(rows)) != signature(rows):
                     raise RuntimeError(f"{profile} changed its results on {name}")
@@ -321,7 +319,7 @@ def paired_report(results, loads):
     names = list(loads) + (["parallel"] if "parallel_wall" in base else [])
 
     def series(entry, name):
-        return entry["parallel_wall"] if name == "parallel" else entry["cpu"][name]
+        return entry["parallel_wall"] if name == "parallel" else entry["wall"][name]
 
     print("| profile | " + " | ".join(f"{n}: median ratio [min, max]" for n in names) + " |")
     print("|---" * (len(names) + 1) + "|")
@@ -339,16 +337,16 @@ def report(results, loads, copies, tiny_nodes):
     profiles = list(results)
     base = results[profiles[0]]
     names = list(loads)
-    print("| profile | " + " | ".join(f"{n} CPU s (vs base)" for n in names)
+    print("| profile | " + " | ".join(f"{n} s (vs base)" for n in names)
           + " | ns/node (repr.) | signatures |")
     print("|---" * (len(names) + 3) + "|")
     for profile, entry in results.items():
         cells = []
         for name in names:
-            median = statistics.median(entry["cpu"][name])
-            ratio = median / statistics.median(base["cpu"][name])
+            median = statistics.median(entry["wall"][name])
+            ratio = median / statistics.median(base["wall"][name])
             cells.append(f"{median:.3f} ({ratio - 1:+.1%})")
-        per_node = 1e9 * statistics.median(entry["cpu"]["representative"]) / entry["nodes"]["representative"]
+        per_node = 1e9 * statistics.median(entry["wall"]["representative"]) / entry["nodes"]["representative"]
         same = all(entry["signature"][n] == base["signature"][n] for n in names)
         print(f"| {profile} | " + " | ".join(cells) + f" | {per_node:.1f} | "
               + ("same" if same else "DIFFERENT") + " |")

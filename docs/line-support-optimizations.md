@@ -2,6 +2,8 @@
 
 _Experiment report as of commit `5329d68`. Timings are from that commit on the machine below. The experiment scripts (`scratch/lsexp/`) are git-ignored and not in the repository._
 
+_The kernel has been rewritten since: the side-mask table, the generation stamps and `t_constraint_bounds` described here are gone. See [solver-speedups.md](solver-speedups.md)._
+
 **Question:** can the exact line-support kernel from #104 produce identical pruning with less work and lower runtime, without giving up its simplicity and cache behaviour? A second question: can the ordinary clue-bound check get cheaper, so that it doesn't distort the line-support/check balance that tuning relies on?
 
 **Answer:** yes. Two small kernel changes make a line-support call 20–26% faster:

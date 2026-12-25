@@ -34,7 +34,7 @@ TIMEOUT = 60.0
 PUZZLES_7 = load_puzzles("benchmarkSet7_easy500.txt", 12)
 PUZZLES_9 = load_puzzles("benchmarkSet9_minimal20.txt", 6)
 CLUES_7 = [clues for clues, _ in PUZZLES_7]
-# Mixed per-row budgets: no limit, tiny node limits, and a generous CPU budget.
+# Mixed per-row budgets: no limit, tiny node limits, and a generous row timeout.
 NODE_LIMITS_7 = [0, 1, 0, 2, 0, 1, 5, 0, 1, 0, 3, 0]
 FIELDS = RunResult.DETERMINISTIC_FIELDS
 
@@ -86,7 +86,7 @@ def pools():
 
 def run_mixed(runner, **options):
     return runner.run(CLUES_7, max_solutions=2, grids=True, work=True,
-                      main_node_limit=NODE_LIMITS_7, cpu_seconds=30.0, **options)
+                      main_node_limit=NODE_LIMITS_7, row_timeout=30.0, **options)
 
 
 def test_results_do_not_depend_on_worker_count(pools):
@@ -103,7 +103,7 @@ def test_results_do_not_depend_on_worker_count(pools):
             assert result.equal_results(reference)
             assert len(result) == len(CLUES_7) and not result.cancelled
             assert set(result.worker.tolist()) <= set(range(max(1, workers)))
-    assert result.work_names == pools[3].work_names and result.work.shape == (12, 44)
+    assert result.work_names == pools[3].work_names and result.work.shape == (12, 8)
     assert result.grids.shape == (12, 2, 49)
 
 
@@ -158,11 +158,11 @@ def test_parameters_apply_and_are_cached(pools):
     # keeps the pool usable.
     chunks = sum(s["chunks"] for s in pool.worker_stats())
     with pytest.raises(ValueError, match="range"):
-        pool.run(CLUES_7, parameters={"CP_PERIOD_COEF_SCALE_P00": 1e9})
+        pool.run(CLUES_7, parameters={"SEL_CANDIDATE_WEIGHT_S9": 1e9})
     with pytest.raises(KeyError):
         pool.run(CLUES_7, parameters={"NOT_A_PARAMETER": 1.0})
     with pytest.raises(TypeError):
-        pool.run(CLUES_7, parameters={"CP_PERIOD_COEF_SCALE_P00": "1"})
+        pool.run(CLUES_7, parameters={"SEL_CANDIDATE_WEIGHT_S9": "1"})
     assert sum(s["chunks"] for s in pool.worker_stats()) == chunks
     assert pool.parameters == pool.default_parameters
     assert_same(defaults, run_mixed(pool))
@@ -173,7 +173,7 @@ def test_fixed_variant_rejects_parameters():
         with InterfaceRunner("native_fixed", workers=workers) as runner:
             assert not runner.tunable
             with pytest.raises(ValueError, match="fixed parameters"):
-                runner.run(CLUES_7, parameters={"CP_PERIOD_COEF_SCALE_P00": 200.0})
+                runner.run(CLUES_7, parameters={"SEL_CANDIDATE_WEIGHT_S9": 0.5})
             with pytest.raises(ValueError, match="work variant"):
                 runner.set_work_model(MODEL)
             with pytest.raises(ValueError, match="work variant"):
@@ -221,7 +221,7 @@ def test_work_model_and_work_seconds(pools):
 def test_outputs_timing_and_micro():
     with InterfaceRunner("work_timing_tunable", workers=0) as runner:
         result = runner.run(CLUES_7[:3], max_solutions=1, micro=True, timing=True)
-        assert result.micro.shape == (3, 44, 4) and result.micro.any()
+        assert result.micro.shape == (3, 8, 4) and result.micro.any()
         assert result.micro_ticks_per_second == runner.micro_ticks_per_second
         assert (result.solve_ns > 0).all() and result.work is None and result.grids is None
         untimed = runner.run(CLUES_7[:3], max_solutions=1)
@@ -267,6 +267,60 @@ def test_cancel_returns_partial_results(workers):
         # The runner stays usable and the stop does not leak into the next run.
         again = runner.run(CLUES_7, max_solutions=2)
         assert again.complete.all() and not again.cancelled
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("workers", [0, 2])
+def test_row_timeout_stops_only_the_rows_that_run_too_long(workers, variant):
+    easy = [(clues, givens or bytes(81)) for clues, givens in PUZZLES_9]
+    endless = (bytes(36), bytes(81))
+    rows = [easy[0], endless, *easy[1:4], endless, endless, easy[4]]
+    slow = np.array([row is endless for row in rows])
+    outputs = {"grids": True, "work": variant.startswith("work")}
+    with InterfaceRunner(variant, workers=workers) as runner:
+        def run(**options):
+            return call_with_timeout(lambda: runner.run(
+                [clues for clues, _ in rows], givens=[givens for _, givens in rows],
+                max_solutions=0, chunk_size=5, **outputs, **options))
+
+        started = time.monotonic()
+        result = run(row_timeout=0.2)
+        elapsed = time.monotonic() - started
+        assert 0.4 <= elapsed < 20
+        assert (result.timed_out == slow).all() and not result.cancelled
+        assert (result.nodes[slow] > 1000).all()
+        # The other rows are as without a timeout, in every output.
+        limits = np.where(slow, 3, 0)
+        free = run(main_node_limit=limits, row_timeout=np.where(slow, 0, 60.0))
+        for name in FIELDS:
+            values = getattr(result, name)
+            if values is not None:
+                assert np.array_equal(values[~slow], getattr(free, name)[~slow]), name
+
+
+def test_row_timeout_does_not_count_the_preparation_of_a_batch(monkeypatch):
+    solve_batch = Solver.solve_batch
+
+    def slow_to_start(self, *args, **options):
+        time.sleep(0.3)
+        return solve_batch(self, *args, **options)
+
+    with InterfaceRunner("native_fixed", workers=0) as runner:
+        monkeypatch.setattr(Solver, "solve_batch", slow_to_start)
+        result = call_with_timeout(lambda: runner.run(
+            CLUES_7, max_solutions=2, chunk_size=len(CLUES_7), row_timeout=0.1))
+        assert result.complete.all()
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_cancel_wins_over_row_timeouts(workers):
+    with InterfaceRunner("native_fixed", workers=workers) as runner:
+        timer = threading.Timer(0.3, runner.cancel)
+        timer.start()
+        result = call_with_timeout(lambda: runner.run(
+            endless_rows(6), max_solutions=0, chunk_size=2, row_timeout=30.0))
+        assert result.cancelled and not result.timed_out.any()
+        assert (result.status == Status.CANCELLED).any()
 
 
 @pytest.mark.skipif(not hasattr(signal, "pthread_kill"), reason="needs pthread_kill")

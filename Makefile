@@ -20,9 +20,8 @@ LIBRARY_INCLUDES = $(addprefix -I,$(SKY_LIBRARY_INCLUDE_DIRS))
 OBJS = $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
 
-# Python tooling invoked by make (test, generate, check-generated, a
-# WORK_MODEL header) is imported from src/python; building the CLI itself
-# never runs Python.
+# Python tooling invoked by make (test, generate, check-generated) is
+# imported from src/python; building the CLI never runs Python.
 ifeq ($(OS),Windows_NT)
 	BINARY = $(NAME).exe
 	CLEAN_CMD = if exist $(OBJ_DIR) rmdir /S /Q $(OBJ_DIR)
@@ -59,28 +58,6 @@ endif
 	CFLAGS += -DWORK_MICRO_TIMING
 endif
 
-ifeq ($(WORK_TIMEOUT),1)
-ifneq ($(INSTRUMENT),1)
-$(error WORK_TIMEOUT requires INSTRUMENT=1)
-endif
-ifeq ($(MICRO_TIMING),1)
-$(error WORK_TIMEOUT and MICRO_TIMING are separate builds)
-endif
-	OBJ_DIR = obj_work_tuning
-	BINARY = $(NAME)_work_tuning
-	ifeq ($(OS),Windows_NT)
-		BINARY = $(NAME)_work_tuning.exe
-	endif
-	CFLAGS += -DWORK_TIMEOUT -ffp-contract=off
-	# The default model's header is committed (src/c/instrumentation), so this
-	# build needs no Python. WORK_MODEL=path generates one for another model
-	# into generated/, which precedes the source directories.
-	ifdef WORK_MODEL
-		WORK_HEADER = generated/work_calibration_coefficients.h
-		CFLAGS += -Igenerated
-	endif
-endif
-
 # Opt-in compiler profiles (docs/performance.md). `make PROFILE=x86-64-v3`
 # builds skyscraper_solver_x86-64-v3 from obj_profiles/x86-64-v3/obj; the
 # variants above combine with a profile (INSTRUMENT=1 PROFILE=x86-64-v3 builds
@@ -110,17 +87,6 @@ ifeq ($(DEBUG),1)
 endif
 
 all: $(BINARY)
-
-ifneq ($(WORK_HEADER),)
-# Force the generator to check the selected model even when the path changes.
-# It preserves the header timestamp if the contents are unchanged.
-.PHONY: FORCE_WORK_HEADER
-$(WORK_HEADER): export PYTHONPATH := $(TOOLS_PYTHONPATH)
-$(WORK_HEADER): FORCE_WORK_HEADER
-	$(PYTHON) -m skyscraper_tools.calibration.generate_work_calibration_header --model "$(WORK_MODEL)" --output "$@"
-
-$(OBJ_DIR)/search_control/search_timeout_work.o: $(WORK_HEADER)
-endif
 
 $(BINARY): $(OBJS)
 	$(CC) $(CFLAGS) $(PROFILE_FLAGS) $(OBJS) -o $(BINARY)
@@ -156,17 +122,15 @@ test: export PYTHONPATH := $(TOOLS_PYTHONPATH)
 test: $(BINARY)
 	$(PYTHON) -m skyscraper_tools.verification.verify_consistency -c $(BINARY) $(VERIFY_ARGS)
 
-# Generated, committed sources: the parameter code from config/parameters.toml
-# and the default work model's header. Normal builds never run these.
+# Generated, committed sources: the parameter code from
+# config/parameters.toml. Normal builds never run these.
 generate: export PYTHONPATH := $(TOOLS_PYTHONPATH)
 generate:
 	$(PYTHON) -m skyscraper_tools.parameters write
-	$(PYTHON) -m skyscraper_tools.calibration.generate_work_calibration_header
 
 check-generated: export PYTHONPATH := $(TOOLS_PYTHONPATH)
 check-generated:
 	$(PYTHON) -m skyscraper_tools.parameters check
-	$(PYTHON) -m skyscraper_tools.calibration.generate_work_calibration_header --check
 
 # Norminette over the CLI dependency closure (SKY_NORM_DIRS). Fails on
 # style errors and also when the checker crashes or reports unreadable output.
