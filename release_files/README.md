@@ -9,6 +9,7 @@ it before the pull request is merged, and **squash** the pull request, so that i
    the pull request is merged.
 2. Check that the draft has three assets.
 3. `git rm -r release_files`, commit and push to the branch of the pull request.
+4. After the merge, publish the draft. The website then gets v3 by itself.
 
 ## Private bank
 

@@ -4,10 +4,12 @@ The site is published on GitHub Pages. All processing and random selection run
 in the browser, with no server-side endpoints.
 
 Production publishing runs when website files, the curated bank's settings or the
-exporter change on `main`, and when a GitHub release or prerelease of the solver
-is published. It can also be started manually. The workflow checks out the site
-from `main`, downloads the puzzle banks from a data release, then builds the latest stable GitHub release and the
-most recently published prerelease if it was published after the stable release.
+exporter change on `main`, and when a GitHub release (solver or data) is
+published. It can also be started manually on `main`. Only runs on `main` may
+deploy, so the run for a release just starts another one there. The workflow
+downloads the puzzle banks from the newest data release, then builds the latest
+stable solver release and the most recently published prerelease if it was
+published after the stable release.
 Each solver is compiled and smoke-tested from its own tagged checkout.
 
 The demo's **Solver version** dropdown defaults to the stable release. If there
@@ -22,15 +24,12 @@ native C ABI, `include/skyscraper/solver_api.h`) and the flat `src/` layout
 of earlier releases (adapter in `web/wasm_api.c`);
 `v0.9.1` can supply the initial build even while marked as a prerelease.
 
-To publish a new puzzle bank:
-
-1. Publish a data release whose tag starts with `puzzle-banks-`. It needs the
-   assets `puzzle-bank-v1.tar.gz`, `puzzle-bank-v2-training.jsonl.gz` and, for
-   v3, `puzzle-bank-v3-training.sqlite`. Such releases do not start the workflow.
-2. Set the repository variable `PUZZLE_BANK_RELEASE_TAG` to that tag. The default
-   is in `web/prepare_puzzle_banks.sh`.
-3. Start the workflow "Publish puzzle-bank API and WebAssembly solver" manually
-   on `main`.
+To publish a new puzzle bank, publish a data release from `main`. Nothing else is
+needed. Its tag must start with `puzzle-banks-`, and it needs the assets
+`puzzle-bank-v1.tar.gz`, `puzzle-bank-v2-training.jsonl.gz` and
+`puzzle-bank-v3-training.sqlite`. Drafts and prereleases are not used. To serve
+another data release, start the workflow "Publish puzzle-bank API and WebAssembly
+solver" manually with its tag as `bank_tag`. This lasts until the next run.
 
 CI's WASM job still builds the code under test on `main` pushes and pull
 requests. PR website previews also build the PR's solver so changes can be
@@ -75,6 +74,7 @@ Extreme+++++. The curated explorer opens the newest available bank. Select anoth
 in the bank menu or with `?bank=v1`.
 The clues, givens and solution are arrays of numbers for every bank. They are
 copies, so they can be changed.
+The v3 bank needs `DecompressionStream`: Chrome 80, Firefox 113, Safari 16.4 or newer.
 
 To read a v3 shard without the module, unpack it with gzip. In a browser:
 
@@ -87,16 +87,12 @@ const { puzzles } = await new Response(unpacked).json();
 Each puzzle includes source metadata, size, difficulty, and a version-tagged `puzzle_id` (`v1:<size>:<difficulty>:<original-id>`), while preserving the original `id`. `getPuzzleById` parses that ID and loads only the corresponding shard; unknown IDs reject with `RangeError`. The API is a
 JavaScript module, not a dynamic HTTP JSON endpoint.
 
-Download the public release assets and generate the static site with:
+Download the newest public banks (v3 included once it is released) and generate the
+static site with the commands below. They need an authenticated `gh`.
 
 ```sh
-mkdir -p scratch/pages-bank-assets
-gh release download puzzle-banks-v2-linear \
-  --pattern 'puzzle-bank-v1.tar.gz' --pattern 'puzzle-bank-v2-training.jsonl.gz' \
-  --dir scratch/pages-bank-assets
+bash web/prepare_puzzle_banks.sh  # BANK_TAG=... selects another data release
 export PYTHONPATH=src/python  # or: pip install -e .
-python3 -m skyscraper_tools.puzzle_bank.release_assets stage \
-  --assets scratch/pages-bank-assets --destination scratch/pages-banks
 python3 web/build_site.py --output public --bank-root scratch/pages-banks
 ```
 

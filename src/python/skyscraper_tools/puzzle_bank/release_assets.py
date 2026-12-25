@@ -7,6 +7,7 @@ from itertools import groupby
 import json
 from pathlib import Path
 import shutil
+import sys
 import tarfile
 
 V1_ASSET = "puzzle-bank-v1.tar.gz"
@@ -24,6 +25,16 @@ V1_FILES = frozenset(
     for family in ("curated/v1", "unique/v1/minimal")
     for size in range(4, 10)
 ) | {"curated/v1/statistics.json"}
+
+
+def newest_release(releases):
+    """The tag of the data release that was published last."""
+    published = [release for release in releases
+                 if release["tag_name"].startswith("puzzle-banks-")
+                 and not release["draft"] and not release["prerelease"]]
+    if not published:
+        raise ValueError("no published data release")
+    return max(published, key=lambda release: release["published_at"])["tag_name"]
 
 
 def pack_v1(bank_root, output):
@@ -108,15 +119,22 @@ def main():
     stage.add_argument("--assets", type=Path, required=True)
     stage.add_argument("--destination", type=Path, required=True)
     stage.add_argument("--config", type=Path, default=Path("puzzle_bank/curated/v2/linear-quotas.json"))
+    commands.add_parser(
+        "newest", help="read pages of GitHub releases from stdin, print the newest data release")
     args = parser.parse_args()
     if args.command == "pack-v1":
         print(pack_v1(args.bank_root, args.output))
+    elif args.command == "newest":
+        print(newest_release(release for page in json.load(sys.stdin) for release in page))
     else:
         unpack_v1(args.assets / V1_ASSET, args.destination)
         stage_training(args.assets / V2_ASSET, args.destination, args.config)
-        # Data releases before v3 do not have this file.
-        if (args.assets / V3_ASSET).is_file():
-            target = args.destination / "curated/v3" / V3_ASSET
+        target = args.destination / "curated/v3" / V3_ASSET
+        target.unlink(missing_ok=True)
+        # Only puzzle-banks-v2-linear may lack v3, see web/prepare_puzzle_banks.sh.
+        if not (args.assets / V3_ASSET).is_file():
+            print(f"no {V3_ASSET}: staged v1 and v2 only", file=sys.stderr)
+        else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(args.assets / V3_ASSET, target)
 

@@ -8,6 +8,10 @@ async function readCompressed(response) {
   const start = new Uint8Array(data, 0, Math.min(2, data.byteLength));
   // Some servers declare the compression, then the browser has already unpacked it.
   if (start[0] !== 0x1f || start[1] !== 0x8b) return new Response(data).json();
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("This browser cannot unpack the v3 puzzles (no DecompressionStream). " +
+      "Please update it.");
+  }
   const unpacked = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Response(unpacked).json();
 }

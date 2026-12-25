@@ -65,6 +65,7 @@ jobs:
               - 'tests/python/**'
               - 'pyproject.toml'
               - 'puzzle_bank/curated/**'
+              - 'puzzle_bank/bank_v3.json'
               - 'puzzle_bank/tuning_data/**'
               - 'puzzle_bank/tuning_data_manifest.json'
               - 'puzzle_bank/tuning_data_generator_relocation.json'
@@ -116,7 +117,6 @@ jobs:
               - 'src/python/skyscraper_tools/*.py'
               - 'src/python/skyscraper_tools/benchmarking/**'
               - 'src/python/skyscraper_tools/calibration/**'
-              - 'src/python/skyscraper_tools/generation/**'
               - 'src/python/skyscraper_tools/puzzle_data/**'
               - 'src/python/skyscraper_tools/tuning/**'
               - 'src/python/skyscraper_tools/verification/**'
@@ -225,13 +225,13 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: src/python/skyscraper_tools/generation/requirements.txt
+          cache-dependency-path: src/python/skyscraper_tools/puzzle_data/requirements.txt
       - name: Install test dependencies
         if: env.RUN_GROUP == 'true'
         run: |
           python -m pip install pytest
           if [[ "${{ matrix.group }}" == "data" ]]; then
-            python -m pip install -r src/python/skyscraper_tools/generation/requirements.txt
+            python -m pip install -r src/python/skyscraper_tools/puzzle_data/requirements.txt
           fi
           if [[ "${{ matrix.group }}" == "tuning" ]]; then
             python -m pip install numpy

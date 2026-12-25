@@ -76,6 +76,13 @@ const { gzipSync } = require("node:zlib");
       const training = await getRandomPuzzle({ version: "v2", size: 4, difficulty: "extreme_5plus" });
       assert.equal(training.puzzle_id, "v2:4:extreme_5plus:training-a");
       assert.deepEqual(await getPuzzleById(training.puzzle_id), training);
+      const { DecompressionStream } = globalThis;
+      try {
+        delete globalThis.DecompressionStream;
+        await assert.rejects(getPuzzleById("v3:4:extreme_20:7-1"), /no DecompressionStream/);
+      } finally {
+        globalThis.DecompressionStream = DecompressionStream;
+      }
       const compressed = await getPuzzleById("v3:4:extreme_20:7-1");
       assert.equal(compressed.points, 9);
       assert.deepEqual(compressed.canonical_solution, Array(16).fill(1));

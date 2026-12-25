@@ -13,6 +13,10 @@ on:
       - '.github/workflows/preview-pages.yml'
       - '.github/workflows/publish-puzzle-bank.yml'
   workflow_dispatch:
+    inputs:
+      bank_tag:
+        description: Data release to use (empty for the newest)
+        type: string
 
 permissions:
   contents: read
@@ -26,7 +30,7 @@ jobs:
       - name: Prepare public puzzle banks
         id: banks
         env:
-          PUZZLE_BANK_RELEASE_TAG: ${{ vars.PUZZLE_BANK_RELEASE_TAG }}
+          BANK_TAG: ${{ inputs.bank_tag }}
           GH_TOKEN: ${{ github.token }}
         run: bash web/prepare_puzzle_banks.sh
       - uses: emscripten-core/setup-emsdk@v15
@@ -45,6 +49,7 @@ jobs:
           test -s public/curated/index.html
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
           base = Path('public/assets/puzzles/curated/v1')
           metadata = json.loads((base / 'metadata.json').read_text())
@@ -55,6 +60,14 @@ jobs:
               for level, count in counts.items():
                   shard = base / size / (level + '.json')
                   assert shard.exists() == (count > 0), shard
+          v3 = Path('public/assets/puzzles/curated/v3')
+          if Path(os.environ['BANK_ROOT'], 'curated/v3/puzzle-bank-v3-training.sqlite').is_file():
+              metadata = json.loads((v3 / 'metadata.json').read_text())
+              assert metadata['curated_version'] == 'v3'
+              for size, counts in metadata['sizes'].items():
+                  for level, count in counts.items():
+                      shard = v3 / size / (level + '.json.gz')
+                      assert shard.exists() == (count > 0), shard
           PY
       - name: Upload browsable site artifact
         uses: actions/upload-artifact@v7
