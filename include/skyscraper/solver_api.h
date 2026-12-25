@@ -14,7 +14,7 @@
  * libraries only). Consumers: the Python bindings (ctypes) and the WASM
  * adapter. No variables are exported.
  *
- * ABI v5. All buffers are caller-owned, aligned and nonoverlapping.
+ * ABI v7. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length.
  * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {
