@@ -88,11 +88,24 @@ run, scheduled or from a validity check, restarts its line's clock once its
 prunings and their singles are applied; only a scheduled run moves the
 global mark.
 
-The defaults translate the values from before the two tiers and are not tuned
-for them: the global knots are the old line periods, the line knots are
-25, small enough that practically any drop makes a line due, gates above the cap sit at it,
-and the value clocks' old weights (1 global, 9 per value) become a clock share
-of 1/2 with its periods divided by 18, which is exact at size 9.
+The seed keeps the global knots at the tuned share-0 periods and sets the
+line knots to a quarter of the best line-only (share-1) periods, an eighth of
+the global ones. Against the share-0 schedule (predicted work, s9 val and
+train 2026 samples of 4 000 and 15 000, lvl1–lvl3), SGM fell 3–7 % on sizes
+7–9 and every level; s9 train puzzle 430 takes 4 027 nodes (0.057 s). Of the
+shrink factors tried (global, line: 1 and 1, 1/2 and 1/2, 1/4 and 1/4, 1/4
+and 1, 1 and 1/4, 1 and 0), the line period decides the tail: unshrunk
+line periods leave puzzle 430 at 147 295 nodes whatever the global period,
+a quarter of them solves it, and shrinking the global period only costs SGM.
+
+Two SPSA waves from the seed (December 2026, 10 runs each; step caps of 1
+and 0.25 perturbation widths) moved the same way: every run shortened the
+global P1_64 period 2–165×, size 9 runs also shortened the global P50 period,
+size 8 runs lengthened it, and `CP_MIN_ENTROPY_P1_64` rose from 37 into the
+thousands. No winner beat the seed by more than 0.5 % SGM; the defaults are
+the best of them (seed 7906: −0.1 to −0.5 % SGM on every set, lvl3 total
+−1.9 %). Shortening the global P50 period 5× or more sends puzzle 430 back to
+about 390 000 nodes, a single-puzzle cliff the SPSA loss does not see.
 
 The two tiers replace one clock per line that mixed the global and the line
 drop by a share, `CP_CLOCK_LINE_SHARE`. Neither end worked. At share 0 (global
@@ -124,7 +137,16 @@ DP also needs a global entropy of at least `CP_MIN_ENTROPY_*`.
 period decides when DP runs rather than the hard gate (December 2026). Before
 the cap the P00, P25 and P50 knots sat at 1.3–2.3 M and closed DP over most
 of the search; at the s9 depths where it closed, a missed earlier run meant
-no DP for the rest of the search. `SEL_PERIOD_COEF_SQRT` and
+no DP for the rest of the search. Capping the knots at the old periods
+cost 9–14 % SGM on every size; the P25 period ×24 and the P50 period ×46
+(the seed: `CP_PERIOD_COEF_SCALE_P25` 139395, `_P50` 1237487) bring that
+down to +1.3 % s9, +3.0 % s8, +2.3 % s7 and +3.7 % on lvl3 SGM, with the
+15 000-puzzle s9 train sample at +1.1 % total and a max of 0.052 s. Longer
+periods (P25 ×64, P50 ×200) blow two of those puzzles up again
+(1.6–2.1 s). These blowups follow changes to when DP prunes in either
+direction, not only a closed gate: a prototype that capped the period so
+DP ran more often also blew one up. The P100 period
+had no effect on any set and stays frozen. `SEL_PERIOD_COEF_SQRT` and
 `SEL_PERIOD_COEF_INV` are frozen: the s8/s9 period sweeps pushed them to
 bounds that cost le7 7.7 %, which those sweeps do not score.
 

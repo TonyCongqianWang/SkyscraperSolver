@@ -163,7 +163,8 @@ measurement of the defaults on train-split samples of the masked format 3
 databases (10,000 puzzles each of sizes 5 and 6, 20,000 each of sizes 7
 and 8, 15,000 of size 9, the script's default counts; sampling seed 1 +
 size, four workers, `nice`, a 20 s CPU watchdog and a 10 s budget that no
-solve reached) by
+solve reached; about 30 seconds in all on a four-core Intel Xeon @ 2.10GHz
+virtual machine) by
 `python -m skyscraper_tools.tuning.measure_objective_shifts --max-workers 4`.
 Each puzzle ran once on `work_tunable` for predicted work and once on
 `native_tunable` for elapsed native time (`setup_ns + solve_ns`) and nodes.
@@ -286,18 +287,22 @@ that normalized gradient, in widths, then:
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.00154 / 0.00106 / 0.00166 | 2.29e-05 / 1.91e-05 / 0.000206 | 4.25 / 3.02 / 131 |
-| 6 | 0.00204 / 0.00171 / 0.0025 | 7.15e-05 / 5.6e-05 / 0.000286 | 13 / 9.5 / 137 |
-| 7 | 0.00309 / 0.00269 / 0.00382 | 0.000204 / 0.000156 / 0.00988 | 17 / 12.8 / 117 |
-| 8 | 0.0048 / 0.00425 / 0.00704 | 0.000921 / 0.000682 / 0.00471 | 27 / 21.6 / 610 |
-| 9 | 0.00726 / 0.00652 / 0.0682 | 0.00223 / 0.0017 / 0.0911 | 32 / 28.3 / 16,553 |
+| 5 | 4.18e-05 / 3.55e-05 / 0.000308 | 2.78e-05 / 2.45e-05 / 0.00594 | 7 / 4.55 / 193 |
+| 6 | 0.000195 / 0.000111 / 0.000811 | 0.00013 / 8.28e-05 / 0.00522 | 83 / 32.2 / 480 |
+| 7 | 0.000526 / 0.000369 / 0.00236 | 0.000331 / 0.000234 / 0.00848 | 214 / 146 / 1,127 |
+| 8 | 0.00114 / 0.000765 / 0.00906 | 0.000835 / 0.000575 / 0.0167 | 366 / 224 / 1,488 |
+| 9 | 0.00288 / 0.00236 / 0.133 | 0.00223 / 0.00167 / 0.104 | 926 / 798 / 69,127 |
 
-Measured on the pruning-schedule solver with the defaults of
-`config/parameters.toml` and the committed work model, the mean of four
-Kaggle calibrations (`docs/work-calibration.md`). Predicted work includes
-that model's 0.5 ms intercept, so it is about 55x the local elapsed SGM at
-size 5 and 4x at size 9 (see [Known limitations](#known-limitations)); only ratios matter for
-the loss. Local elapsed times drift between runs on a shared machine, so the
+Measured with the defaults of abc9773, before the two-tier schedule (why they
+are kept: `docs/recalibration-tuning.md`), and the work model before the
+committed one, also a mean of five Kaggle calibrations; the committed model
+(`docs/work-calibration.md`) predicts 6 to 10 % more work on sizes 7 to 9. Predicted work is in the Kaggle machines'
+seconds (the model's intercept is 3.2 µs): its p75 and SGM are 1.3x to 1.6x
+the local elapsed ones at every size (see
+[Known limitations](#known-limitations)); only ratios matter for the loss.
+Predicted work and nodes were identical in a repeat run. Local elapsed times
+drift between runs on a shared machine: in a run just before, without
+`nice`, the size 8 elapsed p75 was 0.00066 s rather than 0.00084 s, so the
 elapsed column is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
@@ -345,12 +350,11 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 Budgets are checked only at the existing main-node checkpoints, so a row can
-overshoot its budget until the next one. Against the slowest default solve
-of the [Objective](#objective) measurement, the work budgets are about 13x
-(le7), 14x (s8) and 15x (s9) its predicted work, and the CPU budgets about
-5x, 21x and 11x its elapsed time (elapsed maxima drift between runs), so
-no default solve of the measurement timed out; they bound the cost of a bad
-candidate without biting on normal ones.
+overshoot its budget until the next one. The defaults are 21 (le7), 11 (s8)
+and 7.5 (s9) times the slowest measured default solve in predicted work, and
+about 6, 6 and 10 times the slowest in elapsed time (the CPU budget; one run,
+so indicative), so no default solve of the measurement timed out; they bound
+the cost of a bad candidate without biting on normal ones.
 
 A TIMEOUT row from the work, CPU or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
 4, PAR-4; at least 1) seconds and its nodes at the trip × the penalty, and is
@@ -528,18 +532,17 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 
 ## Known limitations
 
-- **Work model.** The committed `calibration/work_calibration.model.json`,
-  the mean of four Kaggle calibrations (`docs/work-calibration.md`), was
-  fitted on CLI subprocess timings and the old `.txt` banks, before this
-  interface and data. Its intercept (about 0.5 ms) still contains process
-  start-up, so its SGM is about 55x the measured elapsed time at size 5 and
-  4x at size 9 (table above). The objective uses log ratios against
-  references measured with the same model, so tuning still ranks
-  candidates, but absolute work seconds overstate native time and a work
-  budget is stricter than the same elapsed budget. The model sampled sizes
-  7 to 9 only, so sizes 5 and 6 of le7 are predicted with coefficients
-  fitted on larger puzzles; calibration samples sizes 5 to 9 since December
-  2026. Recalibration on the interface is tracked in #121.
+- **Work model.** The committed `calibration/work_calibration.model.json`
+  is the mean of five interface calibrations (relative-error fit on sizes
+  5 to 9, the format 3 databases) on Kaggle Intel Xeon @ 2.20GHz machines
+  (`docs/work-calibration.md`), fitted on the solver with value probing. Its predicted work is in those
+  machines' seconds, 1.3x to 1.6x the local elapsed p75 and SGM at every
+  size (table above), so a work budget is somewhat stricter than the same
+  elapsed budget on this machine. The objective uses log ratios against
+  references measured with the same model, so only ratios matter. Its
+  per-size held-out scores and fit metadata are one seed's, and the
+  per-seed runs are not in the repository, so the model cannot be rebuilt
+  from it alone.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
   indicative. Re-measure them after every recalibration.
@@ -626,18 +629,18 @@ parameters plus four cache-period controls), plus the size dependence of the ent
 `MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
 `src/c/parameters/params_size_poly.c`), less the frozen ones (see
 [Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 20 for `math7`, 15 for `math8` and 15 for `math9`.
+so 10 for `math7`, 10 for `math8` and 7 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 64, of which 28 are frozen, so 36
+`strategy` still tunes all shared parameters: 64, of which 29 are frozen, so 35
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
 | `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
-| `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
+| `prune-line` | 2 | Visibility-propagation line thresholds and their paired bounds |
 | `check-main` | 8 | Main-search check: grid threshold and line bounds |
 | `main-continue` | 3 | Main-search check continuation thresholds |
 | `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
@@ -767,8 +770,12 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
 | `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
+| `CP_LINE_MAX_ENTROPY_P1_64` | 1.0 | 1.0 (gate off; frozen later, see `docs/recalibration-tuning.md`) |
 | `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
-| `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
+
+The `SEL_CACHE_*_PERIOD_*` of every size are frozen for another reason: they
+only work well when equal within a size, and then `SEL_PERIOD_SCALE_*` tunes
+them together (see `docs/recalibration-tuning.md`).
 
 In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
 added every parameter whose curve never rose by 0.002 over its whole sweep
