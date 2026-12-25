@@ -5,7 +5,7 @@ Originally created for the Rush01 project during the C Piscine at 42 Heilbronn, 
 ## Release v2.0.0
 
 The solver core is rewritten. Checking whether a puzzle has a unique solution
-takes about 85% to 96% less time than in v1.0.0 on sizes 5 to 9. Enumerating all
+takes 85% (size 5) to 98% (size 9) less time than in v1.0.0. Enumerating all
 solutions also returns the values each cell can take. New are a Python package
 with a common interface to this solver, Z3 and CP-SAT, and a native Python
 interface that solves in batches. See the [release highlights](HISTORY.md#v200)
@@ -47,12 +47,11 @@ After every assignment the solver checks the clued lines it touched and removes
 the candidates their clues rule out ([docs/line-support.md](docs/line-support.md)).
 
 CI verifies all 20 puzzles in each Python solver dataset, including exhaustive and
-finite-limit counts. `make test` runs the
-default verification suite.
+finite-limit counts. `make test` runs the default verification suite.
 
 `PYTHONPATH=src/python python -m skyscraper_tools.parameters write --set NAME=VALUE`
-(`--set` is repeatable) generates the parameter files with the default of `NAME` replaced, without changing `config/parameters.toml`; `make`
-then builds with it, and `make check-generated` reports the files as out of
+(`--set` is repeatable) generates the parameter files with the default of `NAME`
+replaced, without changing `config/parameters.toml`; `make` then builds with it, and `make check-generated` reports the files as out of
 date until `make generate` restores them. `NAME` may be a glob such as
 `'SEL_FAILURE_WEIGHT_*'`. An unknown name, a glob without a match, an invalid
 number and a value outside the parameter's `[min, max]` are errors; only

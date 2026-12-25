@@ -1,95 +1,12 @@
 """Paired solver measurements with explicit failures and stable instance IDs.
 
 Tuning comparisons measure on the Python interface (measure_batch,
-predict_batch). The CLI stream readers (parse_output, read_instance,
-stop_process) remain for the legacy dataset-generation
-measurements in skyscraper_tools.generation.
+predict_batch).
 """
-import os
-import re
-import select
-import time
-
 import numpy as np
 
-from skyscraper_tools.solver_output import read_search_counts, result_counts
+from skyscraper_tools.solver_output import result_counts
 
-
-def parse_output(lines, elapsed):
-    text = ''.join(lines)
-    counts = read_search_counts(text)
-    solutions = re.search(r'^(?:Unique )?Solutions found:\s*(\d+)',
-                          text, re.M | re.I)
-    return {'seconds': elapsed, **counts,
-            'solutions': int(solutions[1]) if solutions else None,
-            'status': 'ok' if counts['nodes'] is not None and solutions else 'error'}
-
-
-END_OF_INSTANCE = b'--- END_OF_INSTANCE ---'
-READ_CHUNK = 65536
-
-
-def _instance_end(data, start=0):
-    """Offset just past the end-of-instance marker line, if complete.
-
-    start must be the beginning of a line; earlier lines are not checked.
-    """
-    while True:
-        newline = data.find(b'\n', start)
-        if newline < 0:
-            return None
-        if data[start:newline].strip() == END_OF_INSTANCE:
-            return newline + 1
-        start = newline + 1
-
-
-def _decode_lines(data):
-    # Split on '\n' only, as readline() did; str.splitlines() also splits on
-    # '\r', '\f', '\x1c'-'\x1e', '\x85' and U+2028/U+2029.
-    return re.findall(r'[^\n]*\n|[^\n]+\Z',
-                      data.decode('utf-8', errors='replace'))
-
-
-def read_instance(proc, timeout):
-    """Read one instance's output from an unbuffered pipe in large chunks.
-
-    readline() on an unbuffered pipe issues one read() per byte, and each
-    releases the GIL. With several reader threads the resulting GIL convoy
-    adds milliseconds per instance, which swamps (and can invert) the timing
-    of short solves. Bytes after the marker are kept for the next call.
-    """
-    pending = getattr(proc, 'pending_output', b'')
-    deadline = time.perf_counter() + timeout
-    fd = proc.stdout.fileno()
-    scanned = 0
-    while True:
-        end = _instance_end(pending, scanned)
-        if end is not None:
-            proc.pending_output = pending[end:]
-            return _decode_lines(pending[:end]), 'ok'
-        remaining = deadline - time.perf_counter()
-        if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
-            proc.pending_output = b''
-            return _decode_lines(pending), 'timeout'
-        chunk = os.read(fd, READ_CHUNK)
-        if not chunk:
-            proc.pending_output = b''
-            return _decode_lines(pending), 'error'
-        # Complete lines are already checked; only rescan the partial tail,
-        # so the total scan cost stays linear in the output size.
-        scanned = pending.rfind(b'\n') + 1
-        pending += chunk
-
-
-def stop_process(proc):
-    if proc is None:
-        return
-    if proc.poll() is None:
-        proc.kill()
-    proc.communicate()
-
-
-# -- interface measurements (tuning comparisons) ------------------------------
 
 def row_status(status):
     """'ok' for COMPLETE/LIMIT, 'timeout' for TIMEOUT, 'error' otherwise."""

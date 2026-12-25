@@ -1,1 +1,1 @@
-"""Reproducible, resumable SPSA dataset generation and installation."""
+"""Random Latin squares and their clues (generator.py)."""

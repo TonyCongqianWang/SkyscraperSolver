@@ -3,7 +3,6 @@
 Generation runs at tiny counts with short chains, so these tests also run
 without Numba (the kernel then runs as plain Python).
 """
-import ast
 import hashlib
 import itertools
 import json
@@ -187,10 +186,6 @@ def test_unique_squares_reject_repeated_clue_sets():
 # Counts and masks ----------------------------------------------------------
 
 def test_split_counts_use_the_le7_ratio_and_largest_remainder():
-    tree = ast.parse((ROOT / "src/python/skyscraper_tools/generation/le7.py").read_text())
-    assign = next(node for node in tree.body if isinstance(node, ast.Assign)
-                  and node.targets[0].id == "TRAIN_COUNTS")
-    assert ast.literal_eval(assign.value) == gen.LE7_WEIGHTS
     counts = gen.split_counts("le7", gen.DEFAULT_COUNTS)
     assert counts["train"] == {5: 3846, 6: 19231, 7: 76923}
     assert counts["val"] == {5: 385, 6: 1923, 7: 7692}

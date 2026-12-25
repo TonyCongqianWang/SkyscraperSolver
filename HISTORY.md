@@ -7,9 +7,9 @@
   prints them below the last solution. The native Python interface and the runner
   return them with `domains=True`, and `skyscraper.solve` with every backend as
   `result.domains`. The latter now also returns the last solution found.
-- Finding up to two solutions takes about 85% to 96% less time on the training
-  puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
-  size). The solver core is rewritten: clue checks that fit a
+- Finding up to two solutions takes 85%, 86%, 92%, 97% and 98% less total time
+  than v1.0.0 on random validation puzzles of sizes 5 to 9, both with their
+  default builds. The solver core is rewritten: clue checks that fit a
   machine word, branching that picks a line first, and candidates stored as bit
   planes in which all singles are found at once. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
@@ -36,6 +36,24 @@
   and the line entropies. The clues of a line are checked once
   its tallest building is placed, each until it is settled. See
   [docs/line-support.md](docs/line-support.md).
+- New native Python interface, `skyscraper_native`, which solves batches of
+  puzzles in the calling process, in several threads or in a pool of worker
+  processes. It takes solver parameters and budgets per call. See
+  [its README](src/python/skyscraper_native/README.md).
+- New Python package `skyscraper` with one `solve` function for this solver, Z3
+  and OR-Tools CP-SAT. Other solvers can be added as backends. See
+  [docs/python-api.md](docs/python-api.md).
+- The solver is a library with a C interface
+  (`include/skyscraper/solver_api.h`), used by Python and WebAssembly. Several
+  instances can solve at the same time. The sources moved to `src/c`, the Python
+  packages to `src/python`.
+- `make PROFILE=x86-64-v3` builds a faster CLI for x86-64 CPUs from 2013 onwards.
+- The browser solver also returns the clue checks and cells checked.
+- The puzzle banks are release assets instead of files in the repository. The
+  website offers a second bank with more puzzles and difficulty levels. Its
+  difficulties were rated with an earlier solver.
+- Tuning reads the puzzle databases in `puzzle_bank/tuning_data/`. The generator
+  of the older text datasets, `examples/` and `compile_ref_binaries.py` are gone.
 - The size of a search is reported as `nodes` (guesses), `clue_checks` and
   `cells_checked` (the cells of the checked sides), in all builds and interfaces
   (command line, Python, native, web). `main_nodes`, which had become the same as

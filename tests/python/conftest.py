@@ -49,7 +49,7 @@ GROUPS = {
         "test_aggregate_runs",
         "test_interface_runner",
         "test_kaggle_models",
-        "test_comparison_reader", "test_numpy_free_modules", "test_comparison_timeouts",
+        "test_numpy_free_modules", "test_comparison_timeouts",
         "test_compare_profiles",
         "test_param_scales", "test_spsa_reporting",
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
@@ -61,8 +61,7 @@ GROUPS = {
     ),
     "data": (
         "test_cpsat_backend", "test_curate_puzzle_bank",
-        "test_curation_policy", "test_dataset_generation",
-        "test_dataset_sessions", "test_fill_curated",
+        "test_curation_policy", "test_fill_curated",
         "test_fill_curated_retry", "test_puzzle_data",
         "test_puzzle_data_solver", "test_python_solver_verification",
         "test_reference_backends",

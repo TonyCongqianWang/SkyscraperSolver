@@ -125,7 +125,7 @@ def analyze(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path,
-                        default=Path("puzzle_bank/unique/v2/candidates"))
+                        default=Path("puzzle_bank/unique/v1/candidates"))
     parser.add_argument("--sizes", type=int, nargs="+", default=[4, 5, 6, 7])
     parser.add_argument("--output", type=Path, default=Path("candidate_stats.json"))
     args = parser.parse_args()

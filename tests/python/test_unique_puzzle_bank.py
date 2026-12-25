@@ -1,4 +1,6 @@
 """Small deterministic checks for the v2 puzzle-bank logic (no native solver)."""
+from contextlib import redirect_stdout
+import io
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +25,18 @@ class PuzzleBankTests(unittest.TestCase):
                 self.assertEqual(set(row.tolist()), {1, 2, 3, 4})
         sampler.next_square()
         self.assertEqual(sampler.reseeds, 8)
+
+    def test_seeded_instances_are_reproducible_and_exclude_known_ones(self):
+        from skyscraper_tools.generation.generator import generate_unique_instances
+        from skyscraper_tools.symmetry import canonize_clue_str
+        with redirect_stdout(io.StringIO()):
+            first = generate_unique_instances(8, 8, 20, 10, seed=42)
+            second = generate_unique_instances(8, 8, 20, 10, seed=42)
+            known = {canonize_clue_str(clue) for clue in first}
+            fresh = generate_unique_instances(8, 8, 20, 10, seed=42, excluded_keys=known)
+        self.assertEqual(first, second)
+        self.assertEqual(len(known), 8)
+        self.assertFalse(known & {canonize_clue_str(clue) for clue in fresh})
 
     def test_d4_canonical_representative(self):
         key = bank.solution_key(self.square)
