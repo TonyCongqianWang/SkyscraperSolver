@@ -2,7 +2,42 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Fourteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Fifteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 15: checks in place, and a stronger lookahead
+
+**Questions:** a clue check is a small tree search of its own, with states merged. Can it change the node in place, to save moving state back and forth? And can the restarts of round 14 be refined?
+
+**Result:** the moves cost less than they seem to, but writing the result back got faster: 2% to 4% less time for sizes 7 and 8 and about 1% for size 9. Hard impossible puzzles need 14% fewer guesses on average, and hard solvable ones about as many as before.
+
+## What moving state costs
+
+Each step was done twice, which shows its cost as extra time:
+
+| Step | Size 7 | Size 8 | Size 9 |
+|---|---|---|---|
+| Copy the node for a guess (362 bytes) | 1.1% | 1.5% | 2.2% |
+| Lift the line out of the node for a check | 5.0% | 4.2% | 3.8% |
+| Write what a check ruled out back to the node | 6.0% | 6.2% | 6.9% |
+
+- **The node copy** is the most that changes in place with an undo list could save, and keeping the list costs time as well. Not tried.
+- **The line** already is a word of the node, and the check runs on it directly. What is left is masking outdated candidates and splitting it at the tallest building.
+- **Writing back** went candidate by candidate, 2.6 per check that rules out something, with table lookups for each view. The spots of a line's layer are in the same bit of every layer of the other line view, so all of them can go at once without a branch (`src/c/core/line_removal.h`). Lines on the border of size 9 keep the old way.
+
+## A stronger lookahead
+
+A restart probes the digits of root cells and dropped only those that fail. If all other digits of a cell rule out a candidate, that is gone too, whichever digit is right (necessary assignments). The probes have computed this already, and the kept path needs the same removal, so they share the code (`src/c/core/candidate_rows.h`).
+
+| Test half, final settings | Mean guesses, solvable | over 1,000 | over 5,000 | largest | Mean guesses, impossible | over 1,000 | over 5,000 | largest |
+|---|---|---|---|---|---|---|---|---|
+| Round 14 | 108 | 25 | 0 | 4,065 | 295 | 65 | 18 | 12,191 |
+| Now | 107 | 30 | 0 | 4,731 | 253 | 43 | 6 | 12,564 |
+
+In time (geometric mean) that is 5% less for solvable and 6% less for impossible ones.
+
+- **Cells to probe:** up to 2, 4, 6 digits at the first, second, third restart. One digit more each time leaves impossible puzzles 10% larger; 2, 4, 8 digits sends more solvable ones over 1,000 guesses.
+- **Repeating the probes** until nothing changes gains nothing.
+- **`SEARCH_RESTART_LEVELS` is 2 now** instead of 3, which needs 3% fewer guesses for solvable puzzles and as many for impossible ones. Without the levels the rule would be simpler, but impossible puzzles would need 12% more guesses on average.
 
 # Round 14: remembering the path, restart values, and a faster presolve
 
