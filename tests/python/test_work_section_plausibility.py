@@ -106,7 +106,7 @@ class WorkSectionPlausibilityTests(unittest.TestCase):
             self.skipTest("interface libraries not built (python -m skyscraper_native.build)")
         from skyscraper_native.runner import InterfaceRunner, read_benchmark_rows
         clues, givens = read_benchmark_rows(
-            calibration.ROOT / "benchmark_sets" / "benchmarkSet8_easy50.txt", 4)
+            calibration.ROOT / "puzzle_bank/ci" / "benchmarkSet8_easy50.txt", 4)
         with InterfaceRunner("work_tunable", workers=0) as plain, \
                 InterfaceRunner("work_timing_tunable", workers=0) as timed:
             counted = plain.run(clues, givens=givens, max_solutions=2, work=True)

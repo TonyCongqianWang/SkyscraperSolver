@@ -39,7 +39,7 @@ MODEL = ROOT / "calibration" / "work_calibration.model.json"
 
 
 def load_puzzles(name, count):
-    lines = [line for line in (ROOT / "benchmark_sets" / name).read_text().splitlines()
+    lines = [line for line in (ROOT / "puzzle_bank/ci" / name).read_text().splitlines()
              if line.strip()][:count]
     puzzles = []
     for line in lines:

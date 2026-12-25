@@ -54,7 +54,7 @@ jobs:
               - 'include/**'
               - 'Makefile'
               - 'scripts/check_norminette.py'
-              - 'benchmark_sets/**'
+              - 'puzzle_bank/ci/**'
               - 'src/python/skyscraper_tools/verification/verify_consistency.py'
               - 'tests/c/**'
               - 'src/python/skyscraper_reference/**'
@@ -82,9 +82,7 @@ jobs:
               - 'tests/**'
               - 'pyproject.toml'
               - 'calibration/**'
-              - 'benchmark_sets/benchmarkSet7_easy500.txt'
-              - 'benchmark_sets/benchmarkSet8_easy50.txt'
-              - 'benchmark_sets/benchmarkSet9_minimal20.txt'
+              - 'puzzle_bank/ci/**'
               - '.github/workflows/ci.yml'
             python_solver:
               - 'src/python/skyscraper_reference/**'
@@ -93,6 +91,7 @@ jobs:
               - 'tests/python/test_z3_backend.py'
               - 'tests/python/test_cpsat_backend.py'
               - 'tests/python/test_python_solver_verification.py'
+              - 'puzzle_bank/ci/**'
             wasm:
               - 'src/c/**'
               - 'include/**'

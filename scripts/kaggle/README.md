@@ -37,7 +37,7 @@ Push a directory with `kaggle kernels push -p OUT`.
    tails (p99.9, max). Then apply them with
    `python -m skyscraper_tools.tuning.apply_winners`.
 5. Verify the new defaults on the full val split and on
-   `benchmark_sets/calibrated_single_solution/size9_lvl3`, using predicted
+   `puzzle_bank/archive/legacy_benchmark_sets/calibrated_single_solution/size9_lvl3`, using predicted
    work (deterministic: one repeat is enough).
 6. Repeat the modes whose winners hit an edge or a bound. Widen the range
    when a bound is the limit.

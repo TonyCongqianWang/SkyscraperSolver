@@ -8,8 +8,8 @@ obj/
 obj_instrumented/
 obj_micro_timing/
 *.log
-benchmark_sets/*rand*.txt
-benchmark_sets/*subset*.txt
+puzzle_bank/archive/legacy_benchmark_sets/*rand*.txt
+puzzle_bank/archive/legacy_benchmark_sets/*subset*.txt
 scratch/
 
 # Files of the archived bank v1, which are in the data releases

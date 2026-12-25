@@ -420,7 +420,7 @@ def test_pinning_and_helpers():
     assert default_chunk_size(100, 4) == 4
     assert default_chunk_size(10**6, 4) == 64
     clues, givens = read_benchmark_rows(
-        ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt", 6)
+        ROOT / "puzzle_bank/ci" / "benchmarkSet9_minimal20.txt", 6)
     assert clues.shape == (6, 36) and givens.shape == (6, 81)
     assert np.array_equal(clues, np.stack([np.frombuffer(c, np.uint8) for c, _ in PUZZLES_9]))
 

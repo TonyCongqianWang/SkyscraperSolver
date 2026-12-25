@@ -209,9 +209,9 @@ def main():
         # Run default sets
         print("No benchmark file provided. Running default verification on Size 7, 8 and 9 sets...")
         default_sets = [
-            ("benchmark_sets/benchmarkSet7_easy500.txt", "benchmark_sets/_num_solutions_benchmarkSet7_easy500.txt"),
-            ("benchmark_sets/benchmarkSet8_easy50.txt", "benchmark_sets/_num_solutions_benchmarkSet8_easy50.txt"),
-            ("benchmark_sets/benchmarkSet9_minimal20.txt", "benchmark_sets/_num_solutions_benchmarkSet9_minimal20.txt")
+            ("puzzle_bank/ci/benchmarkSet7_easy500.txt", "puzzle_bank/ci/_num_solutions_benchmarkSet7_easy500.txt"),
+            ("puzzle_bank/ci/benchmarkSet8_easy50.txt", "puzzle_bank/ci/_num_solutions_benchmarkSet8_easy50.txt"),
+            ("puzzle_bank/ci/benchmarkSet9_minimal20.txt", "puzzle_bank/ci/_num_solutions_benchmarkSet9_minimal20.txt")
         ]
         all_success = True
         # Regression: the old finite-limit accounting returned only 1 for -s 2,

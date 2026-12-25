@@ -51,8 +51,7 @@ examples/
 config/
 web/
 docs/
-benchmark_sets/
-puzzle_bank/
+puzzle_bank/                # tuning_data databases; ci/ the CI verification sets; archive/ the legacy text sets
 calibration/
 ```
 

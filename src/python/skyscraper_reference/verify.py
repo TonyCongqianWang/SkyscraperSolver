@@ -65,11 +65,11 @@ def main():
     if args.case_timeout <= 0 or args.total_timeout <= 0:
         parser.error("Timeouts must be positive")
     datasets = args.dataset or [
-        [f"benchmark_sets/benchmarkSet{size}_python20.txt",
-         f"benchmark_sets/_num_solutions_benchmarkSet{size}_python20.txt"]
+        [f"puzzle_bank/ci/benchmarkSet{size}_python20.txt",
+         f"puzzle_bank/ci/_num_solutions_benchmarkSet{size}_python20.txt"]
         for size in (7, 8)
-    ] + [["benchmark_sets/benchmarkSet9_minimal20.txt",
-          "benchmark_sets/_num_solutions_benchmarkSet9_minimal20.txt"]]
+    ] + [["puzzle_bank/ci/benchmarkSet9_minimal20.txt",
+          "puzzle_bank/ci/_num_solutions_benchmarkSet9_minimal20.txt"]]
     started = time.monotonic()
     deadline = started + args.total_timeout
     try:

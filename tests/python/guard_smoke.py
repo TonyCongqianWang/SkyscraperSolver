@@ -104,7 +104,7 @@ def check_late_stop(solver, workspace, dll, storage):
     into CANCELLED. The fifth puzzle of the set (a search of about 150 nodes,
     cheap to bisect) runs with a budget just below its total work
     (final_check_budget), so only the final work check reports TIMEOUT."""
-    line = [l for l in (ROOT / "benchmark_sets" / "benchmarkSet9_minimal20.txt")
+    line = [l for l in (ROOT / "puzzle_bank/ci" / "benchmarkSet9_minimal20.txt")
             .read_text().splitlines() if l.strip()][4]
     parts = [bytes(map(int, p.split())) for p in shlex.split(line)]
     solver.set_work_model(ROOT / "calibration" / "work_calibration.model.json")

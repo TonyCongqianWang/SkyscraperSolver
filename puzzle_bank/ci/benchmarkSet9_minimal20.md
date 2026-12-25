@@ -1,7 +1,8 @@
 # Size-9 verification set
 
 `benchmarkSet9_minimal20.txt` contains 20 variants from distinct solution groups
-in `puzzle_bank/unique/v1/minimal/size_9.json`. Each original was checked unique
+in `puzzle_bank/unique/v1/minimal/size_9.json` (a release asset; see
+[puzzle_bank/unique/README.md](../unique/README.md)). Each original was checked unique
 with native `-s 2`. Each variant removes one active perimeter clue, preserves all
 given cells, and has 2–4 solutions. The source bank remains unchanged.
 
@@ -22,10 +23,10 @@ variants that were too expensive for Z3.
 
 The set is included in default `make test`, which checks exhaustive counts,
 a limit of 10, and each puzzle's exact count. Python CI checks exhaustive counts
-with hard time limits; see [Python verification](../src/python/skyscraper_reference/README.md).
+with hard time limits; see [Python verification](../../src/python/skyscraper_reference/README.md).
 
 ```sh
 python -m skyscraper_tools.verification.verify_consistency \
-  benchmark_sets/benchmarkSet9_minimal20.txt \
-  -e benchmark_sets/_num_solutions_benchmarkSet9_minimal20.txt
+  puzzle_bank/ci/benchmarkSet9_minimal20.txt \
+  -e puzzle_bank/ci/_num_solutions_benchmarkSet9_minimal20.txt
 ```

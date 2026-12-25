@@ -14,7 +14,7 @@ import unittest
 from native_build import link_harness, source_path
 
 ROOT = Path(__file__).resolve().parents[2]
-SETS = ROOT / "benchmark_sets"
+SETS = ROOT / "puzzle_bank/ci"
 END = "--- END_OF_INSTANCE ---"
 
 
@@ -48,11 +48,10 @@ class StdinModeTests(unittest.TestCase):
         # Mixed sizes and givens, a malformed line, then the same puzzles in
         # reverse so every instance follows a different predecessor.
         puzzles = (
-            first_lines(SETS / "calibrated_single_solution/size9_lvl1.txt", 2)
-            + first_lines(ROOT / "puzzle_bank/puzzle_bank7.txt", 3)
+            first_lines(SETS / "stdin_mixed.txt", 5)
             + first_lines(SETS / "benchmarkSet9_minimal20.txt", 2)
             + ['"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"', '"1 2 x"']
-            + first_lines(SETS / "calibrated_all_solutions/benchmarkSet8_hard.txt", 2)
+            + first_lines(SETS / "stdin_mixed.txt", 7)[5:]
             + first_lines(SETS / "benchmarkSet7_python20.txt", 2))
         self.check_batch(puzzles, (["-s", "1"], ["-s", "2"]))
 

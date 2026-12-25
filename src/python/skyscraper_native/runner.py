@@ -1319,7 +1319,7 @@ CHECK_SETS = (("benchmarkSet7_easy500.txt", 7, 6), ("benchmarkSet9_minimal20.txt
 
 
 def read_benchmark_rows(path, count=None):
-    """Parse a benchmark_sets file into (clues, givens) uint8 arrays.
+    """Parse a puzzle_bank/ci file into (clues, givens) uint8 arrays.
 
     Each line holds a quoted clue string and optionally a quoted givens
     string, as accepted by the CLI's --stdin mode. Rows without givens get
@@ -1351,7 +1351,7 @@ def self_check(variants=None, workers=2, library_dir=None, out=sys.stdout):
                 info.pop("parameters")
                 print(f"{variant}: {json.dumps(info, sort_keys=True)}", file=out)
                 for name, size, count in CHECK_SETS:
-                    clues, givens = read_benchmark_rows(ROOT / "benchmark_sets" / name, count)
+                    clues, givens = read_benchmark_rows(ROOT / "puzzle_bank/ci" / name, count)
                     options = dict(givens=givens, size=size, max_solutions=2, grids=True,
                                    work=bool(info["work"]), chunk_size=2)
                     expected, got = local.run(clues, **options), pool.run(clues, **options)

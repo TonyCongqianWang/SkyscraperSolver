@@ -95,7 +95,7 @@ packages importable but registers nothing. Backend instances work either way.
 ```sh
 python -m skyscraper --list          # name, usable/unusable, target, reason
 python -m skyscraper -b native -s 2 "3 2 1 2 2 3 2 1 2 2 1 4 2 3 3 1"
-python -m skyscraper -b cpsat -s 0 --stdin < benchmark_sets/benchmarkSet7_python20.txt
+python -m skyscraper -b cpsat -s 0 --stdin < puzzle_bank/ci/benchmarkSet7_python20.txt
 ```
 
 Each puzzle prints its status and solution count, then a line per returned

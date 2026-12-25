@@ -68,9 +68,9 @@ def main():
     print("-" * 60)
     
     sets = [
-        ("puzzle_bank/puzzle_bank7.txt", "Size 7 Puzzles", 20),
-        ("puzzle_bank/puzzle_bank8.txt", "Size 8 Puzzles", 20),
-        ("benchmark_sets/benchmarkSet9_small.txt", "Size 9 Puzzles (Small Set)", 20)
+        ("puzzle_bank/archive/legacy_puzzle_bank/puzzle_bank7.txt", "Size 7 Puzzles", 20),
+        ("puzzle_bank/archive/legacy_puzzle_bank/puzzle_bank8.txt", "Size 8 Puzzles", 20),
+        ("puzzle_bank/archive/legacy_benchmark_sets/benchmarkSet9_small.txt", "Size 9 Puzzles (Small Set)", 20)
     ]
     
     all_success = True

@@ -72,7 +72,7 @@ def test_domains_are_the_union_of_all_solutions(backend):
 
 
 def test_benchmark_counts(backend):
-    sets = ROOT / "benchmark_sets"
+    sets = ROOT / "puzzle_bank/ci"
     rows = (sets / "benchmarkSet7_python20.txt").read_text().splitlines()[:5]
     counts = (sets / "_num_solutions_benchmarkSet7_python20.txt").read_text().split()[:5]
     for row, count in zip(rows, counts):

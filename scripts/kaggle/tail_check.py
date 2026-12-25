@@ -10,7 +10,7 @@ on the same puzzles (sampled once per size with --seed) on work_tunable with
 a generous work budget, and the table reports, per size, the work SGM at the
 objective's -s 2 shift, quantiles, max and total predicted work, nodes SGM
 and max, the count of puzzles above --big-nodes nodes, and timeouts.
---lvl3 adds benchmark_sets/calibrated_single_solution/size9_lvl3.txt; --set FILE
+--lvl3 adds puzzle_bank/archive/legacy_benchmark_sets/calibrated_single_solution/size9_lvl3.txt; --set FILE
 (repeatable) adds another file of one quoted clue line per puzzle, e.g.
 size9_lvl2.txt, named by its file stem.
 --dump DIR writes per-variant per-row work and nodes as .npz for later diffs.
@@ -30,7 +30,7 @@ from skyscraper_tools.tuning.winners_file import read_winners
 from skyscraper_native.param_metadata import PARAM_METADATA
 
 KINDS = {row[0]: row[4] for row in PARAM_METADATA}
-LVL3 = ROOT / 'benchmark_sets' / 'calibrated_single_solution' / 'size9_lvl3.txt'
+LVL3 = ROOT / 'puzzle_bank/archive/legacy_benchmark_sets' / 'calibrated_single_solution' / 'size9_lvl3.txt'
 
 
 def parse_spec(spec):
