@@ -188,13 +188,13 @@ cancelled row may retain confirmed solutions.
 
 For repeated calls, reuse `workspace=solver.make_workspace(max_solutions=2)`.
 Each solver also caches a default workspace and grows it as required. Supply
-`out=OutputBuffers(results=..., grids=..., work=..., micro=..., domains=...)` to reuse output
-storage. Fields take writable contiguous buffers of sufficient byte capacity.
+`out=OutputBuffers(results=..., grids=..., work=..., micro=..., domains=...)` to
+reuse output storage. Fields take writable contiguous buffers of sufficient byte capacity.
 Rows have the ABI layout and alignment of `skyscraper_native.solver.Row`.
 Grid output is byte-aligned. Work and micro outputs must be aligned for
-native `uint64`, domains for native `uint16`. Returned views alias reusable output storage and can be
-overwritten by the next call. Keep inputs and outputs stable while C runs and
-use disjoint buffers.
+native `uint64`, domains for native `uint16`. Returned views alias reusable
+output storage and can be overwritten by the next call. Keep inputs and outputs
+stable while C runs and use disjoint buffers.
 
 `include/skyscraper/solver_api.h` describes the C ABI, implemented in
 `src/c/interfaces/native/solver_api.c` (shared with the WASM adapter) and

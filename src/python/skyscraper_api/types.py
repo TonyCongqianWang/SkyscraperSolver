@@ -123,9 +123,10 @@ class SolveOptions:
 
     max_solutions stops the search after that many solutions; zero counts
     every solution. When return_solutions is true, a positive max_solutions
-    also returns the solutions found, up to that many. Exhaustive counting
-    (zero) returns only the last one found, however many there are, and the
-    domains of all solutions (SolveResult.domains).
+    also returns the solutions found, up to that many, and exhaustive counting
+    (zero) only the last one found. Exhaustive counting also returns the
+    domains of all solutions (SolveResult.domains), whatever return_solutions
+    is.
     """
 
     max_solutions: int = 1
@@ -152,7 +153,7 @@ class SolveOptions:
 
     @property
     def keeps_domains(self):
-        """Return the domains of all solutions."""
+        """Return the domains of all solutions, whatever return_solutions is."""
         return self.max_solutions == 0
 
 
