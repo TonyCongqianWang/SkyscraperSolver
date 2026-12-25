@@ -63,7 +63,8 @@ class NativeBackend:
     def _batch(self, puzzles, size, options):
         clues = bytearray(b"".join(bytes(p.clues) for p in puzzles))
         givens = bytearray(b"".join(bytes(p.givens) for p in puzzles))
-        keep = options.keeps_solutions
+        # Without a limit the solver stores only the last solution.
+        keep = options.return_solutions
         batch = self.solver.solve_batch(clues, size=size, givens=givens,
                                         max_solutions=options.max_solutions, grids=keep,
                                         domains=options.keeps_domains)

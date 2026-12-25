@@ -37,7 +37,8 @@ counts = [r.solution_count for r in
 - **Options.** `SolveOptions(max_solutions=1, return_solutions=True)`.
   - A positive `max_solutions` stops after that many solutions and returns
     them.
-  - Zero counts every solution and returns none of them, but their domains.
+  - Zero counts every solution. It returns only the last one found, which can
+    differ between backends, and the domains of all.
 - **Results.** `SolveResult` has `status`, `solution_count`, `solutions`
   (row-major tuples), `backend` and backend-specific `details` (for example
   native `nodes`, `clue_checks` and `cells_checked`; these keys are not part of the contract).
@@ -110,8 +111,10 @@ with the reason, without raising.
 ### Adding a backend
 
 A backend is a class (or any callable taking keyword options) whose instances
-have a `name` and `solve(puzzle, options) -> SolveResult`. If
-`options.keeps_domains`, the result should have `domains`. It can also add
+have a `name` and `solve(puzzle, options) -> SolveResult`. The
+result should have every solution found if `options.keeps_solutions`, only the
+last one if `options.keeps_last_solution`, and `domains` if
+`options.keeps_domains`. It can also add
 `solve_many(puzzles, options) -> list[SolveResult]` (the `BatchBackend`
 capability): the frontend then sends whole batches to it. Raise
 `BackendUnavailableError` from the constructor when a dependency is missing.

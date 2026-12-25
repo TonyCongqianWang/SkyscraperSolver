@@ -26,7 +26,9 @@ def backend(request):
 def test_empty_four_by_four(backend):
     empty = Puzzle((0,) * 16)
     result = backend.solve(empty, SolveOptions(0))
-    assert (result.status, result.solution_count, result.solutions) == (Status.COMPLETE, 576, ())
+    assert (result.status, result.solution_count) == (Status.COMPLETE, 576)
+    assert len(result.solutions) == 1 and check_solution(empty, result.solutions[0])
+    assert backend.solve(empty, SolveOptions(0, return_solutions=False)).solutions == ()
     limited = backend.solve(empty, SolveOptions(3))
     assert (limited.status, limited.solution_count) == (Status.LIMIT, 3)
     assert result.domains == ((1, 2, 3, 4),) * 16 and limited.domains is None
@@ -43,7 +45,7 @@ def test_unique_and_contradictory(backend):
     assert result.backend == backend.name
     for puzzle in (Puzzle((4, 4) + (0,) * 14), Puzzle((0,) * 16, (1, 1) + (0,) * 14)):
         result = backend.solve(puzzle, SolveOptions(0))
-        assert (result.solution_count, result.domains) == (0, ((),) * 16)
+        assert (result.solution_count, result.solutions, result.domains) == (0, (), ((),) * 16)
 
 
 def test_domains_are_the_union_of_all_solutions(backend):

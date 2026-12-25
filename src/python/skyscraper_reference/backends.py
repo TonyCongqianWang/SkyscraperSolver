@@ -73,6 +73,8 @@ class Z3Backend:
             domains.add(flat)
             if options.keeps_solutions:
                 solutions.append(flat)
+            elif options.keeps_last_solution:
+                solutions = [flat]
             if limit and count >= limit:
                 return SolveResult(Status.LIMIT, count, solutions, self.name)
             solver.add(z3.Or([cell != value for row, values in zip(cells, grid)
@@ -97,7 +99,7 @@ class CpSatBackend:
         cp_model, limit = self._cp_model, options.max_solutions
         solver, model, cells = self._core.create_base_solver(_model_puzzle(puzzle),
                                                              randomize=False)
-        keep, domains = options.keeps_solutions, _Domains(puzzle, options)
+        domains = _Domains(puzzle, options)
 
         class Collector(cp_model.CpSolverSolutionCallback):
             def __init__(self):
@@ -106,11 +108,13 @@ class CpSatBackend:
 
             def on_solution_callback(self):
                 self.count += 1
-                if keep or options.keeps_domains:
+                if options.return_solutions or options.keeps_domains:
                     flat = _flat([[self.Value(c) for c in row] for row in cells])
                     domains.add(flat)
-                    if keep:
+                    if options.keeps_solutions:
                         self.solutions.append(flat)
+                    elif options.keeps_last_solution:
+                        self.solutions = [flat]
                 if limit and self.count >= limit:
                     self.StopSearch()
 

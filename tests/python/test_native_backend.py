@@ -38,9 +38,9 @@ class NativeBackendTests(unittest.TestCase):
         exhaustive = self.backend.solve_many(puzzles, SolveOptions(0))
         limited = self.backend.solve_many(puzzles, SolveOptions(2))
         for puzzle, count, full, two in zip(puzzles, counts, exhaustive, limited):
-            self.assertEqual((full.status, full.solution_count, full.solutions),
-                             (Status.COMPLETE, count, ()))
+            self.assertEqual((full.status, full.solution_count), (Status.COMPLETE, count))
             solutions = self.backend.solve(puzzle, SolveOptions(count + 1)).solutions
+            self.assertEqual(full.solutions, solutions[-1:])
             self.assertEqual(full.domains, tuple(tuple(sorted(set(v))) for v in zip(*solutions)))
             self.assertIsNone(two.domains)
             self.assertEqual(two.status, Status.LIMIT if count >= 2 else Status.COMPLETE)
@@ -78,7 +78,10 @@ class NativeBackendTests(unittest.TestCase):
         self.assertEqual(self.backend.solve(duplicate_givens).status, Status.INVALID)
         contradiction = Puzzle((4, 4) + (0,) * 14)
         result = self.backend.solve(contradiction, SolveOptions(0))
-        self.assertEqual((result.solution_count, result.domains), (0, ((),) * 16))
+        self.assertEqual((result.solution_count, result.solutions, result.domains),
+                         (0, (), ((),) * 16))
+        result = self.backend.solve(empty, SolveOptions(0, return_solutions=False))
+        self.assertEqual((result.solution_count, result.solutions), (576, ()))
         with self.assertRaisesRegex(ValueError, "sizes 1 to 9"):
             self.backend.solve(Puzzle((0,) * 40))
 

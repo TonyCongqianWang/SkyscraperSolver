@@ -6,7 +6,7 @@
   every solution: the values each cell has in at least one of them. The CLI
   prints them below the last solution. The native Python interface and the runner
   return them with `domains=True`, and `skyscraper.solve` with every backend as
-  `result.domains`.
+  `result.domains`. The latter now also returns the last solution found.
 - Finding up to two solutions takes about 85% to 96% less time on the training
   puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
   size). The solver core is rewritten: clue checks that fit a

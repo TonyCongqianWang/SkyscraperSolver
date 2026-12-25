@@ -124,8 +124,8 @@ class SolveOptions:
     max_solutions stops the search after that many solutions; zero counts
     every solution. When return_solutions is true, a positive max_solutions
     also returns the solutions found, up to that many. Exhaustive counting
-    (zero) returns none, however many there are, but the domains of all
-    solutions (SolveResult.domains).
+    (zero) returns only the last one found, however many there are, and the
+    domains of all solutions (SolveResult.domains).
     """
 
     max_solutions: int = 1
@@ -142,10 +142,17 @@ class SolveOptions:
 
     @property
     def keeps_solutions(self):
+        """Return every solution found."""
         return self.return_solutions and self.max_solutions > 0
 
     @property
+    def keeps_last_solution(self):
+        """Return only the last solution found."""
+        return self.return_solutions and self.max_solutions == 0
+
+    @property
     def keeps_domains(self):
+        """Return the domains of all solutions."""
         return self.max_solutions == 0
 
 
@@ -153,7 +160,8 @@ class SolveOptions:
 class SolveResult:
     """The outcome of one puzzle.
 
-    solutions holds row-major grids, each a tuple of size ** 2 values.
+    solutions holds row-major grids, each a tuple of size ** 2 values: those
+    found, or only the last one when every solution is counted.
     details holds backend-specific statistics (for example native node
     counts); its keys are not part of the contract.
     domains holds, for each cell in row-major order, the ascending values it

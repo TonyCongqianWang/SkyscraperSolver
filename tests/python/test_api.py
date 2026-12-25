@@ -47,6 +47,8 @@ class OptionsAndResultTests(unittest.TestCase):
         self.assertEqual(SolveOptions(), SolveOptions(1, True))
         self.assertTrue(SolveOptions(2).keeps_solutions)
         self.assertFalse(SolveOptions(0).keeps_solutions)
+        self.assertTrue(SolveOptions(0).keeps_last_solution)
+        self.assertFalse(SolveOptions(2).keeps_last_solution)
         self.assertFalse(SolveOptions(2, return_solutions=False).keeps_solutions)
         for bad in (-1, True, 1.5):
             with self.subTest(bad=bad), self.assertRaises((TypeError, ValueError)):
