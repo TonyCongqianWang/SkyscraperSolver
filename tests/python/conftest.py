@@ -65,6 +65,7 @@ GROUPS = {
         "test_dataset_sessions", "test_fill_curated",
         "test_fill_curated_retry", "test_puzzle_data",
         "test_puzzle_data_solver", "test_python_solver_verification",
+        "test_run_benchmark",
         "test_reference_backends",
         "test_size9_verification", "test_unique_puzzle_bank",
         "test_web_assets", "test_z3_backend",

@@ -1,345 +1,342 @@
+"""Benchmark the CLI solver on the puzzle databases (puzzle_bank/tuning_data).
+
+By default every puzzle of the `benchmark` split in le7.sqlite, s8.sqlite and
+s9.sqlite runs, size by size. --size keeps some sizes, --split picks the
+train or val split instead, and --db names other database files. --limit
+takes the first N puzzles of each size (by square, then mask; the squares
+are shuffled), --sample N a uniform random sample of N, seeded by --seed.
+
+Every puzzle has its generator square as a solution, so an instance that
+reports no solution is a solver error: it is listed, and the run exits
+with status 1.
+
+The output file (-o) holds one tab-separated row per instance (size,
+square_id, mask, seconds, solutions and the search counts), followed by
+the summary with every line starting with "# ".
+
+    python -m skyscraper_tools.benchmarking.run_benchmark [--size N ...] \
+        [--split benchmark|train|val] [--db FILE ...] [--limit N | --sample N] \
+        [--all-sols] [-o OUTPUT] [--time-limit 1h]
+
+The text-file sets in puzzle_bank/archive run with
+skyscraper_tools.benchmarking.legacy.run_benchmark.
+"""
+import argparse
+import os
+import shlex
+import shutil
 import subprocess
 import sys
 import time
+from dataclasses import dataclass, field
 from datetime import datetime
-import shlex
-import statistics
-import os
-import argparse
+from pathlib import Path
 
-from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
-from skyscraper_tools.symmetry import deduplicate_dataset
+import numpy as np
 
+from skyscraper_tools.benchmarking.durations import format_time, parse_duration
+from skyscraper_tools.puzzle_data import PuzzleDatabase
+from skyscraper_tools.repository import ROOT
+from skyscraper_tools.solver_output import SEARCH_COUNTS, read_count, read_search_counts
 
-def format_time(seconds):
-    return time.strftime("%H:%M:%S", time.gmtime(seconds)) + f".{int(seconds * 1000) % 1000:03d}"
-
-
-def parse_duration(s):
-    """Parse a duration string into total seconds (float).
-
-    Supported formats:  hh:mm:ss  |  mm:ss  |  Xs / Xm / Xh  |  plain number
-    Returns None when s is None.
-    """
-    if s is None:
-        return None
-    s = s.strip()
-
-    # hh:mm:ss or mm:ss via strptime
-    for fmt, multipliers in [
-        ("%H:%M:%S", (3600, 60, 1)),
-        ("%M:%S",    (60, 1)),
-    ]:
-        try:
-            t = datetime.strptime(s, fmt)
-            parts = (t.hour, t.minute, t.second) if len(multipliers) == 3 \
-                    else (t.minute, t.second)
-            return sum(p * m for p, m in zip(parts, multipliers))
-        except ValueError:
-            pass
-
-    # Xs / Xm / Xh shorthand
-    suffixes = {'s': 1, 'm': 60, 'h': 3600}
-    if s and s[-1].lower() in suffixes:
-        try:
-            return float(s[:-1]) * suffixes[s[-1].lower()]
-        except ValueError:
-            pass
-
-    # plain number (seconds)
-    try:
-        return float(s)
-    except ValueError:
-        pass
-
-    raise ValueError(
-        f"Cannot parse duration: {s!r}. "
-        "Use hh:mm:ss, mm:ss, 10m, 90s, 2h, or a plain number of seconds."
-    )
+DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
+DEFAULT_DATABASES = [DATA_DIR / f"{group}.sqlite" for group in ("le7", "s8", "s9")]
+SPLIT_ALIASES = {"benchmark": "benchmark", "train": "train", "training": "train",
+                 "val": "val", "validation": "val"}
+END_MARKER = "--- END_OF_INSTANCE ---"
+PERCENTILES = (50, 90, 99, 99.9)
 
 
-def main(command_name, filename, output_file=None, options="",
-         time_limit=None, print_period=None, use_stdin=False, print_summary_limit=-1,
-         include_symmetries=False):
-    try:
-        with open(filename, 'r') as file:
-            raw_lines = file.readlines()
-    except FileNotFoundError:
-        print(f"File {filename} not found.")
-        return
+def puzzle_line(clues, givens):
+    """A benchmark row the CLI reads: quoted clues, then quoted givens if any."""
+    clue_text = f'"{" ".join(map(str, clues))}"'
+    if not np.any(givens):
+        return clue_text
+    return f'{clue_text} "{" ".join(map(str, givens))}"'
 
-    lines = [l.strip() for l in raw_lines if l.strip()]
-    lines = deduplicate_dataset(lines, include_symmetries)
 
-    total = len(lines)
+def puzzle_refs(db, split, size, limit=None, sample=None, seed=0):
+    """The refs of split/size to run: all, the first `limit`, or `sample` random ones."""
+    total = db.puzzle_count(split, size)
+    if sample is not None:
+        return db.sample(split, size, min(sample, total), np.random.default_rng(seed))
+    return db.refs(split, size, 0, limit)
 
-    if output_file and os.path.exists(output_file):
-        print(f"Error: Output file {output_file} already exists.")
-        return
 
-    # --print-time-period semantics:
-    #   None  -> always print everything (default / current behaviour)
-    #   <= 0  -> silence all instance output; only print final summary to stdout
-    #   > 0   -> print a brief periodic status line; suppress per-instance detail
-    always_print = print_period is None
-    silent_all   = (print_period is not None) and (print_period <= 0)
-    periodic     = (print_period is not None) and (print_period > 0)
-    # Trigger the first periodic print immediately when the first instance finishes
-    last_print_t = time.time() - (print_period if periodic else 0)
+def iter_puzzles(db, refs, batch_size):
+    """(square_id, mask, line) for refs, materialized batch by batch."""
+    for start in range(0, len(refs), batch_size):
+        batch = db.materialize(refs[start:start + batch_size])
+        for ref, clues, givens in zip(batch.refs, batch.clues, batch.givens):
+            yield int(ref[0]), int(ref[1]), puzzle_line(clues, givens)
 
-    if output_file:
-        output_f = open(output_file, 'w')
-    else:
-        output_f = None
 
-    def fwrite(data):
-        if output_f:
-            output_f.write(data)
-            output_f.flush()
+def resolve_command(command):
+    """The solver binary: the repository build by default, else as given or on PATH."""
+    if command is None:
+        built = ROOT / "skyscraper_solver"
+        if built.exists():
+            return str(built)
+        command = "skyscraper_solver"
+    found = shutil.which(command)
+    if found:
+        return found
+    if os.path.exists(command):
+        return os.path.abspath(command)
+    raise FileNotFoundError(f"solver {command!r} not found (build it with make)")
 
-    def stdout_write(data):
-        sys.stdout.write(data)
-        sys.stdout.flush()
 
-    def write_instance(data):
-        """Write to file always; write to stdout only in always_print mode."""
-        fwrite(data)
-        if always_print:
-            stdout_write(data)
+class Solver:
+    """Runs puzzles through the CLI: one --stdin process, or one process each."""
 
-    def write_summary(data):
-        """Always write to both file and stdout (final summary)."""
-        fwrite(data)
-        stdout_write(data)
-
-    elapsed_times      = []
-    commands           = []
-    search_counts      = {field: [] for field in SEARCH_COUNTS}
-    total_start_time   = time.time()
-    total_start_dt     = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-    time_limit_reached = False
-
-    interactive_process = None
-    if use_stdin:
-        base_args = shlex.split(options)
-        if "--stdin" not in base_args:
-            base_args.append("--stdin")
-        try:
-            interactive_process = subprocess.Popen(
-                [command_name] + base_args,
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
-            )
-        except FileNotFoundError:
-            interactive_process = subprocess.Popen(
-                ["./" + command_name] + base_args,
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
-            )
-
-    for idx, line in enumerate(lines, start=1):
-        # Check time limit before starting this instance
-        if time_limit is not None and (time.time() - total_start_time) >= time_limit:
-            time_limit_reached = True
-            break
-
-        # Progress counter — always goes to file; stdout depends on mode
-        progress_line = f"Instance {idx} / {total}\n"
-        fwrite(progress_line)
-        if always_print:
-            stdout_write(progress_line)
-
-        time_format = "%H:%M:%S.%f"
-        start_time  = time.time()
-
+    def __init__(self, command, options, use_stdin):
+        self.command = command
+        self.options = shlex.split(options)
+        self.process = None
         if use_stdin:
-            try:
-                # Ensure the exact raw file string line is forwarded down the pipe
-                interactive_process.stdin.write(line + "\n")
-                interactive_process.stdin.flush()
-            except BrokenPipeError:
-                hidden_error = interactive_process.stderr.read()
-                print(f"\n[CRITICAL] Solver crashed! Hidden Traceback:\n{hidden_error}", file=sys.stderr)
+            args = self.options + ([] if "--stdin" in self.options else ["--stdin"])
+            self.process = subprocess.Popen([command] + args, stdin=subprocess.PIPE,
+                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                            text=True, bufsize=1)
+
+    def solve(self, line):
+        """(output, seconds) of one puzzle line."""
+        start = time.perf_counter()
+        if self.process is None:
+            done = subprocess.run([self.command] + self.options + shlex.split(line),
+                                  capture_output=True, text=True)
+            return done.stdout + done.stderr, time.perf_counter() - start
+        try:
+            self.process.stdin.write(line + "\n")
+            self.process.stdin.flush()
+        except BrokenPipeError:
+            raise RuntimeError(f"solver exited: {self.process.stderr.read()}") from None
+        out = []
+        while True:
+            text = self.process.stdout.readline()
+            if not text:
+                raise RuntimeError(f"solver exited on {line}: {self.process.stderr.read()}")
+            if END_MARKER in text:
                 break
-            # 2. Wait for the output or EOF
-            out_lines = []
-            while True:
-                out_line = interactive_process.stdout.readline()
-                if not out_line or "--- END_OF_INSTANCE ---" in out_line:
+            out.append(text)
+        return "".join(out), time.perf_counter() - start
+
+    def close(self):
+        if self.process is not None:
+            self.process.stdin.close()
+            self.process.terminate()
+            self.process.wait()
+
+
+@dataclass
+class SizeStats:
+    """What one size's instances took."""
+    times: list = field(default_factory=list)
+    counts: dict = field(default_factory=lambda: {name: [] for name in SEARCH_COUNTS})
+    slowest: list = field(default_factory=list)   # (seconds, square_id, mask, line)
+    unsolved: list = field(default_factory=list)  # (square_id, mask, line)
+    planned: int = 0
+
+    def add(self, seconds, counts, square_id, mask, line, keep):
+        self.times.append(seconds)
+        for name, value in counts.items():
+            if value is not None:
+                self.counts[name].append(value)
+        if keep > 0:
+            self.slowest.append((seconds, square_id, mask, line))
+            if len(self.slowest) > 4 * keep:
+                self.slowest = sorted(self.slowest, reverse=True)[:keep]
+
+
+def merge(stats):
+    total = SizeStats()
+    for one in stats:
+        total.times += one.times
+        for name in SEARCH_COUNTS:
+            total.counts[name] += one.counts[name]
+        total.slowest += one.slowest
+        total.unsolved += one.unsolved
+        total.planned += one.planned
+    return total
+
+
+def show_count(value):
+    return str(int(value)) if float(value).is_integer() else f"{value:.2f}"
+
+
+def distribution(values, show):
+    values = np.asarray(values, dtype=float)
+    cells = [("Mean", values.mean()), ("Median", np.median(values))]
+    cells += [(f"p{p:g}", np.percentile(values, p)) for p in PERCENTILES[1:]]
+    cells += [("Max", values.max()), ("Total", values.sum())]
+    return " | ".join(f"{name}: {show(value)}" for name, value in cells)
+
+
+def summary_lines(title, stats, keep):
+    lines = [f"== {title}: {len(stats.times)} / {stats.planned} instances =="]
+    if not stats.times:
+        return lines
+    lines.append("Time (ms): " + distribution(np.asarray(stats.times) * 1e3, lambda v: f"{v:.3f}"))
+    for name, label in SEARCH_COUNTS.items():
+        if stats.counts[name]:
+            lines.append(f"{label}: " + distribution(stats.counts[name], show_count))
+    if stats.unsolved:
+        lines.append(f"NO SOLUTION (solver error): {len(stats.unsolved)} instances")
+        lines += [f"  square {s} mask {m}: {line}" for s, m, line in stats.unsolved[:20]]
+    if keep > 0:
+        lines.append(f"Slowest {min(keep, len(stats.times))}:")
+        for seconds, square_id, mask, line in sorted(stats.slowest, reverse=True)[:keep]:
+            lines.append(f"  {seconds * 1e3:10.3f} ms  square {square_id} mask {mask}: {line}")
+    return lines
+
+
+def open_databases(paths, sizes):
+    """[(path, db, size)] for the requested sizes, in size order; ValueError if one is missing."""
+    plan = []
+    for path in paths:
+        db = PuzzleDatabase(path)
+        wanted = [n for n in db.sizes if sizes is None or n in sizes]
+        if not wanted:
+            db.close()
+            continue
+        plan += [(path, db, n) for n in wanted]
+    found = {n for _, _, n in plan}
+    if sizes is not None and set(sizes) - found:
+        raise ValueError(f"no database holds size {sorted(set(sizes) - found)}")
+    return sorted(plan, key=lambda item: item[2])
+
+
+def run(args):
+    split = SPLIT_ALIASES[args.split]
+    sizes = set(args.size) if args.size else None
+    databases = args.db or [p for p in DEFAULT_DATABASES if p.exists()]
+    if args.output and os.path.exists(args.output):
+        print(f"Error: output file {args.output} already exists.", file=sys.stderr)
+        return 2
+    time_limit = parse_duration(args.time_limit)
+    print_period = parse_duration(args.print_time_period)
+    options = ("-s 0 " + args.options).strip() if args.all_sols else args.options
+    command = resolve_command(args.command)
+    plan = open_databases(databases, sizes)
+
+    out = open(args.output, "w") if args.output else None
+
+    def emit(text, to_stdout=True):
+        if out:
+            out.write("".join(f"# {line}\n" for line in text.splitlines()) if text else "#\n")
+            out.flush()
+        if to_stdout:
+            print(text, flush=True)
+
+    emit(f"Solver: {command} {options}".rstrip())
+    emit(f"Split: {split} | sizes: {', '.join(str(n) for _, _, n in plan)} | "
+         f"databases: {', '.join(sorted({str(p) for p, _, _ in plan}))}")
+    if out:
+        out.write("size\tsquare_id\tmask\tseconds\tsolutions\t"
+                  + "\t".join(SEARCH_COUNTS) + "\n")
+
+    solver = Solver(command, options, args.use_stdin)
+    start_time, start_stamp = time.time(), datetime.now().strftime("%H:%M:%S")
+    last_print = start_time
+    stats = {}
+    stopped = False
+    try:
+        for path, db, size in plan:
+            refs = puzzle_refs(db, split, size, args.limit, args.sample, args.seed)
+            current = stats[size] = SizeStats(planned=len(refs))
+            emit(f"Size {size}: {len(refs)} of {db.puzzle_count(split, size)} puzzles "
+                 f"in {path}")
+            for square_id, mask, line in iter_puzzles(db, refs, args.batch_size):
+                if time_limit is not None and time.time() - start_time >= time_limit:
+                    stopped = True
                     break
-                out_lines.append(out_line)
-
-            stdout = "".join(out_lines)
-            stderr = ""
-            command = f"{command_name} {options} <stdin> {line}"
-
-            # 3. Check if the process died while computing this specific instance
-            if interactive_process.poll() is not None:
-                stderr = interactive_process.stderr.read()
-                print(f"\n[CRITICAL] Solver died during execution! Traceback:\n{stderr}", file=sys.stderr)
+                output, seconds = solver.solve(line)
+                counts = read_search_counts(output)
+                solutions = read_count(output, "Solutions found")
+                current.add(seconds, counts, square_id, mask, line, args.print_limit_summary)
+                if not solutions:
+                    current.unsolved.append((square_id, mask, line))
+                if out:
+                    out.write(f"{size}\t{square_id}\t{mask}\t{seconds:.6f}\t{solutions}\t"
+                              + "\t".join("" if counts[n] is None else str(counts[n])
+                                          for n in SEARCH_COUNTS) + "\n")
+                now = time.time()
+                if print_period is not None and print_period > 0 and now - last_print >= print_period:
+                    last_print = now
+                    print(f"[{datetime.now():%H:%M:%S}] size {size}: {len(current.times)}/"
+                          f"{current.planned} | elapsed {format_time(now - start_time)}",
+                          flush=True)
+            if stopped:
                 break
-        else:
-            args = shlex.split(options) + shlex.split(line)
-            try:
-                process = subprocess.Popen(
-                    [command_name] + args,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-                )
-            except FileNotFoundError:
-                command_name = "./" + command_name
-                process = subprocess.Popen(
-                    [command_name] + args,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-                )
-            stdout, stderr = process.communicate()
-            parts = [command_name]
-            if options:
-                parts.append(options)
-            parts.append(line)
-            command = " ".join(parts)
+    finally:
+        solver.close()
+        for db in {id(db): db for _, db, _ in plan}.values():
+            db.close()
 
-        elapsed_time = time.time() - start_time
-        elapsed_times.append(elapsed_time)
-        commands.append(command)
+    emit("")
+    emit(f"Start: {start_stamp} | End: {datetime.now():%H:%M:%S} | "
+         f"wall {format_time(time.time() - start_time)}")
+    if stopped:
+        emit(f"*** Time limit reached ({format_time(time_limit)}): statistics cover only the "
+             "instances that ran ***")
+    for size, one in stats.items():
+        emit("\n".join(summary_lines(f"Size {size}", one, args.print_limit_summary)))
+    if len(stats) > 1:
+        emit("\n".join(summary_lines("All sizes", merge(stats.values()), args.print_limit_summary)))
+    if out:
+        out.close()
+    return 1 if any(one.unsolved for one in stats.values()) else 0
 
-        for field, count in read_search_counts(stdout).items():
-            if count is not None:
-                search_counts[field].append(count)
 
-        instance_block = (
-            f"\nCommand: {command}\n"
-            + (f"Input: {line}\n\n" if use_stdin else "\n") +
-            f"{stdout}"
-            f"{stderr}"
-            f"Elapsed: {format_time(elapsed_time)}\n"
-        )
-        write_instance(instance_block)
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--db", nargs="+", type=Path,
+                        help="Puzzle database files (default: le7, s8 and s9 in "
+                             "puzzle_bank/tuning_data)")
+    parser.add_argument("--split", default="benchmark", choices=sorted(SPLIT_ALIASES),
+                        help="Split to run (default: benchmark)")
+    parser.add_argument("--size", nargs="+", type=int,
+                        help="Sizes to run (default: every size in the databases)")
+    pick = parser.add_mutually_exclusive_group()
+    pick.add_argument("--limit", type=int, help="Run the first N puzzles of each size")
+    pick.add_argument("--sample", type=int,
+                      help="Run N puzzles of each size, drawn uniformly without replacement")
+    parser.add_argument("--seed", type=int, default=0, help="Seed of --sample (default: 0)")
+    parser.add_argument("--all-sols", action="store_true",
+                        help="Enumerate all solutions (adds -s 0 to the solver options)")
+    parser.add_argument("-f", "--options", default="", help="Extra solver arguments")
+    parser.add_argument("-c", "--command", default=None,
+                        help="Solver binary (default: the repository's skyscraper_solver)")
+    parser.add_argument("-o", "--output", help="Write per-instance rows and the summary here")
+    parser.add_argument("--time-limit", default=None,
+                        help="Stop after this duration (e.g. 10m, 2h, 01:30:00)")
+    parser.add_argument("--print-time-period", default="60s",
+                        help="Progress line interval (default: 60s; 0 turns it off)")
+    parser.add_argument("--print-limit-summary", default=10, type=int,
+                        help="Slowest instances listed per size (default: 10)")
+    parser.add_argument("--no-use-stdin", action="store_false", dest="use_stdin",
+                        help="Start one solver process per instance instead of one --stdin process")
+    parser.add_argument("--batch-size", default=10000, type=int,
+                        help="Puzzles materialized from the database at a time")
+    args = parser.parse_args(argv)
+    for name in ("limit", "sample"):
+        value = getattr(args, name)
+        if value is not None and value < 1:
+            parser.error(f"--{name} must be positive")
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
+    try:
+        parse_duration(args.time_limit)
+        parse_duration(args.print_time_period)
+    except ValueError as error:
+        parser.error(str(error))
+    return args
 
-        # Periodic status line to stdout
-        if periodic:
-            now = time.time()
-            if now - last_print_t >= print_period:
-                last_print_t = now
-                total_elapsed = now - total_start_time
-                stdout_write(
-                    f"[{datetime.now().strftime('%H:%M:%S')}] "
-                    f"Progress: {idx}/{total} instances | "
-                    f"Elapsed: {format_time(total_elapsed)}\n"
-                )
 
-    if interactive_process:
-        interactive_process.stdin.close()
-        interactive_process.terminate()
-
-    total_end_dt = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-
-    # ── Time-limit notification ───────────────────────────────────────────────
-    if time_limit_reached:
-        write_summary(
-            f"\n*** Time limit reached ({format_time(time_limit)}) ***\n"
-            f"Instances solved: {len(elapsed_times)} / {total}\n"
-        )
-
-    # ── Statistics ───────────────────────────────────────────────────────────
-    if elapsed_times:
-        mean_time   = statistics.mean(elapsed_times)
-        median_time = statistics.median(elapsed_times)
-        max_time    = max(elapsed_times)
-        total_time  = sum(elapsed_times)
-
-        write_summary(f"\nSorted Times:\n\n")
-        sorted_cmds_times = sorted(zip(commands, elapsed_times), key=lambda x: x[1])
-        for i, (cmd, et) in enumerate(sorted_cmds_times):
-            if print_summary_limit >= 0 and i >= len(sorted_cmds_times) - print_summary_limit:
-                write_summary(f"Command: {cmd}\n")
-                write_summary(f"Elapsed: {format_time(et)}\n\n")
-            else:
-                fwrite(f"Command: {cmd}\n")
-                fwrite(f"Elapsed: {format_time(et)}\n\n")
-
-        write_summary(f"\nStart: {total_start_dt}\n")
-        write_summary(f"End: {total_end_dt}\n")
-        write_summary("\nTotal Time Statistics:\n")
-        write_summary(f"Mean: {format_time(mean_time)}\n")
-        write_summary(f"Median: {format_time(median_time)}\n")
-        write_summary(f"Max: {format_time(max_time)}\n")
-        write_summary(f"Total: {format_time(total_time)}\n")
-
-        for field, label in SEARCH_COUNTS.items():
-            counts = search_counts[field]
-            if not counts:
-                continue
-            write_summary(f"\nTotal {label.title()} Statistics:\n")
-            write_summary(f"Mean: {statistics.mean(counts):.2f}\n")
-            write_summary(f"Median: {statistics.median(counts):.2f}\n")
-            write_summary(f"Max: {max(counts)}\n")
-            write_summary(f"Total: {sum(counts)}\n")
-
-    # ── Trailing time-limit warning ───────────────────────────────────────────
-    if time_limit_reached:
-        write_summary(
-            f"\nNote: Only {len(elapsed_times)}/{total} instances were solved "
-            "due to the time limit. Statistics above may not be representative "
-            "of the full benchmark.\n"
-        )
-
-    if output_f:
-        output_f.close()
+def main(argv=None):
+    return run(parse_args(argv))
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='Run benchmark for skyscraper_solver.')
-    parser.add_argument('filename', help='Input file with command line arguments')
-    parser.add_argument('-f', '--options', default="", help='Extra arguments for command')
-    parser.add_argument('-o', '--output', help='Output file to save results')
-    parser.add_argument('-c', '--command', default='skyscraper_solver',
-                        help='Command name to run')
-    parser.add_argument('--time-limit', default=None,
-                        help='Stop after this duration (e.g. 10m, 1h30m, 01:30:00). '
-                             'Prints a warning and partial stats when reached.')
-    parser.add_argument('--print-time-period', default=None,
-                        help='How often to print progress to stdout (e.g. 30s, 1m). '
-                             'Instance output is silenced between prints. '
-                             '0 or negative silences everything except the final summary. '
-                             'Omit for continuous real-time output (default). '
-                             'Does not affect output written with -o.')
-    parser.add_argument('--print-limit-summary', default=10, type=int,
-                        help='Maximum number of instance to print at summary. Negative value to print all.')
-    parser.add_argument('--use-stdin', action='store_true', default=True,
-                        help='Pass the puzzle input via stdin interactively (enabled by default).')
-    parser.add_argument('--no-use-stdin', action='store_false', dest='use_stdin',
-                        help='Disable stdin batching and run instances as individual subprocesses.')
-    parser.add_argument('--all-sols', action='store_true',
-                        help='Enumerate all solutions (applies -s 0 to the solver options).')
-    parser.add_argument('--include-symmetries', action='store_true', dest='include_symmetries', default=None,
-                        help='Solve all deduplicated symmetries of each instance to reduce variance.')
-    parser.add_argument('--no-include-symmetries', action='store_false', dest='include_symmetries', default=None,
-                        help='Disable solving all symmetries of each instance.')
-
-    args = parser.parse_args()
-
-    # Determine default for include_symmetries based on all_sols
-    if args.include_symmetries is None:
-        if args.all_sols:
-            include_symmetries = False
-        else:
-            include_symmetries = True
-    else:
-        include_symmetries = args.include_symmetries
-
-    # Prepend "-s 0" to options if all_sols is requested
-    options = args.options
-    if args.all_sols:
-        if options.strip():
-            options = "-s 0 " + options
-        else:
-            options = "-s 0"
-
-    try:
-        time_limit   = parse_duration(args.time_limit)
-        print_period = parse_duration(args.print_time_period)
-    except ValueError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    main(args.command, args.filename, args.output, options,
-         time_limit=time_limit, print_period=print_period, use_stdin=args.use_stdin,
-         print_summary_limit=args.print_limit_summary, include_symmetries=include_symmetries)
+    sys.exit(main())

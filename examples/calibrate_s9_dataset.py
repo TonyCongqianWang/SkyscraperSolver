@@ -13,10 +13,10 @@ BIN_V07 = os.path.join(ROOT_DIR, "skyscraper_solver_v07")
 BIN_V08 = os.path.join(ROOT_DIR, "skyscraper_solver_v08")
 BIN_MAIN = os.path.join(ROOT_DIR, "skyscraper_solver_main")
 
-BENCHMARK_IN = os.path.join(ROOT_DIR, "puzzle_bank", "puzzle_bank9.txt")
-PATH_OUT_LVL1 = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "benchmarkSet9_lvl1.txt")
-PATH_OUT_LVL2 = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "benchmarkSet9_lvl2.txt")
-PATH_OUT_LVL3 = os.path.join(ROOT_DIR, "benchmark_sets", "calibrated_single_solution", "benchmarkSet9_lvl3.txt")
+BENCHMARK_IN = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_puzzle_bank", "puzzle_bank9.txt")
+PATH_OUT_LVL1 = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "calibrated_single_solution", "benchmarkSet9_lvl1.txt")
+PATH_OUT_LVL2 = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "calibrated_single_solution", "benchmarkSet9_lvl2.txt")
+PATH_OUT_LVL3 = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "calibrated_single_solution", "benchmarkSet9_lvl3.txt")
 
 def get_symmetries(clue_str):
     nums = list(map(int, clue_str.split()))

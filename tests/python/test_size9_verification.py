@@ -21,8 +21,8 @@ def test_default_verification_includes_size9():
             verify.main()
         assert result.value.code == 0
     assert any(call.args[:2] == (
-        "benchmark_sets/benchmarkSet9_minimal20.txt",
-        "benchmark_sets/_num_solutions_benchmarkSet9_minimal20.txt")
+        "puzzle_bank/archive/legacy_benchmark_sets/benchmarkSet9_minimal20.txt",
+        "puzzle_bank/archive/legacy_benchmark_sets/_num_solutions_benchmarkSet9_minimal20.txt")
         for call in check.call_args_list)
 
 
@@ -40,7 +40,7 @@ def test_mixed_puzzle_arguments_are_preserved():
 @pytest.mark.parametrize("name", [
     "benchmarkSet7_python20", "benchmarkSet8_python20", "benchmarkSet9_minimal20"])
 def test_fixture_matches_minimal_sources(name):
-    directory = ROOT / "benchmark_sets"
+    directory = ROOT / "puzzle_bank/archive/legacy_benchmark_sets"
     rows = (directory / f"{name}.txt").read_text().splitlines()
     sources = (directory / f"{name}_sources.txt").read_text().splitlines()
     counts = [int(v) for v in (directory / f"_num_solutions_{name}.txt").read_text().splitlines()]

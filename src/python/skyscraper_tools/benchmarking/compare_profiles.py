@@ -54,7 +54,7 @@ import time
 from skyscraper_tools.repository import ROOT
 from skyscraper_tools.solver_output import SEARCH_COUNTS, read_count, read_search_counts
 
-SETS = ROOT / "benchmark_sets"
+SETS = ROOT / "puzzle_bank/archive/legacy_benchmark_sets"
 NAME = "skyscraper_solver"
 # Enumeration puzzles: benchmarkSet8_subset30 entries on even lines of
 # benchmarkSet8 that each take under 2 s.
