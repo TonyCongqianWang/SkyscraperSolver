@@ -15,8 +15,15 @@ The text files stay for comparison with older results:
   verification sets that CI and the tests read moved to `puzzle_bank/ci/`.
 - `legacy_puzzle_bank/`: the former `puzzle_bank/puzzle_bank{4..9}.txt`.
 
-One puzzle per line: quoted clues, optionally followed by quoted givens. Run a
-file with the legacy runner:
+One puzzle per line: quoted clues, optionally followed by quoted givens. The
+database runner reads these files with `--plaintext-file` (its lines run as they are):
+
+```sh
+PYTHONPATH=src/python python -m skyscraper_tools.benchmarking.run_benchmark \
+    --plaintext-file puzzle_bank/archive/legacy_benchmark_sets/benchmarkSet9.txt -s 1
+```
+
+The legacy runner (which deduplicates symmetric puzzles first) still runs them too:
 
 ```sh
 PYTHONPATH=src/python python -m skyscraper_tools.benchmarking.legacy.run_benchmark \

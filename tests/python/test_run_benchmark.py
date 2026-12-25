@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 
 from native_build import link_harness, source_path
-from tuning_data import make_databases
+from tuning_data import SKIP_REASON, libraries_built, make_databases
 from skyscraper_tools.benchmarking import run_benchmark as rb
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +33,14 @@ class PuzzleLineTests(unittest.TestCase):
                 rb.parse_args(argv)
         self.assertEqual(rb.parse_args([]).max_solutions, 2)
 
+    def test_engine_choice(self):
+        self.assertEqual(rb.parse_args([]).engine, "native")
+        self.assertEqual(rb.parse_args(["-c", "x"]).engine, "cli")
+        self.assertEqual(rb.parse_args(["--no-use-stdin"]).engine, "cli")
+        for argv in (["--engine", "native", "-f", "-x"], ["--db", "a", "--plaintext-file", "b"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rb.parse_args(argv)
+
 
 @unittest.skipUnless(shutil.which("gcc"), "Requires the solver compiler")
 class RunTests(unittest.TestCase):
@@ -46,15 +54,18 @@ class RunTests(unittest.TestCase):
         if result.returncode != 0:
             raise AssertionError(result.stderr)
         make_databases(cls.dir)
+        cls.engines = ["cli"] + (["native"] if libraries_built() else [])
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_benchmark(self, *argv):
+    def run_benchmark(self, *argv, engine="cli"):
         output = self.dir / f"out{len(list(self.dir.glob('out*')))}.tsv"
-        argv = ["-c", str(self.binary), "-o", str(output), "--print-time-period", "0",
-                "--db", *(str(self.dir / f"{g}.sqlite") for g in ("le7", "s8", "s9")), *argv]
+        engine_args = ["-c", str(self.binary)] if engine == "cli" else ["--engine", "native"]
+        source = [] if "--plaintext-file" in argv else [
+            "--db", *(str(self.dir / f"{g}.sqlite") for g in ("le7", "s8", "s9"))]
+        argv = [*engine_args, "-o", str(output), "--print-time-period", "0", *source, *argv]
         with contextlib.redirect_stdout(io.StringIO()) as stdout:
             status = rb.main(argv)
         rows = [line.split("\t") for line in output.read_text().splitlines()
@@ -62,46 +73,86 @@ class RunTests(unittest.TestCase):
         return status, rows[0], rows[1:], stdout.getvalue()
 
     def test_size_filter_split_and_limit(self):
-        for use_stdin in ([], ["--no-use-stdin"]):
-            status, header, rows, text = self.run_benchmark(
-                "--size", "6", "8", "--split", "train", "--limit", "5", *use_stdin)
-            self.assertEqual(status, 0, text)
-            self.assertEqual(header[:5], ["size", "square_id", "mask", "seconds", "solutions"])
-            self.assertEqual(sorted({row[0] for row in rows}), ["6", "8"])
-            self.assertEqual(len(rows), 10)
-            self.assertTrue(all(int(row[4]) in (1, 2) for row in rows))
-            self.assertIn("All sizes: 10 / 10 instances", text)
-            self.assertIn(" -s 2", text.splitlines()[0])
-            unique = sum(int(row[4]) == 1 for row in rows)
-            self.assertIn(f"Unique: {unique} | more than one: {10 - unique} | none: 0", text)
+        for engine, extra in [(e, []) for e in self.engines] + [("cli", ["--no-use-stdin"])]:
+            with self.subTest(engine=engine, extra=extra):
+                status, header, rows, text = self.run_benchmark(
+                    "--size", "6", "8", "--split", "train", "--limit", "5", *extra, engine=engine)
+                self.assertEqual(status, 0, text)
+                self.assertEqual(header[:4], ["size", "ref", "seconds", "solutions"])
+                self.assertEqual(sorted({row[0] for row in rows}), ["6", "8"])
+                self.assertEqual(len(rows), 10)
+                self.assertTrue(all(int(row[3]) in (1, 2) for row in rows))
+                self.assertIn("All sizes: 10 / 10 instances", text)
+                self.assertIn("-s 2", text.splitlines()[0])
+                unique = sum(int(row[3]) == 1 for row in rows)
+                self.assertIn(f"Unique: {unique} | more than one: {10 - unique} | "
+                              "none or error: 0", text)
+
+    def test_engines_agree(self):
+        if "native" not in self.engines:
+            self.skipTest(SKIP_REASON)
+        runs = [self.run_benchmark("--size", "7", "9", "--split", "val", "--limit", "15",
+                                   engine=engine)[2] for engine in ("cli", "native")]
+        # ref, solutions and every search count; only the times differ.
+        strip = [[row[:2] + row[3:] for row in rows] for rows in runs]
+        self.assertEqual(strip[0], strip[1])
 
     def test_all_solutions(self):
-        status, _, rows, text = self.run_benchmark("--size", "5", "--split", "train", "--all-sols",
-                                                   "--limit", "8")
-        self.assertEqual(status, 0, text)
-        self.assertEqual(len(rows), 8)
-        self.assertTrue(all(int(row[4]) >= 1 for row in rows))
-        self.assertNotIn("All sizes", text)
+        for engine in self.engines:
+            with self.subTest(engine=engine):
+                status, _, rows, text = self.run_benchmark(
+                    "--size", "5", "--split", "train", "--all-sols", "--limit", "8", engine=engine)
+                self.assertEqual(status, 0, text)
+                self.assertEqual(len(rows), 8)
+                self.assertTrue(all(int(row[3]) >= 1 for row in rows))
+                self.assertNotIn("All sizes", text)
 
     def test_max_solutions(self):
-        status, _, rows, text = self.run_benchmark("--size", "9", "--split", "train",
-                                                   "--limit", "10", "--max-solutions", "1")
-        self.assertEqual(status, 0, text)
-        self.assertIn(" -s 1", text.splitlines()[0])
-        self.assertTrue(all(int(row[4]) == 1 for row in rows))
+        for engine in self.engines:
+            with self.subTest(engine=engine):
+                status, _, rows, text = self.run_benchmark(
+                    "--size", "9", "--split", "train", "--limit", "10", "--max-solutions", "1",
+                    engine=engine)
+                self.assertEqual(status, 0, text)
+                self.assertIn("-s 1", text.splitlines()[0])
+                self.assertTrue(all(int(row[3]) == 1 for row in rows))
+                self.assertIn("Solved: 10 | none or error: 0", text)
+                self.assertNotIn("Unique", text)
+
+    def test_plaintext_files(self):
+        sets = ROOT / "puzzle_bank" / "ci"
+        lines = (sets / "benchmarkSet9_minimal20.txt").read_text().splitlines()[:4]
+        lines += [""] + (sets / "benchmarkSet7_python20.txt").read_text().splitlines()[:3]
+        path = self.dir / "mixed.txt"
+        path.write_text("\n".join(lines) + "\n")
+        counts = (sets / "_num_solutions_benchmarkSet9_minimal20.txt").read_text().split()[:4]
+        counts += (sets / "_num_solutions_benchmarkSet7_python20.txt").read_text().split()[:3]
+        for engine in self.engines:
+            with self.subTest(engine=engine):
+                status, _, rows, text = self.run_benchmark("--plaintext-file", str(path), "--all-sols",
+                                                           engine=engine)
+                self.assertEqual(status, 0, text)
+                self.assertEqual([row[1] for row in rows],
+                                 [f"mixed.txt:{n}" for n in (6, 7, 8, 1, 2, 3, 4)])
+                self.assertEqual([row[3] for row in rows], counts[4:] + counts[:4])
+                status, _, rows, _ = self.run_benchmark("--plaintext-file", str(path), "--size", "9",
+                                                        "--limit", "2", engine=engine)
+                self.assertEqual([row[1] for row in rows], ["mixed.txt:1", "mixed.txt:2"])
 
     def test_time_limit_stops_early(self):
-        status, _, rows, text = self.run_benchmark("--size", "9", "--split", "train",
-                                                   "--time-limit", "0")
-        self.assertEqual((status, rows), (0, []))
-        self.assertIn("Time limit reached", text)
+        for engine in self.engines:
+            with self.subTest(engine=engine):
+                status, _, rows, text = self.run_benchmark(
+                    "--size", "9", "--split", "train", "--time-limit", "0", engine=engine)
+                self.assertEqual((status, rows), (0, []))
+                self.assertIn("Time limit reached", text)
 
     def test_sample_is_seeded(self):
         first = self.run_benchmark("--size", "5", "6", "7", "--split", "val", "--sample", "7",
                                    "--seed", "4")[2]
         again = self.run_benchmark("--size", "5", "6", "7", "--split", "val", "--sample", "7",
                                    "--seed", "4")[2]
-        self.assertEqual([r[:3] for r in first], [r[:3] for r in again])
+        self.assertEqual([r[:2] for r in first], [r[:2] for r in again])
 
     def test_missing_size_is_an_error(self):
         with self.assertRaises(ValueError):
