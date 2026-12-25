@@ -288,7 +288,8 @@ jobs:
       - run: python -m skyscraper_native.build
       - run: >-
           python -m unittest test_interface test_budgets test_api
-          test_backend_registry test_native_backend test_package_boundaries -v
+          test_backend_registry test_concurrency test_native_backend
+          test_package_boundaries test_restarts -v
         working-directory: tests/python
       # native is usable; z3 and cpsat are registered but their optional
       # dependencies are not installed in this job.

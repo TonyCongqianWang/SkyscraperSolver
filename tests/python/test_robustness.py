@@ -76,6 +76,7 @@ class RobustnessTests(unittest.TestCase):
                   for a, b in zip(sum(grids[:4], []), sum(grids[4:], []))]
         head, _, domains = unlimited.stdout.partition("\nDomains:\n")
         self.assertEqual(domains.split(), wanted)
+        self.assertRegex(head, r"\d\n\Z")  # one empty line in between
         self.assertIn(".", domains)
         self.assertNotIn("Domains:", self.solve("-s", "2", CLUES_4).stdout)
 

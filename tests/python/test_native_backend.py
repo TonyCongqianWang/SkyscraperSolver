@@ -81,7 +81,8 @@ class NativeBackendTests(unittest.TestCase):
         self.assertEqual((result.solution_count, result.solutions, result.domains),
                          (0, (), ((),) * 16))
         result = self.backend.solve(empty, SolveOptions(0, return_solutions=False))
-        self.assertEqual((result.solution_count, result.solutions), (576, ()))
+        self.assertEqual((result.solution_count, result.solutions, result.domains),
+                         (576, (), ((1, 2, 3, 4),) * 16))
         with self.assertRaisesRegex(ValueError, "sizes 1 to 9"):
             self.backend.solve(Puzzle((0,) * 40))
 

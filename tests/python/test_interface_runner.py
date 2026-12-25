@@ -116,6 +116,10 @@ def test_domains(pools):
         result = runner.run(CLUES_7, max_solutions=0, domains=True, main_node_limit=200,
                             chunk_size=5)
         assert np.array_equal(result.domains, expected)
+        again = runner.run(CLUES_7, max_solutions=0, domains=True, main_node_limit=200)
+        assert result.equal_results(again)
+        again.domains[0, 0] ^= 1
+        assert not result.equal_results(again)
         with pytest.raises(ValueError, match="max_solutions=0"):
             runner.run(CLUES_7, domains=True)
     assert pools[0].run(CLUES_7[:1]).domains is None

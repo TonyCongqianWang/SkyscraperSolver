@@ -28,7 +28,8 @@ def test_empty_four_by_four(backend):
     result = backend.solve(empty, SolveOptions(0))
     assert (result.status, result.solution_count) == (Status.COMPLETE, 576)
     assert len(result.solutions) == 1 and check_solution(empty, result.solutions[0])
-    assert backend.solve(empty, SolveOptions(0, return_solutions=False)).solutions == ()
+    counted = backend.solve(empty, SolveOptions(0, return_solutions=False))
+    assert (counted.solutions, counted.domains) == ((), result.domains)
     limited = backend.solve(empty, SolveOptions(3))
     assert (limited.status, limited.solution_count) == (Status.LIMIT, 3)
     assert result.domains == ((1, 2, 3, 4),) * 16 and limited.domains is None
@@ -46,6 +47,20 @@ def test_unique_and_contradictory(backend):
     for puzzle in (Puzzle((4, 4) + (0,) * 14), Puzzle((0,) * 16, (1, 1) + (0,) * 14)):
         result = backend.solve(puzzle, SolveOptions(0))
         assert (result.solution_count, result.solutions, result.domains) == (0, (), ((),) * 16)
+
+
+def test_returns_the_last_solution_found(backend, monkeypatch):
+    # Not compared with another call: Z3 changes the order between calls.
+    from skyscraper_reference.backends import _Domains
+    found, add = [], _Domains.add
+
+    def record(self, solution):
+        found.append(solution)
+        add(self, solution)
+
+    monkeypatch.setattr(_Domains, "add", record)
+    result = backend.solve(Puzzle.parse("0 0 0 0 0 2 0 0 3 0 0 0 0 0 1 0"), SolveOptions(0))
+    assert len(found) == 7 and result.solutions == (found[-1],)
 
 
 def test_domains_are_the_union_of_all_solutions(backend):
