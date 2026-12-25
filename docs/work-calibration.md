@@ -396,8 +396,10 @@ python3 -m skyscraper_tools.calibration.work_micro_probe \
 
 The key optimization metric is **clear within-puzzle ranking accuracy**:
 compare configurations of the same puzzle only when their measured
-runtime difference exceeds the maximum of 50 microseconds and twice
-the estimated combined standard error of the native timing medians.
+runtime difference exceeds the maximum of 2 microseconds and twice
+the estimated combined standard error of the native timing medians, and
+their work counters are not all equal: then the search was the same, and
+the difference is noise.
 Absolute R² alone does not measure ranking ability. The primary fit
 is pooled; size-specific fits are diagnostics.
 
