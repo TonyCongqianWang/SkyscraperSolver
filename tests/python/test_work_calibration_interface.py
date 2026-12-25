@@ -377,7 +377,7 @@ class NativeTimeoutTests(unittest.TestCase):
 
 
 class NativePrimerTests(unittest.TestCase):
-    """The parameter-change rebuild of the depth-schedule tables (inside
+    """The parameter-change rebuild of the size tables (inside
     setup_ns) must not land on the first timed row after a configuration
     switch."""
 

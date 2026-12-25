@@ -7,7 +7,7 @@ and draw their puzzles from the binary puzzle databases
 (skyscraper_tools.puzzle_data). Nothing here starts solver subprocesses, parses
 CLI output or reads environment variables.
 
-Scoring rules (see SPSA_WORKFLOW.md, "Budgets, timeouts and failures"):
+Scoring rules (see docs/spsa-workflow.md, "Budgets, timeouts and failures"):
 
 - work objective: variant work_tunable with the work model set. Each row runs
   with a predicted-work budget (``work_timeout``) and a wall-clock watchdog
@@ -92,7 +92,7 @@ def model_coefficients(model, work_names):
 
 
 def predict_rows(intercept, coefficients, work):
-    """work_model_export.predict_seconds for every row of an (N, 44) counter array."""
+    """work_model_export.predict_seconds for every row of an (rows, counters) array."""
     return intercept + np.asarray(work, dtype=np.float64) @ coefficients
 
 

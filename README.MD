@@ -2,13 +2,14 @@
 
 Originally created for the Rush01 project during the C Piscine at 42 Heilbronn, this C solver now focuses on constraint propagation, search heuristics, and performance optimization.
 
-## Release v1.0.0
+## Release v2.0.0
 
-This release follows v0.9.1 and uses the `vMAJOR.MINOR.PATCH` naming format.
-It brings improved, tuned branching rules, a redesigned search
-engine, broader test-driven verification, versioned puzzle curation, and a static
-website with a browser solver and puzzle API. See the
-[release highlights](HISTORY.md#v100) for changes since v09.
+The solver core is rewritten. Checking whether a puzzle has a unique solution is
+about 55 (size 5) to 860 times (size 9) as fast as in v1.0.0. Enumerating all
+solutions also returns the values each cell can take. New are a Python package
+with a common interface to this solver, Z3 and CP-SAT, and a native Python
+interface that solves in batches. See the [release highlights](HISTORY.md#v200)
+for all changes, including removed options and renamed counts.
 
 ## Play online
 
@@ -46,11 +47,11 @@ After every assignment the solver checks the clued lines it touched and removes
 the candidates their clues rule out ([docs/line-support.md](docs/line-support.md)).
 
 CI verifies all 20 puzzles in each Python solver dataset, including exhaustive and
-finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
+finite-limit counts. `make test` runs the default verification suite.
 
-`write --set NAME=VALUE` (repeatable) generates the parameter files with the
-default of `NAME` replaced, without changing `config/parameters.toml`; `make`
-then builds with it, and `make check-generated` reports the files as out of
+`PYTHONPATH=src/python python -m skyscraper_tools.parameters write --set NAME=VALUE`
+(`--set` is repeatable) generates the parameter files with the default of `NAME`
+replaced, without changing `config/parameters.toml`; `make` then builds with it, and `make check-generated` reports the files as out of
 date until `make generate` restores them. `NAME` may be a glob such as
 `'SEL_FAILURE_WEIGHT_*'`. An unknown name, a glob without a match, an invalid
 number and a value outside the parameter's `[min, max]` are errors; only

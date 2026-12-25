@@ -8,7 +8,7 @@ over many coordinates does not collect lucky draws of the first panel.
 
 The panels are drawn once, with the run's seed, from the train split of the
 puzzle databases (<data-dir>/<le7|s8|s9>.sqlite) and scored on the Python
-interface by one persistent InterfaceRunner. See SPSA_WORKFLOW.md.
+interface by one persistent InterfaceRunner. See docs/spsa-workflow.md.
 """
 import argparse
 import contextlib

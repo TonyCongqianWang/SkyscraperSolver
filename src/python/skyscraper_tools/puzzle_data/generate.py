@@ -47,7 +47,7 @@ SOURCE_PREFIX = "python_scripts/puzzle_data/"
 DEFAULT_SEED = 20261210
 DEFAULT_COUNTS = {"train": 100_000, "val": 10_000, "benchmark": 20_000}
 DEFAULT_MASKS = 100
-# Size ratio of skyscraper_tools/generation/le7.py (TRAIN_COUNTS).
+# Size ratio of the former text dataset for sizes 5 to 7.
 LE7_WEIGHTS = {5: 10_000, 6: 50_000, 7: 200_000}
 GROUP_CODE = {"le7": 7, "s8": 8, "s9": 9}
 STREAM_SQUARES, STREAM_LAYOUT = 0, 1

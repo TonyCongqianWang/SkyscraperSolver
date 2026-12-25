@@ -5,7 +5,7 @@ run `python -m skyscraper_native.build` with a
 GCC-compatible C compiler and linker that support LTO. It uses `gcc` unless
 you pass `--cc`, and `--cflags` adds shell-quoted compiler flags. The build
 reads no environment variables. It places the shared libraries in
-`src/python/skyscraper_native/build/`. Python 3.10 or later is required. The wrapper uses
+`src/python/skyscraper_native/build/`. Python 3.11 or later is required. The wrapper uses
 the standard library.
 
 | Variant | Runtime parameters | Work counters | Micro-timing |
@@ -175,8 +175,8 @@ finally:
 
 A cancellation token is single-use. A request made before entry prevents the
 first row from starting. A late request on that token cannot affect the next
-batch. `solver.request_stop()` targets whichever batch is currently active for
-the library and returns whether a batch was active. Use a token for timers or
+batch. `solver.request_stop()` stops the batches that are running on this
+`Solver` and returns whether there was one. Use a token for timers or
 other requests tied to a specific batch.
 
 The native solver observes a stop at its existing outer search checkpoints.
@@ -215,8 +215,7 @@ The libraries read no environment variables, and the Python wrapper and
 build script do not consult `os.environ`. The tests check both. The compiler
 and `git` processes that `build.py` starts still inherit the caller's
 environment, as any child process does; pass `--cc`/`--cflags` to control
-the build explicitly. The CLI keeps
-its `SOLVER_*` variables and reads them only in `src/c/cli/cli_env.c`.
+the build explicitly. The CLI reads no environment variables either.
 
 Run `python -m pytest tests/python/test_interface.py tests/python/test_budgets.py`
 after building.

@@ -525,7 +525,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - Sweep panel flags: `--s7-panel`, `--s8-panel`, `--s9-panel` replace
   `--s7-single`, `--s7-enumeration`, `--s8-single`, `--s8-enumeration` and
   `--s9-single`.
-- Comparison: a val subset of the database (seed 0) replaces the full
+- Comparison: a val subset of the database (seed 271828) replaces the full
   validation text files; the standalone CLI takes a database, split and size.
 
 ## Known limitations
@@ -619,8 +619,10 @@ script instead of SPSA:
 ```
 
 Each mode tunes the parameters of its sizes: `math7` those of sizes 5 to 7 on the
-mixed le7 dataset, `math8` and `math9` those of sizes 8 and 9. At present that is
-one branching weight per mode and the clue weight, which all sizes share. Repeating `--mode` sweeps several size groups in
+mixed le7 dataset, `math8` and `math9` those of sizes 8 and 9. At present these
+are the weight of line failures, which each mode has its own of, and four
+parameters that all sizes share: `SEL_CLUE_WEIGHT`, `SEL_DISTANCE_WEIGHT`,
+`CHECK_WAIT_CLUE` and `SEARCH_RESTART_LEVELS`. Repeating `--mode` sweeps several size groups in
 one pass; a parameter shared by all sizes is then scored on every group. SPSA
 (`--size`) tunes the same parameters of its size group. All others stay at the
 library's compiled values. Winners of one sweep are not inherited by the next;
@@ -730,7 +732,7 @@ No parameter is log-scaled at the moment.
 
 `FROZEN_PARAMS` (`frozen = true` in the registry) are parameters that stay for
 the structure although tuning them gains nothing, for example because they sit
-at a bound. None is frozen at the moment.
+at a bound. At the moment this is `SEARCH_RESTART_NODES`.
 
 Frozen parameters keep their defaults and are left out of SPSA and every sweep mode, of SPSA and sweep winner files
 and of the work-calibration perturbations. `get_active_param_names(...,

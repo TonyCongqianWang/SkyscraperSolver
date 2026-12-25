@@ -3,7 +3,7 @@
 Tuning and calibration pass parameters to the Python interface directly and
 never use this. tests/python/test_interface.py compiles a CLI
 reference with this overlay so the interface's parameter handling can be
-checked against the CLI, which keeps its SOLVER_* environment reads.
+checked against the CLI, which has no parameter options of its own.
 The overlay defines cli_configure_instance (src/c/cli/cli_instance_config.h),
 which the CLI calls before each puzzle, and sets the instance's
 configuration from the environment, so it needs a build with OVERLAY_CFLAGS.

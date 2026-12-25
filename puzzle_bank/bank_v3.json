@@ -1,0 +1,16 @@
+{
+  "seed": 20261225,
+  "training_percent": 30,
+  "split_sizes": [4, 5],
+  "most_givens_percent": 70,
+  "rare_puzzles": 1000,
+  "fewest_puzzles": 200,
+  "sizes": {
+    "4": {"puzzles": 3000, "per_solution_and_level": 60, "sample_tasks": 200, "search_tasks": 100},
+    "5": {"puzzles": 15000, "per_solution_and_level": 6, "sample_tasks": 300, "search_tasks": 200},
+    "6": {"puzzles": 15000, "per_solution_and_level": 4, "sample_tasks": 400, "search_tasks": 200},
+    "7": {"puzzles": 15000, "per_solution_and_level": 4, "sample_tasks": 600, "search_tasks": 200},
+    "8": {"puzzles": 15000, "per_solution_and_level": 4, "sample_tasks": 1000, "search_tasks": 200},
+    "9": {"puzzles": 15000, "per_solution_and_level": 4, "sample_tasks": 2400, "search_tasks": 160}
+  }
+}

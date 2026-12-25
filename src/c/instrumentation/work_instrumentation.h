@@ -39,9 +39,9 @@ typedef enum e_work_counter
 }	t_work_counter;
 
 /*
-** Sampled CPU timing of selected operations (WORK_MICRO_TIMING builds): every
-** 64th call of an operation is timed; volumes record the paired counter's
-** growth over the timed calls.
+** Sampled wall-clock timing of selected operations (WORK_MICRO_TIMING
+** builds): every 64th call of an operation is timed; volumes record the
+** paired counter's growth over the timed calls.
 */
 typedef struct s_work_micro
 {

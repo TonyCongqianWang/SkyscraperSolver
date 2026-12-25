@@ -8,7 +8,7 @@
     "module": "python_scripts.puzzle_data"
   },
   "current": {
-    "generator_source_sha256": "34fd3bfab07f9bd4307cd5e6f15cf60403735ee49a1e8eef57374921ebcc1dac",
+    "generator_source_sha256": "6377e3949822785842a501fdac9410195ce5afa7a3236802bcabcce87f62f607",
     "source_directory": "src/python/skyscraper_tools/puzzle_data/",
     "module": "skyscraper_tools.puzzle_data"
   },
@@ -41,7 +41,7 @@
     {
       "file": "generate.py",
       "historical": "# Size ratio of python_scripts/dataset_generation/le7.py (TRAIN_COUNTS).\n",
-      "current": "# Size ratio of skyscraper_tools/generation/le7.py (TRAIN_COUNTS).\n"
+      "current": "# Size ratio of the former text dataset for sizes 5 to 7.\n"
     },
     {
       "file": "generate.py",

@@ -3,7 +3,6 @@
 Generation runs at tiny counts with short chains, so these tests also run
 without Numba (the kernel then runs as plain Python).
 """
-import ast
 import hashlib
 import itertools
 import json
@@ -120,13 +119,16 @@ def test_canonical_key_is_invariant_and_separates_orbits():
     assert np.array_equal(keys[0], fmt._words(np.array([smallest], dtype=np.uint8))[0])
 
 
-def test_clue_order_matches_the_legacy_generator():
-    pytest.importorskip("numba")
-    from skyscraper_tools.generation.generator import extract_clues_batch
+def test_clues_are_the_visible_buildings_from_top_bottom_left_and_right():
     squares = latin.sample_chain(7, 30, np.random.default_rng(5), burn_in=500, gap=50)
-    expected = np.concatenate(extract_clues_batch(squares.reshape(-1, 7, 7).astype(np.int32)),
-                              axis=1)
-    assert np.array_equal(fmt.visibility_clues(squares), expected)
+
+    def visible(line):
+        return sum(value > max(line[:index], default=0) for index, value in enumerate(line))
+
+    for square, clues in zip(squares.reshape(-1, 7, 7).tolist(), fmt.visibility_clues(squares)):
+        columns = [list(column) for column in zip(*square)]
+        views = columns + [c[::-1] for c in columns] + square + [r[::-1] for r in square]
+        assert [visible(view) for view in views] == clues.tolist()
 
 
 # Latin squares -------------------------------------------------------------
@@ -187,10 +189,6 @@ def test_unique_squares_reject_repeated_clue_sets():
 # Counts and masks ----------------------------------------------------------
 
 def test_split_counts_use_the_le7_ratio_and_largest_remainder():
-    tree = ast.parse((ROOT / "src/python/skyscraper_tools/generation/le7.py").read_text())
-    assign = next(node for node in tree.body if isinstance(node, ast.Assign)
-                  and node.targets[0].id == "TRAIN_COUNTS")
-    assert ast.literal_eval(assign.value) == gen.LE7_WEIGHTS
     counts = gen.split_counts("le7", gen.DEFAULT_COUNTS)
     assert counts["train"] == {5: 3846, 6: 19231, 7: 76923}
     assert counts["val"] == {5: 385, 6: 1923, 7: 7692}

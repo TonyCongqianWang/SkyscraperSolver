@@ -131,6 +131,31 @@ test("version selector defaults to release and switching cancels pending work", 
   assert.match(demo.elements.get("status").textContent, /Unique solution.*42/);
 });
 
+test("results show the extra counts only for solvers that report them", async () => {
+  const demo = openDemo("https://example.com/SkyscraperSolver/demo/");
+  await demo.ready;
+  const answer = response => {
+    demo.elements.get("solve").onclick();
+    demo.workers.at(-1).onmessage({ data: { response } });
+    return demo.elements.get("status").textContent;
+  };
+  // v1.0.0 returns four fields.
+  assert.match(answer("2|82|4|4213312423411432"), /Nodes visited: 82$/);
+  assert.match(answer("1|42|4|1234341221434321|7|9"),
+    /Nodes visited: 42, clue checks: 7, cells checked: 9$/);
+  assert.match(answer("1|0|4|1234341221434321|0|0"),
+    /Nodes visited: 0, clue checks: 0, cells checked: 0$/);
+});
+
+test("a worker that cannot be loaded gives a visible error", async () => {
+  const demo = openDemo("https://example.com/SkyscraperSolver/demo/");
+  await demo.ready;
+  demo.elements.get("solve").onclick();
+  demo.workers[0].onerror({});
+  assert.equal(demo.elements.get("status").textContent, "Could not load the solver.");
+  assert.equal(demo.elements.get("solve").disabled, false);
+});
+
 test("a prerelease-only manifest has no release option and is ready to solve", async () => {
   const demo = openDemo("https://example.com/demo/", { default: "prerelease", versions: [
     { id: "prerelease", tag: "v0.9.1", path: "prerelease/solver.js", prerelease: true },

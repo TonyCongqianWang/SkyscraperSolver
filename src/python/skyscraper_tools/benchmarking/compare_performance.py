@@ -99,7 +99,7 @@ def work_prediction_report(work, batch, tuned_parameters, label, log_print, reco
         'valid_pairs': len(pairs), 'total_puzzles': len(batch),
         'failures': {arm: dict(Counter(r['status'] for r in rows[arm] if r['status'] != 'ok'))
                      for arm in ARMS},
-        'model_source': '48-counter pooled work model',
+        'model_source': 'pooled work model',
         'shifted_geo_mean_seconds': None, 'change_pct': None,
     }
     if pairs:
@@ -108,7 +108,7 @@ def work_prediction_report(work, batch, tuned_parameters, label, log_print, reco
         report['shifted_geo_mean_seconds'] = {'Baseline': base, 'Optimized': tuned}
         report['change_pct'] = (tuned / base - 1.0) * 100 if base > 0 else None
         change = report['change_pct']
-        log_print(f"Predicted work (48-counter model, not measured time): Baseline={base:.8g}s, "
+        log_print(f"Predicted work (work model, not measured time): Baseline={base:.8g}s, "
                   f"Optimized={tuned:.8g}s, change="
                   f"{'n/a' if change is None else f'{change:+.3f}%'}; "
                   f"pairs={len(pairs)}/{len(batch)}; failures={report['failures']}")
@@ -306,7 +306,7 @@ def parse_args(argv=None):
     parser.add_argument('--report-work-prediction', action='store_true',
                         help='Also report predicted work (work_tunable) on the same puzzles')
     parser.add_argument('--work-model', type=Path, default=DEFAULT_MODEL,
-                        help='48-counter pooled work calibration')
+                        help='Pooled work calibration')
     parser.add_argument('--no-pin-cpus', dest='pin_cpus', action='store_false',
                         help='Do not pin each worker to one CPU')
     args = parser.parse_args(argv)
