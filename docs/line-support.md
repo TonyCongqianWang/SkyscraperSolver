@@ -69,11 +69,11 @@ the web interface.
 
 They replace the total and main nodes of earlier versions. The guesses that the
 lookahead of a restart tries at the root count as nodes, too; searches of fewer
-than `SEARCH_RESTART_NODES` (40) guesses have none. What happens inside a node is singles, which are cheap, and
-clue checks: about 5 per node with 5 cells each at size 9. The time of a check
-grows with its cells. Compare `cells_checked` as well as `nodes` when a
-change is meant to make the search smaller; a rule that saves nodes by more
-propagation gains nothing.
+than `SEARCH_RESTART_NODES` (40) guesses have none. What happens inside a node
+is singles, which are cheap, and clue checks: about 5 per node with 5 cells each
+at size 9. The time of a check grows with its cells. Compare `cells_checked` as
+well as `nodes` when a change is meant to make the search smaller; a rule that
+saves nodes by more propagation gains nothing.
 
 ## The relaxation
 
