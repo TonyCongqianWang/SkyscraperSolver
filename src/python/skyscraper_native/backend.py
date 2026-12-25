@@ -4,6 +4,7 @@ A thin adapter over Solver: tuning, budgets, work counters, workspaces,
 cancellation and the process runner stay on Solver and runner directly.
 """
 
+from functools import lru_cache
 from pathlib import Path
 
 from skyscraper_api import (BackendUnavailableError, SolveOptions, SolveResult,
@@ -17,6 +18,12 @@ _STATUS = {
     Status.CANCELLED: ApiStatus.CANCELLED, Status.INVALID: ApiStatus.INVALID,
     Status.ERROR: ApiStatus.ERROR, Status.TIMEOUT: ApiStatus.TIMEOUT,
 }
+
+
+@lru_cache(maxsize=None)
+def _values(mask):
+    """The ascending values of a domain mask; there are at most 512 masks."""
+    return tuple(v for v in range(1, mask.bit_length() + 1) if mask >> (v - 1) & 1)
 
 
 class NativeBackend:
@@ -77,8 +84,7 @@ class NativeBackend:
                                   for k in range(0, len(packed), cells))
             domains = None
             if options.keeps_domains:
-                domains = tuple(tuple(v for v in range(1, size + 1) if mask >> (v - 1) & 1)
-                                for mask in batch.solution_domains(index))
+                domains = tuple(map(_values, batch.solution_domains(index)))
             yield SolveResult(
                 _STATUS.get(Status(row.status), ApiStatus.ERROR), row.solutions_found,
                 solutions, self.name, {"nodes": row.nodes, "clue_checks": row.clue_checks,
