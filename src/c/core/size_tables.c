@@ -48,6 +48,8 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	puzzle->tables.wait_clue = solver_params(puzzle)->check_wait_clue;
 	puzzle->tables.restart_nodes
 		= solver_params(puzzle)->search_restart_nodes;
+	puzzle->tables.restart_levels
+		= solver_params(puzzle)->search_restart_levels;
 	puzzle->tables.distance_weight = (int)(SCORE_UNIT
 			* solver_params(puzzle)->sel_distance_weight + 0.5);
 	puzzle->tables.failure_weight = (int)(SCORE_UNIT

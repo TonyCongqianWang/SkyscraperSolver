@@ -12,6 +12,7 @@
 
 #include "puzzle_solver.h"
 #include "propagation.h"
+#include "restarts.h"
 #include "root_domain.h"
 #include "search_timeout.h"
 #include "tree_search.h"
@@ -23,6 +24,6 @@ void	solve_puzzle(t_solver_state *puzzle)
 	if (!propagate(puzzle))
 		return ;
 	puzzle->run.nodes_visited++;
-	puzzle->run.restart_nodes = puzzle->tables.restart_nodes;
+	init_restarts(puzzle);
 	tree_search(puzzle);
 }

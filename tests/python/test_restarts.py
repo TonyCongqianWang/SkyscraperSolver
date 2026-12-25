@@ -5,7 +5,7 @@ from native_helpers import LIBRARIES
 from skyscraper_native import Solver
 from test_native_backend import benchmark
 
-EARLY = {"SEARCH_RESTART_NODES": 10}
+EARLY = {"SEARCH_RESTART_NODES": 10, "SEARCH_RESTART_LEVELS": 0}
 NEVER = {"SEARCH_RESTART_NODES": 1000000}
 
 

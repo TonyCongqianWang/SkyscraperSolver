@@ -19,5 +19,6 @@ static const struct param_entry {
     {"SEL_DISTANCE_WEIGHT", 0, 0.0, 4.0, offsetof(t_solver_params, sel_distance_weight)},
     {"CHECK_WAIT_CLUE", 1, 2, 10, offsetof(t_solver_params, check_wait_clue)},
     {"SEARCH_RESTART_NODES", 1, 10, 1000000, offsetof(t_solver_params, search_restart_nodes)},
+    {"SEARCH_RESTART_LEVELS", 1, 0, 20, offsetof(t_solver_params, search_restart_levels)},
 };
 #endif

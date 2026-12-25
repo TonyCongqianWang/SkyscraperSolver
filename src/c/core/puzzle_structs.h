@@ -118,7 +118,10 @@ typedef struct s_puzzle_run
 	t_node_count	nodes_visited;
 	t_node_count	clue_checks;
 	t_node_count	cells_checked;
-	t_node_count	restart_nodes;
+	t_node_count	attempt_start;
+	t_node_count	attempt_nodes;
+	int				restarts;
+	int				returned_to;
 	t_solution		*solutions;
 	int				solutions_owned;
 	t_node_state	*cur_node;
@@ -143,6 +146,7 @@ typedef struct s_size_tables
 	int		distance_weight;
 	int		wait_clue;
 	int		restart_nodes;
+	int		restart_levels;
 	t_u32	line_bits[MAX_LINE_COUNT];
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];

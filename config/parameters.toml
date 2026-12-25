@@ -99,8 +99,18 @@ group = "all"
 name = "SEARCH_RESTART_NODES"
 member = "search_restart_nodes"
 type = "int"
-default = 400
+default = 60
 min = 10
 max = 1000000
+perturb = 0.1
+group = "all"
+
+[[parameter]]
+name = "SEARCH_RESTART_LEVELS"
+member = "search_restart_levels"
+type = "int"
+default = 4
+min = 0
+max = 20
 perturb = 0.1
 group = "all"

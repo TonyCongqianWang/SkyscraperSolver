@@ -2,9 +2,62 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Twelve rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Thirteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 13: smarter restarts
+
+**Question:** round 12 restarts large searches at fixed sizes and only keeps the failures of the lines. Can a restart use more of what the search learned, and can the search itself tell when a restart is worth it?
+
+**Result:** yes to both. At a restart the root now tries candidates one by one and drops those that lead to a contradiction at once. The limit of an attempt depends on how far the search has come back up. Hard impossible puzzles need 58% fewer guesses on average, and hard solvable ones 14% fewer. Normal puzzles take the same time.
+
+## How it was measured
+
+The slowest puzzles of a set are too few and too random to compare variants. So 3,000,000 puzzles with one wrong value were made from the training and validation puzzles. Those with over 100 guesses without restarts were kept, and replaced by 3 or 7 of their mirrored and rotated versions, so that the choice of the puzzles favours no variant. One half was used to choose, the other only for the tables below: 1,393 solvable puzzles (4,179 versions) and 335 impossible ones (2,345 versions), all of size 9. Searches are cut off at 50,000 guesses, which hides part of the gain.
+
+| Test half | Mean guesses, solvable | over 1,000 | over 5,000 | Mean guesses, impossible | over 1,000 | over 5,000 |
+|---|---|---|---|---|---|---|
+| Round 12 | 146 | 36 | 3 | 867 | 122 | 51 |
+| Now | 125 | 32 | 3 | 364 | 81 | 21 |
+
+The shifted geometric mean of the guesses falls by 7.4% ± 0.7 and 6.5% ± 2.7. The slowest impossible one takes 13 ms, against 240 ms with round 12 and 140 ms without restarts. **Round 12 made impossible puzzles slower:** a proof has to cover the whole tree, so what an attempt has done is lost.
+
+## What to learn from an attempt
+
+Guesses on the tuning half, with the restart rule of round 12 or a similar one:
+
+| Kept or added at a restart | Effect |
+|---|---|
+| Failures of the lines (kept since round 12) | essential for solvable puzzles: without them the mean is more than twice as high. No effect on impossible ones |
+| **Try candidates at the root, drop those that fail at once** | impossible: mean halved. Solvable: no effect |
+| Remember refuted combinations of guesses (nogoods) | mean 5% to 10% lower, for much more code |
+| Weigh recent failures more | none, or worse |
+| Count failures per candidate, not only per line | none |
+| Guess in the line that failed last | much worse |
+| Random changes to the scores | none |
+| Try candidates below the root, too | worse with every level |
+
+**Which candidates to try** matters most. Cells with two digits are cheap to try but leave some very large searches. Trying all candidates removes most of those, but costs every solvable puzzle about 100 guesses. So the first restart tries the cells with two digits, the second those with up to three, and so on. That costs little, as each attempt is also twice as long as the last.
+
+## When to restart
+
+The best measure is how much of the tree is done: each guess takes a share of what is left at its level, and guesses so far divided by the share that is done estimate the size of the whole tree. A search that is nearly done then goes on, and one that is stuck stops early. Computing this at every node is not needed. The lowest depth the search has come back to works as well: everything below it is settled.
+
+An attempt may take `SEARCH_RESTART_NODES` (60) guesses, and twice as many for each of the lowest `SEARCH_RESTART_LEVELS` (4) levels it has come back to, so 960 once it is back at the root. Every attempt may take twice as many as the last. The guesses that try candidates at the root do not count towards the limit, but are part of the reported `nodes`.
+
+- **The first limit has a sharp lower end.** With 25 guesses the hard puzzles improve even more, but normal size 9 puzzles, which need 24 guesses on average, get 30% larger. From 50 on they do not change.
+- **Limits that grow slower are worse:** by half, by a fifth, or in the Luby sequence, which is common in SAT solvers.
+
+## Normal puzzles
+
+| Size 9 | 99.9th percentile of the guesses before | after |
+|---|---|---|
+| 45,000 training puzzles | 132 | 113 |
+
+Solving takes 0.1% to 0.3% more instructions, and the change in time is within the error of up to 0.9%. The steps of the search are inlined for that, and the full test for a restart runs only from 60 guesses on.
 
 # Round 12: restarts, and exact checks once more
+
+_Round 13 replaced the restart rule below, and found that it made impossible puzzles slower on average._
 
 **Result:** a search that gets large starts again at the root and keeps what the lines learned. The largest searches of solvable size 9 puzzles shrink by about a factor of ten, and normal puzzles take the same time. Exact line checks cost far more than they save at every place in the search, the root included.
 

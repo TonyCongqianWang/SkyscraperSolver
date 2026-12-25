@@ -52,6 +52,7 @@ SKY_CORE_SRCS = \
 	src/c/core/size_tables.c \
 	src/c/core/solution_storage.c \
 	src/c/core/spot_tables.c \
+	src/c/core/restarts.c \
 	src/c/core/tree_search.c
 
 # Instance configuration: the algorithm parameters.
