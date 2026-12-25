@@ -12,11 +12,13 @@
 
 #ifndef PRINT_GRID_H
 # define PRINT_GRID_H
+# include "print_io.h"
 # include "puzzle_structs.h"
 
-void	print_solution_grid(const t_solution *solution, int size,
-			int append_nl);
+void	print_solution_grid(t_write_text write_text,
+			const t_solution *solution, int size, int append_nl);
 /* A line per row, the digits that no solution has as dots. */
-void	print_solution_domains(const t_solver_state *puzzle);
+void	print_solution_domains(t_write_text write_text,
+			const t_solver_state *puzzle);
 
 #endif

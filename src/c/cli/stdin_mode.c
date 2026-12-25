@@ -14,6 +14,7 @@
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
 #include "print_io.h"
+#include "buffered_write.h"
 #include "puzzle_structs.h"
 #include "puzzle_solver.h"
 #include "puzzle_init.h"
@@ -33,15 +34,15 @@ static void	process_stdin_instance(t_solver_state *puzzle, int argc,
 	cli_configure_instance(puzzle);
 	if (init_puzzle_from_argv(puzzle, argc, argv) != 0)
 	{
-		printf("--- END_OF_INSTANCE ---\n");
-		fflush(stdout);
+		print_message(write_buffered, "--- END_OF_INSTANCE ---");
+		flush_buffered();
 		free_solution_storage(puzzle);
 		return ;
 	}
 	solve_puzzle(puzzle);
-	print_solver_result(puzzle);
-	printf("--- END_OF_INSTANCE ---\n");
-	fflush(stdout);
+	print_solver_result(write_buffered, puzzle);
+	print_message(write_buffered, "--- END_OF_INSTANCE ---");
+	flush_buffered();
 	free_solution_storage(puzzle);
 }
 

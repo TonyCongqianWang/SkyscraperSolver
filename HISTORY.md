@@ -28,6 +28,11 @@
   contradiction at once (a lookahead). It also keeps the path it gives up, so
   that nothing refuted there is searched again. Normal puzzles take the same
   time; the largest searches get much smaller.
+- The CLI's `--stdin` mode buffers its output and flushes it after each puzzle
+  instead of making one system call per character. A size 9 puzzle takes about
+  25 µs instead of 200 to 300 µs there, although the solver itself is not
+  faster. Compare with older versions by the time of the solver, not of the CLI.
+  A single puzzle on the command line is still written directly.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
   `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 8.

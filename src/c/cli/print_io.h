@@ -14,11 +14,19 @@
 # define PRINT_IO_H
 # include "puzzle_structs.h"
 
-void	put_char(const char ch);
-void	print_message(const char *str);
-void	print_value(const char *descr, unsigned long long value);
+/*
+** Where results go: write_directly (direct_write.h) for a single puzzle and
+** write_buffered (buffered_write.h) in the stdin mode. Errors are always
+** written directly.
+*/
+typedef void	(*t_write_text)(const char *text, int length);
+
+void	put_char(t_write_text write_text, const char ch);
+void	print_message(t_write_text write_text, const char *str);
+void	print_value(t_write_text write_text, const char *descr,
+			unsigned long long value);
 void	print_error(const char *str);
-void	put_number(unsigned long long nbr);
-void	print_solver_result(t_solver_state *puzzle);
+void	put_number(t_write_text write_text, unsigned long long nbr);
+void	print_solver_result(t_write_text write_text, t_solver_state *puzzle);
 
 #endif

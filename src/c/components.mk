@@ -86,7 +86,9 @@ SKY_INSTRUMENTATION_SRCS = \
 # storage. Only the CLI and the C test harnesses use it.
 SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/argument_parsing.c \
+	src/c/cli/buffered_write.c \
 	src/c/cli/cli_instance_config.c \
+	src/c/cli/direct_write.c \
 	src/c/cli/print_grid.c \
 	src/c/cli/print_io.c \
 	src/c/cli/print_solver_summary.c \
