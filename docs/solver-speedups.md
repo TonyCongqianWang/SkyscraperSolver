@@ -53,7 +53,7 @@ The presolve already was a lookup table: `clue_digits` has the digits each cell 
 | Before | 625 | 791 | 1,065 | 1,104 | 1,265 |
 | Now | 327 | 389 | 521 | 470 | 1,200 |
 
-Size 9 gains little, as its ninth row, column and digit do not fit the same words. A table of ready bit planes per line is no faster.
+Size 9 gains little, as its ninth row, column and digit do not fit the same words. A table of ready bit planes per line was no faster for sizes 5 to 8 (size 9 was not tried).
 
 # Round 13: smarter restarts
 
