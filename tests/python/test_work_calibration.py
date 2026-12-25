@@ -125,7 +125,7 @@ class CalibrationModelTests(unittest.TestCase):
         rows = []
         for name, observed, count in (
                 ("base", 1.0, 0), ("near", 1.00001, 3),
-                ("clear", 1.01, 10)):
+                ("clear", 1.01, 10), ("same search", 1.02, 10)):
             rows.append({
                 "dataset": "fixture", "identity": "one", "size": 8,
                 "configuration": name, "max_solutions": 1,
@@ -136,9 +136,9 @@ class CalibrationModelTests(unittest.TestCase):
             })
         result = ranking_diagnostics(
             rows, lambda row: row["counters"]["setup_cell"] / 1000)
-        self.assertEqual(result["ranking_pairs"], 3)
-        self.assertEqual(result["clear_ranking_pairs"], 2)
-        self.assertEqual(result["noise_excluded_pairs"], 1)
+        self.assertEqual(result["ranking_pairs"], 6)
+        self.assertEqual(result["clear_ranking_pairs"], 4)
+        self.assertEqual(result["noise_excluded_pairs"], 2)
         self.assertEqual(result["clear_ranking_accuracy"], 1.0)
         self.assertIsNotNone(result["within_puzzle_r2"])
 
