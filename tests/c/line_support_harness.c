@@ -375,6 +375,31 @@ static void sample(int n, int runs)
     }
 }
 
+/* Other lines of a batch can take all places of the tallest building. */
+static void without_tallest(int n)
+{
+    static const int clues[3][2] = {{0, 0}, {2, 0}, {2, 2}};
+    t_line_support result;
+    int i, line = n + 1, cell, digit;
+
+    for (i = 0; i < 3; i++)
+    {
+        g_puzzle.run.cur_node = &g_puzzle.run.nodes[0];
+        memset(g_puzzle.run.cur_node, 0, sizeof(t_node_state));
+        for (digit = 0; digit < n - 1; digit++)
+            for (cell = 0; cell < n; cell++)
+                g_puzzle.run.cur_node->parts[get_part(digit, cell)].layers[1][
+                    line - n] |= g_puzzle.tables.spots[digit][cell];
+        g_puzzle.run.clues[line][0] = clues[i][0];
+        g_puzzle.run.clues[line][1] = clues[i][1];
+        if (find_line_support(&g_puzzle, line, &result) || result.has_lost)
+        {
+            printf("n=%d: a line without the tallest building passed\n", n);
+            exit(1);
+        }
+    }
+}
+
 int main(void)
 {
     static const int runs[MAX_SIZE + 1] = {0, 0, 0, 0, 60000, 60000, 40000,
@@ -389,6 +414,8 @@ int main(void)
         if (n < 4)
             exhaustive(n);
         sample(n, runs[n]);
+        if (n > 1)
+            without_tallest(n);
         free_solution_storage(&g_puzzle);
     }
     printf("%lu cases, %lu feasible, %lu cells pruned\n",

@@ -41,7 +41,8 @@ static inline __attribute__((always_inline)) void
 ** Neither side needs the cell farthest from its clue, which the tallest
 ** building hides if it is not there itself. So the cells fit a byte: the near
 ** side leaves out the last cell, the far side the first. Returns the places
-** of the tallest building.
+** of the tallest building. It has none if other lines checked in the same
+** batch took them; then the sides have no end.
 */
 static inline __attribute__((always_inline)) int
 	init_digits(t_line_support *line, int size)
@@ -66,6 +67,10 @@ static inline __attribute__((always_inline)) int
 	line->is_fixed = !(tallest & (tallest - 1));
 	line->sides[0].digits = near;
 	line->sides[1].digits = far;
+	if (!tallest)
+		return (0);
+	line->sides[0].end = highest_bit(tallest);
+	line->sides[1].end = size - 1 - lowest_bit(tallest);
 	return (tallest);
 }
 
@@ -124,15 +129,15 @@ int	find_line_support(const t_solver_state *puzzle, int line,
 	parts = puzzle->run.cur_node->parts;
 	result->kept[0] = parts[0].layers[view][line - view * size];
 	result->kept[1] = parts[1].layers[view][line - view * size];
+	result->has_lost = 0;
 	tallest = init_digits(result, size);
-	result->sides[0].end = highest_bit(tallest);
-	result->sides[1].end = size - 1 - lowest_bit(tallest);
+	if (!tallest)
+		return (0);
 	init_side(puzzle, line, &result->sides[0], 0);
 	init_side(puzzle, line, &result->sides[1], 1);
 	sweep_out(&result->sides[0]);
 	sweep_out(&result->sides[1]);
 	tallest = join_places(result, size, tallest);
-	result->has_lost = 0;
 	if (!tallest || !result->is_open)
 		return (tallest != 0);
 	support_side(&result->sides[0], result->is_fixed);
