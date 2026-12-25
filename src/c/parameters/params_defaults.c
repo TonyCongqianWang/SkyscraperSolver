@@ -22,8 +22,8 @@ static const t_solver_params	g_default_params = {
 	.sel_clue_weight = 0.1,
 	.sel_distance_weight = 1.25,
 	.check_wait_clue = 3,
-	.search_restart_nodes = 60,
-	.search_restart_levels = 4,
+	.search_restart_nodes = 40,
+	.search_restart_levels = 3,
 };
 
 const t_solver_params	*solver_params_default(void)

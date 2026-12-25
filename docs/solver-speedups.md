@@ -2,9 +2,62 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Thirteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Fourteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 14: remembering the path, restart values, and a faster presolve
+
+**Questions:** are refuted combinations of guesses (nogoods) worth their code? Do better restart values exist, if normal puzzles may lose up to 15%? Can a lookup table speed up the presolve, which turns the clues into the first candidates?
+
+**Result:** yes to all three, and normal puzzles lose nothing. Hard impossible puzzles need 19% fewer guesses on average and hard solvable ones 13% fewer. Sizes 5 to 8 take 3% to 7% less time; size 9 stays within 1%.
+
+| Test half (as in round 13) | Mean guesses, solvable | over 1,000 | over 5,000 | largest | Mean guesses, impossible | over 1,000 | over 5,000 | largest |
+|---|---|---|---|---|---|---|---|---|
+| Round 13 | 125 | 32 | 3 | 9,965 | 364 | 81 | 21 | 27,331 |
+| Now | 108 | 25 | 0 | 4,065 | 295 | 65 | 18 | 12,191 |
+
+The shifted geometric mean of the guesses falls by 8.4% ± 0.9 and 2.0% ± 1.1. In time, the solvable ones gain about 6%. The impossible ones take as long as before on average (geometric), but the slowest takes 7 ms instead of 12.
+
+## Keeping the last path
+
+Round 13 tried nogoods as lists of guesses and called the 5% to 10% too expensive in code. There is a simpler form (`src/c/core/kept_path.h`, about 85 lines): a restart copies the path it gives up, that is its guesses and the nodes below them. A candidate missing in such a node cannot hold together with the guesses above it. When the search has the first guesses of that path placed again, it takes over what is missing. This covers the refuted guesses and everything that followed from them.
+
+| Kept, with 40 guesses and 3 levels | Mean guesses, solvable | Mean guesses, impossible |
+|---|---|---|
+| Nothing | 119.6 | 332 |
+| **The last path** | 108.4 | 289 |
+| The last four paths | 107.3 | 287 |
+
+These are prototypes; the final code differs by a few guesses. One path is enough. Before the first restart there is none, so normal puzzles only pay for one test per guess.
+
+## Restart values
+
+Guesses on the tuning half against 40 guesses and 4 levels without a kept path. The rows below keep the last path and have 3 levels:
+
+| `SEARCH_RESTART_NODES` | Normal size 9 | Normal size 8 | Hard solvable | Hard impossible |
+|---|---|---|---|---|
+| 25 | +22.5% | +1.2% | -6.2% | -1.9% |
+| 30 | +8.3% | +0.1% | -6.1% | -1.6% |
+| 35 | +1.5% | 0.0% | -6.0% | -2.0% |
+| **40** | 0.0% | 0.0% | -3.5% | -1.8% |
+| 50 | -0.1% | 0.0% | -0.4% | -1.1% |
+| 60 | 0.0% | 0.0% | +2.3% | -0.3% |
+
+So the lower end is not an edge but a slope, and below 35 there is nothing to buy with it. Fewer levels favour solvable puzzles: 2 instead of 3 gives another 4% there, but impossible ones lose 2%. A growth of the limit by 1.5 or 3 instead of 2, and a lookahead that starts with cells of one digit more or less, only trade one kind of hard puzzle for the other.
+
+## Presolve
+
+The presolve already was a lookup table: `clue_digits` has the digits each cell of an empty line keeps, for each of the (size + 1)² pairs of clues. A comparison with an exact calculation for all pairs of sizes 5 to 9 found no difference, so better entries do not exist. What took time was turning them into the bit planes of the three views. Each cell now goes into the column and the row view in one step, and the digit view is copied from the rows (`src/c/core/root_layers.c`).
+
+| Cycles | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|
+| Before | 625 | 791 | 1,065 | 1,104 | 1,265 |
+| Now | 327 | 389 | 521 | 470 | 1,200 |
+
+Size 9 gains little, as its ninth row, column and digit do not fit the same words. A table of ready bit planes per line is no faster.
 
 # Round 13: smarter restarts
+
+_Round 14 changed the values and added what the last path has ruled out. "Trying" candidates at the root is a lookahead in the terms of SAT solvers: it probes for failed literals._
 
 **Question:** round 12 restarts large searches at fixed sizes and only keeps the failures of the lines. Can a restart use more of what the search learned, and can the search itself tell when a restart is worth it?
 

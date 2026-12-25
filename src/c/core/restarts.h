@@ -21,10 +21,12 @@
 ** search starts again at the root with what it has learned:
 **
 ** - the lines keep their failures, so it guesses differently;
-** - the root loses the candidates that lead to a contradiction at once. The
-**   first restart tries the cells with two digits, each later one those with
-**   one digit more;
-** - the first choices that were searched stay removed.
+** - a lookahead probes candidates at the root, which loses those that lead to a
+**   contradiction at once (failed literals). The first restart probes the cells
+**   with two digits, each later one also those with one digit more;
+** - the first choices that were searched stay removed;
+** - what the other guesses of the given up path have ruled out is used where the
+**   search meets them again (kept_path.h).
 **
 ** An attempt has got far if the search has come back to a low depth, as all
 ** guesses below are then settled. An attempt may take restart_nodes guesses,

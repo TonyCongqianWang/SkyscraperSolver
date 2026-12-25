@@ -12,6 +12,7 @@
 
 #include "restarts.h"
 #include "bit_ops.h"
+#include "kept_path.h"
 #include "layer_rows.h"
 #include "search_steps.h"
 
@@ -24,11 +25,12 @@ static void	start_attempt(t_solver_state *puzzle)
 void	init_restarts(t_solver_state *puzzle)
 {
 	puzzle->run.restarts = 0;
+	puzzle->run.kept_length = 0;
 	puzzle->run.attempt_nodes = puzzle->tables.restart_nodes;
 	start_attempt(puzzle);
 }
 
-/* Tries the digits of a cell at the root unless it has too many. */
+/* A lookahead at the root: probes the digits of a cell unless it has many. */
 static int	probe_cell(t_solver_state *puzzle, int column, int row)
 {
 	t_candidate	choice;
@@ -63,6 +65,7 @@ int	restart(t_solver_state *puzzle)
 	int	cell;
 	int	size;
 
+	keep_path(puzzle);
 	puzzle->run.cur_node = puzzle->run.nodes;
 	puzzle->run.restarts++;
 	puzzle->run.attempt_nodes *= 2;

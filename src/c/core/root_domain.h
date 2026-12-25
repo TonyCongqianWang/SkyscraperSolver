@@ -15,10 +15,10 @@
 # include "puzzle_structs.h"
 
 /*
-** Sets up the root: the digits left in each cell by its given and by what
-** the clues rule out whatever the rest of the line holds. Queues the
-** singles among them and marks the lines with clues as dirty.
+** Sets up the root. init_layers does its candidates: the digits that the given
+** of a cell and the clues of its lines leave, whatever the other cells hold.
 */
 void	init_root_domain(t_solver_state *puzzle);
+void	init_layers(t_solver_state *puzzle);
 
 #endif

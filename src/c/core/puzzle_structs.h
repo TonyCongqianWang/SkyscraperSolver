@@ -122,12 +122,15 @@ typedef struct s_puzzle_run
 	t_node_count	attempt_nodes;
 	int				restarts;
 	int				returned_to;
+	int				kept_length;
 	t_solution		*solutions;
 	int				solutions_owned;
 	t_node_state	*cur_node;
 	t_solution		single_solution;
 	t_candidate		choices[MAX_NODE_COUNT];
 	t_node_state	nodes[MAX_NODE_COUNT];
+	t_candidate		kept_choices[MAX_NODE_COUNT];
+	t_node_state	kept_nodes[MAX_NODE_COUNT];
 }		t_puzzle_run;
 
 /*
@@ -135,8 +138,8 @@ typedef struct s_puzzle_run
 ** square (part 0) or in the border (part 1): spots[part][y][x] is this bit, or 0
 ** in the other part, crosses[part][y][x] those of the other spots in its row and
 ** column. all_spots are those of all views. line_bits[line] is the bit of a
-** line, clue_digits holds what the clues leave of an empty line. The weights are
-** those of node_selection.h.
+** line, clue_digits holds what the clues leave of an empty line, given_digits
+** what a given leaves of a cell. The weights are those of node_selection.h.
 */
 typedef struct s_size_tables
 {
@@ -150,6 +153,7 @@ typedef struct s_size_tables
 	t_u32	line_bits[MAX_LINE_COUNT];
 	t_u8	line_cells[MAX_LINE_COUNT][MAX_SIZE];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
+	t_u16	given_digits[MAX_SIZE + 1];
 	t_u64	spots[PART_COUNT][MAX_SIZE][MAX_SIZE];
 	t_u64	crosses[PART_COUNT][MAX_SIZE][MAX_SIZE];
 	t_u64	all_spots[WORD_COUNT];

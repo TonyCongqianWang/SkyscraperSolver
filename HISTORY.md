@@ -17,8 +17,9 @@
   `SEARCH_RESTART_LEVELS` set how many guesses an attempt may take.
 - A search that gets large without a solution starts again at the root. It keeps
   the failures of the lines and first removes candidates that lead to a
-  contradiction at once. Normal puzzles take the same time; the largest searches
-  get much smaller.
+  contradiction at once (a lookahead). It also keeps the path it gives up, so
+  that nothing refuted there is searched again. Normal puzzles take the same
+  time; the largest searches get much smaller.
   Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'

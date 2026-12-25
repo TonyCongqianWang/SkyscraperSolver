@@ -14,6 +14,7 @@
 # define SEARCH_STEPS_H
 # include "puzzle_structs.h"
 # include "candidates.h"
+# include "kept_path.h"
 # include "node_selection.h"
 # include "placement.h"
 # include "propagation.h"
@@ -22,6 +23,14 @@
 static inline int	get_depth(const t_solver_state *puzzle)
 {
 	return (puzzle->run.cur_node - puzzle->run.nodes);
+}
+
+/* There is no kept path before the first restart. */
+static inline __attribute__((always_inline)) int
+	propagate_node(t_solver_state *puzzle)
+{
+	return (propagate(puzzle)
+		&& (!puzzle->run.kept_length || apply_kept_path(puzzle)));
 }
 
 /*
@@ -37,7 +46,7 @@ static inline __attribute__((always_inline)) int
 	puzzle->run.cur_node[1] = puzzle->run.cur_node[0];
 	puzzle->run.cur_node++;
 	place_candidate(puzzle, choice);
-	if (propagate(puzzle))
+	if (propagate_node(puzzle))
 		return (1);
 	count_failure(puzzle, choice.at[COLUMN]);
 	count_failure(puzzle, puzzle->run.size + choice.at[ROW]);
@@ -54,7 +63,7 @@ static inline __attribute__((always_inline)) int
 	if (depth < puzzle->run.returned_to)
 		puzzle->run.returned_to = depth;
 	remove_candidate(puzzle, puzzle->run.choices[depth], VIEW_COUNT);
-	return (propagate(puzzle));
+	return (propagate_node(puzzle));
 }
 
 #endif

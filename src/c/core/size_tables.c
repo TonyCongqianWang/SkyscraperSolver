@@ -27,6 +27,10 @@ static void	init_lines(t_size_tables *tables, int size)
 	cell = -1;
 	while (++cell < MAX_LINE_COUNT)
 		tables->line_bits[cell] = 1U << cell;
+	tables->given_digits[0] = (1 << size) - 1;
+	cell = 0;
+	while (++cell <= size)
+		tables->given_digits[cell] = 1 << (cell - 1);
 }
 
 /* config.prepared_size is 0 after a change of the parameters. */
