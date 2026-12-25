@@ -23,6 +23,25 @@ RECONSTRUCTION_KEYS = ("calibration_seed", "calibration_puzzles_per_size",
                        "calibration_sizes")
 
 
+# Sizes of a model that records neither calibration_sizes nor training_sizes:
+# the CLI-era calibrations sampled sizes 7 to 9.
+LEGACY_SIZES = (7, 8, 9)
+
+
+def model_sizes(model):
+    """The puzzle sizes a model was calibrated on.
+
+    calibration_sizes (interface calibrations), else training_sizes (models
+    such as the committed one, fitted on sizes 7 to 9), else LEGACY_SIZES.
+    Never calibrate_work.DEFAULT_SIZES: that is today's calibration default,
+    which may include sizes an older model never saw.
+    """
+    for key in ("calibration_sizes", "training_sizes"):
+        if model.get(key):
+            return tuple(int(size) for size in model[key])
+    return LEGACY_SIZES
+
+
 def resolve_seed(model, override=None):
     """Use an explicit CLI override or the reference model's saved seed."""
     value = override if override is not None else model.get("calibration_seed")
@@ -56,7 +75,10 @@ def reconstruct_calibration(model, databases, seed=None, per_size=None, fraction
         raise ValueError("model lacks interface calibration metadata: " + ", ".join(missing))
     check_databases(model, databases)
     seed = int(model["calibration_seed"]) if seed is None else int(seed)
-    per_size = int(model["calibration_puzzles_per_size"]) if per_size is None else per_size
+    if per_size is None:
+        recorded = model["calibration_puzzles_per_size"]
+        per_size = ({int(size): int(n) for size, n in recorded.items()}
+                    if isinstance(recorded, dict) else int(recorded))
     fraction = (float(model["calibration_validation_fraction"])
                 if fraction is None else float(fraction))
     if not 0 < fraction < 1:
@@ -113,7 +135,7 @@ def collect(blocks, configurations, arrays, runners, options):
 def benchmark_puzzles(args, reference, databases):
     """(puzzles, arrays) of the benchmark: per size, a seeded subset."""
     if args.source != "holdout":
-        sizes = tuple(int(s) for s in reference.get("calibration_sizes", cal.DEFAULT_SIZES))
+        sizes = model_sizes(reference)
         return cal.sample_puzzles(databases, sizes, args.puzzles_per_size,
                                   args.seed, args.source)
     try:
@@ -171,7 +193,7 @@ def main(argv=None):
     if args.max_solutions is None:
         args.max_solutions = int(reference.get("max_solutions", cal.DEFAULT_MAX_SOLUTIONS))
     print(f"Validation seed: {args.seed}", flush=True)
-    sizes = tuple(int(s) for s in reference.get("calibration_sizes", cal.DEFAULT_SIZES))
+    sizes = model_sizes(reference)
     databases = cal.open_databases(args.data_dir, sizes)
     try:
         identities = {group: cal.database_identity(db) for group, db in databases.items()}

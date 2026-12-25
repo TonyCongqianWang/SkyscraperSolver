@@ -12,6 +12,9 @@ under four seconds, until 20 pass. This timing-based acceptance can vary across
 machines. `benchmarkSet9_minimal20.json` records the selected source IDs, removed
 zero-based clue indices (N, S, W, E order), and counts.
 
+`benchmarkSet9_minimal20_sources.txt` holds the 20 source puzzles in the same
+order (likewise `_sources.txt` for the `python20` sets of sizes 7 and 8).
+
 Each line quotes two sequences separately: 36 perimeter clues and 81 given
 cells. `_num_solutions_benchmarkSet9_minimal20.txt` contains exhaustive counts
 matched by native C, explicit Z3, and explicit CP-SAT. These replace the earlier

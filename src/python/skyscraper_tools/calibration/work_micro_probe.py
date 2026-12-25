@@ -232,7 +232,7 @@ def verify_model(model, collinearity, rows, unresolved_groups=(), timeouts=None)
         "by_size": {
             "size" + str(n): summarize_plausibility(
                 [r for r in rows if r["size"] == n], grouped, COUNTER_NAMES)
-            for n in (7, 8, 9)
+            for n in DEFAULT_SIZES
         },
         "split_verification": verify_splits(
             overall, collinearity, model,
@@ -426,7 +426,7 @@ def run_verification(model_path, collinearity_path, output, *,
         unresolved_groups=unresolved_groups)
     report["model_file_sha256"] = hashlib.sha256(model_path.read_bytes()).hexdigest()
     report["puzzle_counts_by_size"] = {
-        str(n): sum(r["size"] == n for r in rows) for n in (7, 8, 9)
+        str(n): sum(r["size"] == n for r in rows) for n in DEFAULT_SIZES
     }
     target = Path(output)
     target.parent.mkdir(parents=True, exist_ok=True)

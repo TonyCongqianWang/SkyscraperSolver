@@ -43,15 +43,26 @@ from skyscraper_tools.calibration.work_section_plausibility import (  # noqa: E4
 
 from skyscraper_tools.calibration.work_counters import COUNTER_NAMES, SCHEMA  # noqa: E402,F401  (re-exported)
 CALIBRATION_PERTURB = 0.03
+# Rows are weighted by 1/runtime (floored here, in seconds) so the fit
+# minimizes relative error: an absolute-error fit is dominated by the
+# longest solves and misranked about 2% of the clearly separated
+# configuration pairs on sizes 7 to 9 (December 2026), against 0.1-0.6%.
+FIT_WEIGHTINGS = ("relative", "absolute")
+RELATIVE_WEIGHT_FLOOR_SECONDS = 1e-6
 CALIBRATION_RADIUS = 4.0
-# Sizes and the database group that holds each (le7 also holds sizes 5
-# and 6, which calibration never used).
-SIZE_GROUPS = {7: "le7", 8: "s8", 9: "s9"}
-DEFAULT_SIZES = (7, 8, 9)
+# Sizes and the database group that holds each. Sizes 5 and 6 (in le7)
+# joined in December 2026: tuning moved their searches to a few nodes each,
+# where fixed per-solve costs that sizes 7 to 9 cannot pin down dominate.
+SIZE_GROUPS = {5: "le7", 6: "le7", 7: "le7", 8: "s8", 9: "s9"}
+DEFAULT_SIZES = (5, 6, 7, 8, 9)
 DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # Per-row thread-CPU budgets (seconds) of every solve; a row that runs out
 # reports TIMEOUT and its puzzle is excluded from the fit.
-DEFAULT_CPU_LIMITS = {7: 2.0, 8: 2.0, 9: 5.0}
+DEFAULT_CPU_LIMITS = {5: 2.0, 6: 2.0, 7: 2.0, 8: 2.0, 9: 5.0}
+# Train-split puzzles sampled per size: 6000 of size 9, doubled for every
+# smaller size, which costs a fraction of a size-9 puzzle to measure and has
+# timings close to the per-solve overheads the extra rows pin down.
+DEFAULT_PUZZLE_COUNTS = {5: 96000, 6: 48000, 7: 24000, 8: 12000, 9: 6000}
 DEFAULT_MAX_SOLUTIONS = 2
 # Native rows of puzzles whose counter runs needed at most this many nodes
 # get a discarded warm-up solve of the same row first (cold caches and
@@ -62,7 +73,9 @@ WARMUP_MAX_NODES = 20000
 # applied, each worker solves a trivial full-grid puzzle of the call's size
 # and discards it (see prime_native).
 NATIVE_PRIMER = "one_discarded_full_grid_solve_per_worker_after_applying_the_parameters"
-JOURNAL_VERSION = 2
+# 3: the run plan records puzzles_per_size per size ({"7": n7, ...}) instead
+# of one int for every size (2), as the default counts differ by size.
+JOURNAL_VERSION = 3
 # Statuses of a finished search (skyscraper_native.Status names).
 FINISHED = ("COMPLETE", "LIMIT")
 RUNTIME_MEASURE = ("setup_ns + solve_ns of the native_tunable interface: elapsed "
@@ -140,15 +153,19 @@ def _row_text(values):
 def sample_puzzles(databases, sizes, per_size, seed, split_name="train"):
     """A seeded uniform sample of per_size puzzles of each size from one split.
 
+    per_size is one count for every size or a {size: count} mapping.
+
     A puzzle is a (square, mask) of a database; several masks of one square
     may be drawn. Its "square_key" is what holdouts split on. Returns
     (puzzles, arrays) where arrays[size] = (clues, givens) holds the puzzles
     of that size in order and puzzle["index"] is the row within them.
     """
-    if per_size < 1:
+    counts = per_size if isinstance(per_size, dict) else dict.fromkeys(sizes, per_size)
+    if any(int(counts[size]) < 1 for size in sizes):
         raise ValueError("puzzles per size must be positive")
     puzzles, arrays = [], {}
     for size in sizes:
+        per_size = int(counts[size])
         db = databases[SIZE_GROUPS[size]]
         available = db.puzzle_count(split_name, size)
         if available < per_size:
@@ -349,7 +366,7 @@ def calibration_run_plan(args, sizes, timed_count):
         "journal_version": JOURNAL_VERSION,
         "seed": str(args.seed),
         "sizes": list(sizes),
-        "puzzles_per_size": args.puzzles_per_size,
+        "puzzles_per_size": {str(size): args.puzzle_counts[size] for size in sizes},
         "puzzles_per_pair": args.puzzles_per_pair,
         "perturbations": not args.no_perturb,
         "perturbation_c": args.perturb,
@@ -533,6 +550,13 @@ def bind_journal(raw_path, manifest, resume):
                 "interface calibration (or is not a calibration journal) and cannot "
                 "be resumed. Preserve it and use a new --output path, or --fresh.")
         stored = json.loads(path.read_text(encoding="utf-8"))
+        version = stored.get("journal_version") if isinstance(stored, dict) else None
+        if version != JOURNAL_VERSION:
+            raise ValueError(
+                f"Journal {raw_path} has journal version {version}; this calibration "
+                f"writes and resumes version {JOURNAL_VERSION} only (its run plan "
+                "records the puzzle count per size). Preserve it and use a new "
+                "--output path, or --fresh.")
         if stored != manifest:
             differing = sorted(key for key in set(stored) | set(manifest)
                                if stored.get(key) != manifest.get(key))
@@ -927,13 +951,19 @@ def measure_counters(blocks, configurations, arrays, runners, options):
 # --- fitting (unchanged by the interface move) --------------------------------
 
 def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
-                    contrast_weight=0.0):
+                    contrast_weight=0.0, weighting="relative"):
     """Nonnegative ridge regression on RMS-scaled counters.
 
-    Minimize MSE + contrast_weight * within-puzzle centered MSE
-    + ridge_alpha * sum(scaled_weight**2). The intercept is nonnegative
-    and unregularized. All scaling is learned on the fit rows only.
+    Minimize the weighted MSE + contrast_weight * weighted within-puzzle
+    centered MSE + ridge_alpha * sum(scaled_weight**2). With weighting
+    "relative" a row's squared error is weighted by 1/runtime**2 and a
+    puzzle's centered errors by 1/mean_runtime**2 (relative errors),
+    normalized to a mean squared row weight of 1; "absolute" weights every
+    row equally. The intercept is nonnegative and unregularized. All
+    scaling is learned on the fit rows only.
     """
+    if weighting not in FIT_WEIGHTINGS:
+        raise ValueError(f"weighting must be one of {FIT_WEIGHTINGS}")
     if not samples:
         raise ValueError("Cannot fit empty training rows")
     if not math.isfinite(ridge_alpha) or ridge_alpha < 0:
@@ -947,6 +977,14 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
     targets = [target_scale * float(s["runtime_median_seconds"])
                for s in samples]
     count = len(samples)
+    if weighting == "relative":
+        floor = RELATIVE_WEIGHT_FLOOR_SECONDS * target_scale
+        squared = [1.0 / max(t, floor) ** 2 for t in targets]
+        norm = sum(squared) / count
+        row_weights = [w / norm for w in squared]
+    else:
+        floor = norm = None
+        row_weights = [1.0] * count
     scales = [
         math.sqrt(sum(float(s["counters"][n]) ** 2
                       for s in samples) / count) or 1.0
@@ -958,11 +996,11 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
     dimension = len(names) + 1
     gram = [[0.0] * dimension for _ in range(dimension)]
     rhs = [0.0] * dimension
-    for row, target in zip(x, targets):
+    for row, target, weight in zip(x, targets, row_weights):
         for j, value in enumerate(row):
-            rhs[j] += value * target
+            rhs[j] += weight * value * target
             for k in range(j + 1):
-                gram[j][k] += value * row[k]
+                gram[j][k] += weight * value * row[k]
     if contrast_weight:
         # Mean-center observations within each puzzle identity to make
         # small configuration-to-configuration differences matter.
@@ -979,12 +1017,14 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
             center_x = [sum(entry[0][j] for entry in group) / length
                         for j in range(dimension)]
             center_y = sum(entry[1] for entry in group) / length
+            weight = contrast_weight * (1.0 / (max(center_y, floor) ** 2 * norm)
+                                        if weighting == "relative" else 1.0)
             for entry, target in group:
                 centered = [entry[j] - center_x[j] for j in range(dimension)]
                 for j, value in enumerate(centered):
-                    rhs[j] += contrast_weight * value * (target - center_y)
+                    rhs[j] += weight * value * (target - center_y)
                     for k in range(j + 1):
-                        gram[j][k] += contrast_weight * value * centered[k]
+                        gram[j][k] += weight * value * centered[k]
     for j in range(dimension):
         for k in range(j):
             gram[k][j] = gram[j][k]
@@ -1011,14 +1051,18 @@ def fit_nonnegative(samples, names, max_iterations=4000, ridge_alpha=0.0,
                 for j, name in enumerate(names)},
             "ridge_alpha": ridge_alpha,
             "contrast_weight": contrast_weight,
+            "weighting": weighting,
             "feature_scale": "root_mean_square_of_training_count",
             "optimizer_target_unit": "milliseconds",
-            "objective": "MSE + contrast_weight * centered_puzzle_MSE + ridge_alpha * sum(scaled_coefficients^2)",
+            "objective": ("weighted MSE + contrast_weight * weighted centered_puzzle_MSE"
+                          " + ridge_alpha * sum(scaled_coefficients^2)"),
+            "row_weight": ("1/max(runtime, %g s)^2, mean 1" % RELATIVE_WEIGHT_FLOOR_SECONDS
+                           if weighting == "relative" else "1"),
             "iterations": iteration + 1}
 
 
 def fit_with_merging(train, correlation_threshold, dependency_tolerance,
-                     ridge_alpha=0.0, contrast_weight=0.0):
+                     ridge_alpha=0.0, contrast_weight=0.0, weighting="relative"):
     """Determine feature groups using training data only, then NNLS fit."""
     analysis = analyze_and_merge(
         train, COUNTER_NAMES, correlation_threshold, dependency_tolerance)
@@ -1028,7 +1072,8 @@ def fit_with_merging(train, correlation_threshold, dependency_tolerance,
                  for row in train]
     result = fit_nonnegative(collapsed, [g["name"] for g in groups],
                              ridge_alpha=ridge_alpha,
-                             contrast_weight=contrast_weight)
+                             contrast_weight=contrast_weight,
+                             weighting=weighting)
     result["collinearity"] = analysis
     return result
 
@@ -1107,7 +1152,8 @@ def split(rows, validation_fraction, seed):
 
 def choose_regularization(train, correlation_threshold,
                           dependency_tolerance, ridge_grid, contrast_grid,
-                          seed=72, noise_z=2.0, min_delta_seconds=5e-5):
+                          seed=72, noise_z=2.0, min_delta_seconds=5e-5,
+                          weighting="relative"):
     """Select hyperparameters on an inner puzzle-level holdout ONLY.
 
     Feature collinearity groups are learned on inner-training observations.
@@ -1132,7 +1178,7 @@ def choose_regularization(train, correlation_threshold,
         for contrast_weight in contrast_grid:
             model = fit_nonnegative(
                 reduced, names, ridge_alpha=ridge_alpha,
-                contrast_weight=contrast_weight)
+                contrast_weight=contrast_weight, weighting=weighting)
             model["collinearity"] = analysis
             metrics = diagnostics(
                 inner_val, model, noise_z, min_delta_seconds)
@@ -1173,11 +1219,12 @@ def choose_regularization(train, correlation_threshold,
 def fit_four_models(train, validation, correlation_threshold,
                     dependency_tolerance, ridge_grid=(0.0, 1e-6, 1e-4, 1e-2),
                     contrast_grid=(0.0, 1.0, 4.0, 16.0),
-                    seed=72, noise_z=2.0, min_delta_seconds=5e-5):
-    """Fit size 7/8/9 independently and a pooled model; compare predictions."""
+                    seed=72, noise_z=2.0, min_delta_seconds=5e-5,
+                    weighting="relative"):
+    """Fit each size independently and a pooled model; compare predictions."""
     fits = {}
-    for name, size in (("size7", 7), ("size8", 8), ("size9", 9),
-                       ("all", None)):
+    sizes = sorted({r["size"] for r in train} | {r["size"] for r in validation})
+    for name, size in [("size" + str(n), n) for n in sizes] + [("all", None)]:
         training = [r for r in train if size is None or r["size"] == size]
         holdout = [r for r in validation if size is None or r["size"] == size]
         if not training:
@@ -1185,15 +1232,16 @@ def fit_four_models(train, validation, correlation_threshold,
             continue
         chosen = choose_regularization(
             training, correlation_threshold, dependency_tolerance,
-            ridge_grid, contrast_grid, seed, noise_z, min_delta_seconds)
+            ridge_grid, contrast_grid, seed, noise_z, min_delta_seconds,
+            weighting)
         model = fit_with_merging(
             training, correlation_threshold, dependency_tolerance,
             ridge_alpha=chosen["ridge_alpha"],
-            contrast_weight=chosen["contrast_weight"])
+            contrast_weight=chosen["contrast_weight"], weighting=weighting)
         baseline = (model if not chosen["ridge_alpha"]
                     and not chosen["contrast_weight"] else
                     fit_with_merging(training, correlation_threshold,
-                                     dependency_tolerance))
+                                     dependency_tolerance, weighting=weighting))
         fits[name] = {"status": "fitted", "coefficients": model,
                       "hyperparameter_selection": chosen,
                       "unregularized_validation":
@@ -1205,7 +1253,7 @@ def fit_four_models(train, validation, correlation_threshold,
     pooled = fits["all"]
     comparisons = {}
     if pooled["status"] == "fitted":
-        for size in (7, 8, 9):
+        for size in sizes:
             name = "size" + str(size)
             if fits[name]["status"] == "fitted":
                 relevant = [r for r in validation if r["size"] == size]
@@ -1233,9 +1281,15 @@ def build_parser():
                       help="Folder with le7.sqlite, s8.sqlite and s9.sqlite "
                            "(default: puzzle_bank/tuning_data)")
     data.add_argument("--sizes", type=int, nargs="+", choices=DEFAULT_SIZES,
-                      default=list(DEFAULT_SIZES), help="Puzzle sizes (default: 7 8 9)")
-    data.add_argument("--puzzles-per-size", type=int, default=6000,
-                      help="Train-split puzzles sampled per size (default 6000)")
+                      default=list(DEFAULT_SIZES), help="Puzzle sizes (default: 5 6 7 8 9)")
+    data.add_argument("--puzzles-per-size", type=int, default=None,
+                      help="Train-split puzzles sampled of every size (default: "
+                           "the per-size counts below)")
+    for size, count in DEFAULT_PUZZLE_COUNTS.items():
+        data.add_argument(f"--puzzles-size{size}", dest=f"puzzles_size{size}",
+                          type=int, default=None,
+                          help=f"Train-split size-{size} puzzles (default "
+                               f"--puzzles-per-size, else {count})")
     data.add_argument("--validation-fraction", type=float, default=0.25,
                       help="Seeded square-level holdout per size (default 0.25)")
     data.add_argument("--seed", type=int, default=None,
@@ -1285,6 +1339,9 @@ def build_parser():
                      help="Comma-separated nonnegative ridge penalties")
     fit.add_argument("--contrast-grid", default="0,1,4,16",
                      help="Comma-separated within-puzzle contrast weights")
+    fit.add_argument("--fit-weighting", choices=FIT_WEIGHTINGS, default="relative",
+                     help="Weight rows by 1/runtime (relative error, default) or "
+                          "equally (absolute error, the fit before December 2026)")
     fit.add_argument("--ranking-noise-z", type=float, default=2.0)
     fit.add_argument("--ranking-min-delta-seconds", type=float, default=5e-5)
     fit.add_argument("--correlation-threshold", type=float, default=0.995)
@@ -1327,8 +1384,10 @@ def check_arguments(parser, args):
     if (not 1000 <= args.micro_repeats <= args.micro_max_repeats <= 4000000
             or args.micro_rounds < 3):
         parser.error("1000 <= micro-repeats <= micro-max-repeats <= 4000000 and micro-rounds >= 3 required")
-    if args.puzzles_per_size < 1 or args.native_repeats < 2 or args.puzzles_per_pair < 1:
-        parser.error("puzzles-per-size and puzzles-per-pair must be >= 1, native-repeats >= 2")
+    args.puzzle_counts = puzzle_counts(args)
+    if (min(args.puzzle_counts.values()) < 1 or args.native_repeats < 2
+            or args.puzzles_per_pair < 1):
+        parser.error("puzzle counts and puzzles-per-pair must be >= 1, native-repeats >= 2")
     if args.workers < 0:
         parser.error("--workers cannot be negative")
     if (not math.isfinite(args.ranking_noise_z) or args.ranking_noise_z < 0
@@ -1347,6 +1406,29 @@ def check_arguments(parser, args):
     if not 0 < args.validation_fraction < 1:
         parser.error("validation-fraction must be between zero and one")
     args.sizes = tuple(sorted(set(args.sizes)))
+
+
+def write_json_report(path, payload):
+    """Stream indented JSON to path. json.dumps with indent runs the pure-Python
+    encoder and joins every chunk in memory, several times the size of a
+    multi-gigabyte report; json.dump writes the chunks as they come."""
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(temporary, path)
+
+
+def puzzle_counts(args):
+    """Per-size sample counts: --puzzles-sizeN, else --puzzles-per-size,
+    else DEFAULT_PUZZLE_COUNTS."""
+    counts = {}
+    for size, default in DEFAULT_PUZZLE_COUNTS.items():
+        value = getattr(args, f"puzzles_size{size}", None)
+        if value is None:
+            value = getattr(args, "puzzles_per_size", None)
+        counts[size] = int(default if value is None else value)
+    return counts
 
 
 def cpu_limits(args, model=None):
@@ -1386,7 +1468,7 @@ def main(argv=None):
     databases = open_databases(args.data_dir, sizes)
     try:
         identities = {group: database_identity(db) for group, db in databases.items()}
-        puzzles, arrays = sample_puzzles(databases, sizes, args.puzzles_per_size, args.seed)
+        puzzles, arrays = sample_puzzles(databases, sizes, args.puzzle_counts, args.seed)
     finally:
         close_databases(databases)
     counts = {size: sum(p["size"] == size for p in puzzles) for size in sizes}
@@ -1477,6 +1559,7 @@ def main(argv=None):
         "contrast_grid": args.contrast_values,
         "ranking_noise_z": args.ranking_noise_z,
         "ranking_min_delta_seconds": args.ranking_min_delta_seconds,
+        "fit_weighting": args.fit_weighting,
         "max_solutions": args.max_solutions,
         "max_solutions_by_size": {str(size): args.max_solutions for size in sizes},
         "sizes": list(sizes),
@@ -1509,7 +1592,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
     fits, agreement_metrics = fit_four_models(
         train, heldout, args.correlation_threshold, args.dependency_tolerance,
         args.ridge_values, args.contrast_values, args.seed, args.ranking_noise_z,
-        args.ranking_min_delta_seconds)
+        args.ranking_min_delta_seconds, args.fit_weighting)
     if fits["all"]["status"] != "fitted":
         raise ValueError("The pooled fit has no training observations")
     for row in rows:
@@ -1520,7 +1603,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
             and (name == "all" or name == "size" + str(row["size"]))
         }
     pooled_metrics = {}
-    for size in (7, 8, 9):
+    for size in DEFAULT_SIZES:
         pooled_metrics["size" + str(size)] = diagnostics(
             [row for row in heldout if row["size"] == size],
             fits["all"]["coefficients"],
@@ -1538,7 +1621,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
                 "size" + str(n): summarize_plausibility(
                     [row for row in timed_heldout if row["size"] == n],
                     fits["all"]["coefficients"], COUNTER_NAMES)
-                for n in (7, 8, 9)
+                for n in DEFAULT_SIZES
             },
         }
     # The pooled regression is complete; uncertain timing is not fatal.
@@ -1587,7 +1670,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
             str(n): diagnostics(
                 [row for row in heldout if row["size"] == n], allocated_model,
                 args.ranking_noise_z, args.ranking_min_delta_seconds)
-            for n in (7, 8, 9)}
+            for n in DEFAULT_SIZES}
         for row in rows:
             row["predictions_seconds"]["pooled_allocated"] = (
                 pooled_model["intercept_seconds"] + sum(
@@ -1615,17 +1698,16 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
             "excluded_timeouts": summarize_exclusions(
                 exclusions, sizes, configurations_per_puzzle),
             "train_by_size": {str(n): sum(r["size"] == n for r in train)
-                              for n in (7, 8, 9)},
+                              for n in DEFAULT_SIZES},
             "validation_by_size": {str(n): sum(r["size"] == n for r in heldout)
-                                   for n in (7, 8, 9)},
+                                   for n in DEFAULT_SIZES},
         },
         "excluded_puzzles": exclusions,
         "raw_jsonl": str(raw_path),
         "samples": rows,
         "objective": "predicted_seconds",
     }
-    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
-                           encoding="utf-8")
+    write_json_report(args.output, payload)
     model_path = args.model_output or args.output.with_suffix(".model.json")
     collinearity_path = (args.collinearity_output
                          or args.output.with_suffix(".collinearity.json"))
@@ -1683,8 +1765,7 @@ def finish_calibration(args, rows, exclusions, heldout_keys, provenance, raw_pat
     payload["micro_verification_status"] = micro_report.get("status", "complete")
     payload["status"] = "partial" if warning_list else "complete"
     payload["warnings"] = warning_list
-    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
-                           encoding="utf-8")
+    write_json_report(args.output, payload)
     _print(f"Saved micro verification report to {micro_path}")
     _print(f"Saved {len(rows)} samples to {args.output}")
     _print(f"Saved each raw solver row to {raw_path}")

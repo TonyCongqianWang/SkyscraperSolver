@@ -1071,12 +1071,12 @@ class InterfaceRunner:
             grids=np.zeros((count, slots, cells), np.uint8) if options["grids"] else None,
             size=options["size"], max_solutions=options["max_solutions"], cancelled=False)
 
-    def _chunk_message(self, number, chunk, inputs, options, budgets):
+    def _chunk_message(self, number, chunk, inputs, options, budgets, run_id):
         start, stop = chunk
         clues, givens = inputs
         sliced = {name: (value[start:stop] if isinstance(value, np.ndarray) else value)
                   for name, value in budgets.items()}
-        return ("run", number, self._run_id, clues[start:stop],
+        return ("run", number, run_id, clues[start:stop],
                 None if givens is None else givens[start:stop], options, sliced)
 
     @staticmethod
@@ -1097,29 +1097,39 @@ class InterfaceRunner:
     def _run_local(self, chunks, inputs, options, budgets, result):
         # The solves run in a helper thread so that Ctrl-C reaches this
         # thread while C code runs, and can stop the search through the token.
+        # The helper keeps its own run id, as the next run may start before
+        # it has seen the stop, and reports its end through an event: on
+        # Python 3.12, Ctrl-C during Thread.join can mark a running thread
+        # stopped (bpo-45274), after which join returns at once.
         outcome = {}
+        run_id = self._run_id
+        done = threading.Event()
 
         def solve_all():
             try:
                 for number, chunk in enumerate(chunks):
-                    if self._stop.cancelled(self._run_id):
+                    if self._stop.cancelled(run_id):
                         break
-                    reply = self._local.state.handle(
-                        self._chunk_message(number, chunk, inputs, options, budgets))
+                    reply = self._local.state.handle(self._chunk_message(
+                        number, chunk, inputs, options, budgets, run_id))
                     if reply[0] == "rejected":
                         raise _Rejected(reply[2])
                     self._store(result, chunk, reply, 0)
             except BaseException as error:  # re-raised in the calling thread
                 outcome["error"] = error
+            finally:
+                done.set()
 
         thread = threading.Thread(target=solve_all, name="runner-local", daemon=True)
-        thread.start()
         try:
-            while thread.is_alive():
-                thread.join(POLL_SECONDS)
+            thread.start()
+            while not done.wait(POLL_SECONDS):
+                pass
         except BaseException:
-            self._stop.request(self._run_id)
-            thread.join()
+            self._stop.request(run_id)
+            if thread.ident is not None:
+                while not done.wait(POLL_SECONDS):
+                    pass
             raise
         if "error" in outcome:
             raise outcome["error"]
@@ -1136,7 +1146,7 @@ class InterfaceRunner:
                     and not self._stop.cancelled(self._run_id):
                 number = waiting.pop()
                 self._send(worker, _dumps(self._chunk_message(
-                    number, chunks[number], inputs, options, budgets)))
+                    number, chunks[number], inputs, options, budgets, self._run_id)))
                 in_flight[worker].append(number)
 
         # Round robin, so that every worker gets a chunk before any gets two.

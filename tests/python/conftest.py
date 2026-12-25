@@ -51,6 +51,7 @@ GROUPS = {
     "tuning": (
         "test_aggregate_runs",
         "test_interface_runner",
+        "test_kaggle_models",
         "test_comparison_reader", "test_numpy_free_modules", "test_comparison_timeouts",
         "test_compare_profiles",
         "test_param_scales", "test_spsa_reporting",

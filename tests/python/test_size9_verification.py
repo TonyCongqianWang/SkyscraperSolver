@@ -1,6 +1,5 @@
 """Keep the mixed-clue size-9 verification fixture reproducible."""
 import json
-import os
 from pathlib import Path
 import shlex
 from unittest.mock import Mock, patch
@@ -38,30 +37,25 @@ def test_mixed_puzzle_arguments_are_preserved():
         assert popen.call_args.args[0] == ["solver", "-s", "0", *args]
 
 
-@pytest.mark.parametrize("size", [7, 8, 9])
-def test_fixture_matches_minimal_sources(size):
+@pytest.mark.parametrize("name", [
+    "benchmarkSet7_python20", "benchmarkSet8_python20", "benchmarkSet9_minimal20"])
+def test_fixture_matches_minimal_sources(name):
     directory = ROOT / "benchmark_sets"
-    name = f"benchmarkSet{size}_" + ("minimal20" if size == 9 else "python20")
     rows = (directory / f"{name}.txt").read_text().splitlines()
+    sources = (directory / f"{name}_sources.txt").read_text().splitlines()
     counts = [int(v) for v in (directory / f"_num_solutions_{name}.txt").read_text().splitlines()]
-    provenance = json.loads((directory / f"{name}.json").read_text())
-    configured_root = os.getenv("PUZZLE_BANK_ROOT")
-    bank_root = Path(configured_root or ROOT / "scratch/pages-banks")
-    bank_path = bank_root / Path(provenance["source"]).relative_to("puzzle_bank")
-    if not configured_root and not bank_path.is_file():
-        bank_path = ROOT / provenance["source"]
-    bank = json.loads(bank_path.read_text())
-    sources = {p["id"]: p for g in bank["groups"] for p in g["puzzles"]}
-    assert len(rows) == len(counts) == len(provenance["instances"]) == 20
+    records = json.loads((directory / f"{name}.json").read_text())["instances"]
+    assert len(rows) == len(sources) == len(counts) == len(records) == 20
     assert len(set(rows)) == 20
-    assert len({p["source_id"].split("-p")[0] for p in provenance["instances"]}) == 20
-    for row, count, record in zip(rows, counts, provenance["instances"]):
+    assert len({r["source_id"].split("-p")[0] for r in records}) == 20
+    for row, source, count, record in zip(rows, sources, counts, records):
         edges, givens = [list(map(int, arg.split())) for arg in shlex.split(row)]
-        source = sources[record["source_id"]]
-        assert len(edges) == 4 * size and len(givens) == size * size
-        assert givens == source["givens"]
+        clues, source_givens = [list(map(int, arg.split())) for arg in shlex.split(source)]
+        size = len(edges) // 4
+        assert len(clues) == len(edges) and len(givens) == size * size
+        assert givens == source_givens
         removed = record["removed_clue_indices"]
         assert len(removed) == 1
-        assert [i for i, (a, b) in enumerate(zip(source["clues"], edges)) if a != b] == removed
-        assert all(source["clues"][i] > 0 and edges[i] == 0 for i in removed)
+        assert [i for i, (a, b) in enumerate(zip(clues, edges)) if a != b] == removed
+        assert all(clues[i] > 0 and edges[i] == 0 for i in removed)
         assert count == record["solutions"] and 2 <= count <= 4

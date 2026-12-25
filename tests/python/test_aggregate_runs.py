@@ -5,11 +5,14 @@ import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 import skyscraper_tools.tuning.aggregate_runs as agg
+import skyscraper_tools.tuning.apply_winners as apply_winners
+from skyscraper_tools.tuning.winners_file import read_winners
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
-                            param_scale, to_unit)
+                            param_scale)
 
 # Linear, perturb_scale < 1 so that perturbation widths and range units differ,
 # a default away from the bounds (the middle 70 % of the range) so that no test move is clipped
@@ -47,15 +50,17 @@ def write_run(folder, index, mode, moves, start=None, complete=True,
     values = {n: agg.displaced(n, start[n], moves[i], optimizer, used[n], widths[n])
               for i, n in enumerate(names)}
     path = Path(folder) / f'run_{mode}_{index}.txt'
-    path.write_text('HEADER\n' + ''.join(f'#define {n} {v:.17g}\n' for n, v in values.items()))
+    title = (f'SWEEP WINNING PARAMETERS ({mode}; Final)' if optimizer == agg.SWEEP
+             else f'SPSA WINNING PARAMETERS FOR SIZE 8 (Final; mode={mode})')
+    path.write_text(f'{title}\n' + ''.join(f'#define {n} {v:.17g}\n' for n, v in values.items()))
     metadata = dict(complete=complete, mode=mode, seed=index, active_parameters=names,
                     initial_parameters=start)
     metadata['parameter_metadata'] = [
         dict(name=n, **({} if scales[n] is None else dict(scale=scales[n])),
              **({} if perturb_scales[n] is None else dict(perturb_scale=perturb_scales[n])))
         for n in names]
-    if optimizer == agg.SWEEP:
-        metadata['optimizer'] = optimizer  # SPSA sidecars carry no optimizer key
+    if optimizer != agg.SPSA:
+        metadata['optimizer'] = optimizer  # range-unit SPSA sidecars carry no optimizer key
     path.with_suffix('.json').write_text(json.dumps(metadata))
     return path
 
@@ -96,6 +101,11 @@ class AggregateTests(unittest.TestCase):
             agg.main([*map(str, paths), '--output', str(output)])
             values = agg.parse_winner_values(output)
             report = json.loads(output.with_suffix('.json').read_text())
+            # The aggregated file, title line included, is a valid winners
+            # file for apply_winners.py and the comparison.
+            shared = read_winners(output)
+            self.assertEqual(apply_winners.parse_winners(str(output)), shared)
+        self.assertEqual({name: float(value) for name, value in shared.items()}, values)
         for i, name in enumerate(NAMES):
             low, high, scale = FLOATS[i][1], FLOATS[i][2], FLOATS[i][5]
             move = [1.0, -1.0, 0.0, 2.0][i]
@@ -128,7 +138,22 @@ class AggregateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             runs = [agg.load_run(write_run(folder, 0, 'm', [0, 0, 0, 0])),
                     agg.load_run(write_run(folder, 1, 'm', [0, 0, 0, 0], optimizer=agg.SPSA))]
-            with self.assertRaisesRegex(ValueError, 'mixes SPSA'):
+            with self.assertRaisesRegex(ValueError, 'mixes optimizers'):
+                agg.aggregate(runs)
+
+    def test_width_stepping_spsa_moves_in_perturbation_widths(self):
+        name = NAMES[0]
+        start = agg.PARAMETERS[name][3]
+        self.assertEqual(agg.width(name, agg.SPSA), 1.0)
+        self.assertEqual(agg.width(name, agg.SPSA_WIDTHS, 0.2), 0.2)
+        value = agg.displaced(name, start, 0.25, agg.SPSA_WIDTHS, perturb_scale=0.2)
+        self.assertAlmostEqual(agg.displacement(name, start, value, agg.SPSA_WIDTHS,
+                                                perturb_scale=0.2), 0.25)
+        self.assertAlmostEqual(agg.displacement(name, start, value, agg.SPSA), 0.05)
+        with tempfile.TemporaryDirectory() as folder:
+            runs = [agg.load_run(write_run(folder, 0, 'm', [0, 0, 0, 0], optimizer=agg.SPSA_WIDTHS)),
+                    agg.load_run(write_run(folder, 1, 'm', [0, 0, 0, 0], optimizer=agg.SPSA))]
+            with self.assertRaisesRegex(ValueError, 'mixes optimizers'):
                 agg.aggregate(runs)
 
     def test_unknown_optimizer_is_rejected(self):
@@ -362,6 +387,45 @@ class FrozenTests(unittest.TestCase):
         self.assertEqual(set(values), set(NAMES))
         self.assertEqual(report[0]['frozen_skipped'], [frozen])
         self.assertIn(f'frozen, not aggregated: {frozen}', printed.getvalue())
+
+
+class SharedParserTests(unittest.TestCase):
+    def test_tuner_outputs_parse_alike_in_every_reader(self):
+        # aggregate_runs and analyze_spsa_runs read winners with
+        # winners_file, like apply_winners.py and the comparison.
+        import skyscraper_tools.tuning.analyze_spsa_runs as analysis
+        import skyscraper_tools.tuning.spsa_tune as spsa
+        import skyscraper_tools.tuning.sweep_tune as sweep
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            theta = spsa.project_constraints(spsa.get_default_theta())
+            spsa_path = folder / 'spsa_winners_s8_0.txt'
+            with patch.object(spsa, 'RUN_METADATA', {'tune_mode': 'math'}), \
+                 patch.object(spsa, 'save_run_metadata'):
+                spsa.save_winners(spsa_path, theta, 'Final', 8,
+                                  spsa.get_active_param_names('math', 8))
+            sweep_path = folder / 'sweep_winners_prune-line_0.txt'
+            with patch.object(sweep, 'save_run_metadata'):
+                sweep.save_checkpoint(sweep_path, DEFAULTS, NAMES, {'mode': 'prune-line'}, 'Final')
+            runs = [write_run(folder, i, 'prune-line', [1.0, -1.0, 0.0, 2.0], optimizer=optimizer)
+                    for i, optimizer in enumerate((agg.SWEEP, agg.SWEEP, agg.SPSA))]
+            aggregated = folder / 'out.txt'
+            with redirect_stdout(io.StringIO()):
+                agg.main([*map(str, runs[:2]), '--output', str(aggregated)])
+            for path in (spsa_path, sweep_path, aggregated, *runs):
+                with self.subTest(path=path.name):
+                    shared = {n: float(v) for n, v in read_winners(path).items()}
+                    self.assertTrue(shared)
+                    self.assertEqual(agg.parse_winner_values(path), shared)
+                    self.assertEqual(analysis.parse_run_file(str(path))[2], shared)
+            self.assertEqual(analysis.parse_run_file(str(spsa_path))[:2], (8, 'math'))
+            # A line the shared parser rejects fails both readers.
+            broken = folder / 'broken.txt'
+            broken.write_text(sweep_path.read_text() + f'{NAMES[0]} 1.5\n')
+            with self.assertRaisesRegex(ValueError, 'broken.txt:'):
+                agg.parse_winner_values(broken)
+            with self.assertRaisesRegex(ValueError, 'broken.txt:'):
+                analysis.parse_run_file(str(broken))
 
 
 if __name__ == '__main__':

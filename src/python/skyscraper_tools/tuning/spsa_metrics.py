@@ -9,10 +9,10 @@ comparison use the same table, so both report the same shifted geometric
 means.
 
 max_solutions=2 (find a solution and prove uniqueness, or find a second
-solution) is the primary objective. Its shifts are the medians of the default
-parameters on a train sample of the format 3 puzzle databases, rounded to two
-significant digits; see
-SPSA_WORKFLOW.md ("Objective") for the measurement. The max_solutions=0 and 1
+solution) is the primary objective. Its shifts are the 75th percentiles of
+the default parameters on a train sample of the masked format 3 puzzle
+databases, rounded to two significant digits; see docs/spsa-workflow.md
+("Objective") for the measurement. The max_solutions=0 and 1
 entries keep the earlier full-enumeration (-s 0) and single-solution (-s 1)
 values of the CLI-era objective for the size group (le7 for sizes 5-7), which
 were set on CLI wall time and also served for predicted work.
@@ -25,12 +25,13 @@ LEGACY_MEASURES = {"cpu": "elapsed"}
 
 # (size, max_solutions): {"work": seconds, "elapsed": seconds, "nodes": count}
 SGM_SHIFTS = {
-    # -s 2, measured (defaults, format 3 train sample, medians)
-    (5, 2): {"work": 0.0015, "elapsed": 0.000035, "nodes": 59.0},
-    (6, 2): {"work": 0.0023, "elapsed": 0.00014, "nodes": 200.0},
-    (7, 2): {"work": 0.0031, "elapsed": 0.00026, "nodes": 220.0},
-    (8, 2): {"work": 0.0054, "elapsed": 0.00075, "nodes": 660.0},
-    (9, 2): {"work": 0.0084, "elapsed": 0.0016, "nodes": 1100.0},
+    # -s 2, measured (defaults, masked format 3 train sample, 75th percentiles;
+    # measure_objective_shifts.py)
+    (5, 2): {"work": 0.0015, "elapsed": 2.3e-05, "nodes": 4.2},
+    (6, 2): {"work": 0.002, "elapsed": 7.1e-05, "nodes": 13.0},
+    (7, 2): {"work": 0.0031, "elapsed": 0.0002, "nodes": 17.0},
+    (8, 2): {"work": 0.0048, "elapsed": 0.00092, "nodes": 27.0},
+    (9, 2): {"work": 0.0073, "elapsed": 0.0022, "nodes": 32.0},
 }
 _LEGACY = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
     7: ((0.002, 100.0), (0.005, 1000.0)),

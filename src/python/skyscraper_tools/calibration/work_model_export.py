@@ -126,6 +126,8 @@ def make_compact_model(report, source_file=None, created_at=None):
         "hyperparameters": {
             "ridge_alpha": model["ridge_alpha"],
             "contrast_weight": model["contrast_weight"],
+            # Fits before December 2026 had no weighting field: absolute.
+            "weighting": model.get("weighting", "absolute"),
         },
         "held_out_score": score,
         "held_out_score_basis": ("allocated_model" if allocated_validation is not None
@@ -146,9 +148,12 @@ def make_compact_model(report, source_file=None, created_at=None):
     if provenance.get("seed") is not None:
         # Store as decimal text to preserve all 64 bits in JSON consumers.
         result["calibration_seed"] = str(provenance["seed"])
-    counts = {n for n in provenance["puzzles_per_size"].values() if n}
-    if len(counts) == 1:
-        result["calibration_puzzles_per_size"] = next(iter(counts))
+    counts = {size: n for size, n in provenance["puzzles_per_size"].items() if n}
+    if len(set(counts.values())) == 1:
+        result["calibration_puzzles_per_size"] = next(iter(counts.values()))
+    elif counts:
+        # Unequal counts per size: {"5": 96000, ..., "9": 6000}.
+        result["calibration_puzzles_per_size"] = counts
     if provenance.get("validation_fraction") is not None:
         result["calibration_validation_fraction"] = provenance["validation_fraction"]
     # Interface calibrations: the data, build, objective and budgets behind

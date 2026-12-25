@@ -4,7 +4,9 @@
 Winners become the compiled defaults (`default` in config/parameters.toml),
 and, unless --no-update-tune is given, also the tuning starting points.
 With --no-update-tune the previous starting point is kept as the entry's
-`tuning_default`. Frozen parameters are skipped.
+`tuning_default`. Frozen parameters are skipped. A name the registry does
+not define is an error, and nothing is written. The winners file holds
+`#define NAME VALUE` or `NAME = VALUE` lines (format: winners_file.py).
 """
 import argparse
 import os
@@ -13,47 +15,47 @@ import tomllib
 
 from skyscraper_tools.parameters import REGISTRY, RegistryError, set_value, validate
 from skyscraper_tools.parameters.generate import write
+from skyscraper_tools.tuning.winners_file import read_winners
 
 
 def parse_winners(winners_path):
-    parsed = {}
+    """{name: value string} of a winners file (winners_file.py); exits on errors."""
     if not os.path.exists(winners_path):
         print(f"Error: Winners file '{winners_path}' not found.", file=sys.stderr)
         sys.exit(1)
-
-    with open(winners_path, "r") as f:
-        for line in f:
-            line = line.strip()
-            # Format A: Name = Val
-            if "=" in line and not line.startswith("#"):
-                parts = line.split("=")
-                if len(parts) >= 2:
-                    name = parts[0].strip()
-                    val = parts[1].strip()
-                    parsed[name] = val
-            # Format B: #define Name Val
-            elif line.startswith("#define"):
-                parts = line.split()
-                if len(parts) >= 3:
-                    name = parts[1].strip()
-                    val = parts[2].strip()
-                    parsed[name] = val
-    return parsed
+    try:
+        return read_winners(winners_path)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)
 
 
 def format_value(kind, raw):
-    """The registry literal of a winner: an integer, or 15 significant digits."""
-    return str(int(float(raw))) if kind == "int" else f"{float(raw):.15g}"
+    """The registry literal of a winner: an integer, or 15 significant digits.
+
+    A double keeps a decimal point (16.0, not 16), so the registry, and the
+    defaults generated from it, stay floats; the solver rejects an int for a
+    double.
+    """
+    if kind == "int":
+        return str(int(float(raw)))
+    text = f"{float(raw):.15g}"
+    return text if any(c in text for c in ".eEn") else f"{text}.0"
 
 
 def apply(text, winners, update_tune=True):
-    """Return the registry text with winners applied, and the changes made."""
+    """Return the registry text with winners applied, and the changes made.
+
+    Raises RegistryError, before changing anything, if a winner names a
+    parameter the registry does not define (a typo must not drop a winner).
+    """
     entries = {entry["name"]: entry for entry in validate(tomllib.loads(text))["parameter"]}
+    unknown = sorted(name for name in winners if name not in entries)
+    if unknown:
+        raise RegistryError(f"unknown parameter(s) in the winners file: {', '.join(unknown)}")
     changes = []
     for name, raw in winners.items():
-        entry = entries.get(name)
-        if entry is None:
-            continue
+        entry = entries[name]
         value = format_value(entry["type"], raw)
         start = entry.get("tuning_default", entry["default"])
         text = set_value(text, name, "default", value)
@@ -61,8 +63,43 @@ def apply(text, winners, update_tune=True):
         keep = None if update_tune else format_value(entry["type"], start)
         text = set_value(text, name, "tuning_default", None if keep == value else keep)
         changes.append((name, entry["default"], value))
+    text = _exact_where_constrained(text, winners, changes, entries)
     validate(tomllib.loads(text))
     return text, changes
+
+
+def _violations(text, winners):
+    """Constraints, naming a winner, that the registry text's defaults break."""
+    registry = validate(tomllib.loads(text))
+    defaults = {entry["name"]: entry["default"] for entry in registry["parameter"]}
+    return [c for c in registry["constraint"]
+            if (c["low"] in winners or c["high"] in winners)
+            and defaults[c["low"]] > defaults[c["high"]] + c["eps"]]
+
+
+def _exact_where_constrained(text, winners, changes, entries):
+    """Keep the constraints the winners met despite the 15-digit literals.
+
+    A tuner can leave a pair exactly at its constraint (two warps at the
+    minimum gap); rounding both to 15 digits can break it by an ulp, and the
+    tuners then refuse the defaults. Such winners are written with the
+    shortest exact literal instead; a winner set that breaks a constraint on
+    its own is an error.
+    """
+    broken = _violations(text, winners)
+    if not broken:
+        return text
+    exact = {name for c in broken for name in (c["low"], c["high"])
+             if name in winners and entries[name]["type"] == "double"}
+    for name in exact:
+        value = repr(float(winners[name]))
+        text = set_value(text, name, "default", value)
+        changes[:] = [(n, old, value if n == name else new) for n, old, new in changes]
+    still = _violations(text, winners)
+    if still:
+        pairs = ", ".join(f"{c['low']} <= {c['high']} + {c['eps']}" for c in still)
+        raise RegistryError(f"winners break parameter constraint(s): {pairs}")
+    return text
 
 
 def main(argv=None):

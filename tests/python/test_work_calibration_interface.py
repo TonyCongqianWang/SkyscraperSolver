@@ -172,7 +172,7 @@ class EndToEndTests(unittest.TestCase):
             cal.main(argv)
         self.assertIn("Regenerated", out.getvalue())
         # The model's recorded budgets (1 s here), not DEFAULT_CPU_LIMITS.
-        self.assertIn("Per-row CPU budgets: {7: 1.0, 8: 1.0, 9: 5.0}", out.getvalue())
+        self.assertIn("Per-row CPU budgets: {5: 2.0, 6: 2.0, 7: 1.0, 8: 1.0, 9: 5.0}", out.getvalue())
         refreshed = json.loads(target.read_text())
         self.assertEqual(refreshed["allocation_training_basis"],
                          "regenerated_counter_observations")

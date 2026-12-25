@@ -63,12 +63,20 @@ OS has one; otherwise the CPU count).
 
 ## Training data
 
-Each SPSA iteration draws `--batch-size` puzzles (default 128 for le7 and s8,
-256 for s9) from the database's `train` split with `PuzzleDatabase.sample`.
-For le7 the batch is split over sizes 5, 6 and 7 in the database's 1:5:20
-ratio (largest remainder), and each size runs in its own `runner.run` call.
+Each SPSA iteration draws `--batch-size` puzzles (default 4,096 for le7,
+4,096 for s8, 8,192 for s9; see "Shift scale") from the database's `train` split with
+`PuzzleDatabase.sample`. The data are the committed masked databases
+`puzzle_bank/tuning_data/{le7,s8,s9}.sqlite` (format 3, 100 masks per Latin
+square; s8 and s9 hold 10 million train puzzles each). For le7 the batch is
+split over sizes 5, 6 and 7 in the 1:2:4 ratio of their loss weights
+(`tuning_objective.SIZE_WEIGHTS`, largest remainder; the database holds them
+1:5:20), and each size runs in its own `runner.run` call. A size whose split
+holds fewer puzzles than its share (never the case on the committed
+databases) contributes all of them and the rest is spread over the other
+sizes by weight; a size outside 5 to 9, or a request above the split's
+puzzles, is an error.
 The sweep draws one fixed panel per group at the start of the pass
-(`--s7-panel 2048`, `--s8-panel 1024`, `--s9-panel 2048`) and records the
+(`--s7-panel 16384`, `--s8-panel 8192`, `--s9-panel 16384`) and records the
 references (square id, mask index) of every panel in its sidecar. The draw
 uses NumPy generators seeded from the run's `random.Random(--seed)`, so the
 same seed and database give the same puzzles. Symmetry augmentation is gone:
@@ -99,13 +107,43 @@ Two objectives share the loss code in `tuning_objective.py`:
 For each puzzle size the loss of a measure `x` is
 `mean(log((x + shift) / (reference + shift)))` over the batch, for the time
 measure and for search nodes. The work objective optimizes the time loss
-alone. Nodes-time keeps SPSA's separate time and node gradients
-(normalization, clipping and momentum); the sweep blends
+alone. Nodes-time keeps SPSA's separate time and node gradients (each normalized
+by its own running scale) and steps on their mean; the sweep blends
 `w × time + (1 − w) × nodes` with `w` = 0.70 (le7), 0.64 (s8) and 0.66 (s9).
-The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/26, 5/26 and
-20/26, the database ratio, so it equals the mean per-puzzle loss of a
-proportionally drawn panel. Final SPSA winners use SWA over at most the last
-10 iterations.
+The le7 group loss weighs the losses of sizes 5, 6 and 7 by 1/7, 2/7 and
+4/7 (`tuning_objective.SIZE_WEIGHTS`), the ratio in which its panels are
+drawn, so it equals the mean per-puzzle loss of the panel. Final SPSA
+winners use SWA over at most the last 10 iterations.
+
+SPSA steps in **perturbation widths**: a parameter's width is
+`--perturb × perturb_scale` in tuning coordinates `u`, the distance its probes
+move it. The gradient is measured per width (the loss difference divided by
+`2 × c × delta`), and the step is taken in the same unit, so a parameter's
+step is `lr × normalized gradient` of its own widths and the step in `u` is
+that times its width. `--lr` (default 0.5) is in widths per unit of
+normalized gradient (see [SPSA update](#spsa-update)), and each iteration's step of a
+parameter is at most `--step-cap` (default 0.05) widths, so SPSA never steps
+further than its probes reached: a cliff in the loss shows up in a probe
+before a step can cross it, and a step stays well inside the region the
+probes measured. `--step-cap 0` disables the cap.
+
+The default lr and step cap come from round 20 and the simulation under
+[SPSA update](#spsa-update): real slopes move a parameter about three times
+as far as noise does. A parameter without effect ends a 500-iteration run
+within about one width of its start; one with a consistent slope moves
+further. Earlier, wave 11 (size 9 strategy, 5 runs of 600 iterations per
+setting, step cap 0.25) had favoured lr 2 over 3 to 8 by its results on
+lvl3, but most of that movement was noise.
+
+Before December 2026 the step was taken in range units `u`: `--lr` 0.01 per
+unit of momentum, capped only by `--lr × --mom-clip` (0.015). The step was
+therefore the same in `u` for every parameter while the gradient was per
+width, so a parameter moved `1 / (c × perturb_scale)` widths per unit of
+step: SEL_POWER_CELL_S9 (perturb_scale 0.0084) up to 60 widths per
+iteration, PROBE_CLOCK_VALUE_SHARE (2.0) at most a quarter of one. Waves then
+stepped onto settings past cliffs their probes had not seen; the old lr 0.01
+is about 1.4 widths for a CP period (perturb_scale 0.24). Sidecars of
+width-stepping runs record `optimizer: spsa_widths`.
 
 Nodes-time measures `setup_ns + solve_ns`: the per-puzzle setup (clue
 parsing, the initial propagation) depends on the tuned parameters too, and
@@ -121,26 +159,146 @@ before this was corrected), and the shift and reference tables call it
 
 Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
 and `tuning_objective.py`. For `max_solutions=2` they come from one
-measurement of the defaults on train-split samples of the format 3
-databases (le7 about 26,000 puzzles in the 1:5:20 ratio, 20,000 size 8,
-15,000 size 9; sampling seed 1, two workers, `nice`, a 20 s CPU watchdog and
-no budget; about one minute in all). Each puzzle ran once on `work_tunable`
-for predicted work and once on `native_tunable` for elapsed native time
-(`setup_ns + solve_ns`) and nodes. The shift is the median and the reference
-the shifted geometric mean (SGM) at that shift, both rounded to two
-significant figures, so each loss starts near zero. Elapsed times come from a
-shared machine and are only indicative.
+measurement of the defaults on train-split samples of the masked format 3
+databases (10,000 puzzles each of sizes 5 and 6, 20,000 each of sizes 7
+and 8, 15,000 of size 9, the script's default counts; sampling seed 1 +
+size, four workers, `nice`, a 20 s CPU watchdog and a 10 s budget that no
+solve reached) by
+`python -m skyscraper_tools.tuning.measure_objective_shifts --max-workers 4`.
+Each puzzle ran once on `work_tunable` for predicted work and once on
+`native_tunable` for elapsed native time (`setup_ns + solve_ns`) and nodes.
+The shift is the 75th percentile (p75) of the size and the reference the
+shifted geometric mean (SGM) at that shift, both rounded to two significant
+figures, so each loss starts near zero. A shift at p75 rather than the
+median flattens the log below the harder quarter of the puzzles, so they
+weigh more in the loss than the many easy solves. Each size has its own
+shift, so no size of le7 dominates the group loss through its scale. Predicted work and nodes
+do not depend on the machine; elapsed times come from a shared machine and
+are only indicative. Measure again whenever the work model is recalibrated.
 
-| Size | Work median / SGM / max (s) | Elapsed median / SGM / max (s) | Nodes median / SGM / max |
+### Shift scale
+
+The training loss multiplies these shifts by a shift scale (`--shift-scale`;
+`tuning_objective.SWEEP_SHIFT_SCALE` and `SPSA_SHIFT_SCALE`, both 30). The
+reported SGMs, the references and the
+comparisons keep the measured shifts. Once the shift is well above typical
+solve times, `log(x + shift)` ≈ `log(shift) + x / shift`, so a larger scale
+moves the loss from a geometric towards an arithmetic mean and lets rare
+blowups count.
+
+At scale 1 the sweep and SPSA traded those blowups for small typical gains.
+Some CP timings tip about 2 in 15,000 size 9 puzzles, which take 39–51 nodes
+under the defaults (the 66th and 83rd percentiles of work), into a search of
+1.5–1.9 s and about 150,000 nodes. One such puzzle weighs less than a 0.05%
+gain on the other 15,000. Scored on per-puzzle predicted work of the 15,000
+puzzle size 9 train sample (`tail_check.py --split train --count 15000
+--dump`, seed 2026), changed against the defaults of 1fe1397, the loss ranks
+known seeds as follows (×10⁻⁴; the total is the change in total work):
+
+| Seed | Blown-up puzzles | Scale 1 | Scale 10 | Scale 30 | Scale 100 | Total |
+|---|---|---|---|---|---|---|
+| Wave S2 s9 strategy seed 1170 | 2 (1.5 s, 1.9 s) | −26 | +2.5 | +3.4 | +2.5 | +27% |
+| `CP_PERIOD_COEF_SCALE_P25` ×24 | 1 (1.5 s) | −28 | −0.5 | +1.3 | +1.2 | +13% |
+| `CP_MIN_ENTROPY_P25` 250000 with the ×24 period | 0 (max 0.08 s) | −18 | −3.1 | −1.0 | −0.3 | −1.0% |
+| Wave S2 s9 strategy seed 1168 | 0 | −12 | −1.3 | −0.4 | −0.1 | −0.5% |
+
+Scale 30 is the smallest of these that rejects every seed with a blowup and
+keeps the clean ones. A typical gain then moves the loss about 30 times less
+than at scale 1. The sweep scores predicted work, which is deterministic, so
+it still ranks small gains, but a 1% gain is now worth about one 0.3 s
+outlier. A loss this close to the mean only sees outliers in its panel.
+The size 9 panel is therefore 16,384 puzzles, which holds about two such
+puzzles.
+
+SPSA splits its batch over the perturbation directions, so each direction's
+loss difference rests on batch / directions puzzles. Measured on six random
+strategy-mode directions (perturbation 0.03, seed of e256a3a), with the
+per-puzzle work of the 15,000-puzzle s8 and s9 train samples at θ ± cΔ:
+
+- **Size 8** has no blowups. With 1,024 puzzles per direction the sign of the
+  direction's loss difference matches the full sample in 70–100% of draws at
+  scale 10 or 30 (81–100% with 4,096).
+- **Size 9:** half of the probes (6 of 12) blow one or two of the 15,000
+  puzzles up to 1.6 s, and at scale 30 those decide the full-sample sign. A
+  batch without them reports the sign of the typical puzzles, the opposite,
+  so in five of the six directions 256–1,024 puzzles per direction match the
+  full sample in only 11–20% of draws, 4,096 in 26–49%. At scale 1 the
+  typical puzzles decide, and 256 puzzles match in 88–95%.
+
+The defaults (le7 4,096, s8 4,096, s9 8,192 with 8 directions; 1,024 size 9
+puzzles per direction) are a compromise with cost: an iteration evaluates
+16,384 size 9 puzzles, about 10 s on four Kaggle cores. Blowups therefore
+enter the size 9 gradient as rare spikes; [SPSA update](#spsa-update)
+describes how a step handles them.
+
+### SPSA update
+
+Each iteration averages the gradients of its probe pairs and divides them by
+a running gradient scale; the step of a parameter is `lr` times its entry of
+that normalized gradient, in widths, then:
+
+1. **No momentum.** The step uses this iteration's gradient only. With
+   momentum (decay 0.9, until December 2026) a spike kept pushing for about
+   ten iterations after it was seen, and a run kept drifting in one direction
+   after the evidence for it was gone.
+2. **Blowups shrink the following steps.** The running gradient scale is an
+   exponential average (decay 0.9) of the raw gradient norm, bias-corrected
+   like Adam's, so it equals the first iteration's norm from the start. A
+   blowup enters it in full: the scale jumps, and the steps of the next
+   iterations shrink until it decays (about a tenth per iteration). The
+   blowup's own step is bounded by the step cap. The gradient is not clipped
+   relative to the scale (`--grad-clip`, 2.5× until December 2026): at the
+   default lr a clipped spike still moved most parameters by the full step
+   cap (2.5 / sqrt(D) × lr ≈ 0.7 widths at D = 46), so the clip changed
+   little that the cap does not. Before December 2026 the scale also started at 1.0, far above
+   the real norms of about 1e-3, so the steps of the first ~60 iterations
+   were tiny.
+3. **Per-parameter blowup damping.** A probe pair whose loss difference is
+   above `--spike-ratio` (8) times the running median of |difference| (the
+   last 256 pairs, once there are 32) is a blowup spike. Every perturbed
+   parameter then gets +1 if the blown-up probe had it on its high side and
+   −1 on its low side. Over `n` spikes a parameter unrelated to the blowups
+   collects a random walk, `side² / n ≈ 1`; one whose high (or low) side
+   causes them collects `side² / n = n`. Steps of a parameter towards its
+   blowup side are divided by `z² / 9`, with `z² = side² / n`, once that
+   exceeds 1 (`|z| > 3`); steps away from it, and every step of the other
+   parameters, keep their size. In round 20 (December 2026) damping began at
+   `z² = 1`, so parameters drifted away from sides that were pure chance:
+   those with `z²` between 1 and 4 ended on the other side in 94% of cases.
+   SPSA perturbs all parameters at once, so a single spike cannot be
+   attributed: only the consistency of the side over many spikes can. The
+   run's log and sidecar (`blowups`) list the parameters with `|z| ≥ 3`.
+4. **Step cap and trust region.** A step is at most `--step-cap` (0.05)
+   widths, and a run never moves a parameter more than `--trust-radius` (4)
+   widths from its start. In December 2026 an aggregated round without the
+   radius moved CP_PERIOD_COEF_SCALE_P1_64 15.5 widths (52×) and cost lvl3
+   2.7%; with it, one round moves a parameter at most 4 widths and the next
+   round re-measures from there. The radius is a safety net, not a target: at
+   lr 2 and a step cap of 0.25, 57% of round 20's moves ended on it. A
+   simulation with round 20's rate of spikes (46 parameters, 500 iterations)
+   gives, for a parameter without effect against one with a real slope:
+
+   | lr, step cap, damping from | Noise (sd, widths) | Real slope (mean, widths) |
+   | --- | ---: | ---: |
+   | 2, 0.25, z² > 1 (round 20) | 2.74 | 2.65 |
+   | 2, 0.25, z² > 9 | 2.33 | 3.28 |
+   | 0.5, 0.05, z² > 9 (default) | 0.75 | 2.23 |
+
+| Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 0.00154 / 0.00152 / 0.0017 | 0.000035 / 0.000038 / 0.00095 | 59 / 58 / 430 |
-| 6 | 0.00228 / 0.00229 / 0.0036 | 0.000136 / 0.000149 / 0.0012 | 201 / 217 / 2,895 |
-| 7 | 0.00311 / 0.00308 / 0.0052 | 0.000260 / 0.000269 / 0.0067 | 215 / 189 / 5,299 |
-| 8 | 0.00537 / 0.00499 / 0.0102 | 0.000745 / 0.000734 / 0.019 | 655 / 441 / 15,620 |
-| 9 | 0.00840 / 0.00805 / 0.32 | 0.00162 / 0.00163 / 0.25 | 1,078 / 879 / 15,980 |
+| 5 | 0.00154 / 0.00106 / 0.00166 | 2.29e-05 / 1.91e-05 / 0.000206 | 4.25 / 3.02 / 131 |
+| 6 | 0.00204 / 0.00171 / 0.0025 | 7.15e-05 / 5.6e-05 / 0.000286 | 13 / 9.5 / 137 |
+| 7 | 0.00309 / 0.00269 / 0.00382 | 0.000204 / 0.000156 / 0.00988 | 17 / 12.8 / 117 |
+| 8 | 0.0048 / 0.00425 / 0.00704 | 0.000921 / 0.000682 / 0.00471 | 27 / 21.6 / 610 |
+| 9 | 0.00726 / 0.00652 / 0.0682 | 0.00223 / 0.0017 / 0.0911 | 32 / 28.3 / 16,553 |
 
-Predicted work includes the model's 0.5 ms intercept, so it is several times
-the measured elapsed time on these short solves; only ratios matter for the loss.
+Measured on the pruning-schedule solver with the defaults of
+`config/parameters.toml` and the committed work model, the mean of four
+Kaggle calibrations (`docs/work-calibration.md`). Predicted work includes
+that model's 0.5 ms intercept, so it is about 55x the local elapsed SGM at
+size 5 and 4x at size 9 (see [Known limitations](#known-limitations)); only ratios matter for
+the loss. Local elapsed times drift between runs on a shared machine, so the
+elapsed column is only indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
@@ -187,9 +345,10 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 Budgets are checked only at the existing main-node checkpoints, so a row can
-overshoot its budget until the next one. The defaults are 5 to 10 times the
-slowest measured le7 and s8 default solve (predicted work, or elapsed time for
-the CPU budget) and 3.1 (work) or 4.0 (elapsed) times the slowest s9 one, so
+overshoot its budget until the next one. Against the slowest default solve
+of the [Objective](#objective) measurement, the work budgets are about 13x
+(le7), 14x (s8) and 15x (s9) its predicted work, and the CPU budgets about
+5x, 21x and 11x its elapsed time (elapsed maxima drift between runs), so
 no default solve of the measurement timed out; they bound the cost of a bad
 candidate without biting on normal ones.
 
@@ -240,7 +399,7 @@ absolute change and includes only tuned parameters.
 
 ## Directions and sensitivity
 
-The tuner defaults to four perturbation pairs per iteration; `--directions N`
+The tuner defaults to eight perturbation pairs per iteration; `--directions N`
 controls this, and `--directions 1` retains the original single-pair sampling
 and optimizer behavior. Each direction uses a portion of the configured batch,
 with the same instances evaluated at its plus/minus perturbations. For a
@@ -253,7 +412,7 @@ perturbations. The progress log reports gradient norms from those probes.
 
 For two or more directions, sensitivity reports the average across iterations
 of the absolute *combined* raw gradient (after directional averaging, before
-clipping and momentum). One direction reports N/A for sensitivity, while still
+normalization). One direction reports N/A for sensitivity, while still
 showing absolute parameter changes; a single SPSA pair cannot distinguish
 per-parameter absolute sensitivity.
 
@@ -262,13 +421,14 @@ per-parameter absolute sensitivity.
 Unless `--no-compare` is given, SPSA and the sweep compare the tuned
 parameters with the library defaults on one `native_tunable` runner
 (`timing=True`, workers pinned to reduce noise, time = `setup_ns + solve_ns`,
-elapsed native time) on:
-
-- the first 10% of the training puzzles the run drew (capped at
-  `--comparison-count`), per size, and
-- a `val`-split subset of `--comparison-count` puzzles (default 2,000, spread
-  over the group's sizes) drawn with `--comparison-seed` (default 0), so every
-  run of a group compares on the same subset.
+elapsed native time) on a `val`-split subset of `--comparison-count`
+puzzles (default 10,000, spread 1:2:4 over the sizes of le7) drawn with
+`--comparison-seed` (default 271828, `tuning_objective.VALIDATION_SUBSET_SEED`),
+so every run of a group compares on the same subset. A training `--seed`
+equal to the comparison seed is rejected, and drawn seeds never take it.
+`--compare-train` adds the first 10% of the training puzzles the run drew
+(capped at `--comparison-count`), per size; the train split is too large for
+that to say much, so it is off by default.
 
 The comparison runs balanced rounds, baseline/optimized and then
 optimized/baseline (`--comparison-repeats`, a positive even number, default
@@ -288,14 +448,19 @@ file:
 
 ```bash
 python3 -m skyscraper_tools.benchmarking.compare_performance --database puzzle_bank/tuning_data/s8.sqlite \
-  --split val --count 2000 --winners scratch/spsa_winners_s8_0.txt \
+  --split val --winners scratch/spsa_winners_s8_0.txt \
   --max-workers 4 --repeats 4 --warmup 1 --timeout 10 --log scratch/comparison.log
 ```
 
 Flags: `--database`, `--data-dir`, `-s/--size {5..9}`, `--split
-{train,val,benchmark}` (default `val`), `--count` (2000), `--seed` (0),
-`-w/--winners` (`#define NAME VALUE` lines; without it the defaults are
-compared with themselves, an A/A control), `--max-solutions` (2), `-l/--log`,
+{train,val,benchmark}` (default `val`), `--count` (10000), `--seed` (271828, the
+shared validation subset seed),
+`-w/--winners` (`#define NAME VALUE` or `NAME = VALUE` lines, `#`
+comments and the tuners' title lines; any other line or a parameter set
+twice is an error, and `apply_winners`, `aggregate_runs` and
+`analyze_spsa_runs` read the files the same way; without
+it the defaults are compared with themselves, an A/A control),
+`--max-solutions` (2), `-l/--log`,
 `--max-workers` (4), `--repeats` (2), `--warmup` (1), `--timeout` (10),
 `--timeout-penalty` (4), `--win-tolerance` (0.10), `--records`,
 `--report-work-prediction`, `--work-model` and `--no-pin-cpus`.
@@ -350,8 +515,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - Data: SQLite databases with train/val/benchmark splits replace the
   `puzzle_bank/spsa_datasets/*.txt` banks and symmetry augmentation.
 - Objective: `max_solutions=2` replaces the -s 1 / -s 0 mixture and its mode
-  weights; shifts and references are measured for it; le7 sizes are weighted
-  1:5:20.
+  weights; shifts (75th percentiles) and references are measured for it; le7
+  sizes are weighted 1:2:4.
 - Budgets: per-group work and thread-CPU budgets (milliseconds to a second) replace
   the 10-second training limit and the 100,000-node failure fallback.
   INVALID/ERROR rows stop the run instead of being charged.
@@ -363,20 +528,21 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 
 ## Known limitations
 
-- **Work model.** The committed `calibration/work_calibration.model.json`
-  was fitted on CLI subprocess timings and the old `.txt` banks, before this
+- **Work model.** The committed `calibration/work_calibration.model.json`,
+  the mean of four Kaggle calibrations (`docs/work-calibration.md`), was
+  fitted on CLI subprocess timings and the old `.txt` banks, before this
   interface and data. Its intercept (about 0.5 ms) still contains process
-  start-up, so its SGM is about 40x the measured elapsed time at size 5 and
-  5x at size 9 (table above). The objective uses log ratios against
-  references measured with the same model, so tuning still ranks candidates,
-  but absolute work seconds overstate native time and a work budget is
-  stricter than the same elapsed budget. Recalibration on the interface
-  (`docs/work-calibration.md`) and
-  a new tuning round were deferred until the repository restructuring and
-  compiler configuration had settled; they are now tracked in #121.
+  start-up, so its SGM is about 55x the measured elapsed time at size 5 and
+  4x at size 9 (table above). The objective uses log ratios against
+  references measured with the same model, so tuning still ranks
+  candidates, but absolute work seconds overstate native time and a work
+  budget is stricter than the same elapsed budget. The model sampled sizes
+  7 to 9 only, so sizes 5 and 6 of le7 are predicted with coefficients
+  fitted on larger puzzles; calibration samples sizes 5 to 9 since December
+  2026. Recalibration on the interface is tracked in #121.
 - **Measured constants.** The `-s 2` shifts and references (table above)
   were measured once on a shared machine; elapsed times are
-  indicative. Re-measure them together with the recalibration.
+  indicative. Re-measure them after every recalibration.
 - **Clocks.** Nodes-time scores and comparisons use elapsed monotonic time;
   only the `cpu_seconds` budget and the work watchdog use thread CPU time.
   The thread-CPU paths of Windows and macOS are not exercised in CI.
@@ -506,9 +672,9 @@ can merge candidates; the script evaluates each distinct value once. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
 
-The fixed training panels hold `--s7-panel` (2,048) le7, `--s8-panel` (1,024)
-size-8 and `--s9-panel` (2,048) size-9 puzzles from the databases' `train`
-splits, drawn once per pass from the seed; the le7 panel is split 1:5:20 over
+The fixed training panels hold `--s7-panel` (16,384) le7, `--s8-panel` (8,192)
+size-8 and `--s9-panel` (16,384) size-9 puzzles from the databases' `train`
+splits, drawn once per pass from the seed; the le7 panel is split 1:2:4 over
 sizes 5, 6 and 7. A math sweep loads only its own group. The sidecar records
 each panel's references (square id, mask index) and their hash.
 
@@ -537,20 +703,24 @@ their mean displacement towards the start with positive-part James-Stein and
 writes one winner file plus a JSON report. Displacements are measured in tuning
 coordinates `u` (below) in each optimizer's own step unit: perturbation widths
 `(u(value) − u(start)) / perturb_scale` for sweeps (sidecar
-`optimizer: coordinate_sweep`) and range units `u(value) − u(start)`
-for SPSA (sidecar without `optimizer`). For a linear parameter these are
+`optimizer: coordinate_sweep`) and for SPSA runs that step in widths
+(`optimizer: spsa_widths`), and range units `u(value) − u(start)` for older
+SPSA runs (sidecar without `optimizer`). James-Stein shrinks the whole
+displacement vector by one factor, so its unit decides how much each
+parameter counts: in widths, every coordinate's noise is about the same. For a linear parameter these are
 `(value − start) / ((max − min) × perturb_scale)` and
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
 were linear, and sidecars without a `perturb_scale` used 0.285 for
 `CP_PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
-others. A mode that mixes sweep and SPSA runs, or runs with different scales
+others. A mode that mixes these optimizers, or runs with different scales
 or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
 Without `--no-compare`, the sweep runs the post-tuning comparison of each
 swept group (see [Post-tuning comparison](#post-tuning-comparison)): the
-first 10% of its training panel and the seeded val subset. Shared sweeps use
+seeded val subset and, with `--compare-train`, the first 10% of its training
+panel. Shared sweeps use
 separate `_s8` and `_s9` comparison filenames. Comparison repeats, warmup,
 timeout, penalty, count and seed flags match SPSA. The final winner is saved
 before the comparison, so a comparison failure does not discard completed
@@ -573,7 +743,9 @@ registry's `scale`; unlisted parameters are linear):
 
 SPSA's theta, its perturbations, steps and clipping, the sweep grid, the work
 calibration perturbations and `aggregate_runs.py` all use `u`, so a step of a
-log parameter is a constant factor rather than a constant amount.
+log parameter is a constant factor rather than a constant amount. SPSA's
+steps and the aggregation measure moves in each parameter's perturbation
+width within `u` (above).
 `perturb_scale` stays a fraction of the range in `u`. `from_unit` rounds
 integer parameters. Winner files, sidecar values, `apply_winners.py` and the
 Python interface still use physical values; each sidecar records every
@@ -598,7 +770,7 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
 | `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
 
-In December 2026 the sweeps' loss curves
+In December 2026 the sweeps' loss curves (`scripts/kaggle/perturb_scales.py`)
 added every parameter whose curve never rose by 0.002 over its whole sweep
 range, where it belongs to a family that is live elsewhere: a depth knot of a
 live schedule (for example `CP_PERIOD_COEF_SCALE_P00`), a size variant (for
