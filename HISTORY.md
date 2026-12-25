@@ -2,6 +2,11 @@
 
 ### Unreleased
 
+- Enumerating all solutions (`-s 0`) also returns the smallest domains that keep
+  every solution: the values each cell has in at least one of them. The CLI
+  prints them below the last solution. The native Python interface and the runner
+  return them with `domains=True`, and `skyscraper.solve` with every backend as
+  `result.domains`. The latter now also returns the last solution found.
 - Finding up to two solutions takes about 85% to 96% less time on the training
   puzzles of sizes 5 to 9 (shifted geometric mean; the gain grows with the
   size). The solver core is rewritten: clue checks that fit a
@@ -23,7 +28,7 @@
   time; the largest searches get much smaller.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
-  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 7.
+  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 8.
 - Removed the CLI's `SOLVER_CPU_TIMEOUT`, `SOLVER_WORK_TIMEOUT` and
   `SOLVER_MAIN_NODE_LIMIT` variables, its SEARCH_STATUS line and the
   `WORK_TIMEOUT` build.

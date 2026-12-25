@@ -37,10 +37,21 @@ counts = [r.solution_count for r in
 - **Options.** `SolveOptions(max_solutions=1, return_solutions=True)`.
   - A positive `max_solutions` stops after that many solutions and returns
     them.
-  - Zero counts every solution and returns none.
+  - Zero counts every solution. It returns the domains of all of them, but only
+    the last one found. Which one that is can differ between backends and, with
+    Z3, between calls.
+  - `return_solutions=False` returns no solutions, but still the domains.
 - **Results.** `SolveResult` has `status`, `solution_count`, `solutions`
   (row-major tuples), `backend` and backend-specific `details` (for example
   native `nodes`, `clue_checks` and `cells_checked`; these keys are not part of the contract).
+- **Domains.** With `max_solutions=0`, `result.domains` holds the values that each
+  cell has in at least one solution: a tuple of ascending values per cell, in
+  row-major order.
+  - For a `complete` result these are the smallest domains that keep every
+    solution; otherwise they only cover the solutions found so far.
+  - Without a solution all of them are empty.
+  - It is `None` with a positive `max_solutions`, and for third-party backends
+    that do not support it.
 - **Statuses.** `Status` values are `complete` (exhausted: the count is exact),
   `limit` (`max_solutions` reached), `timeout`, `cancelled`, `invalid` (the
   backend rejected the instance before search) and `error`.
@@ -87,6 +98,10 @@ python -m skyscraper -b native -s 2 "3 2 1 2 2 3 2 1 2 2 1 4 2 3 3 1"
 python -m skyscraper -b cpsat -s 0 --stdin < benchmark_sets/benchmarkSet7_python20.txt
 ```
 
+Each puzzle prints its status and solution count, then a line per returned
+solution. With `-s 0` a line such as `domains 1,2 2,3 4 ...` follows if there is
+a solution: the values of each cell in row-major order.
+
 Resolution distinguishes:
 - **Not registered:** `BackendNotFoundError`, a `LookupError`.
 - **Registered twice:** different targets under one name raise
@@ -102,8 +117,10 @@ with the reason, without raising.
 ### Adding a backend
 
 A backend is a class (or any callable taking keyword options) whose instances
-have a `name` and `solve(puzzle, options) -> SolveResult`. It can also add
-`solve_many(puzzles, options) -> list[SolveResult]` (the `BatchBackend`
+have a `name` and `solve(puzzle, options) -> SolveResult`. The result should
+have every solution found if `options.keeps_solutions`, only the last one if
+`options.keeps_last_solution`, and `domains` if `options.keeps_domains`. It can
+also add `solve_many(puzzles, options) -> list[SolveResult]` (the `BatchBackend`
 capability): the frontend then sends whole batches to it. Raise
 `BackendUnavailableError` from the constructor when a dependency is missing.
 Register it from any distribution:

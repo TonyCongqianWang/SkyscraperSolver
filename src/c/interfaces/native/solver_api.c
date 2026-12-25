@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-#define SKY_ABI_VERSION 7
+#define SKY_ABI_VERSION 8
 #define SKY_STRING(x) #x
 #define SKY_XSTRING(x) SKY_STRING(x)
 #ifndef SKY_VARIANT
@@ -194,7 +194,8 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
     if (!product(slots, cells, grid_stride))
         return 0;
     const sky_buffer buffers[] = {descriptor, progress, b->workspace, b->scratch,
-        b->clues, b->givens, b->results, b->grids, b->work, b->micro, b->budgets};
+        b->clues, b->givens, b->results, b->grids, b->work, b->micro, b->budgets,
+        b->domains};
     if (!buffer_ok(b->budgets, b->count, sizeof(sky_budget), _Alignof(sky_budget), 1)
         || !buffer_ok(b->workspace, 1, sizeof(t_solver_state),
                 _Alignof(t_solver_state), 0))
@@ -210,6 +211,9 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
         && buffer_ok(b->results, b->count, sizeof(sky_result),
                 _Alignof(sky_result), 0)
         && buffer_ok(b->grids, b->count, *grid_stride, 1, 1)
+        && (!b->domains.data || b->max_solutions == 0)
+        && buffer_ok(b->domains, b->count, cells * sizeof(uint16_t),
+                _Alignof(uint16_t), 1)
         && (!b->work.data || (sky_capabilities() & SKY_WORK))
         && (!b->micro.data || (sky_capabilities() & SKY_MICRO))
         && buffer_ok(b->work, b->count, WORK_COUNT * sizeof(uint64_t),
@@ -296,6 +300,14 @@ static uint32_t row_status(const t_solver_state *p)
     return SKY_COMPLETE;
 }
 
+static void copy_domains(const t_solver_state *p, const sky_batch *b, size_t row)
+{
+    int i, size = p->run.size, cells = p->run.squared_size;
+    uint16_t *domains = (uint16_t *)b->domains.data + row * (size_t)cells;
+    for (i = 0; i < cells; ++i)
+        domains[i] = (uint16_t)get_solution_digits(p, i / size, i % size);
+}
+
 static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
 {
     t_solver_state *p = b->workspace.data;
@@ -338,6 +350,8 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
             memcpy((uint8_t *)b->grids.data + row * grid_stride
                 + i * p->run.squared_size, p->run.solutions[i].values,
                 p->run.squared_size);
+    if (b->domains.data)
+        copy_domains(p, b, row);
     snapshot(p, b, row);
     p->run.solutions = NULL;
 }
@@ -353,6 +367,9 @@ int sky_solve_batch(const sky_batch *b, size_t *processed)
     if (!b->count)
         return 0;
     memset(b->results.data, 0, b->count * sizeof(sky_result));
+    if (b->domains.data)
+        memset(b->domains.data, 0,
+            b->count * b->size * b->size * sizeof(uint16_t));
     puzzle = b->workspace.data;
     for (row = 0; row < b->count && !search_stop_requested(&puzzle->stop); ++row)
     {

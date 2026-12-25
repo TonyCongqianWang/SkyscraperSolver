@@ -1,9 +1,11 @@
 /* The search as a whole: solutions are stored once, up to the limit, and the
  * number of solutions of random size 4 puzzles (any clues and givens, also
- * contradictory ones) is the one found by trying all 576 Latin squares. */
+ * contradictory ones) is the one found by trying all 576 Latin squares, and
+ * so are the digits of each cell in them. */
 #include <assert.h>
 #include <string.h>
 #include "puzzle_init.h"
+#include "solution_storage.h"
 #include "solution_storage_owned.h"
 #include "puzzle_solver.h"
 
@@ -82,6 +84,7 @@ static void test_random_puzzle(void)
 {
     const t_solution *hidden = &squares[next_rand(576)];
     int clues[16], givens[16], i, j, matches, expected = 0;
+    int digits[16] = {0};
     int clue_odds = next_rand(5), given_odds = next_rand(4);
 
     for (i = 0; i < 16; ++i)
@@ -100,6 +103,8 @@ static void test_random_puzzle(void)
             matches = (!clues[i] || visible(&squares[j], i) == clues[i])
                 && (!givens[i] || squares[j].values[i] == givens[i]);
         expected += matches;
+        for (i = 0; matches && i < 16; ++i)
+            digits[i] |= 1 << (squares[j].values[i] - 1);
     }
     reset(4, 0);
     for (i = 0; i < 16; ++i)
@@ -109,6 +114,8 @@ static void test_random_puzzle(void)
     }
     solve_puzzle(&puzzle);
     assert(puzzle.run.solutions_found == (t_sol_count)expected);
+    for (i = 0; i < 16; ++i)
+        assert(get_solution_digits(&puzzle, i / 4, i % 4) == digits[i]);
     free_solution_storage(&puzzle);
 }
 

@@ -33,6 +33,7 @@ static void	print_solver_summary(t_solver_state *puzzle)
 
 /*
 ** Shared per-puzzle result: same summary, work counters and solution grids.
+** Without a limit the domains of all solutions follow the last grid.
 */
 void	print_solver_result(t_solver_state *puzzle)
 {
@@ -47,9 +48,11 @@ void	print_solver_result(t_solver_state *puzzle)
 		&& (solution_idx < puzzle->run.max_solutions || solution_idx == 0))
 	{
 		append_nl = solution_idx < puzzle->run.solutions_found - 1;
-		append_nl &= solution_idx < puzzle->run.max_solutions - 1;
+		append_nl &= solution_idx + 1 < puzzle->run.max_solutions;
 		print_solution_grid(puzzle->run.solutions + solution_idx,
 			puzzle->run.size, append_nl);
 		solution_idx++;
 	}
+	if (puzzle->run.max_solutions == 0 && puzzle->run.solutions_found > 0)
+		print_solution_domains(puzzle);
 }

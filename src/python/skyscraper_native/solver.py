@@ -27,7 +27,7 @@ class Status(IntEnum):
     TIMEOUT = 6
 
 
-ABI_VERSION = 7
+ABI_VERSION = 8
 WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v4")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
@@ -50,7 +50,7 @@ class _Batch(C.Structure):
         ("max_solutions", C.c_uint64),
     ] + [(name, _Buffer) for name in (
         "workspace", "scratch", "clues", "givens", "results", "grids", "work", "micro",
-        "budgets",
+        "budgets", "domains",
     )]
 
 
@@ -68,6 +68,7 @@ class OutputBuffers:
     grids: object = None
     work: object = None
     micro: object = None
+    domains: object = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ class BatchResult:
     grids: memoryview | None
     work: memoryview | None
     micro: memoryview | None
+    domains: memoryview | None = None
 
     def solution_grids(self, row):
         """Return the stored grids for one row, packed in row-major order."""
@@ -89,6 +91,19 @@ class BatchResult:
         cells = self.size ** 2
         start = row * self.grid_slots * cells
         return self.grids[start:start + self.rows[row].stored * cells]
+
+    def solution_domains(self, row):
+        """Return one row's domains: a mask per cell, in row-major order.
+
+        Bit v - 1 is set if a solution found has value v in the cell. All
+        masks are zero if there is none.
+        """
+        if self.domains is None:
+            raise ValueError("Domains were not requested")
+        if not 0 <= row < len(self.rows):
+            raise IndexError(row)
+        cells = self.size ** 2
+        return self.domains[row * cells:(row + 1) * cells]
 
 
 class Cancellation:
@@ -585,7 +600,8 @@ class Solver:
     def solve_batch(self, clues, *, size=None, givens=None, max_solutions=1,
                     grids=False, timing=False, work=False, micro=False,
                     workspace=None, out=None, cancellation=None,
-                    main_node_limit=None, work_seconds=None, progress=None):
+                    main_node_limit=None, work_seconds=None, progress=None,
+                    domains=False):
         """Solve a batch of same-size puzzles.
 
         main_node_limit and work_seconds are optional, deterministic per-row
@@ -596,6 +612,10 @@ class Solver:
         in real time: request a stop from another thread instead, as the
         runner's row_timeout does. progress, a ctypes.c_size_t, then holds the
         number of finished rows while the batch runs.
+
+        domains needs max_solutions=0. It returns the values that each cell
+        has in the solutions found (BatchResult.solution_domains). For a
+        COMPLETE row these are the smallest domains that keep all solutions.
 
         The batch runs on workspace, or on this Solver's own workspace, with
         this Solver's parameters and work model. Batches on different
@@ -620,6 +640,8 @@ class Solver:
         scratch_size = lib.dll.sky_scratch_size(limit)
         if not scratch_size:
             raise OverflowError("Solution scratch size overflows size_t")
+        if domains and limit:
+            raise ValueError("domains needs max_solutions=0")
         if work and not lib.flags & 2:
             raise ValueError("Work counters are unavailable in this variant")
         if micro and not lib.flags & 4:
@@ -638,6 +660,8 @@ class Solver:
         alignment = C.alignment(C.c_uint64)
         work_bytes = _output(out.work, count * work_width * 8, alignment) if work else None
         micro_bytes = _output(out.micro, count * work_width * 32, alignment) if micro else None
+        domain_bytes = _output(out.domains, count * cells * 2,
+                               C.alignment(C.c_uint16)) if domains else None
         config = self._config
         if work_seconds is not None and config[2] is None:
             raise ValueError("work_seconds needs a work model; call set_work_model first")
@@ -652,7 +676,7 @@ class Solver:
             workspace._configure(config)
             batch = _Batch(count, size, bool(timing), limit, *map(_pointer, (
                 workspace._workspace, workspace._scratch, clues, givens,
-                results, grid_bytes, work_bytes, micro_bytes, budgets,
+                results, grid_bytes, work_bytes, micro_bytes, budgets, domain_bytes,
             )))
             identity = object()
             with self._lock:
@@ -667,4 +691,5 @@ class Solver:
         rows = (Row * count).from_buffer(results) if count else (Row * 0)()
         return BatchResult(rows, processed, size, slots, grid_bytes,
                            None if work_bytes is None else work_bytes.cast("Q"),
-                           None if micro_bytes is None else micro_bytes.cast("Q"))
+                           None if micro_bytes is None else micro_bytes.cast("Q"),
+                           None if domain_bytes is None else domain_bytes.cast("H"))

@@ -16,5 +16,7 @@
 
 void	print_solution_grid(const t_solution *solution, int size,
 			int append_nl);
+/* A line per row, the digits that no solution has as dots. */
+void	print_solution_domains(const t_solver_state *puzzle);
 
 #endif

@@ -24,6 +24,22 @@ def _flat(rows):
     return tuple(value for row in rows for value in row)
 
 
+class _Domains:
+    """The values each cell has in the solutions added; get() is None when
+    the options do not ask for them."""
+
+    def __init__(self, puzzle, options):
+        self._cells = [set() for _ in puzzle.givens] if options.keeps_domains else None
+
+    def add(self, solution):
+        if self._cells is not None:
+            for values, value in zip(self._cells, solution):
+                values.add(value)
+
+    def get(self):
+        return None if self._cells is None else tuple(tuple(sorted(c)) for c in self._cells)
+
+
 class Z3Backend:
     """Exhaustive Z3 enumeration with blocking clauses."""
 
@@ -41,19 +57,24 @@ class Z3Backend:
         z3, limit = self._z3, options.max_solutions
         model_puzzle = _model_puzzle(puzzle)
         solver, cells = self._core.create_base_solver(model_puzzle, randomize=False)
-        count, solutions = 0, []
+        count, solutions, domains = 0, [], _Domains(puzzle, options)
         while True:
             outcome = solver.check()
             if outcome == z3.unsat:
-                return SolveResult(Status.COMPLETE, count, solutions, self.name)
+                return SolveResult(Status.COMPLETE, count, solutions, self.name,
+                                   domains=domains.get())
             if outcome != z3.sat:
                 return SolveResult(Status.ERROR, count, solutions, self.name,
-                                   {"reason": str(solver.reason_unknown())})
+                                   {"reason": str(solver.reason_unknown())}, domains.get())
             model = solver.model()
             grid = [[model[cell].as_long() for cell in row] for row in cells]
             count += 1
+            flat = _flat(grid)
+            domains.add(flat)
             if options.keeps_solutions:
-                solutions.append(_flat(grid))
+                solutions.append(flat)
+            elif options.keeps_last_solution:
+                solutions = [flat]
             if limit and count >= limit:
                 return SolveResult(Status.LIMIT, count, solutions, self.name)
             solver.add(z3.Or([cell != value for row, values in zip(cells, grid)
@@ -78,7 +99,7 @@ class CpSatBackend:
         cp_model, limit = self._cp_model, options.max_solutions
         solver, model, cells = self._core.create_base_solver(_model_puzzle(puzzle),
                                                              randomize=False)
-        keep = options.keeps_solutions
+        domains = _Domains(puzzle, options)
 
         class Collector(cp_model.CpSolverSolutionCallback):
             def __init__(self):
@@ -87,8 +108,13 @@ class CpSatBackend:
 
             def on_solution_callback(self):
                 self.count += 1
-                if keep:
-                    self.solutions.append(_flat([[self.Value(c) for c in row] for row in cells]))
+                if options.return_solutions or options.keeps_domains:
+                    flat = _flat([[self.Value(c) for c in row] for row in cells])
+                    domains.add(flat)
+                    if options.keeps_solutions:
+                        self.solutions.append(flat)
+                    elif options.keeps_last_solution:
+                        self.solutions = [flat]
                 if limit and self.count >= limit:
                     self.StopSearch()
 
@@ -102,4 +128,5 @@ class CpSatBackend:
         else:
             status = Status.ERROR
         details = {} if status is not Status.ERROR else {"reason": solver.StatusName(outcome)}
-        return SolveResult(status, collector.count, collector.solutions, self.name, details)
+        return SolveResult(status, collector.count, collector.solutions, self.name, details,
+                           domains.get())

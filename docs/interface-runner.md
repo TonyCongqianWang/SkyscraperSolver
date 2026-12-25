@@ -37,7 +37,7 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
     result = runner.run(clues, *, givens=None, size=None, max_solutions=2,
                         parameters=None, main_node_limit=None, row_timeout=None,
                         work_seconds=None, work=False, micro=False, timing=False,
-                        grids=False, chunk_size=None)
+                        grids=False, chunk_size=None, domains=False)
     runner.cancel()              # from another thread or a signal handler
     runner.worker_stats()        # per worker: chunks, rows, parameter_updates, warmups
 ```
@@ -87,8 +87,8 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
   raised in the parent, and the workers, which changed nothing, stay
   usable. Values that cannot be pickled for the workers raise `TypeError`
   before anything is sent.
-- **Outputs.** `work`, `micro`, `timing` and `grids` select outputs as in
-  `Solver.solve_batch`.
+- **Outputs.** `work`, `micro`, `timing`, `grids` and `domains` select outputs
+  as in `Solver.solve_batch`. `domains` needs `max_solutions=0`.
 
 `RunResult` holds NumPy arrays over all rows, in input order:
 
@@ -101,6 +101,7 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
 | `work`, `work_names` | (N, len(work_names)) uint64 | when `work=True`, `WORK_COUNTERS v4` order |
 | `micro`, `micro_ticks_per_second` | (N, len(work_names), 4) uint64 | when `micro=True`: calls, samples, ticks, volume |
 | `grids` | (N, max(1, max_solutions), size²) uint8 | when `grids=True`; `solution_grids(row)` |
+| `domains` | (N, size²) uint16 | when `domains=True`: masks of the values each cell has in the solutions found, bit `v - 1` for value `v` |
 
 `timed_out` masks `TIMEOUT` rows and `complete` masks rows whose search
 finished (`COMPLETE` or `LIMIT`). `cancelled`, `wall_seconds`, `size` and

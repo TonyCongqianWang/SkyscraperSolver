@@ -64,6 +64,13 @@ behavior. `grids=True` copies stored grids to a packed output of shape
 only the `stored` slots. `solve` includes grid output by default. Batch calls
 default to counts only. Invalid and unprocessed rows have zero stored slots.
 
+With `max_solutions=0`, `domains=True` returns the values that each cell has in
+the solutions found, as a native `uint16` view of `size ** 2` masks per row.
+Bit `v - 1` stands for value `v`. `solution_domains(row)` returns the masks of
+one row in row-major order. For a `COMPLETE` row these are the smallest domains
+that keep every solution; after a `TIMEOUT` or `CANCELLED` they only cover the
+solutions found so far. Without a solution all masks are zero.
+
 Work output is a flat native `uint64` view with shape `(count, len(work_names))`
 and the CLI's `WORK_COUNTERS v4` order. Micro-timing output has shape
 `(count, len(work_names), 4)`, with calls, samples, ticks, and sampled volume
@@ -181,13 +188,13 @@ cancelled row may retain confirmed solutions.
 
 For repeated calls, reuse `workspace=solver.make_workspace(max_solutions=2)`.
 Each solver also caches a default workspace and grows it as required. Supply
-`out=OutputBuffers(results=..., grids=..., work=..., micro=...)` to reuse output
-storage. Fields take writable contiguous buffers of sufficient byte capacity.
+`out=OutputBuffers(results=..., grids=..., work=..., micro=..., domains=...)` to
+reuse output storage. Fields take writable contiguous buffers of sufficient byte capacity.
 Rows have the ABI layout and alignment of `skyscraper_native.solver.Row`.
 Grid output is byte-aligned. Work and micro outputs must be aligned for
-native `uint64`. Returned views alias reusable output storage and can be
-overwritten by the next call. Keep inputs and outputs stable while C runs and
-use disjoint buffers.
+native `uint64`, domains for native `uint16`. Returned views alias reusable
+output storage and can be overwritten by the next call. Keep inputs and outputs
+stable while C runs and use disjoint buffers.
 
 `include/skyscraper/solver_api.h` describes the C ABI, implemented in
 `src/c/interfaces/native/solver_api.c` (shared with the WASM adapter) and

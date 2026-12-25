@@ -115,6 +115,36 @@ class InterfaceTests(unittest.TestCase):
         self.assertIn("Grid violates puzzle rules.", result.stderr)
         self.assertNotIn("Solutions found", outputs[1])
 
+    def test_cli_prints_the_domains(self):
+        output = subprocess.check_output(
+            [str(self.cli), "-s", "0", line_arguments(self.clues), line_arguments(self.givens)],
+            text=True, timeout=15)
+        masks = self.solver().solve(self.clues, givens=self.givens, max_solutions=0,
+                                    domains=True).solution_domains(0)
+        self.assertEqual(output.partition("\nDomains:\n")[2].split(), [
+            "".join(str(v) if mask >> (v - 1) & 1 else "." for v in range(1, 10))
+            for mask in masks])
+
+    def test_domains(self):
+        s = self.solver()
+        # All size 2 grids, one that is fixed by a clue, invalid, no solution.
+        clues = bytes(8) + bytes([1]) + bytes(7) + bytes([3]) + bytes(7) + bytes([1, 1]) + bytes(6)
+        out = OutputBuffers(domains=bytearray(b"\xff" * 32))
+        result = s.solve_batch(clues, size=2, max_solutions=0, domains=True, out=out)
+        self.assertEqual([r.solutions_found for r in result.rows], [2, 1, 0, 0])
+        self.assertEqual([list(result.solution_domains(i)) for i in range(4)],
+                         [[3, 3, 3, 3], [2, 1, 1, 2], [0] * 4, [0] * 4])
+        full = s.solve(bytes(36), max_solutions=0, domains=True, main_node_limit=1000)
+        self.assertEqual(full.rows[0].status, Status.TIMEOUT)
+        self.assertGreater(full.rows[0].solutions_found, 0)
+        self.assertTrue(all(0 < mask < 512 for mask in full.solution_domains(0)))
+        with self.assertRaises(ValueError):
+            s.solve(bytes(8), max_solutions=2, domains=True)
+        with self.assertRaises(ValueError):
+            s.solve(bytes(8), max_solutions=0).solution_domains(0)
+        with self.assertRaises(IndexError):
+            result.solution_domains(4)
+
     def test_invalid_rows_and_buffer_reuse(self):
         s = self.solver()
         out = OutputBuffers(
@@ -190,6 +220,7 @@ class InterfaceTests(unittest.TestCase):
             ("max_solutions", 2**64 - 1),
             ("size", 10),
             ("timing", 2),
+            ("domains", _pointer(_aligned_buffer(8, 2))),  # has a limit
         ]
         for field, value in bad:
             with self.subTest(field=field, value=value):
@@ -201,6 +232,27 @@ class InterfaceTests(unittest.TestCase):
         overlap = C.cast(args.results.data, C.POINTER(C.c_size_t))
         self.assertEqual(run(C.byref(args), overlap), -1)
         self.assertEqual(run(C.byref(args), C.byref(processed)), 0)
+
+    def test_c_abi_checks_the_domains_buffer(self):
+        s = self.solver()
+        ws = s.make_workspace(0)
+        results = _aligned_buffer(C.sizeof(Row), C.alignment(Row))
+        clues = _aligned_buffer(8, 1)
+        domains = _aligned_buffer(16, 2)
+        good = _pointer(domains).data
+        batch = _Batch(1, 2, 0, 0, _pointer(ws._workspace), _pointer(ws._scratch),
+                       _pointer(clues), _Buffer(), _pointer(results))
+        processed = C.c_size_t()
+        for name, buffer, wanted in (
+                ("good", _Buffer(good, 8), 0), ("short", _Buffer(good, 7), -1),
+                ("misaligned", _Buffer(good + 1, 8), -1), ("no data", _Buffer(None, 8), -1),
+                ("overlap", _Buffer(_pointer(results).data, 8), -1)):
+            with self.subTest(name):
+                batch.domains = buffer
+                self.assertEqual(s._library.dll.sky_solve_batch(
+                    C.byref(batch), C.byref(processed)), wanted)
+        self.assertEqual(list(domains[:8].cast("H")), [3] * 4)
+        self.assertEqual(bytes(domains[8:]), bytes(8))
 
     def test_c_abi_stop_is_workspace_local(self):
         solver = self.solver()

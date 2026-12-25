@@ -47,6 +47,8 @@ class OptionsAndResultTests(unittest.TestCase):
         self.assertEqual(SolveOptions(), SolveOptions(1, True))
         self.assertTrue(SolveOptions(2).keeps_solutions)
         self.assertFalse(SolveOptions(0).keeps_solutions)
+        self.assertTrue(SolveOptions(0).keeps_last_solution)
+        self.assertFalse(SolveOptions(2).keeps_last_solution)
         self.assertFalse(SolveOptions(2, return_solutions=False).keeps_solutions)
         for bad in (-1, True, 1.5):
             with self.subTest(bad=bad), self.assertRaises((TypeError, ValueError)):
@@ -58,6 +60,9 @@ class OptionsAndResultTests(unittest.TestCase):
         self.assertEqual(result.solutions, (UNIQUE_SOLUTION,))
         self.assertTrue(result.unique and result.exhausted)
         self.assertFalse(SolveResult(Status.LIMIT, 1).exhausted)
+        self.assertIsNone(result.domains)
+        self.assertEqual(SolveResult(Status.COMPLETE, 2, domains=[[1, 2], [1]]).domains,
+                         ((1, 2), (1,)))
         with self.assertRaises(TypeError):
             result.details["nodes"] = 4
         with self.assertRaises(ValueError):
