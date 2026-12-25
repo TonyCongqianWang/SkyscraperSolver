@@ -13,34 +13,33 @@
 #include "print_io.h"
 #include "print_grid.h"
 #include "print_work.h"
-#include <stdio.h>
 
 /*
 ** Shared summary contract for standalone and --stdin execution modes.
 ** Stdin mode adds only a delimiter after the complete result.
 */
-static void	print_solver_summary(t_solver_state *puzzle)
+static void	print_solver_summary(t_write_text write_text,
+				t_solver_state *puzzle)
 {
-	print_value("Max solutions", puzzle->run.max_solutions);
-	print_value("Solutions found", puzzle->run.solutions_found);
-	print_value("Nodes visited", puzzle->run.nodes_visited);
-	print_value("Clue checks", puzzle->run.clue_checks);
-	print_value("Cells checked", puzzle->run.cells_checked);
+	print_value(write_text, "Max solutions", puzzle->run.max_solutions);
+	print_value(write_text, "Solutions found", puzzle->run.solutions_found);
+	print_value(write_text, "Nodes visited", puzzle->run.nodes_visited);
+	print_value(write_text, "Clue checks", puzzle->run.clue_checks);
+	print_value(write_text, "Cells checked", puzzle->run.cells_checked);
 	print_work_counters(&puzzle->work, puzzle->run.solutions_found,
 		puzzle->run.nodes_visited);
-	fflush(stdout);
 }
 
 /*
 ** Shared per-puzzle result: same summary, work counters and solution grids.
 ** Without a limit the domains of all solutions follow the last grid.
 */
-void	print_solver_result(t_solver_state *puzzle)
+void	print_solver_result(t_write_text write_text, t_solver_state *puzzle)
 {
 	t_sol_count	solution_idx;
 	int			append_nl;
 
-	print_solver_summary(puzzle);
+	print_solver_summary(write_text, puzzle);
 	if (!puzzle->run.solutions)
 		return ;
 	solution_idx = 0;
@@ -49,10 +48,10 @@ void	print_solver_result(t_solver_state *puzzle)
 	{
 		append_nl = solution_idx < puzzle->run.solutions_found - 1;
 		append_nl &= solution_idx + 1 < puzzle->run.max_solutions;
-		print_solution_grid(puzzle->run.solutions + solution_idx,
-			puzzle->run.size, append_nl);
+		print_solution_grid(write_text,
+			puzzle->run.solutions + solution_idx, puzzle->run.size, append_nl);
 		solution_idx++;
 	}
 	if (puzzle->run.max_solutions == 0 && puzzle->run.solutions_found > 0)
-		print_solution_domains(puzzle);
+		print_solution_domains(write_text, puzzle);
 }

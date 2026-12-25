@@ -56,6 +56,7 @@ void	print_work_counters(const t_work_state *work,
 	}
 	printf("\n");
 	print_work_micro(work);
+	fflush(stdout);
 }
 #else
 

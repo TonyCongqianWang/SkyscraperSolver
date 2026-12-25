@@ -13,33 +13,33 @@
 #include <unistd.h>
 #include "print_io.h"
 
-void	put_char(const char ch)
+void	put_char(t_write_text write_text, const char ch)
 {
-	if (!write(1, &ch, 1))
-		return ;
+	write_text(&ch, 1);
 }
 
-void	print_message(const char *str)
+void	print_message(t_write_text write_text, const char *str)
 {
 	while (*str)
 	{
-		put_char(*str);
+		put_char(write_text, *str);
 		str++;
 	}
-	put_char('\n');
+	put_char(write_text, '\n');
 }
 
-void	print_value(const char *descr, unsigned long long value)
+void	print_value(t_write_text write_text, const char *descr,
+			unsigned long long value)
 {
 	while (*descr)
 	{
-		put_char(*descr);
+		put_char(write_text, *descr);
 		descr++;
 	}
-	put_char(':');
-	put_char(' ');
-	put_number(value);
-	put_char('\n');
+	put_char(write_text, ':');
+	put_char(write_text, ' ');
+	put_number(write_text, value);
+	put_char(write_text, '\n');
 }
 
 void	print_error(const char *str)
@@ -53,13 +53,13 @@ void	print_error(const char *str)
 	(void)(write(2, "\n", 1) + 1);
 }
 
-void	put_number(unsigned long long nbr)
+void	put_number(t_write_text write_text, unsigned long long nbr)
 {
 	char	val;
 
 	val = '0';
 	if (nbr >= 10)
-		put_number(nbr / 10);
+		put_number(write_text, nbr / 10);
 	val += nbr % 10;
-	put_char(val);
+	put_char(write_text, val);
 }

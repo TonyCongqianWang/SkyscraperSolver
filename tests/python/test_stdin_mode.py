@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 
 from native_build import link_harness, source_path
@@ -63,6 +64,29 @@ class StdinModeTests(unittest.TestCase):
             + ['"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"', '"1 1 0 0 0 0 0 0"', '"1 2 x"']
             + first_lines(SETS / "benchmarkSet7_python20.txt", 3))
         self.check_batch(puzzles, (["-s", "0"],))
+
+    def test_each_result_arrives_before_the_next_puzzle(self):
+        # Callers that send one puzzle and wait must not hang on the buffer.
+        puzzles = first_lines(SETS / "benchmarkSet7_python20.txt", 3)
+        with subprocess.Popen([str(self.binary), "-s", "2", "--stdin"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True) as process:
+            watchdog = threading.Timer(60, process.kill)
+            watchdog.start()
+            try:
+                for line in puzzles:
+                    process.stdin.write(line + "\n")
+                    process.stdin.flush()
+                    block = ""
+                    while not block.endswith(END + "\n"):
+                        text = process.stdout.readline()
+                        self.assertTrue(text, "no result before the next puzzle")
+                        block += text
+                    block = block.removesuffix(END + "\n")
+                    self.assertEqual(block, self.solve_alone(["-s", "2"], line))
+            finally:
+                watchdog.cancel()
+                process.stdin.close()
 
     def check_batch(self, puzzles, option_sets):
         batch = puzzles + puzzles[::-1]
