@@ -126,7 +126,7 @@ static void solve_by_removals(int size)
             || !is_unplaced(&g_puzzle, DIGIT, at))
             continue;
         if (digit != solution[cell])
-            remove_candidate(&g_puzzle, at);
+            remove_candidate(&g_puzzle, at, VIEW_COUNT);
         else if (next_rand(4) == 0)
             place_candidate(&g_puzzle, at);
         assert(place_singles(&g_puzzle));
@@ -149,7 +149,7 @@ static void contradictions(int size)
         for (i = 0; i < size; i++)
             remove_candidate(&g_puzzle, side
                 ? (t_candidate){{i, size - 1, size - 1}}
-                : (t_candidate){{size - 1, i, size - 1}});
+                : (t_candidate){{size - 1, i, size - 1}}, VIEW_COUNT);
         assert(!place_singles(&g_puzzle));
     }
     /* The same digit is the only one left in two cells of a line. */

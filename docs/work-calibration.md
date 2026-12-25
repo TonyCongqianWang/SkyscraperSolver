@@ -455,6 +455,12 @@ check, so absolute times are only right to about 30%. Use the model to compare
 settings of one size, not sizes with each other or single size 5 puzzles, and
 recalibrate on a machine with a steady clock if absolute times matter.
 
+After round 9 of [solver-speedups.md](solver-speedups.md) made checks cheaper, a
+calibration of the same size (seed 9) gave costs within 17% of the deployed ones:
+16% more for a check, 4% less for each of its cells and 17% less for a cell of
+the selection. That is less than the drift of the machine, and its fit was no
+better, so the model was kept.
+
 ## The schema v3 model
 
 _This and the averaging notes below describe the schema v3 model that the

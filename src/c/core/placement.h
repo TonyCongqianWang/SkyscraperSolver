@@ -68,9 +68,10 @@ static inline __attribute__((always_inline)) void
 		parts[1].layers[view][spot.layer] = second;
 }
 
+/* Not from the view done, where the caller did it; VIEW_COUNT for none. */
 static inline __attribute__((always_inline)) void
 	remove_candidate(t_solver_state *puzzle,
-						t_candidate candidate)
+						t_candidate candidate, int done)
 {
 	t_spot	spot;
 	int		view;
@@ -78,6 +79,8 @@ static inline __attribute__((always_inline)) void
 	view = -1;
 	while (++view < VIEW_COUNT)
 	{
+		if (view == done)
+			continue ;
 		spot = get_spot(candidate, view);
 		puzzle->run.cur_node->parts[get_part(spot.y, spot.x)]
 			.layers[view][spot.layer] &= ~puzzle->tables.spots[spot.y][spot.x];

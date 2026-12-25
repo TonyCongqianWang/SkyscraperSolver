@@ -14,19 +14,6 @@
 #include "candidates.h"
 #include "bit_ops.h"
 
-/* More than twice MAX_SIZE; the index shares a number with the score. */
-#define INDEX_LIMIT 32
-
-/*
-** The score and, for ties, the index, so that the largest number belongs to
-** the best candidate with the lowest index.
-*/
-static inline __attribute__((always_inline)) t_u64
-	rank(t_u64 score, int index)
-{
-	return (score * INDEX_LIMIT + INDEX_LIMIT - 1 - index);
-}
-
 static inline __attribute__((always_inline)) int
 	score_line(const t_solver_state *puzzle, int line)
 {
@@ -39,8 +26,8 @@ static inline __attribute__((always_inline)) int
 	choose_line(const t_solver_state *puzzle)
 {
 	t_u64	candidates;
-	t_u64	best;
-	t_u64	ranked;
+	t_u32	best;
+	t_u32	ranked;
 	int		line;
 
 	candidates = puzzle->run.cur_node->open_clues;
@@ -52,32 +39,50 @@ static inline __attribute__((always_inline)) int
 	line = -1;
 	while (++line < 2 * puzzle->run.size)
 	{
-		ranked = rank(score_line(puzzle, line), line)
-			& -(t_u64)(candidates >> line & 1);
+		ranked = (t_u32)rank(score_line(puzzle, line), line)
+			& -(t_u32)(candidates >> line & 1);
 		if (ranked > best)
 			best = ranked;
 	}
 	return (INDEX_LIMIT - 1 - best % INDEX_LIMIT);
 }
 
-/* The digits left in a cell outweigh the score of its other line. */
+/*
+** What a step away from the first clue costs: nothing if both clues are open
+** or settled, as then the distances to the open ones add up to the same.
+*/
+static inline __attribute__((always_inline)) int
+	get_slope(const t_solver_state *puzzle, int line)
+{
+	t_u64	open;
+
+	open = puzzle->run.cur_node->open_clues >> line;
+	return (puzzle->tables.distance_weight
+		* ((int)(open & 1) - (int)(open >> CLUE_SHIFT & 1)));
+}
+
+/* The place itself outweighs the score of its other line. */
 static inline __attribute__((always_inline)) int
 	choose_place(const t_solver_state *puzzle, int view,
 						int layer, int places)
 {
 	int		crossing;
+	int		slope;
 	int		place;
 	t_u64	best;
 	t_u64	ranked;
 
 	crossing = (view == COLUMN) * puzzle->run.size;
+	slope = get_slope(puzzle, view * puzzle->run.size + layer);
 	best = 0;
 	while (places)
 	{
 		place = lowest_bit(places);
 		places &= places - 1;
-		ranked = rank((t_u64)LINE_SCORE_LIMIT * (MAX_SIZE
-					- count_digits(puzzle->run.cur_node, view, layer, place))
+		ranked = rank((t_u64)LINE_SCORE_LIMIT * (SCORE_UNIT * (MAX_SIZE
+						- count_digits(puzzle->run.cur_node, view, layer,
+							place)) + MAX_SIZE * puzzle->tables.distance_weight
+					- slope * place)
 				+ score_line(puzzle, crossing + place), place);
 		if (ranked > best)
 			best = ranked;

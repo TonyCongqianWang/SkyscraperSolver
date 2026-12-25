@@ -162,10 +162,10 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertAlmostEqual(scaled[0], mean_log_shifted(seconds, 10 * shift, ref))
         self.assertAlmostEqual(scaled[1], mean_log_shifted(nodes, 10 * node_shift, node_ref))
         self.assertEqual(scaled[2:], plain[2:])
-        # A 10% gain on 999 puzzles that blows the 1000th up to 1.5 s wins at
+        # A 10% gain on 999 puzzles that makes the 1000th 1500 times slower wins at
         # the p75 shift but loses at the sweep's scale.
-        faster = [0.0009] * 999 + [1.5]
-        clean = [0.001] * 1000
+        faster = [0.9 * ref] * 999 + [1500 * ref]
+        clean = [ref] * 1000
         for scale, worse in ((1.0, False), (sweep_tune.SWEEP_SHIFT_SCALE, True)):
             def loss(values):
                 return size_losses(9, 2, values, [100] * len(values), "work", scale)[0]
@@ -336,28 +336,29 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(effective_work_budget(None, [8]), WORK_TIMEOUTS[8])
         self.assertEqual(effective_work_budget(None, [8, 9]), WORK_TIMEOUTS[9])
         self.assertEqual(effective_work_budget(0.3, [9]), 0.3)
-        for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", "1.0"]),
-                            (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", "0.05"]),
-                            (sweep_tune.parse_args, ["--mode", "math8", "--mode", "math9", "--work-watchdog", "0.5"])):
+        for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", str(WORK_TIMEOUTS[9])]),
+                            (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", str(WORK_TIMEOUTS[8] / 2)]),
+                            (sweep_tune.parse_args, ["--mode", "math8", "--mode", "math9",
+                                                     "--work-watchdog", str(WORK_TIMEOUTS[9] / 2)])):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr", io.StringIO()) as stderr:
                 parse(argv)
             self.assertIn("work budget", stderr.getvalue())
         # Each group is checked against its own default budget ...
-        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--work-watchdog", "0.5"]).work_watchdog, 0.5)
-        self.assertEqual(sweep_tune.parse_args(["--mode", "math8", "--work-watchdog", "0.5"]).work_watchdog, 0.5)
+        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--work-watchdog", "0.01"]).work_watchdog, 0.01)
+        self.assertEqual(sweep_tune.parse_args(["--mode", "math8", "--work-watchdog", "0.01"]).work_watchdog, 0.01)
         # ... and the watchdog only applies to the work objective.
-        spsa_tune.parse_args(["--size", "9", "--nodes-time", "--work-watchdog", "0.5"])
+        spsa_tune.parse_args(["--size", "9", "--nodes-time", "--work-watchdog", "0.01"])
 
     def test_evaluator_checks_the_watchdog_against_the_evaluated_groups(self):
         from skyscraper_tools.tuning.tuning_work_runtime import TuningEvaluator
         with self.assertRaisesRegex(ValueError, "work budget"):
-            TuningEvaluator(WORK, work_watchdog=0.5, groups=[9])
+            TuningEvaluator(WORK, work_watchdog=WORK_TIMEOUTS[9] / 2, groups=[9])
         with self.assertRaisesRegex(ValueError, "work budget"):
-            TuningEvaluator(WORK, work_watchdog=0.5)  # all groups
+            TuningEvaluator(WORK, work_watchdog=WORK_TIMEOUTS[9] / 2)  # all groups
         # Size 8 alone passes the check and fails later, on the missing model.
         with self.assertRaises(FileNotFoundError):
-            TuningEvaluator(WORK, work_watchdog=0.5, groups=[8],
+            TuningEvaluator(WORK, work_watchdog=WORK_TIMEOUTS[9] / 2, groups=[8],
                             work_model=Path(tempfile.gettempdir()) / "no-such-model.json")
 
     def test_directions_must_not_exceed_the_batch_size(self):

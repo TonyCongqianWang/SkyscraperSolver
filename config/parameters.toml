@@ -74,3 +74,23 @@ min = 0.0
 max = 1.0
 perturb = 0.1
 group = "all"
+
+[[parameter]]
+name = "SEL_DISTANCE_WEIGHT"
+member = "sel_distance_weight"
+type = "double"
+default = 1.25
+min = 0.0
+max = 4.0
+perturb = 0.1
+group = "all"
+
+[[parameter]]
+name = "CHECK_WAIT_CLUE"
+member = "check_wait_clue"
+type = "int"
+default = 3
+min = 2
+max = 10
+perturb = 0.1
+group = "all"

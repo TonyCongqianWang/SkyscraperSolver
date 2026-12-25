@@ -26,14 +26,33 @@
 **    clues are sure to be met only count when no others are left;
 ** 2. its highest digit that is not placed, as tall buildings decide what is
 **    visible;
-** 3. the cell for it with the fewest digits left, where the choice is most
-**    likely right, and among those the one whose other line scores best.
+** 3. the cell for it with the least
+**
+**      (digits left) + distance_weight * (steps to the clue that is open),
+**
+**    where the choice is most likely right and soon settles the clue: a tall
+**    building hides what is behind it. If both or none of the clues are open,
+**    only the digits count. Among equals the one whose other line scores best.
 **
 ** Remaining ties go to the lowest line and the lowest place. Scores are in units
-** of 1 / SCORE_UNIT, never negative and below LINE_SCORE_LIMIT.
+** of 1 / SCORE_UNIT, never negative and below LINE_SCORE_LIMIT, so that the rank
+** of a line has 32 bits.
 */
 # define SCORE_UNIT 1024
 # define LINE_SCORE_LIMIT 134217728
+
+/* More than twice MAX_SIZE; the index shares a number with the score. */
+# define INDEX_LIMIT 32
+
+/*
+** The score and, for ties, the index, so that the largest number belongs to
+** the best candidate with the lowest index.
+*/
+static inline __attribute__((always_inline)) t_u64
+	rank(t_u64 score, int index)
+{
+	return (score * INDEX_LIMIT + INDEX_LIMIT - 1 - index);
+}
 
 t_candidate	select_choice(const t_solver_state *puzzle);
 /* line_scores.c: the scores without the open cells. */

@@ -9,9 +9,11 @@
   planes in which all singles are found at once. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
 - Removed the effective depth, its warps and all depth schedules. Settings that
-  depend on the depth gained nothing. Four parameters are left of 118, all for
-  branching: the weight of line failures per size group (`SEL_FAILURE_WEIGHT_*`)
-  and the weight of clues (`SEL_CLUE_WEIGHT`).
+  depend on the depth gained nothing. Six parameters are left. Five are for branching: the weight
+  of line failures per size group (`SEL_FAILURE_WEIGHT_*`), of clues
+  (`SEL_CLUE_WEIGHT`) and of the distance to the open clue
+  (`SEL_DISTANCE_WEIGHT`). `CHECK_WAIT_CLUE` is the lowest clue whose check
+  waits for a second building in the line.
   Winners files that name removed parameters are rejected.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
@@ -34,7 +36,8 @@
 - The coordinate sweep can try multiples (`--factors`) and confirm changes on a
   second panel (`--confirm`). Its modes are `math7`, `math8` and `math9`, which
   can be combined. SPSA's `--tune-mode` is gone.
-- The reference times of the tuning objective predate these changes.
+- The shifts and reference times of the tuning objective are measured again. The
+  old ones, from a solver 20 to 250 times slower, hid every difference.
 - Work calibration samples 6000 size 9 puzzles and doubles the count for every
   smaller size, so `calibrate_work --sizes 7 8 9` now draws 24,000, 12,000 and
   6000 puzzles instead of 6000 each. The default `--sizes` is now `5 6 7 8 9`

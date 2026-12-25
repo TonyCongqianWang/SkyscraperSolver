@@ -286,22 +286,21 @@ that normalized gradient, in widths, then:
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 4.18e-05 / 3.55e-05 / 0.000308 | 2.78e-05 / 2.45e-05 / 0.00594 | 7 / 4.55 / 193 |
-| 6 | 0.000195 / 0.000111 / 0.000811 | 0.00013 / 8.28e-05 / 0.00522 | 83 / 32.2 / 480 |
-| 7 | 0.000526 / 0.000369 / 0.00236 | 0.000331 / 0.000234 / 0.00848 | 214 / 146 / 1,127 |
-| 8 | 0.00114 / 0.000765 / 0.00906 | 0.000835 / 0.000575 / 0.0167 | 366 / 224 / 1,488 |
-| 9 | 0.00288 / 0.00236 / 0.133 | 0.00223 / 0.00167 / 0.104 | 926 / 798 / 69,127 |
+| 5 | 1.93e-06 / 1.7e-06 / 4.26e-06 | 1.7e-06 / 1.51e-06 / 4.44e-05 | 2 / 1.69 / 11 |
+| 6 | 3.48e-06 / 3.09e-06 / 1.23e-05 | 3.6e-06 / 3.15e-06 / 0.00268 | 7 / 4.46 / 21 |
+| 7 | 5.59e-06 / 5.08e-06 / 3.06e-05 | 5.94e-06 / 5.31e-06 / 0.00353 | 12 / 8.9 / 35 |
+| 8 | 8.28e-06 / 7.72e-06 / 9.9e-05 | 8.92e-06 / 8.07e-06 / 0.00307 | 19 / 15.2 / 112 |
+| 9 | 1.16e-05 / 1.11e-05 / 0.000839 | 1.31e-05 / 1.22e-05 / 0.00289 | 29 / 23.8 / 1,021 |
 
-Measured with the defaults of abc9773, before the two-tier schedule (why they
-are kept: `docs/recalibration-tuning.md`), and the committed work model, the mean of five Kaggle calibrations
-(`docs/work-calibration.md`). Predicted work is in the Kaggle machines'
-seconds (the model's intercept is 3.2 µs): its p75 and SGM are 1.3x to 1.6x
-the local elapsed ones at every size (see
-[Known limitations](#known-limitations)); only ratios matter for the loss.
+Measured with two workers after round 8 of
+[solver-speedups.md](solver-speedups.md). The largest elapsed times are
+interruptions of a shared machine. Measure again after every large speedup, not
+only after a recalibration: the previous shifts, from a solver that took 20 to
+250 times as long, hid every difference between parameters.
 Predicted work and nodes were identical in a repeat run. Local elapsed times
-drift between runs on a shared machine: in a run just before, without
-`nice`, the size 8 elapsed p75 was 0.00066 s rather than 0.00084 s, so the
-elapsed column is only indicative.
+drift between runs on a shared machine: in a run just before, the size 9
+elapsed p75 was 17 µs rather than 13 µs, so the elapsed column is only
+indicative.
 `max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
 for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
 1 s / 120,000) until they are measured on the databases.
@@ -315,9 +314,9 @@ defaults are:
 
 | Group | `--work-timeout` (predicted work s) | `--row-timeout` (wall-clock s) |
 |---|---:|---:|
-| le7 | 0.05 | 0.05 |
-| s8 | 0.1 | 0.1 |
-| s9 | 1.0 | 1.0 |
+| le7 | 0.0015 | 0.02 |
+| s8 | 0.004 | 0.02 |
+| s9 | 0.1 | 0.1 |
 
 Either flag replaces the defaults of every group with one value.
 
@@ -345,11 +344,13 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 The solver checks its budgets only at main-node checkpoints, so a row can
-overshoot its budget until the next one. The defaults are 21 (le7), 11 (s8)
-and 7.5 (s9) times the slowest measured default solve in predicted work, and
-about 6, 6 and 10 times the slowest in elapsed time (the wall-clock limit; one run,
-so indicative), so no default solve of the measurement timed out; they bound
-the cost of a bad candidate without biting on normal ones.
+overshoot its budget until the next one. The slowest default solves of
+400,000 train puzzles each of sizes 7, 8 and 9 predict 0.078, 0.20 and 5.1 ms.
+The work budgets are about 20 times that and must stay at least 10 times, so
+that they bound the cost of a bad candidate without biting on a rare hard
+puzzle. The wall-clock limits leave more room where solves are short, as
+interruptions of a few milliseconds are common. Measure them again with the
+shifts.
 
 A TIMEOUT row from the work, time or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
 4, PAR-4; at least 1) seconds and its nodes at the trip × the penalty, and is

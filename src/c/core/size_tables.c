@@ -42,6 +42,9 @@ void	prepare_size_tables(t_solver_state *puzzle)
 	init_clue_digits(&puzzle->tables, size);
 	puzzle->tables.clue_weight = (int)(SCORE_UNIT
 			* solver_params(puzzle)->sel_clue_weight + 0.5);
+	puzzle->tables.wait_clue = solver_params(puzzle)->check_wait_clue;
+	puzzle->tables.distance_weight = (int)(SCORE_UNIT
+			* solver_params(puzzle)->sel_distance_weight + 0.5);
 	puzzle->tables.failure_weight = (int)(SCORE_UNIT
 			* get_sel_failure_weight(solver_params(puzzle), size) + 0.5);
 }

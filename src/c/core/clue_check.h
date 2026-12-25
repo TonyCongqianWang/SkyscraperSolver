@@ -96,7 +96,13 @@ static inline __attribute__((always_inline)) t_u64
 	return (states);
 }
 
-/* From the last cell to the first: the digits on a way to a needed state. */
+/*
+** From the last cell to the first: the digits on a way to a needed state. Seen
+** ones come from a lower state, hidden ones are lower than a state that stays.
+** Both are spread down at once, the latter as bit 7: it is free, as no 8
+** buildings are seen before the last of 8 cells. Adding LOW_BITS sets it in
+** the bytes with a state.
+*/
 static inline __attribute__((always_inline)) t_u64
 	sweep_back(const t_clue_side *side, const t_u64 *reach,
 						const t_u64 *hidden, t_u64 needed)
@@ -104,7 +110,7 @@ static inline __attribute__((always_inline)) t_u64
 	t_u64	support;
 	t_u64	cell;
 	t_u64	seen;
-	t_u64	stay;
+	t_u64	lower;
 	int		k;
 
 	support = 0;
@@ -113,11 +119,11 @@ static inline __attribute__((always_inline)) t_u64
 	{
 		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
 		seen = (needed & ((cell << 8) - cell)) >> 1 & LOW_BITS;
-		stay = needed & reach[k] & (cell | -cell) << 8;
-		needed = (seen & hidden[k]) | spread_down(stay);
-		support |= (cell & used_bytes(needed))
+		needed &= reach[k] & (cell | -cell) << 8;
+		lower = spread_down(seen | ((needed + LOW_BITS) & ~LOW_BITS));
+		support |= ((lower | ((seen & hidden[k]) + LOW_BITS)) >> 7 & cell)
 			<< (side->first + k * side->step);
-		needed = (spread_down(seen) & reach[k]) | stay;
+		needed |= lower & reach[k];
 	}
 	return (support | used_bytes(needed) << side->first);
 }
