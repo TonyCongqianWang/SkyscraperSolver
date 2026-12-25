@@ -926,8 +926,8 @@ class InterfaceRunner:
 
     def _apply_parameters(self, parameters):
         merged = _check_parameters(parameters, self._defaults, self.tunable)
-        # In-process, other Solvers of this variant share the library state,
-        # so the worker compares with the live values instead of this cache.
+        # This cache only saves messages to worker processes. In-process, the
+        # worker compares with its solver's values itself.
         if merged is None or (merged == self._parameters and self._local is None):
             return
         self._broadcast(("parameters", merged))

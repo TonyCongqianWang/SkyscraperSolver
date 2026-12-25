@@ -63,9 +63,9 @@ jobs:
               - 'src/python/**'
               - 'config/**'
               - 'tests/python/**'
-              - 'examples/**'
               - 'pyproject.toml'
               - 'puzzle_bank/curated/**'
+              - 'puzzle_bank/bank_v3.json'
               - 'puzzle_bank/tuning_data/**'
               - 'puzzle_bank/tuning_data_manifest.json'
               - 'puzzle_bank/tuning_data_generator_relocation.json'
@@ -112,13 +112,11 @@ jobs:
               - 'include/**'
               - 'setup_and_tune.sh'
               - 'scripts/setup_and_tune.sh'
-              - 'scripts/generate_spsa_datasets.sh'
               - 'pyproject.toml'
               - 'src/python/skyscraper_native/**'
               - 'src/python/skyscraper_tools/*.py'
               - 'src/python/skyscraper_tools/benchmarking/**'
               - 'src/python/skyscraper_tools/calibration/**'
-              - 'src/python/skyscraper_tools/generation/**'
               - 'src/python/skyscraper_tools/puzzle_data/**'
               - 'src/python/skyscraper_tools/tuning/**'
               - 'src/python/skyscraper_tools/verification/**'
@@ -143,8 +141,7 @@ jobs:
         run: make norm
 
   # The committed generated sources (parameter code from
-  # config/parameters.toml, the default work model's header) must match their
-  # inputs. Cheap and standard-library only, so it always runs.
+  # config/parameters.toml) must match their inputs. Cheap and standard-library only, so it always runs.
   generated-files:
     needs: changes
     runs-on: ubuntu-24.04
@@ -202,8 +199,8 @@ jobs:
   # and tuning groups build the real solver, so they also run on solver-only
   # changes; so does the data group, whose test_puzzle_data_solver compiles the
   # solver sources. The tuning group (interface runner tests, which need the built
-  # interface libraries) and the data group (test_puzzle_data_solver, which
-  # builds its own) use the Python interface, so both run on interface
+  # interface libraries) and the data group (test_puzzle_bank, which needs them
+  # too, and test_puzzle_data_solver, which builds its own) use the Python interface, so both run on interface
   # changes too.
   pytest:
     name: pytest (${{ matrix.group }})
@@ -228,19 +225,19 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: src/python/skyscraper_tools/generation/requirements.txt
+          cache-dependency-path: src/python/skyscraper_tools/puzzle_data/requirements.txt
       - name: Install test dependencies
         if: env.RUN_GROUP == 'true'
         run: |
           python -m pip install pytest
           if [[ "${{ matrix.group }}" == "data" ]]; then
-            python -m pip install -r src/python/skyscraper_tools/generation/requirements.txt
+            python -m pip install -r src/python/skyscraper_tools/puzzle_data/requirements.txt
           fi
           if [[ "${{ matrix.group }}" == "tuning" ]]; then
             python -m pip install numpy
           fi
       - name: Build the interface libraries
-        if: env.RUN_GROUP == 'true' && matrix.group == 'tuning'
+        if: env.RUN_GROUP == 'true' && matrix.group != 'native'
         run: python -m skyscraper_native.build
       - name: Run Python tests
         if: env.RUN_GROUP == 'true'

@@ -699,16 +699,11 @@ def primer_puzzle(size):
 def prime_native(runner, size, common, attempts=3):
     """Run a discarded trivial solve of this size on every worker of runner.
 
-    Setting parameters that differ from a worker's current ones invalidates
-    the solver's depth-schedule tables, and the next solve of a size rebuilds
-    them inside its setup_ns: about 0.25 ms at size 7 and 0.75 ms at size 9,
-    with no trace in the work counters. Under the ABBA order every native
-    call changes the parameters, so without this the first timed row of each
-    worker would carry that cost (light rows hid it in their warm-up solve,
-    heavy rows did not). The primer runs with the call's parameters
-    (common), so the timed rows that follow do not change them again; it
-    does not rely on the runner warming up its workers. Costs one setup per
-    worker.
+    Under the ABBA order every native call changes the parameters. The primer
+    runs with the call's parameters (common), so each worker applies them, and
+    does its first solve with them, outside the timed rows: these costs leave
+    no trace in the work counters. It does not rely on the runner warming up
+    its workers.
     """
     from skyscraper_native.runner import PIPELINE_DEPTH
     workers = max(1, runner.workers)
@@ -750,9 +745,9 @@ def _run_rows(runners, kind, block, positions, config, repeat, arrays, options, 
         if kind == "native":
             # Two discarded solves keep cold-start costs out of the timed
             # rows. 1. prime_native: applying this configuration's parameters
-            # makes the next solve of each worker rebuild the depth-schedule
-            # tables inside setup_ns (0.25-0.8 ms), so every worker first
-            # solves a trivial puzzle with these parameters. 2. A light timed
+            # makes the next solve of each worker rebuild the size tables
+            # inside setup_ns (1 to 5 us instead of 0.1 to 0.25), so every worker
+            # first solves a trivial puzzle with these parameters. 2. A light timed
             # row also follows a discarded solve of the same row on the same
             # worker: the first solve of a puzzle after another one runs
             # slower (cold caches and branch predictors). Heavy rows skip

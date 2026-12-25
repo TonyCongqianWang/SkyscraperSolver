@@ -27,7 +27,7 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	return (init_puzzle_bound(puzzle, size));
 }
 
-/* Compatibility allocation path for CLI, WASM and existing C callers. */
+/* Allocates the storage for callers that supply none, such as the CLI. */
 int	init_solution_storage(t_solver_state *puzzle, t_sol_count max_sols)
 {
 	t_solution	*storage;

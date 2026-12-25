@@ -55,8 +55,8 @@ counts = [r.solution_count for r in
 - **Statuses.** `Status` values are `complete` (exhausted: the count is exact),
   `limit` (`max_solutions` reached), `timeout`, `cancelled`, `invalid` (the
   backend rejected the instance before search) and `error`.
-  - The native backend reports duplicate givens as `invalid`. The reference
-    backends search and report `complete` with zero solutions.
+  - The native backend reports duplicate givens, and complete given lines that
+    contradict a clue, as `invalid`. The reference backends search and report `complete` with zero solutions.
   - A `limit` result with one solution does not establish uniqueness; ask
     for two.
 - **Checking.** `check_solution(puzzle, grid)` verifies a grid independently of

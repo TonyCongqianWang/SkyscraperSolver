@@ -61,7 +61,7 @@ SQLite, corrupt, a missing table or `meta` key, another version) raises
 
 Squares are shuffled within each split, so any prefix of `refs` is
 representative. In `le7` the sizes keep the 1:5:20 ratio of
-`dataset_generation/le7.py` in every split.
+the former size 5 to 7 text dataset in every split.
 
 ## Format (version 3)
 
@@ -246,19 +246,23 @@ Nearly all redrawn attempts repeat a mask of the same square (rule 2).
 The three files (8–12 MB each, about 31 MB in total) are committed in
 `puzzle_bank/tuning_data/`, and `puzzle_bank/tuning_data_manifest.json`
 records how each was made and its SHA-256. You do not need to generate them.
-To reproduce or check them, regenerate in place (about 25 minutes for all
-three groups with 4 workers and Numba); `git status` then shows no change to
-the `.sqlite` files, and the manifest diff touches only the informational
-`generator_commit`:
+The generator has moved since they were made
+([tuning_data_generator_relocation.json](../../../../puzzle_bank/tuning_data_generator_relocation.json)).
+The current code generates the same puzzles, but each file also stores
+`generator_source_sha256`, which has changed. To check the committed files, use
+`verify`. To reproduce them byte for byte, see "Reproducing a file" below.
+
+This generates new files with the same puzzles (about 25 minutes for all three
+groups with 4 workers and Numba). It replaces the committed files and their
+manifest entries:
 
 ```bash
-pip install -r src/python/skyscraper_tools/generation/requirements.txt  # Numba, optional but much faster
+pip install -r src/python/skyscraper_tools/puzzle_data/requirements.txt  # Numba, optional but much faster
 for group in le7 s8 s9; do
   nice python -m skyscraper_tools.puzzle_data generate --group $group \
       --output puzzle_bank/tuning_data/$group.sqlite --workers 4 \
       --created-at 2026-12-11T00:00:00Z
 done
-git status --short puzzle_bank/   # the .sqlite files must be unchanged
 python -m skyscraper_tools.puzzle_data info puzzle_bank/tuning_data/s9.sqlite
 ```
 

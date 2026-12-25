@@ -1,88 +1,141 @@
-# Puzzle bank generation
+# Puzzle bank
 
-The current datasets are `puzzle_bank/unique/v1/minimal/size_N.json` and
-`puzzle_bank/curated/v1/size_N.json` for sizes 4–9.
+The bank v3 has uniquely solvable puzzles of sizes 4–9 in 50 difficulty levels.
+It is made by `generate.py` and stored as SQLite files:
 
-The generator samples Latin squares using MCMC, groups canonical solutions
-modulo board D4 symmetries, and verifies each minimal configuration with the
-native solver (`-s 2`). Minimized means locally irreducible, not globally
-minimum cost. The sampling is not proven uniform.
+- `puzzle-bank-v3-training.sqlite`: public, used by the website. It can be
+  generated again from `puzzle_bank/bank_v3.json`.
+- `puzzle-bank-v3-multiplayer.sqlite`: private. It is generated with a random seed
+  that is not stored, and has no solution of the public file in any orientation.
 
-Run `make`, install `src/python/skyscraper_tools/generation/requirements.txt`, then
-execute `bash scripts/generate_unique_banks.sh`. The wrapper generates minimal banks
-and calls `fill_curated.py` to add mixed clue/given candidates directly from
-the minimal banks. Curated quotas are in
-`puzzle_bank/curated/v1/quotas.json`. The filler retains existing puzzles,
-regrades them, and stops when quotas are satisfied or its configured stall
-limit is reached. No quotas are guaranteed achievable.
+## Difficulty
 
-Difficulty levels, ordered from easiest to hardest:
+The levels are Easy 1–10, Medium 1–10, Hard 1–10 and Extreme 1–20, named
+`easy_1` to `extreme_20`. They grade the work that this solver needs to find the
+solution and prove it unique. They are not tested with people.
 
-`very_easy`, `easy`, `medium`, `hard`, `very_hard`,
-`extreme`, `extreme_plus`, `extreme_plus_plus`.
+`levels.py` defines the rating `work_points_v1`:
 
-The levels are heuristic solver-search thresholds, not human-tested ratings.
-`curate.py` contains the shared grading policy, and
-`fill_curated.py` is the primary curation path.
+    points = 30 constraint_check_call + 7 constraint_check_cell
+           + 112 selection_call + 10 selection_cell
+           + 17 (assignment - n²) + 35 domain_invalidation
 
-For a fresh bank, set `"difficulty_policy": "linear_main_nodes"` in its
-quota config and point `--output` to a separate directory. This policy
-scores a puzzle as `total_nodes + 4 * main_nodes`. The two are the same
-number since the solver has no lookahead; new banks also store
-`clue_checks` and `cells_checked`. The v2 collection config
-uses the historical `quadratic_main_nodes` policy. Both use inclusive caps
-of 25, 50, 100, 200, 400, 1,200, 3,600, 10,800, 32,400, and 97,200.
-Scores above 97,200 are Extreme+++++. Set unused tiers to zero or omit
-them. The v1 website exporter reads the legacy bank format.
+One point was about a nanosecond in the work model from which the weights were
+taken. Setup, storing the solution and placing each cell once are needed for
+every board of a size, so they do not count. The same level therefore means the
+same extra work at every size. A puzzle gets the geometric mean over its eight
+rotations and reflections.
 
-The same filler can collect separate training and multiplayer banks. Use a
-split config with positive soft quotas for each size, pool, and wanted tier.
-The [linear v2 quotas](../../../../puzzle_bank/curated/v2/linear-quotas.json) specify
-600,000 training and 1,400,000 multiplayer puzzles, with at most 40% of
-each board filled with givens. The original quotas file documents the
-earlier quadratic run.
+Easy 1 has at most 500 points. From level to level the limit grows by a factor of
 
-```bash
-python -m skyscraper_tools.puzzle_bank.fill_curated \
-  --config puzzle_bank/curated/v2/linear-quotas.json \
-  --source scratch/pages-banks/unique/v1/minimal \
-  --exclude scratch/pages-banks/curated/v1 \
-  --output scratch/curated-v2-local
+| Easy | Medium | Hard | Extreme |
+|---|---|---|---|
+| 1.2 | 1.2 | 1.25 | 1.25 |
+
+Extreme 20 starts above 10,322,956 points and has no upper limit. Small sizes do
+not reach the hard levels.
+
+The weights and limits are part of the bank. A new calibration of the work model
+does not change them. Points also depend on the solver: the file stores the commit
+that rated it, and later solvers can need a different amount of work.
+
+## Rules
+
+- Every puzzle has exactly one solution, at least `n` clues, and at most 70% of
+  its cells given.
+- A solution can have several puzzles. Two of them differ in at least `n` shown
+  items, and neither shows everything that the other one shows. This also holds
+  after rotating or reflecting the board.
+- A (size, level) with fewer than 200 generated puzzles is left out (140 in a
+  private bank).
+- Sizes 4 and 5 have few solutions: 108 and about 20,000 up to rotation and
+  reflection. The public file has 30% of them, the others are left to private
+  banks. Of sizes 6 to 9 all generated puzzles are public.
+
+## Contents
+
+The public file has 1,839,324 puzzles:
+
+| Size | Easy | Medium | Hard | Extreme | Total | Hardest level |
+|---|---|---|---|---|---|---|
+| 4 | 3,531 | | | | 3,531 | Easy 8 |
+| 5 | 45,000 | 16,685 | | | 61,685 | Medium 10 |
+| 6 | 150,000 | 147,650 | 17,909 | | 315,559 | Hard 8 |
+| 7 | 150,000 | 150,000 | 93,806 | 3,936 | 397,742 | Extreme 5 |
+| 8 | 150,000 | 150,000 | 150,000 | 33,013 | 483,013 | Extreme 13 |
+| 9 | 150,000 | 150,000 | 150,000 | 127,794 | 577,794 | Extreme 20 |
+
+Most levels have 15,000 puzzles, or 4,500 at size 5. The hardest levels of each
+size have fewer, but at least 200 at sizes 6 to 9.
+
+## Generation
+
+```sh
+pip install -e ".[generation]"
+python -m skyscraper_native.build
+bank=scratch/bank_v3/puzzle-bank-v3-training.sqlite
+python -m skyscraper_tools.puzzle_bank.generate run --output scratch/bank_v3
+python -m skyscraper_tools.puzzle_bank.generate verify $bank
+
+# A private bank with 70% of the quotas
+python -m skyscraper_tools.puzzle_bank.generate private --output scratch/private --public $bank
+python -m skyscraper_tools.puzzle_bank.generate verify \
+  scratch/private/puzzle-bank-v3-multiplayer.sqlite --public $bank
 ```
 
-Split mode uses NumPy to sample batches of clue and given masks before
-native uniqueness checks. It defaults to eight solver workers and keeps
-up to three batches per worker in flight. Results are committed in draw
-order. Use
-`--workers` to override that count, including when resuming a run made
-with a custom count. Accepted puzzles checkpoint in SQLite. Run the same
-command with the same config, solver, and input banks to resume. Each
-canonical solution group belongs to one pool.
-`--exclude` selects the previous curated bank, which defaults to v1.
-Use `--exclude-checkpoint` to also exclude an earlier split collection.
-The deduplication check accounts for rotations and reflections. The hard
-cap is a per-tier multiple of its soft quota. The local output includes
-two compressed JSON Lines files and a size-and-tier coverage report.
-Scored banks use `extreme_1plus` through `extreme_5plus` as JSON keys.
+`puzzle_bank/bank_v3.json` has the seed and the quotas. `puzzles` is the number
+wanted in each level of a size. The result does not depend on `--workers`. A
+finished size is kept, so an interrupted run continues with the next one. This
+needs the same settings, solver build and public file; otherwise use another
+folder. With `--sizes` the file contains only the given sizes.
 
-The GitHub Pages builder `web/build_site.py` validates the hydrated banks,
-publishes curated records sharded by size and difficulty under
-`/assets/puzzles/curated/v1/` and `/assets/puzzles/curated/v2/`, and computes percentiles and histograms for
-solver nodes, main nodes, visibility clues and given cells. Published JSON is
-not required to match repository file layout. Historical internal version
-labels in the v1 archive are normalized to public v1 by the exporter.
+`verify` solves and rates every puzzle again and checks the first two rules above,
+and with `--public` that no solution is in the public file. It needs the solver
+version of the rating; with other versions use `--no-ratings`.
 
-Pages builds use public release assets from `puzzle-banks-v2-linear` by
-default. The repository variable `PUZZLE_BANK_RELEASE_TAG` can select
-another published data release. The build downloads
-`puzzle-bank-v1.tar.gz` and `puzzle-bank-v2-training.jsonl.gz`, stages them,
-and serves the resulting JSON shards from the Pages origin. The v1 archive
-includes the published minimal bank. Build that archive with
-`python -m skyscraper_tools.puzzle_bank.release_assets pack-v1 --output <directory>`.
-See the [local Pages build instructions](../../../../web/README.md) to stage the
-input banks for curation or site development.
-Use the training export for the v2 release asset. Keep the multiplayer
-export and the collection database in private storage. Data-only release
-tags use the `puzzle-banks-` prefix.
+1. `sample` draws random Latin squares (Jacobson–Matthews), shows some clues and
+   hides whatever is not needed. For the easier levels it then shows more again,
+   as many items as the levels that still need puzzles call for.
+2. `search` starts from the hardest of many such puzzles. It repeatedly hides one
+   item, repairs the puzzle with others and mostly keeps harder results. The
+   rarest levels come from here, and they aim for `rare_puzzles` instead. Several
+   puzzles of one search are related, within the rules above.
 
-Tests: `python3 -m pytest tests/python`.
+The puzzles are not a uniform sample of all puzzles of a level.
+
+## File
+
+The tables `meta` and `squares` and the packing are those of the
+[tuning databases](../puzzle_data/README.md). Those draw their masks from a seed;
+the masks here are selected, so the table `puzzles` stores them:
+
+| Column | Content |
+|---|---|
+| `square_id`, `mask_index` | the puzzle's reference |
+| `mask` | `4n + n²` bits: the shown clues, then the shown cells |
+| `level` | index in `meta.levels` |
+| `points` | the rating |
+| `nodes`, `clue_checks`, `cells_checked` | search counts in the stored orientation |
+
+```python
+import numpy as np
+from skyscraper_tools.puzzle_bank.database import PuzzleBank
+
+with PuzzleBank("scratch/bank_v3/puzzle-bank-v3-training.sqlite") as bank:
+    print(bank.counts()[9])
+    refs = bank.sample(9, 100, np.random.default_rng(1), "hard_3")
+    batch, ratings = bank.materialize(refs)  # batch.clues, batch.givens, batch.solution
+```
+
+## Website and releases
+
+`release_assets.py` stages the public banks from a data release, and
+`export_api_metadata.py` writes the JSON files of the website. See the
+[website README](../../../../web/README.md). The export refuses the private file.
+
+The website also keeps the archived banks v1 and v2. They were rated by the nodes
+of the v1.0.0 solver, which needs far more of them, so their levels cannot be
+compared with v3. Their generator was removed; it is in the history up to commit
+`239db94`.
+
+Tests: `python -m pytest tests/python/test_puzzle_bank.py tests/python/test_web_assets.py`.

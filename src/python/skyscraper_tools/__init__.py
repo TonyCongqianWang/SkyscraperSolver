@@ -1,1 +1,1 @@
-"""Tuning, benchmarking, calibration, verification, dataset generation and puzzle-bank tooling."""
+"""Tuning, benchmarking, calibration, verification, puzzle database and puzzle bank tooling."""

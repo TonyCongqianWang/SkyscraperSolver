@@ -14,9 +14,8 @@ Every test module belongs to exactly one CI group, selected with --group:
           the skyscraper frontend (python-interface CI job, which runs them
           with unittest and needs neither NumPy nor pytest).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
-- data:   dataset generation, puzzle bank curation, the binary puzzle
-          databases (puzzle_data), website assets and the independent Python
-          solver backends (also as skyscraper_api backends).
+- data:   the puzzle bank, the binary puzzle databases (puzzle_data),
+          website assets and the independent Python solver backends (also as skyscraper_api backends).
 
 Modules outside the selected group are not imported at all, so a group's
 job only needs that group's dependencies (e.g. NumPy only for `data`); a
@@ -49,7 +48,7 @@ GROUPS = {
         "test_aggregate_runs",
         "test_interface_runner",
         "test_kaggle_models",
-        "test_comparison_reader", "test_numpy_free_modules", "test_comparison_timeouts",
+        "test_numpy_free_modules", "test_comparison_timeouts",
         "test_compare_profiles",
         "test_param_scales", "test_spsa_reporting",
         "test_spsa_statistics", "test_spsa_workflow", "test_sweep_tune",
@@ -60,14 +59,10 @@ GROUPS = {
         "test_work_model_export", "test_work_section_plausibility",
     ),
     "data": (
-        "test_cpsat_backend", "test_curate_puzzle_bank",
-        "test_curation_policy", "test_dataset_generation",
-        "test_dataset_sessions", "test_fill_curated",
-        "test_fill_curated_retry", "test_puzzle_data",
+        "test_cpsat_backend", "test_puzzle_bank", "test_puzzle_data",
         "test_puzzle_data_solver", "test_python_solver_verification",
         "test_reference_backends",
-        "test_size9_verification", "test_unique_puzzle_bank",
-        "test_web_assets", "test_z3_backend",
+        "test_size9_verification", "test_web_assets", "test_z3_backend",
     ),
 }
 MODULE_GROUP = {module: group for group, modules in GROUPS.items()

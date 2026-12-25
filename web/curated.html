@@ -33,10 +33,6 @@ a{color:#00e}a:visited{color:#551a8b}a:hover{text-decoration-thickness:2px}
 <h2>Detailed statistics</h2>
 <p class="muted">Select a metric to see percentiles and its distribution.</p>
 <label>Metric <select id="metric">
-<option value="nodes_visited">Total nodes</option>
-<option value="main_nodes_visited">Main nodes</option>
-<option value="clue_count">Visibility clues</option>
-<option value="given_count">Given cells</option>
 </select></label>
 <div id="plot" class="histogram" role="img" aria-label="Distribution histogram"></div>
 <div class="axis"><span id="minLabel"></span><span id="maxLabel"></span></div>
@@ -51,6 +47,8 @@ function label(tier){
  if(numbered||legacy)return 'Extreme'+'+'.repeat(numbered?Number(numbered[1]):tier.split('_').length-1);
  return tier.replaceAll('_',' ');
 }
+const metricNames={points:'Points (solver work)',nodes_visited:'Total nodes',
+ main_nodes_visited:'Main nodes',clue_count:'Visibility clues',given_count:'Given cells'};
 const $=id=>document.getElementById(id);
 const fmt=n=>n==null?'—':Number(n).toLocaleString();
 let stats,levels=[];
@@ -81,7 +79,13 @@ function render(){
  $('details').hidden=!selected?.count;
  $('note').hidden=level!=='all';
  if(!selected?.count)return;
- const key=$('metric').value,dist=selected.metrics[key];
+ const metric=$('metric'),available=Object.keys(selected.metrics);
+ if(available.join()!==Array.from(metric.options,option=>option.value).join()){
+  const chosen=metric.value;
+  metric.replaceChildren(...available.map(name=>new Option(metricNames[name]||name,name)));
+  metric.value=available.includes(chosen)?chosen:available[0];
+ }
+ const key=metric.value,dist=selected.metrics[key];
  if(!dist)return;
  const counts=dist.histogram,peak=Math.max(1,...counts);
  $('plot').replaceChildren(...counts.map(count=>{

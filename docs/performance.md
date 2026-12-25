@@ -61,7 +61,7 @@ The tool reports:
 
 - every instance's solution and node counts, which must not change between
   rounds and are compared with the reference;
-- the median user CPU time and the CPU time per node;
+- the median wall-clock time and the time per node;
 - per-round ratios against the reference. Every round runs all profiles in
   a rotated order, single-process runs are pinned with `--pin`, and the
   report gives the median and range of these ratios.
@@ -148,6 +148,11 @@ fused multiply-adds). On baseline x86-64 there is no FMA, and
 `-ffp-contract=off` produced a byte-identical binary.
 
 ## Decisions
+
+These were made for the solver before v2.0.0, whose default was `-O2 -flto`. For
+the current solver `-O3` is faster and is now the default
+([solver-speedups.md](solver-speedups.md)); the parameter arrays and
+`run_tree_search` named below are gone.
 
 - **Default flags: unchanged.** No portable option beat `-O2 -flto` by more
   than the noise.

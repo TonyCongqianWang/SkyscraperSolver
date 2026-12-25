@@ -5,15 +5,16 @@ from html import escape
 import json
 from pathlib import Path
 
-from skyscraper_tools.puzzle_bank.export_api_metadata import LEVELS, export_curated
-from skyscraper_tools.puzzle_bank.curate import SCORE_LEVELS
+from skyscraper_tools.puzzle_bank.export_api_metadata import export_bank, export_curated
+from skyscraper_tools.puzzle_bank.levels import LEVELS as V3_LEVELS
+from skyscraper_tools.puzzle_bank.release_assets import V1_LEVELS, V2_LEVELS, V3_ASSET
 from endpoint_registry import EndpointRegistry
 from solver_assets import register_solver_assets
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build_site(output, bank_root=ROOT / "puzzle_bank"):
+def build_site(output, bank_root):
     output = Path(output)
     bank_root = Path(bank_root)
     site = EndpointRegistry(output)
@@ -45,13 +46,21 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
         )
 
     bank_options = []
-    for version, levels, label in (("v2", SCORE_LEVELS, "v2 Training"),
-                                   ("v1", LEVELS, "v1 Archive")):
+    for version, levels, label in (("v3", V3_LEVELS, "v3"),
+                                   ("v2", V2_LEVELS, "v2 Archive"),
+                                   ("v1", V1_LEVELS, "v1 Archive")):
         source = bank_root / "curated" / version
-        if version == "v2" and not (source / "size_4.json").is_file():
-            continue
         base = f"assets/puzzles/curated/{version}"
-        metadata, _ = export_curated(source, output / base, version=version, levels=levels)
+        extension = ".json"
+        if version == "v3":
+            if not (source / V3_ASSET).is_file():
+                continue
+            extension = ".json.gz"
+            metadata, _ = export_bank(source / V3_ASSET, output / base)
+        elif version == "v2" and not (source / "size_4.json").is_file():
+            continue
+        else:
+            metadata, _ = export_curated(source, output / base, version=version, levels=levels)
         bank_options.append(f'<option value="{version}">{label}</option>')
         site.add_asset(f"/{base}/metadata.json",
                        description="Available counts by size and difficulty", kind="json")
@@ -61,9 +70,9 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
             for level in levels:
                 if counts[level]:
                     site.add_asset(
-                        f"/{base}/{size}/{level}.json",
+                        f"/{base}/{size}/{level}{extension}",
                         description=f"{size}x{size} {level} curated puzzles ({counts[level]})",
-                        kind="json",
+                        kind="json" if extension == ".json" else "gzip",
                     )
     catalog = site.build()
     for page, token, value in (
@@ -79,6 +88,7 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "public")
-    parser.add_argument("--bank-root", type=Path, default=ROOT / "puzzle_bank")
+    parser.add_argument("--bank-root", type=Path, required=True,
+                        help="Banks staged by web/prepare_puzzle_banks.sh")
     args = parser.parse_args()
     build_site(args.output, args.bank_root)

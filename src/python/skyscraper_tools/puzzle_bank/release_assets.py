@@ -1,21 +1,40 @@
-"""Pack the published v1 inputs and stage public banks from release assets."""
+"""Stage the public banks for the website from release assets."""
 
 import argparse
+from bisect import bisect_left
 import gzip
 from itertools import groupby
 import json
 from pathlib import Path
+import shutil
+import sys
 import tarfile
-
-from .curate import LINEAR_SCORE_POLICY, PREVIOUS_SCORE_LEVELS, SCORE_LEVELS, score_difficulty
 
 V1_ASSET = "puzzle-bank-v1.tar.gz"
 V2_ASSET = "puzzle-bank-v2-training.jsonl.gz"
+V3_ASSET = "puzzle-bank-v3-training.sqlite"
+# Levels of the archived banks. Their node counts are those of the v1.0.0 solver.
+V1_LEVELS = ("very_easy", "easy", "medium", "hard", "very_hard",
+             "extreme", "extreme_plus", "extreme_plus_plus")
+V2_LEVELS = V1_LEVELS[:6] + tuple(f"extreme_{n}plus" for n in range(1, 6))
+V2_ASSET_LEVELS = {"extreme" + "_plus" * n: f"extreme_{n}plus" for n in range(1, 6)}
+V2_LIMITS = (25, 50, 100, 200, 400, 1200, 3600, 10800, 32400, 97200)
+V2_POLICY = "linear_main_nodes"
 V1_FILES = frozenset(
     f"{family}/size_{size}.json"
     for family in ("curated/v1", "unique/v1/minimal")
     for size in range(4, 10)
 ) | {"curated/v1/statistics.json"}
+
+
+def newest_release(releases):
+    """The tag of the data release that was published last."""
+    published = [release for release in releases
+                 if release["tag_name"].startswith("puzzle-banks-")
+                 and not release["draft"] and not release["prerelease"]]
+    if not published:
+        raise ValueError("no published data release")
+    return max(published, key=lambda release: release["published_at"])["tag_name"]
 
 
 def pack_v1(bank_root, output):
@@ -33,6 +52,10 @@ def pack_v1(bank_root, output):
             archive.add(path, arcname=name)
     pending.replace(asset)
     return asset
+
+
+def v2_level(nodes, main_nodes):
+    return V2_LEVELS[bisect_left(V2_LIMITS, nodes + 4 * main_nodes)]
 
 
 def unpack_v1(asset, destination):
@@ -56,12 +79,12 @@ def stage_training(asset, destination, quota_config):
             if size != 4 + len(seen_sizes) or size not in range(4, 10):
                 raise ValueError(f"unexpected training size: {size}")
             seen_sizes.append(size)
-            groups = {tier: [] for tier in SCORE_LEVELS}
+            groups = {tier: [] for tier in V2_LEVELS}
             quotas = cfg["sizes"][str(size)]["training"]
             ids = set()
             for row in rows:
                 tier = row.pop("difficulty")
-                tier = PREVIOUS_SCORE_LEVELS.get(tier, tier)
+                tier = V2_ASSET_LEVELS.get(tier, tier)
                 row.pop("size")
                 row["clue_count"] = sum(map(bool, row["clues"]))
                 row["given_count"] = sum(map(bool, row["givens"]))
@@ -70,8 +93,7 @@ def stage_training(asset, destination, quota_config):
                     or len(row["clues"]) != 4 * size or len(row["givens"]) != size * size
                     or len(row["canonical_solution"]) != size * size
                     or row["given_count"] > size * size * cap // 100
-                    or score_difficulty(row["nodes_visited"], row["main_nodes_visited"],
-                                        policy=LINEAR_SCORE_POLICY) != tier):
+                    or v2_level(row["nodes_visited"], row["main_nodes_visited"]) != tier):
                     raise ValueError(f"invalid released training puzzle: {row['id']}")
                 ids.add(row["id"])
                 row["id"] = row["id"].removeprefix("v2:")
@@ -79,7 +101,7 @@ def stage_training(asset, destination, quota_config):
             if len(ids) != sum(quotas.values()):
                 raise ValueError(f"wrong number of training puzzles for size {size}")
             payload = dict(schema_version=1, curated_version="v2", size=size,
-                           difficulty_policy=LINEAR_SCORE_POLICY, quotas=quotas,
+                           difficulty_policy=V2_POLICY, quotas=quotas,
                            difficulties=groups)
             (output / f"size_{size}.json").write_text(
                 json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -97,12 +119,24 @@ def main():
     stage.add_argument("--assets", type=Path, required=True)
     stage.add_argument("--destination", type=Path, required=True)
     stage.add_argument("--config", type=Path, default=Path("puzzle_bank/curated/v2/linear-quotas.json"))
+    commands.add_parser(
+        "newest", help="read pages of GitHub releases from stdin, print the newest data release")
     args = parser.parse_args()
     if args.command == "pack-v1":
         print(pack_v1(args.bank_root, args.output))
+    elif args.command == "newest":
+        print(newest_release(release for page in json.load(sys.stdin) for release in page))
     else:
         unpack_v1(args.assets / V1_ASSET, args.destination)
         stage_training(args.assets / V2_ASSET, args.destination, args.config)
+        target = args.destination / "curated/v3" / V3_ASSET
+        target.unlink(missing_ok=True)
+        # Only puzzle-banks-v2-linear may lack v3, see web/prepare_puzzle_banks.sh.
+        if not (args.assets / V3_ASSET).is_file():
+            print(f"no {V3_ASSET}: staged v1 and v2 only", file=sys.stderr)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(args.assets / V3_ASSET, target)
 
 
 if __name__ == "__main__":

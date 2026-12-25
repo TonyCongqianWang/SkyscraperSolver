@@ -526,9 +526,9 @@ def first_row_setup_ratio(result):
 
 @pytest.mark.parametrize("workers", [0, 2])
 def test_parameter_change_warms_up_before_timed_rows(workers):
-    # A parameter change invalidates the depth-schedule tables; without the
+    # A parameter change invalidates the size tables; without the
     # warm-up the first timed row on each worker pays for rebuilding them
-    # (tens of times the usual setup_ns).
+    # (about 10 to 20 times the usual setup_ns).
     clues = [c for c in CLUES_7 for _ in range(2)]
     with InterfaceRunner("native_tunable", workers=workers) as runner:
         runner.run(clues, timing=True, chunk_size=6)  # first solves in a fresh process
