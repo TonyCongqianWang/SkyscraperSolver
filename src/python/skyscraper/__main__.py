@@ -4,7 +4,9 @@
     python -m skyscraper -b NAME [-s N] [CLUES [GIVENS] | --stdin]
 
 Each puzzle prints "<status> <solution count>" and then one line of
-row-major values per returned solution. --stdin reads benchmark rows.
+row-major values per returned solution. With -s 0 there is one line with the
+domains of all solutions instead, if any: "domains" and, per cell in row-major
+order, its values separated by commas. --stdin reads benchmark rows.
 """
 
 import argparse
@@ -56,6 +58,8 @@ def main(argv=None, out=sys.stdout):
         print(f"{result.status.value} {result.solution_count}", file=out)
         for grid in result.solutions:
             print(" ".join(map(str, grid)), file=out)
+        if result.domains is not None and result.solution_count:
+            print("domains", *(",".join(map(str, cell)) for cell in result.domains), file=out)
     return 0
 
 

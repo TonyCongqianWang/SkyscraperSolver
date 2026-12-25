@@ -107,6 +107,20 @@ def test_results_do_not_depend_on_worker_count(pools):
     assert result.grids.shape == (12, 2, 49)
 
 
+def test_domains(pools):
+    direct = Solver("native_fixed").solve_batch(
+        b"".join(CLUES_7), size=7, max_solutions=0, domains=True, main_node_limit=200)
+    expected = np.frombuffer(direct.domains, np.uint16).reshape(-1, 49)
+    assert expected.any()
+    for runner in pools.values():
+        result = runner.run(CLUES_7, max_solutions=0, domains=True, main_node_limit=200,
+                            chunk_size=5)
+        assert np.array_equal(result.domains, expected)
+        with pytest.raises(ValueError, match="max_solutions=0"):
+            runner.run(CLUES_7, domains=True)
+    assert pools[0].run(CLUES_7[:1]).domains is None
+
+
 def test_matches_direct_solve_batch(pools):
     givens = [g for _, g in PUZZLES_9]
     direct = Solver("native_tunable")
@@ -277,7 +291,7 @@ def test_row_timeout_stops_only_the_rows_that_run_too_long(workers, variant):
     endless = (bytes(36), bytes(81))
     rows = [easy[0], endless, *easy[1:4], endless, endless, easy[4]]
     slow = np.array([row is endless for row in rows])
-    outputs = {"grids": True, "work": variant.startswith("work")}
+    outputs = {"grids": True, "domains": True, "work": variant.startswith("work")}
     with InterfaceRunner(variant, workers=workers) as runner:
         def run(**options):
             return call_with_timeout(lambda: runner.run(

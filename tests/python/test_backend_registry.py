@@ -30,7 +30,8 @@ class Good:
     def __init__(self, count=1):
         self.count = count
     def solve(self, puzzle, options=SolveOptions()):
-        return SolveResult(Status.COMPLETE, self.count, (), self.name)
+        domains = [(1, 2)] * len(puzzle.givens) if options.keeps_domains else None
+        return SolveResult(Status.COMPLETE, self.count, (), self.name, domains=domains)
 
 class Batch(Good):
     calls = 0
@@ -233,6 +234,9 @@ class CommandLineTests(unittest.TestCase):
     def test_solve(self):
         result = _run(["-m", "skyscraper", "-b", "fake-good", "0 0 0 0"], self.path)
         self.assertEqual((result.returncode, result.stdout), (0, "complete 1\n"), result.stderr)
+        result = _run(["-m", "skyscraper", "-b", "fake-good", "-s", "0", "0 0 0 0 0 0 0 0"], self.path)
+        self.assertEqual((result.returncode, result.stdout),
+                         (0, "complete 1\ndomains 1,2 1,2 1,2 1,2\n"), result.stderr)
         result = _run(["-m", "skyscraper", "-b", "fake-missing", "0 0 0 0"], self.path)
         self.assertEqual(result.returncode, 1)
         self.assertIn("not usable", result.stderr)

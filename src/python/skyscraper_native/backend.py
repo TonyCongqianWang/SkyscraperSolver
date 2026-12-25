@@ -65,7 +65,8 @@ class NativeBackend:
         givens = bytearray(b"".join(bytes(p.givens) for p in puzzles))
         keep = options.keeps_solutions
         batch = self.solver.solve_batch(clues, size=size, givens=givens,
-                                        max_solutions=options.max_solutions, grids=keep)
+                                        max_solutions=options.max_solutions, grids=keep,
+                                        domains=options.keeps_domains)
         cells = size * size
         for index, row in enumerate(batch.rows):
             solutions = ()
@@ -73,7 +74,11 @@ class NativeBackend:
                 packed = bytes(batch.solution_grids(index))
                 solutions = tuple(tuple(packed[k:k + cells])
                                   for k in range(0, len(packed), cells))
+            domains = None
+            if options.keeps_domains:
+                domains = tuple(tuple(v for v in range(1, size + 1) if mask >> (v - 1) & 1)
+                                for mask in batch.solution_domains(index))
             yield SolveResult(
                 _STATUS.get(Status(row.status), ApiStatus.ERROR), row.solutions_found,
                 solutions, self.name, {"nodes": row.nodes, "clue_checks": row.clue_checks,
-                                       "cells_checked": row.cells_checked})
+                                       "cells_checked": row.cells_checked}, domains)

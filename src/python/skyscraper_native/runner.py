@@ -127,18 +127,20 @@ class RunResult:
       ``micro_ticks_per_second`` converts ticks to seconds.
     - ``grids`` (N, max(1, max_solutions), size ** 2) uint8 or None; only
       the first ``stored[row]`` slots of a row are defined.
+    - ``domains`` (N, size ** 2) uint16 or None: masks of the values each cell
+      has in the solutions found (bit v - 1 for value v).
     - ``size``, ``max_solutions``, ``cancelled`` (a cancel() hit this run)
       and ``wall_seconds`` (elapsed time of the whole run).
     """
 
     __slots__ = ("status", "solutions_found", "nodes", "clue_checks",
                  "cells_checked", "stored", "setup_ns", "solve_ns", "worker", "work", "work_names", "micro",
-                 "micro_ticks_per_second", "grids", "size", "max_solutions",
+                 "micro_ticks_per_second", "grids", "domains", "size", "max_solutions",
                  "cancelled", "wall_seconds")
 
     # Fields that do not depend on the worker count or on timing.
     DETERMINISTIC_FIELDS = ("status", "solutions_found", "nodes", "clue_checks",
-                            "cells_checked", "stored", "work", "grids")
+                            "cells_checked", "stored", "work", "grids", "domains")
 
     def __init__(self, **fields):
         for name in self.__slots__:
@@ -413,7 +415,7 @@ class _WorkerState:
                 rows["status"][done - 1] = Status.TIMEOUT
             else:  # the row had finished, and the stop met the next one
                 done -= 1
-        work = micro = grids = None
+        work = micro = grids = domains = None
         if result.work is not None:
             work = np.frombuffer(result.work, dtype=np.uint64).reshape(count, -1).copy()
         if result.micro is not None:
@@ -421,7 +423,9 @@ class _WorkerState:
         if result.grids is not None:
             grids = np.frombuffer(result.grids, dtype=np.uint8).reshape(
                 count, result.grid_slots, result.size ** 2).copy()
-        return (rows, work, micro, grids), done
+        if result.domains is not None:
+            domains = np.frombuffer(result.domains, dtype=np.uint16).reshape(count, -1).copy()
+        return (rows, work, micro, grids, domains), done
 
 
 def _max_solutions_limit(dll):
@@ -1039,7 +1043,8 @@ class InterfaceRunner:
 
     def run(self, clues, *, givens=None, size=None, max_solutions=2, parameters=None,
             main_node_limit=None, work_seconds=None, row_timeout=None,
-            work=False, micro=False, timing=False, grids=False, chunk_size=None):
+            work=False, micro=False, timing=False, grids=False, chunk_size=None,
+            domains=False):
         """Solve rows of same-size puzzles and return a RunResult.
 
         clues: (count, 4 * size) uint8 rows in CLI order, a flat buffer with
@@ -1055,7 +1060,7 @@ class InterfaceRunner:
         through its stop flag, so it works for every variant. A row ends
         with Status.TIMEOUT, never early and about a tenth late
         (a millisecond at least).
-        work, micro, timing and grids
+        work, micro, timing, grids and domains (only with max_solutions=0)
         select outputs as in Solver.solve_batch. chunk_size defaults to
         ``default_chunk_size(count, workers)``.
         """
@@ -1063,7 +1068,7 @@ class InterfaceRunner:
         start_time = time.perf_counter()
         options, inputs, budgets, count = self._prepare(
             clues, givens, size, max_solutions, main_node_limit, work_seconds,
-            row_timeout, work, micro, timing, grids)
+            row_timeout, work, micro, timing, grids, domains)
         if chunk_size is None:
             chunk_size = default_chunk_size(count, self.workers)
         chunk_size = index(chunk_size)
@@ -1099,7 +1104,7 @@ class InterfaceRunner:
         return result
 
     def _prepare(self, clues, givens, size, max_solutions, main_node_limit,
-                 work_seconds, row_timeout, work, micro, timing, grids):
+                 work_seconds, row_timeout, work, micro, timing, grids, domains):
         info = self._build_info
         if size is None:
             shape = np.shape(clues) if isinstance(clues, np.ndarray) else ()
@@ -1125,6 +1130,8 @@ class InterfaceRunner:
         if not 0 <= max_solutions <= self._max_solutions_limit:
             raise ValueError(f"max_solutions must be between 0 and {self._max_solutions_limit} "
                              "(the solution scratch size must fit in size_t)")
+        if domains and max_solutions:
+            raise ValueError("domains needs max_solutions=0")
         if work and not info["work"]:
             raise ValueError("Work counters are unavailable in this variant")
         if micro and not info["micro"]:
@@ -1140,7 +1147,8 @@ class InterfaceRunner:
             ("row_timeout", _budget_column(row_timeout, count, "row_timeout", False)),
         ) if column is not None}
         options = {"size": size, "max_solutions": max_solutions, "work": bool(work),
-                   "micro": bool(micro), "timing": bool(timing), "grids": bool(grids)}
+                   "micro": bool(micro), "timing": bool(timing), "grids": bool(grids),
+                   "domains": bool(domains)}
         return options, (clues, givens), budgets, count
 
     def _empty_result(self, count, options):
@@ -1158,6 +1166,7 @@ class InterfaceRunner:
             micro=np.zeros((count, width, 4), np.uint64) if options["micro"] else None,
             micro_ticks_per_second=self.micro_ticks_per_second if options["micro"] else None,
             grids=np.zeros((count, slots, cells), np.uint8) if options["grids"] else None,
+            domains=np.zeros((count, cells), np.uint16) if options["domains"] else None,
             size=options["size"], max_solutions=options["max_solutions"], cancelled=False)
 
     def _chunk_message(self, number, chunk, inputs, options, budgets, run_id):
@@ -1171,7 +1180,7 @@ class InterfaceRunner:
     @staticmethod
     def _store(result, chunk, reply, worker):
         start, stop = chunk
-        _, _, rows, work, micro, grids = reply
+        _, _, rows, work, micro, grids, domains = reply
         for name in ("solutions_found", "nodes", "clue_checks", "cells_checked", "stored",
                      "setup_ns", "solve_ns", "status"):
             getattr(result, name)[start:stop] = rows[name]
@@ -1182,6 +1191,8 @@ class InterfaceRunner:
             result.micro[start:stop] = micro
         if grids is not None:
             result.grids[start:stop] = grids
+        if domains is not None:
+            result.domains[start:stop] = domains
 
     def _run_local(self, chunks, inputs, options, budgets, result):
         # The solves run in a helper thread so that Ctrl-C reaches this

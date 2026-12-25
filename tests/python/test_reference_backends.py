@@ -29,6 +29,7 @@ def test_empty_four_by_four(backend):
     assert (result.status, result.solution_count, result.solutions) == (Status.COMPLETE, 576, ())
     limited = backend.solve(empty, SolveOptions(3))
     assert (limited.status, limited.solution_count) == (Status.LIMIT, 3)
+    assert result.domains == ((1, 2, 3, 4),) * 16 and limited.domains is None
     assert len(set(limited.solutions)) == 3
     assert all(check_solution(empty, grid) for grid in limited.solutions)
     assert backend.solve(empty, SolveOptions(3, return_solutions=False)).solutions == ()
@@ -41,7 +42,16 @@ def test_unique_and_contradictory(backend):
     assert result.solutions == ((2, 1, 4, 3, 3, 4, 2, 1, 4, 3, 1, 2, 1, 2, 3, 4),)
     assert result.backend == backend.name
     for puzzle in (Puzzle((4, 4) + (0,) * 14), Puzzle((0,) * 16, (1, 1) + (0,) * 14)):
-        assert backend.solve(puzzle, SolveOptions(0)).solution_count == 0
+        result = backend.solve(puzzle, SolveOptions(0))
+        assert (result.solution_count, result.domains) == (0, ((),) * 16)
+
+
+def test_domains_are_the_union_of_all_solutions(backend):
+    puzzle = Puzzle.parse("0 0 0 0 0 2 0 0 3 0 0 0 0 0 1 0")
+    solutions = backend.solve(puzzle, SolveOptions(100)).solutions
+    assert len(solutions) == 7
+    assert backend.solve(puzzle, SolveOptions(0)).domains == tuple(
+        tuple(sorted(set(values))) for values in zip(*solutions))
 
 
 def test_benchmark_counts(backend):

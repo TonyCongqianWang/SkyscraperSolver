@@ -37,10 +37,18 @@ counts = [r.solution_count for r in
 - **Options.** `SolveOptions(max_solutions=1, return_solutions=True)`.
   - A positive `max_solutions` stops after that many solutions and returns
     them.
-  - Zero counts every solution and returns none.
+  - Zero counts every solution and returns none of them, but their domains.
 - **Results.** `SolveResult` has `status`, `solution_count`, `solutions`
   (row-major tuples), `backend` and backend-specific `details` (for example
   native `nodes`, `clue_checks` and `cells_checked`; these keys are not part of the contract).
+- **Domains.** With `max_solutions=0`, `result.domains` holds the values that each
+  cell has in at least one solution: a tuple of ascending values per cell, in
+  row-major order.
+  - For a `complete` result these are the smallest domains that keep every
+    solution; otherwise they only cover the solutions found so far.
+  - Without a solution all of them are empty.
+  - It is `None` with a positive `max_solutions`, and for third-party backends
+    that do not support it.
 - **Statuses.** `Status` values are `complete` (exhausted: the count is exact),
   `limit` (`max_solutions` reached), `timeout`, `cancelled`, `invalid` (the
   backend rejected the instance before search) and `error`.
@@ -57,7 +65,6 @@ on `skyscraper_native` directly, unchanged:
 - budgets and the work model;
 - work counters and micro-timing;
 - reusable workspaces and cancellation;
-- the domains of all solutions (`domains=True`);
 - the process `runner`.
 
 `NativeBackend(...).solver` exposes the underlying `Solver`.
@@ -103,7 +110,8 @@ with the reason, without raising.
 ### Adding a backend
 
 A backend is a class (or any callable taking keyword options) whose instances
-have a `name` and `solve(puzzle, options) -> SolveResult`. It can also add
+have a `name` and `solve(puzzle, options) -> SolveResult`. If
+`options.keeps_domains`, the result should have `domains`. It can also add
 `solve_many(puzzles, options) -> list[SolveResult]` (the `BatchBackend`
 capability): the frontend then sends whole batches to it. Raise
 `BackendUnavailableError` from the constructor when a dependency is missing.

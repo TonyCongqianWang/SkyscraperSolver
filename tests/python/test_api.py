@@ -58,6 +58,9 @@ class OptionsAndResultTests(unittest.TestCase):
         self.assertEqual(result.solutions, (UNIQUE_SOLUTION,))
         self.assertTrue(result.unique and result.exhausted)
         self.assertFalse(SolveResult(Status.LIMIT, 1).exhausted)
+        self.assertIsNone(result.domains)
+        self.assertEqual(SolveResult(Status.COMPLETE, 2, domains=[[1, 2], [1]]).domains,
+                         ((1, 2), (1,)))
         with self.assertRaises(TypeError):
             result.details["nodes"] = 4
         with self.assertRaises(ValueError):

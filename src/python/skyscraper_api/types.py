@@ -124,7 +124,8 @@ class SolveOptions:
     max_solutions stops the search after that many solutions; zero counts
     every solution. When return_solutions is true, a positive max_solutions
     also returns the solutions found, up to that many. Exhaustive counting
-    (zero) returns none, however many there are.
+    (zero) returns none, however many there are, but the domains of all
+    solutions (SolveResult.domains).
     """
 
     max_solutions: int = 1
@@ -143,6 +144,10 @@ class SolveOptions:
     def keeps_solutions(self):
         return self.return_solutions and self.max_solutions > 0
 
+    @property
+    def keeps_domains(self):
+        return self.max_solutions == 0
+
 
 @dataclass(frozen=True)
 class SolveResult:
@@ -151,6 +156,11 @@ class SolveResult:
     solutions holds row-major grids, each a tuple of size ** 2 values.
     details holds backend-specific statistics (for example native node
     counts); its keys are not part of the contract.
+    domains holds, for each cell in row-major order, the ascending values it
+    has in the solutions found. It is set when every solution is counted
+    (max_solutions 0) and None otherwise, or if the backend does not support
+    it. When exhausted, these are the smallest domains that keep every
+    solution; without a solution they are all empty.
     """
 
     status: Status
@@ -158,6 +168,7 @@ class SolveResult:
     solutions: tuple = ()
     backend: str = ""
     details: Mapping = field(default_factory=dict)
+    domains: tuple = None
 
     def __post_init__(self):
         object.__setattr__(self, "status", Status(self.status))
@@ -166,6 +177,8 @@ class SolveResult:
         object.__setattr__(self, "solution_count", index(self.solution_count))
         object.__setattr__(self, "solutions", tuple(tuple(grid) for grid in self.solutions))
         object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
+        if self.domains is not None:
+            object.__setattr__(self, "domains", tuple(tuple(cell) for cell in self.domains))
         if self.solution_count < 0 or len(self.solutions) > self.solution_count:
             raise ValueError("solution_count must cover the returned solutions")
 
