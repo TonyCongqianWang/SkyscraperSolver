@@ -45,13 +45,13 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # defaults under max_solutions=2 the slowest of 40,000 le7, 20,000 s8 and
 # 15,000 s9 masked format 3 train puzzles predicted 0.031, 0.099 and 0.84 ms
 # of work (the objective table in docs/spsa-workflow.md), and the slowest of
-# larger samples (400,000 each of sizes 7, 8 and 9) 0.078, 0.20 and 5.1 ms, so
-# none timed out: a work timeout marks a candidate that made a puzzle about
-# 32x (le7), 20x (s8) or 24x (s9) slower than the slowest of the table. The row
-# timeouts leave more room, as interruptions of a few milliseconds are common.
+# larger samples (400,000 each of sizes 7, 8 and 9) 0.078, 0.20 and 5.1 ms. A
+# work timeout is about 20x the slowest of these, and must stay at least 10x, so
+# that a rare hard puzzle does not reach it. The row timeouts leave more room
+# where solves are short, as interruptions of a few milliseconds are common.
 # Measure again when the solver or the work model changes much.
-WORK_TIMEOUTS = {7: 0.001, 8: 0.002, 9: 0.02}  # predicted work seconds
-ROW_TIMEOUTS = {7: 0.02, 8: 0.02, 9: 0.05}  # wall-clock seconds (nodes-time timeout)
+WORK_TIMEOUTS = {7: 0.0015, 8: 0.004, 9: 0.1}  # predicted work seconds
+ROW_TIMEOUTS = {7: 0.02, 8: 0.02, 9: 0.1}  # wall-clock seconds (nodes-time timeout)
 DEFAULT_WORK_WATCHDOG = 10.0               # wall-clock seconds per row (work)
 DEFAULT_TIMEOUT_PENALTY = 4.0             # PAR-4
 
