@@ -20,7 +20,7 @@ from native_helpers import (
 
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)
-WORK_SECONDS = (0.001, 0.0035, 0.005, 0.0058, 0.1)
+WORK_SECONDS = (0.0002, 0.0004, 0.0006, 0.001, 0.1)
 SOLUTION_LIMITS = (0, 1, 2)
 
 
@@ -161,8 +161,12 @@ class BudgetTests(unittest.TestCase):
                             cpu_seconds=1e6, work=True)
         self.assertEqual(summary(both, 0), summary(nodes, 0))
         self.assertEqual(list(both.work), list(nodes.work))
-        work = solver.solve(clues, givens=givens, work_seconds=0.001)
-        both = solver.solve(clues, givens=givens, work_seconds=0.001, main_node_limit=60)
+        # A work budget of a few nodes, and a node limit well past where it
+        # stops, whatever the defaults.
+        work = solver.solve(clues, givens=givens, work_seconds=0.00001)
+        self.assertEqual(work.rows[0].status, Status.TIMEOUT)
+        limit = 10 * work.rows[0].main_nodes
+        both = solver.solve(clues, givens=givens, work_seconds=0.00001, main_node_limit=limit)
         self.assertEqual(summary(both, 0), summary(work, 0))
 
     def test_budgets_do_not_leak_between_rows_or_batches(self):
@@ -172,7 +176,7 @@ class BudgetTests(unittest.TestCase):
         givens = b"".join(g if g is not None else bytes(81) for _, g in puzzles)
         node = [3, 0, 0, 10, 0]
         cpu = [0.0, 0.0, 0.0, 0.0, 1e6]
-        work = [0.0, 0.001, 0.0, 0.0, 0.0058]
+        work = [0.0, 0.00001, 0.0, 0.0, 0.0058]
         batch = solver.solve_batch(clues, size=9, givens=givens, max_solutions=2, grids=True,
                                    work=True, main_node_limit=node, cpu_seconds=cpu,
                                    work_seconds=work)
@@ -309,12 +313,12 @@ class BudgetTests(unittest.TestCase):
             solver.set_work_model(42)
         dll = solver._library.dll
         workspace = solver._workspace._address
-        vector = (C.c_double * 48)(*([1e-9] * 48))
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 47, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 48, float("nan")), -1)
+        vector = (C.c_double * 44)(*([1e-9] * 44))
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 43, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 44, float("nan")), -1)
         vector[3] = -1.0
-        self.assertEqual(dll.sky_set_work_model(workspace, vector, 48, 0.0), -1)
-        self.assertEqual(dll.sky_set_work_model(None, vector, 48, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(workspace, vector, 44, 0.0), -1)
+        self.assertEqual(dll.sky_set_work_model(None, vector, 44, 0.0), -1)
         # A rejected call keeps the previous model.
         self.assertEqual(summary(solver.solve(clues, givens=givens, work_seconds=0.005), 0),
                          summary(from_path, 0))
@@ -353,10 +357,10 @@ class BudgetTests(unittest.TestCase):
                 self.assertIsNone(info["work_model_sha256"])
         solver = self.model_solver()
         self.addCleanup(solver.reset_parameters)
-        solver.set_parameters({"PERIOD_COEF_SCALE_P00": 12000.0})
+        solver.set_parameters({"CP_PERIOD_COEF_SCALE_P00": 12000.0})
         info = solver.build_info()
         self.assertEqual(info["work_model_sha256"], self.model_sha)
-        self.assertEqual(info["parameters"]["PERIOD_COEF_SCALE_P00"], 12000.0)
+        self.assertEqual(info["parameters"]["CP_PERIOD_COEF_SCALE_P00"], 12000.0)
 
 
 class EnvironmentIsolationTests(unittest.TestCase):

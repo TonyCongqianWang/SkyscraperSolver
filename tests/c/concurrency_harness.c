@@ -31,7 +31,7 @@ typedef struct s_case
 
 typedef struct s_job
 {
-    int scaled;           /* round 0 sets PERIOD_COEF_SCALE_P00 */
+    int scaled;           /* round 0 sets CP_PERIOD_COEF_SCALE_P00 */
     int model;            /* a work model and a work budget per row */
     uint64_t node_limit;  /* main-node budget per row, 0 for none */
     size_t offset;        /* first case of the job's rotation */
@@ -218,7 +218,7 @@ static void setup(void)
     for (i = 0; i < sky_parameter_count(); i++)
     {
         name = sky_parameter_name(i);
-        if (name && strcmp(name, "PERIOD_COEF_SCALE_P00") == 0)
+        if (name && strcmp(name, "CP_PERIOD_COEF_SCALE_P00") == 0)
             g_scale_index = i;
     }
 }

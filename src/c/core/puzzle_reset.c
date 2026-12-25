@@ -38,7 +38,6 @@ void	init_given_grid(t_solver_state *puzzle)
 {
 	int	idx;
 
-	puzzle->run.given_count = 0;
 	idx = 0;
 	while (idx < MAX_CELL_COUNT)
 		puzzle->run.given_grid[idx++] = 0;

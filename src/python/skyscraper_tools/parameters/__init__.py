@@ -12,11 +12,10 @@ from skyscraper_tools.repository import ROOT
 REGISTRY = ROOT / "config" / "parameters.toml"
 TYPES = ("int", "double")
 SCALES = ("linear", "log")
-STRATEGY_GROUPS = ("effective-depth", "prune-method", "prune-line", "check-lookahead",
-                   "check-main", "lookahead-continue", "main-continue", "period-base",
-                   "period-matrix")
+STRATEGY_GROUPS = ("effective-depth", "prune-method", "prune-line", "check-main",
+                   "main-continue", "period-base", "probe-schedule")
 GROUPS = (tuple(f"strategy:{g}" for g in STRATEGY_GROUPS)
-          + ("math:all", "math:7", "math:8", "math:9", "d3"))
+          + ("math:all", "math:7", "math:8", "math:9"))
 _KEYS = {"name", "member", "type", "default", "tuning_default", "min", "max", "scale",
          "perturb", "frozen", "group"}
 _REQUIRED = {"name", "member", "type", "default", "min", "max", "perturb", "group"}

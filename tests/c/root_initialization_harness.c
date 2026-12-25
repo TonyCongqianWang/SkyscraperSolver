@@ -14,18 +14,10 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 
 	assert(puzzle->run.cur_node == &puzzle->run.node_stack[0]);
 	assert(puzzle->run.cur_node->solver == puzzle);
-	assert(puzzle->run.given_count == 0);
 	assert(puzzle->run.cur_node->dirty_lines == 0);
-	assert(puzzle->run.cur_node->lookahead_ctx == NULL);
-	assert(puzzle->run.cur_node->tree.neg_lookahead_depth == 0);
-	assert(puzzle->run.cur_node->tree.lookahead_depth == 0);
-	assert(puzzle->run.cur_node->tree.unbounded_depth == 0);
-	assert(puzzle->run.provisional_solution == 0);
-	assert(puzzle->run.cur_node->search_policy.mode == SEARCH_DFS);
 	assert(puzzle->run.cur_node->search_policy.check.run_constr == 1);
 	assert(puzzle->run.cur_node->search_policy.check.run_prop == 0);
-	assert(puzzle->run.cur_node->search_policy.branch.cache_refresh == CACHE_REFRESH_STALE);
-	assert(puzzle->run.cur_node->search_policy.branch.eligibility == CANDIDATES_VALID);
+	assert(puzzle->run.cur_node->search_policy.cache_refresh == CACHE_REFRESH_STALE);
 	assert(puzzle->order_stack.top_idx == 0);
 	assert(puzzle->order_stack.orders[0].items.count == 0);
 		idx = 0;
@@ -66,9 +58,8 @@ int	main(void)
 	grid[30] = '0';
 	assert(set_puzzle_grid_to_str_vals(puzzle, grid));
 	assert(solve_puzzle(puzzle, -1) == 1);
-	assert(puzzle->run.given_count == 15);
 	assert(puzzle->run.cur_node->domain.num_unset == 0);
-	assert(effective_depth_bucket(puzzle) == 1);
+	assert(effective_depth_bucket(puzzle) == 16); /* givens count */
 	free_solution_storage(puzzle);
 	free(puzzle);
 	return (0);

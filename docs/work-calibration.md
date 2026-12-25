@@ -2,8 +2,8 @@
 
 ## Current counter and output schema
 
-The single supported solver counter schema is `WORK_COUNTERS v1`, with
-48 fixed-count / variable-volume event counters. The counter names in
+The single supported solver counter schema is `WORK_COUNTERS v2`, with
+44 fixed-count / variable-volume event counters. The counter names in
 `src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_names.c`
 (printed by the CLI's `src/c/cli/print_work.c`), and
 `src/python/skyscraper_tools/calibration/calibrate_work.py` must agree exactly; the interface's
@@ -12,7 +12,7 @@ variants do not count work. Only `work_timing_tunable` (the CLI's
 `WORK_MICRO_TIMING` build) has section timers.
 
 The sole supported compact model schema is `v1`, with format
-`skyscraper-work-model` version 1. A fully allocated 48-counter pooled model is committed at
+`skyscraper-work-model` version 1. A fully allocated 44-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
 A model with `averaged_calibration_seeds` is the mean of several seeds'
@@ -92,13 +92,17 @@ is perturbed, including the shared strategy parameters and the math
 parameters of that size; other-size and frozen parameters
 (`FROZEN_PARAMS`) keep the library defaults. The direction is drawn from an
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
-the log-scaled `PERIOD_COEF_SCALE_*` move multiplicatively, see
+the log-scaled `CP_PERIOD_COEF_SCALE_*` move multiplicatively, see
 `docs/spsa-workflow.md`) and scaled by each parameter's
 perturbation scale. Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
 individual changes from collapsing as the number of active parameters
-grows. Linked constraints are projected with the SPSA rule and integer
-parameters are rounded. The configurations are passed to the interface as
+grows. Linked constraints are projected with the SPSA rule, moving only the
+block's perturbed parameters (frozen and other-size parameters are not sent,
+so they keep their defaults), and integer parameters are rounded. Before
+anything is sampled, the run checks once per size that the perturbed
+parameters can satisfy every constraint with the others fixed, and fails with
+the fixed sides named if not. The configurations are passed to the interface as
 `parameters=` mappings of physical values; nothing is recompiled.
 `--no-perturb` measures one baseline configuration (library defaults) per
 block. A larger `--puzzles-per-pair` trades configuration diversity for
@@ -108,7 +112,7 @@ batches that several workers can share (see Workers).
 
 For each block and configuration, in this order:
 
-1. **Counters (b), one run.** The 48 work counters come from
+1. **Counters (b), one run.** The 44 work counters come from
    `work_tunable` with `work=True`, or, for the section-timed member of the
    pair, from `work_timing_tunable` with `work=True, micro=True`. Counters
    are deterministic and identical in both variants (checked by the
@@ -287,11 +291,10 @@ tuning model. A separate evaluation reports the allocated model's held-out
 ranking and prediction drift only if every split is resolved.
 
 The controlled microbenchmark covers the previously merged groups plus
-additional genuine operations including `lookahead_scan`, `resume_scan`,
-`rescore_scan`, `base_score`, `rel_entropy_value`, and representative
-node/solution copies, score blending, provisional rollback, successful
+additional genuine operations including `probe_scan`, `base_score`,
+`rel_entropy_value`, and representative node/solution copies, successful
 domain invalidation, and line scoring. Missing or unidentifiable counters remain visible in
-the 48-counter coverage report instead of being silently assumed timed.
+the 44-counter coverage report instead of being silently assumed timed.
 The `counter_diagnostics` reason distinguishes `not_benchmarked`,
 `insufficient_timing_evidence`, and `unstable`. These are diagnostic
 states, not calibration-fatal errors.
@@ -398,7 +401,7 @@ repository restructuring (see "Known limitations" in
 
 The `dp_*` and `propagate_dp_update` counters now measure the **exact line
 support** kernel that replaced the visibility DP (#85). The names are kept so
-the 48-counter schema and model file stay valid; the default model is
+the 44-counter schema and model file stay valid; the default model is
 calibrated for the kernel:
 `dp_init_call`/`dp_init_write` count one setup per line and its one
 position-set write per height (read straight from the node's line position
@@ -416,9 +419,8 @@ affine experiment over line sizes 2-9 (sets against placements) so the
 merged coefficient can be split. The kernel is unrelated to the
 removed all-different subset pruning (#68). `cache_build_candidate`
 counts candidate values examined during cache construction (the candidate
-may also generate a transition). `provisional_solution_rollback` counts
-a reversal of a speculative solution registration, **not** ordinary search
-backtracking. These label-only changes preserve existing fitted coefficients.
+may also generate a transition). `probe_scan` counts the cells a probing run
+visits. These label-only changes preserve existing fitted coefficients.
 
 `assignment` counts one event regardless of puzzle size, whereas its
 candidate invalidation attempts and the ordinary clue-bound checks that

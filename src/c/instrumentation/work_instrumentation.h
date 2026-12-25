@@ -13,7 +13,10 @@
 #ifndef WORK_INSTRUMENTATION_H
 # define WORK_INSTRUMENTATION_H
 
-/* Version 1: add variable rescoring, resumption and domain scans. */
+/*
+** Version 2: WORK_PROBE_SCAN counts the cells a value-probing run scans; the
+** counters of operations that no longer exist are gone.
+*/
 typedef enum e_work_counter
 {
 	WORK_SETUP_CELL,
@@ -32,7 +35,6 @@ typedef enum e_work_counter
 	WORK_LINE_COMPARE,
 	WORK_LINE_SHIFT,
 	WORK_BASE_SCORE,
-	WORK_LOOKAHEAD_BLEND,
 	WORK_PROPAGATE_DP_UPDATE,
 	WORK_DP_INIT_CALL,
 	WORK_DP_INIT_WRITE,
@@ -42,11 +44,8 @@ typedef enum e_work_counter
 	WORK_ASSIGNMENT,
 	WORK_DOMAIN_INVALIDATION,
 	WORK_NODE_COPY,
-	WORK_LOOKAHEAD_SCAN,
+	WORK_PROBE_SCAN,
 	WORK_SOLUTION_COPY,
-	WORK_PROVISIONAL_SOLUTION_ROLLBACK,
-	WORK_RESCORE_SCAN,
-	WORK_RESUME_SCAN,
 	WORK_REL_ENTROPY_VALUE,
 	WORK_DOMAIN_SCAN,
 	WORK_CONSTRAINT_CHECK_CALL,

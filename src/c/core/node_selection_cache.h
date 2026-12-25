@@ -36,14 +36,7 @@ void	rebuild_cache_if_stale(t_solver_state *puzzle,
 			t_node_select_config *config, int allow_stale_rebuild);
 int		get_best_from_cache(t_solver_state *puzzle, t_node_transition *next,
 			t_node_select_config *config);
-int		get_next_lookahead(t_solver_state *puzzle, t_node_transition *next);
 void	init_order_stacks(t_solver_state *puzzle);
-
-/* node_selection_cache_lookahead.c */
-void	node_order_record_probe(t_node_state *node, t_node_transition next,
-			t_lookahead_pass pass, int entropy);
-void	node_order_finish_lookahead(t_node_state *node,
-			t_lookahead_pass passes);
 
 /* node_selection_cache_update.c */
 void	collect_cache_entries(t_solver_state *puzzle, t_node_order *cache,

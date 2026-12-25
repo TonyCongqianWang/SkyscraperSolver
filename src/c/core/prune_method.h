@@ -14,19 +14,15 @@
 # define PRUNE_METHOD_H
 
 /*
-** Pruning methods: visibility propagation over scheduled lines, the
-** double-sided lookahead that records branching scores (D1) and a deeper
-** pruning-only lookahead (D3). Precedence follows the enum order. The
-** two counts follow the methods: all of them, and the lookahead methods
-** from D1 on.
+** Pruning methods: visibility propagation over scheduled lines and value
+** probing over scheduled values. Propagation runs first (see
+** docs/pruning-schedule.md).
 */
 typedef enum e_prune_method
 {
 	PRUNE_CONSTR,
-	PRUNE_D1,
-	PRUNE_D3,
-	PRUNE_METHOD_COUNT,
-	LOOKAHEAD_METHOD_COUNT = PRUNE_METHOD_COUNT - PRUNE_D1
+	PRUNE_PROBE,
+	PRUNE_METHOD_COUNT
 }	t_prune_method;
 
 #endif

@@ -5,7 +5,7 @@ Originally created for the Rush01 project during the C Piscine at 42 Heilbronn, 
 ## Release v1.0.0
 
 This release follows v0.9.1 and uses the `vMAJOR.MINOR.PATCH` naming format.
-It brings improved, tuned branching rules, a redesigned search and lookahead
+It brings improved, tuned branching rules, a redesigned search
 engine, broader test-driven verification, versioned puzzle curation, and a static
 website with a browser solver and puzzle API. See the
 [release highlights](HISTORY.md#v100) for changes since v09.
@@ -42,18 +42,17 @@ browser solver with Emscripten.
 with AVX2 and BMI2 (2013 onwards) into its own object directory and binary;
 the default flags are unchanged. See [docs/performance.md](docs/performance.md).
 
-Lookahead probe depths are defined per nesting level and lookahead method
-(D1, D3) in `src/c/parameters/lookahead_depth.c`, using the extern array declared in
-`lookahead_depth.h`. Visibility propagation does not probe and has no column.
-D1 probes one assignment deep on both sides at every nesting level, and D3 is
-disabled.
+Pruning steps propagate the clued lines and probe values: a probe tests one
+candidate against the clues of its row and column, in place, and removes it if
+they can no longer be met ([docs/pruning-schedule.md](docs/pruning-schedule.md)).
 
-CI enables D3 at depths `{3, 2, 0}` for nesting levels 0, 1 and 2, keeping D1
-unchanged, by replacing that definition before building the normal solver.
-To reproduce in a separate checkout:
+CI also verifies a build that probes as often as possible: with zero probing
+periods (`PROBE_PERIOD_COEF_*`) a value is due once the entropy dropped since
+its last run. To reproduce in a separate checkout:
 
 ```sh
-cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
+PYTHONPATH=src/python python3 -m skyscraper_tools.parameters write \
+  --set 'PROBE_PERIOD_COEF_*=0' --allow-out-of-bounds
 make re
 for dataset in benchmark_sets/benchmarkSet7_python20.txt \
                benchmark_sets/benchmarkSet8_python20.txt \
@@ -66,8 +65,13 @@ done
 CI verifies all 20 puzzles in each Python solver dataset, including exhaustive and
 finite-limit counts. Omit `VERIFY_ARGS` to run the default verification suite.
 
-Probe depth bounds the search beneath each hypothesis; it is separate from
-`MAX_LOOKAHEAD_DEPTH`, which limits nested lookahead contexts.
+`write --set NAME=VALUE` (repeatable) generates the parameter files with the
+default of `NAME` replaced, without changing `config/parameters.toml`; `make`
+then builds with it, and `make check-generated` reports the files as out of
+date until `make generate` restores them. `NAME` may be a glob such as
+`'PROBE_PERIOD_COEF_*'`. An unknown name, a glob without a match, an invalid
+number and a value outside the parameter's `[min, max]` are errors; only
+`--allow-out-of-bounds` admits the last, for test builds like the one above.
 
 Run the solver with a space-separated list of clues:
 

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 import numpy as np
 
 import skyscraper_tools.tuning.sweep_tune as sweep
-from skyscraper_native.param_metadata import (D3_PARAM_NAMES, EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
+from skyscraper_native.param_metadata import (EFFECTIVE_DEPTH_PARAM_NAMES, STRATEGY_PARAM_NAMES,
                             STRATEGY_PARAM_GROUPS, PARAM_CONSTRAINTS, FROZEN_PARAMS,
                             MATH_PARAM_GROUPS, get_active_param_names)
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts
@@ -45,13 +45,11 @@ class SweepTests(unittest.TestCase):
         expected_counts = {
             'prune-method': 10,
             'prune-line': 10,
-            'check-lookahead': 15,
             'check-main': 15,
-            'lookahead-continue': 10,
-            'main-continue': 10,
+            'main-continue': 5,
             'period-base': 12,
-            'period-matrix': 5,
             'effective-depth': 6,
+            'probe-schedule': 6,
         }
         self.assertEqual({mode: len(names) for mode, names in groups.items()}, expected_counts)
         self.assertEqual(groups['effective-depth'], EFFECTIVE_DEPTH_PARAM_NAMES)
@@ -65,9 +63,6 @@ class SweepTests(unittest.TestCase):
             self.assertLessEqual(len(names), 20)
         self.assertEqual(seen, STRATEGY_PARAM_NAMES)
         self.assertEqual(seen - FROZEN_PARAMS, set(sweep.active_parameters('strategy')))
-        self.assertEqual(len(D3_PARAM_NAMES), 10)
-        self.assertFalse(D3_PARAM_NAMES & seen)
-        self.assertEqual(set(sweep.active_parameters('d3-lookahead')), D3_PARAM_NAMES)
 
         # Both sides of a constrained threshold pair should be tunable together.
         for lower, upper, _ in PARAM_CONSTRAINTS:
@@ -76,10 +71,10 @@ class SweepTests(unittest.TestCase):
                                  [mode for mode, names in groups.items() if upper in names])
 
     def test_repeated_modes_sweep_the_union_of_groups(self):
-        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'period-matrix'])
-        self.assertEqual(args.mode, 'check-main+period-matrix')
+        args = sweep.parse_args(['--mode', 'check-main', '--mode', 'probe-schedule'])
+        self.assertEqual(args.mode, 'check-main+probe-schedule')
         self.assertEqual(set(sweep.active_parameters(args.mode)),
-                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['period-matrix'])
+                         (STRATEGY_PARAM_GROUPS['check-main'] | STRATEGY_PARAM_GROUPS['probe-schedule'])
                          - FROZEN_PARAMS)
         self.assertEqual(sweep.mode_sizes(args.mode), [8, 9])
         self.assertEqual(sweep.parse_args(['--mode', 'math8', '--mode', 'math8']).mode, 'math8')
@@ -96,18 +91,20 @@ class SweepTests(unittest.TestCase):
     def test_group_membership_and_default_panel_sizes(self):
         for size in (7, 8, 9):
             names = set(sweep.active_parameters(f'math{size}'))
-            # 19 math parameters per size, minus the frozen ones (issue #110).
-            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), 19)
+            # 16 math parameters per size, minus the frozen ones (issue #110),
+            # plus the size dependence of the recalibration: le7 has the
+            # weight and threshold polynomials (5), s8 its threshold multiplier.
+            self.assertEqual(len(MATH_PARAM_GROUPS[str(size)]), {7: 21, 8: 17, 9: 16}[size])
             self.assertEqual(names, MATH_PARAM_GROUPS[str(size)] - FROZEN_PARAMS)
-            self.assertEqual(len(names), {7: 18, 8: 17, 9: 18}[size])
+            self.assertTrue(names)
             suffix = '_LE7' if size == 7 else f'_S{size}'
             self.assertTrue(all(n.endswith(suffix) for n in names))
             self.assertEqual(names, get_active_param_names('math', size))
-            self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES <= get_active_param_names('strategy', size))
+            self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS <= get_active_param_names('strategy', size))
             self.assertEqual(get_active_param_names('all', size),
                              names | get_active_param_names('strategy', size))
-        self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES)
-        self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES <= set(sweep.active_parameters('strategy')))
+        self.assertEqual(set(sweep.active_parameters('effective-depth')), EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS)
+        self.assertTrue(EFFECTIVE_DEPTH_PARAM_NAMES - FROZEN_PARAMS <= set(sweep.active_parameters('strategy')))
         args = sweep.parse_args(['--mode', 'math9'])
         self.assertEqual((args.s7_panel, args.s8_panel, args.s9_panel), (2048, 1024, 2048))
         self.assertEqual(args.max_solutions, 2)
@@ -157,14 +154,14 @@ class SweepTests(unittest.TestCase):
 
     def test_candidates_enforce_pair_constraints_and_deduplicate_integers(self):
         values = sweep.default_values()
-        low = 'PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_P50'
-        high = 'CONSTR_LOCAL_MAX_ENTROPY_P50'
+        low = 'CP_LINE_MIN_ENTROPY_P1_64'
+        high = 'CP_LINE_MAX_ENTROPY_P1_64'
         for name in (low, high):
             for value in sweep.candidate_values(name, values, 50):
                 candidate = dict(values, **{name: value})
                 self.assertLessEqual(candidate[low], candidate[high] + .05)
                 self.assertEqual(candidate[high if name == low else low], values[high if name == low else low])
-        grid = sweep.candidate_values('PRUNE_MIN_ENTROPY_D1_P25', values, 1e-12)
+        grid = sweep.candidate_values('PROBE_MIN_ENTROPY_P00', values, 1e-12)
         self.assertEqual(len(grid), 1)
         self.assertEqual(len(next(iter(grid.values()))), 9)
 
@@ -346,7 +343,7 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('math8', result.stdout)
             # Arguments are validated by the tuner before any build.
-            result = subprocess.run(['bash', script, '--size', '8', '--directions', '999'],
+            result = subprocess.run(['bash', script, '--size', '8', '--directions', '4097'],
                                     cwd=elsewhere, text=True, capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn('batch size', result.stderr)

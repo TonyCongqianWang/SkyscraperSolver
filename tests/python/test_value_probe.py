@@ -1,4 +1,4 @@
-"""Check optional verification scheduling through real probe transitions."""
+"""Check the in-place value probes against a reference on copied domains."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,16 +10,14 @@ from native_build import link_harness
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class LookaheadVerificationTests(unittest.TestCase):
+class ValueProbeTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("gcc"), "Requires the solver compiler")
-    def test_optional_checks_run_only_at_first_order_boundaries(self):
+    def test_probes_match_the_reference(self):
         (ROOT / "scratch").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "scratch") as temporary:
-            binary = Path(temporary) / "lookahead_verification_test"
-            harness = ROOT / "tests/c/lookahead_verification_harness.c"
-            compiled = link_harness(harness, binary, link_flags=[
-                "-Wl,--wrap=process_constraint",
-                "-Wl,--wrap=check_line_clues"])
+            binary = Path(temporary) / "value_probe_test"
+            harness = ROOT / "tests/c/value_probe_harness.c"
+            compiled = link_harness(harness, binary)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True,
                                     text=True, timeout=90)

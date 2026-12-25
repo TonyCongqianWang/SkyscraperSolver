@@ -11,9 +11,9 @@
 /* ************************************************************************** */
 
 #include "pruning_schedule.h"
-#include "params_period_matrix.h"
 #include "params_config.h"
 #include "bit_ops.h"
+#include "line_masks.h"
 
 int	line_entropy(const t_node_state *node, int line)
 {
@@ -28,31 +28,49 @@ int	line_entropy(const t_node_state *node, int line)
 	return (entropy);
 }
 
-/*
-** Line potential: global entropy plus the line's own entropy, weighted by
-** the number of lines so that a line carrying its share of the reduction
-** counts about as much as the global term. Marks and the potentials they
-** are compared with both come from here.
-*/
-int	entropy_potential(const t_node_state *node, int entropy)
+/* Entropy of a line with every digit possible in every cell. */
+int	line_max_entropy(const t_node_state *node)
 {
-	double	weight;
-
-	weight = get_sched_local_weight(solver_params(node->solver));
-	return (node->domain.remaining_entropy
-		+ (int)(2.0 * node->size * weight * entropy));
-}
-
-int	line_potential(const t_node_state *node, int line)
-{
-	return (entropy_potential(node, line_entropy(node, line)));
+	return (node->size * node->solver->run.constr_entropy_cum[node->size]);
 }
 
 /*
-** Records that a method just ran on a line, wherever it was called from:
-** its clock on the line restarts at the current potential.
+** The line's share of the global entropy, as the pruning schedule sees it:
+** the entropy of its cells plus that of its digits' positions. Every
+** candidate the line loses lowers it, so an unchanged value means an
+** unchanged line.
 */
-void	mark_line_run(t_node_state *node, int method, int line)
+int	sched_line_entropy(const t_node_state *node, int line)
 {
-	node->sched_marks[method][line] = line_potential(node, line);
+	int	entropy;
+	int	pos;
+
+	entropy = line_entropy(node, line);
+	pos = -1;
+	while (++pos < node->size)
+		entropy += node->solver->run.cell_entropy_cum[bit_count(
+				node->domain.valid_val_bmps[
+				line_cell_idx(line, pos, node->size)])];
+	return (entropy);
+}
+
+/* Schedule entropy of a line with every digit possible in every cell. */
+int	sched_line_max_entropy(const t_node_state *node)
+{
+	return (line_max_entropy(node)
+		+ node->size * node->solver->run.cell_entropy_cum[node->size]);
+}
+
+/*
+** Records that visibility propagation just ran on a line: its clock there
+** restarts at the current line entropy, and the line is idle when the run
+** pruned nothing (see is_line_due).
+*/
+void	mark_line_run(t_node_state *node, int line, int changed)
+{
+	node->sched_marks.dp_line[line] = sched_line_entropy(node, line);
+	if (changed)
+		node->sched_marks.dp_idle &= ~(1u << line);
+	else
+		node->sched_marks.dp_idle |= 1u << line;
 }

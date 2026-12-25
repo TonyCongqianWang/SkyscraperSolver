@@ -1,6 +1,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,10 +11,17 @@ import skyscraper_tools.tuning.aggregate_runs as agg
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS, FROZEN_PARAMS, LINEAR, LOG,
                             param_scale, to_unit)
 
-# Linear, perturb_scale < 1 so that perturbation widths and range units differ.
+# Linear, perturb_scale < 1 so that perturbation widths and range units differ,
+# a default away from the bounds (the middle 70 % of the range) so that no test move is clipped
+# at a bound, wherever tuning moves the defaults, and no ordering constraint
+# (as on the warps) that projection could enforce.
+CONSTRAINED = {name for row in PARAM_CONSTRAINTS for name in row[:2]}
 ALL_FLOATS = [row for row in PARAM_METADATA
               if row[4] is float and row[2] > row[1] and row[5] < 1.0
-              and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS][:8]
+              and param_scale(row) == LINEAR and row[0] not in FROZEN_PARAMS
+              and row[0] not in CONSTRAINED
+              and 0.15 <= (row[3] - row[1]) / (row[2] - row[1]) <= 0.85][:8]
+assert len(ALL_FLOATS) == 8, 'not enough tunable linear floats for the aggregate tests'
 FLOATS, OTHER_FLOATS = ALL_FLOATS[:4], ALL_FLOATS[4:]
 NAMES, OTHER_NAMES = [row[0] for row in FLOATS], [row[0] for row in OTHER_FLOATS]
 DEFAULTS = {row[0]: row[3] for row in ALL_FLOATS}
@@ -169,8 +177,53 @@ class AggregateTests(unittest.TestCase):
         self.assertLessEqual(values[left], values[right] + eps + 1e-9)
         self.assertEqual(values[NAMES[0]], FLOATS[0][2])
 
+    def assert_feasible(self, values):
+        for name, value in values.items():
+            _, low, high, _, _, _ = agg.PARAMETERS[name]
+            self.assertTrue(low <= value <= high, (name, value))
+        for left, right, eps in PARAM_CONSTRAINTS:
+            if left in values and right in values:
+                self.assertLessEqual(values[left], values[right] + eps, (left, right, values))
 
-LOG_ROWS = [row for row in PARAM_METADATA if param_scale(row) == LOG]
+    def test_projection_keeps_warp_chains_ordered_within_bounds(self):
+        warps = [f'DEPTH_WARP_{k}_S9' for k in range(3)]
+        cases = (
+            # One pairwise pass gave (.44, .425, .445): not monotone.
+            ((.5, .4, .41), (.5 - .25 / 3, .5 - .25 / 3 + .02, .5 - .25 / 3 + .04)),
+            # Clipping first, then raising _2 gave .99, above the bound .98.
+            ((.3, .98, .98), (.3, .96, .98)),
+            ((.98, .98, .98), (.94, .96, .98)),
+            ((0.0, 0.0, 1.5), (.02, .04, .98)),
+            ((.8, .5, .2), (.48, .5, .52)),
+        )
+        for start, expected in cases:
+            with self.subTest(start=start):
+                values = agg.project(dict(zip(warps, start)))
+                self.assert_feasible(values)
+                for name, value in zip(warps, expected):
+                    self.assertAlmostEqual(values[name], value, places=9)
+
+    def test_projection_satisfies_every_constraint(self):
+        rng = random.Random(124)
+        names = sorted(CONSTRAINED)
+        for _ in range(50):
+            values = {}
+            for name in names:
+                _, low, high, _, _, _ = agg.PARAMETERS[name]
+                values[name] = rng.uniform(low - .2 * (high - low), high + .2 * (high - low))
+            self.assert_feasible(agg.project(values))
+
+    def test_projection_keeps_feasible_values(self):
+        values = {name: agg.PARAMETERS[name][3] for name in CONSTRAINED}
+        self.assertEqual(agg.project(dict(values)), values)
+
+
+# The period coefficients: log-scaled, and the only parameters whose legacy
+# sidecars recorded another perturb_scale (the MIN_ENTROPY_SCALE_* threshold
+# multipliers are log-scaled too, but have no history).
+LOG_ROWS = [row for row in PARAM_METADATA
+            if param_scale(row) == LOG and row[0].startswith('CP_PERIOD_COEF_SCALE_')
+            and row[0] not in FROZEN_PARAMS]
 
 
 class LogScaleTests(unittest.TestCase):
@@ -178,7 +231,7 @@ class LogScaleTests(unittest.TestCase):
 
     def test_log_parameters_aggregate_multiplicatively(self):
         names = [row[0] for row in LOG_ROWS]
-        self.assertGreaterEqual(len(names), 3)
+        self.assertGreaterEqual(len(names), 2)
         # Units are perturb_scale (sweeps) or the whole range (SPSA) in tuning
         # coordinates, so keep the moves small enough to stay inside the bounds.
         moves = [[x / 50 for x in row[:len(names)]] for row in
@@ -244,7 +297,7 @@ class LogScaleTests(unittest.TestCase):
 
 class PerturbScaleTests(unittest.TestCase):
     """Sweep widths use the perturb_scale each run recorded (issue #110 changed
-    PERIOD_COEF_SCALE_* from 0.285 to 0.5)."""
+    CP_PERIOD_COEF_SCALE_* from 0.285 to 0.5)."""
 
     def test_recorded_perturb_scale_is_the_sweep_width(self):
         names = NAMES[:3]
@@ -271,7 +324,8 @@ class PerturbScaleTests(unittest.TestCase):
         widths = agg.recorded_perturb_scales(metadata, names)
         self.assertTrue(all(widths[n] == 0.285 for n in period))
         self.assertEqual(widths[NAMES[0]], agg.PARAMETERS[NAMES[0]][5])
-        self.assertTrue(all(agg.PARAMETERS[n][5] == 0.5 for n in period))  # the current value
+        # The fallback is the old width, not the current one.
+        self.assertTrue(all(agg.PARAMETERS[n][5] != 0.285 for n in period))
         # A sidecar with no parameter_metadata at all falls back the same way.
         self.assertEqual(agg.recorded_perturb_scales({}, names), widths)
         # A recorded value wins.

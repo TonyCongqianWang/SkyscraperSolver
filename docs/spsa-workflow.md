@@ -228,7 +228,9 @@ Only the active parameters of a run are sent to the library, during training
 and in the comparison; every other parameter keeps the library's compiled
 default. Constraint projections move only active coordinates, and the SWA
 average covers only them, so inactive and frozen coordinates stay exactly at
-their start. Winner text files (including intermediate checkpoints) contain
+their start. Before it opens the database, the run checks once that the
+active coordinates can satisfy every constraint with the others fixed; a
+freeze that makes that impossible fails there, with the fixed sides named. Winner text files (including intermediate checkpoints) contain
 only the parameters tuned for the selected mode and size; frozen parameters
 are excluded. Active parameters whose final value equals their start are still
 included. The final console/log table shows each tuned parameter's projected
@@ -452,30 +454,31 @@ script instead of SPSA:
 ./setup_and_tune.sh --sweep --mode prune-method --sweep-grid=-8,-6,-4,-2,0,2,4,6,8
 ```
 
-`math7`, `math8` and `math9` each tune only the size-specific math parameters: 19 per size (14 existing math
-parameters plus five cache-period controls), less the frozen ones (see
+`math7`, `math8` and `math9` each tune only the size-specific math parameters: 16 per size (12 math
+parameters plus four cache-period controls), plus the size dependence of the entropy weight and thresholds
+(`math7`: the linear and quadratic terms of `WEIGHT_TOTAL_SCALE_*_LE7` and the threshold multiplier
+`MIN_ENTROPY_SCALE_*_LE7`, 5 parameters; `math8`: `MIN_ENTROPY_SCALE_S8`; see
+`src/c/parameters/params_size_poly.c`), less the frozen ones (see
 [Parameter scales and frozen parameters](#parameter-scales-and-frozen-parameters)),
-so 18 for `math7` and `math9` and 17 for `math8`.
+so 20 for `math7`, 15 for `math8` and 15 for `math9`.
 `math7` uses the mixed sizes-5–7 le7 dataset and tunes only `_LE7` parameters.
 The le7 dataset is loaded only for `math7`; shared strategy sweeps
 (including all the subsections below) evaluate sizes 8 and 9 exclusively.
-`strategy` still tunes all shared parameters: 93, of which 3 are frozen, so 90
+`strategy` still tunes all shared parameters: 64, of which 28 are frozen, so 36
 are swept. For shorter tuning sessions, select a disjoint strategy subsection
 with `--mode` (counts are of swept parameters, frozen ones excluded):
 
 | Sweep mode | Parameters | Scope |
 | --- | ---: | --- |
-| `prune-method` | 10 | Entropy thresholds of visibility propagation and D1 lookahead |
-| `prune-line` | 9 | Visibility-propagation line thresholds and their paired bounds |
-| `check-lookahead` | 15 | Probe-leaf check: grid threshold and line bounds |
-| `check-main` | 14 | Main-search check: grid threshold and line bounds |
-| `lookahead-continue` | 10 | Probe-leaf check continuation thresholds and slopes |
-| `main-continue` | 9 | Main-search check continuation thresholds and slopes |
-| `period-base` | 12 | Selection and depth-dependent period coefficients |
-| `period-matrix` | 5 | Line-scheduling local weight and the propagation/D1 period matrix |
-| `effective-depth` | 6 | Effective-depth coefficients (existing subsection) |
+| `prune-method` | 7 | Entropy thresholds of visibility propagation and value probing |
+| `prune-line` | 3 | Visibility-propagation line thresholds and their paired bounds |
+| `check-main` | 8 | Main-search check: grid threshold and line bounds |
+| `main-continue` | 3 | Main-search check continuation thresholds |
+| `period-base` | 6 | Visibility propagation's depth-dependent period coefficients: the global and the line tier |
+| `effective-depth` | 5 | Effective-depth coefficients (existing subsection) |
+| `probe-schedule` | 4 | The probes' value schedule: its clock share and its own depth-dependent period coefficients |
 
-The nine subsections are the `strategy:<subgroup>` groups of
+The seven subsections are the `strategy:<subgroup>` groups of
 [`config/parameters.toml`](../config/parameters.toml) (read through
 `param_metadata.py`), alongside the existing `effective-depth` group, and
 cover every strategy parameter exactly once. A subsection
@@ -485,12 +488,6 @@ compiled values (the `PARAM_METADATA` defaults equal them unless the
 registry records a separate `tuning_default`, see [parameters.md](parameters.md)). It does not automatically inherit winners from another sweep. Apply desired winners before
 starting a later session. Each mode writes its own uniquely named winner files.
 Repeating `--mode` sweeps the union of several groups that tune the same sizes.
-
-D3 lookahead is off by default, so its five thresholds and five period-matrix
-entries are outside `strategy` and its subsections; `--mode d3-lookahead`
-sweeps them alone. It is only meaningful once D3 is enabled in `g_probe_depths`
-(`src/c/parameters/lookahead_depth.c`); while D3 is compiled off, its coordinates do not
-change the search.
 
 The SPSA `--tune-mode strategy` also includes effective depth;
 `--tune-mode effective-depth` selects it alone, and `--tune-mode math` selects
@@ -546,7 +543,7 @@ for SPSA (sidecar without `optimizer`). For a linear parameter these are
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
 were linear, and sidecars without a `perturb_scale` used 0.285 for
-`PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
+`CP_PERIOD_COEF_SCALE_*` (0.5 since issue #110) and the current value for the
 others. A mode that mixes sweep and SPSA runs, or runs with different scales
 or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
@@ -582,14 +579,14 @@ integer parameters. Winner files, sidecar values, `apply_winners.py` and the
 Python interface still use physical values; each sidecar records every
 parameter's `scale` in `parameter_metadata`.
 
-The five `PERIOD_COEF_SCALE_*` parameters are log-scaled (issue #110): their
+The five `CP_PERIOD_COEF_SCALE_*` parameters are log-scaled (issue #110): their
 values (74 to 1,267) sit at the bottom of `[2.5, 12500]`, where a linear step
 sized for the range overshoots the small ones. The log range is
 `log(5000) ≈ 8.52`, and `perturb_scale` 0.5 makes one sweep width (`--perturb
 0.03`) a factor of about 1.14: the default grid spans factors 1.07 (±0.5) to
 1.67 (±4), and SPSA's ±c probes are ±14 %. The bounds are unchanged.
 
-`FROZEN_PARAMS` (`frozen = true` in the registry) lists parameters that sit at a natural bound, within about
+`FROZEN_PARAMS` (`frozen = true` in the registry) first listed parameters that sit at a natural bound, within about
 one sweep step of a hard limit, so their perturbations were clipped and wasted:
 
 | Parameter | Default | Bound |
@@ -597,10 +594,19 @@ one sweep step of a hard limit, so their perturbations were clipped and wasted:
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_LE7` | 0.0038 | 0 |
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S8` | 0.0054 | 0 |
 | `SEL_WEIGHT_CELL_CONSTR_RATIO_S9` | 0 | 0 |
-| `CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
-| `MAIN_CONSTR_LOCAL_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
-| `MAIN_CONTINUE_SLOPE_P1_64` | 0.099 | 0 |
+| `CP_LINE_MAX_ENTROPY_P25` | 0.998 | 1.0 (gate effectively off) |
+| `CHECK_LINE_MAX_ENTROPY_P25` | 0.989 | 1.0 (gate effectively off) |
 | `SEL_CACHE_SORT_PERIOD_S8` | 0.29 | 0 |
+
+In December 2026 the sweeps' loss curves
+added every parameter whose curve never rose by 0.002 over its whole sweep
+range, where it belongs to a family that is live elsewhere: a depth knot of a
+live schedule (for example `CP_PERIOD_COEF_SCALE_P00`), a size variant (for
+example `SEL_POWER_CELL_S9`), a warp knot, or a term of the effective-depth
+polynomial (`EFFECTIVE_DEPTH_CDD`). They stay for the structure. Families
+inert as a whole were removed instead. The same pass set each `perturb` so
+that SPSA's probe moves a parameter about half the distance at which its loss
+rises by 0.01.
 
 They keep their current defaults (the compiled values do not change) and are
 left out of every `--tune-mode` and sweep mode, of SPSA and sweep winner files
@@ -617,31 +623,29 @@ and run `make generate`.
 ## Independent selection-cache periods
 
 Each size group (`LE7`, `S8`, `S9`) has an overall `SEL_PERIOD_SCALE_*` and
-four operation-specific factors:
+three operation-specific factors:
 
 - `SEL_CACHE_COMPACT_PERIOD_*`: remove filled/invalid cached transitions.
-- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the base branch-selection scores.
-- `SEL_CACHE_BLEND_PERIOD_*`: refresh the blended lookahead scores.
+- `SEL_CACHE_RESCORE_PERIOD_*`: refresh the branch-selection scores,
+  including their line-entropy term (`SEL_LINE_ENTROPY_WEIGHT_*`).
 - `SEL_CACHE_SORT_PERIOD_*`: reorder cached transitions by their stored scores.
 
-These factors default to 1, have bounds 0–16, and belong to the corresponding
-math tuning group, including math7. A larger factor allows more reuse. The
+These factors were seeded at 1; the tuned defaults differ per size (see
+`config/parameters.toml`). They, and `SEL_PERIOD_SCALE_*`, have bounds 0–128
+(raised from 0–16, which the December 2026 sweeps reached), and belong to the
+corresponding math tuning group, including math7. A larger factor allows more reuse. The
 existing shared `SEL_PERIOD_COEF_SQRT` and `SEL_PERIOD_COEF_INV` determine the
 progress-dependent base period. Each operation uses that period multiplied by
 its size's overall scale and its own factor (integer entropy units). Each has
 its own last-refresh entropy stamp. Zero is eager maintenance on each eligible
 cache access. Initial cache construction still populates all scores/orders.
 
-Completing a main-level two-sided D1 lookahead pass marks blended scores dirty.
-The next cache access consumes those scores even if periodic maintenance is
-suppressed; it does not force compaction, base rescoring or transition sorting.
-Base-score refresh likewise dirties the blend. Lookahead
-observations do not age: they keep their full weight until a later D1 probe
-overwrites them. Every side is scored against the current entropy: an observed
-side as `current/max − drop/max`, with the drop its probe recorded, and an
-unobserved side as `current/max`. The blend period therefore refreshes both
-kinds of side; it does not decide whether newly recorded results are consumed.
-Sorting retains an independent schedule even after score updates.
+There is no tie-break: the sort is stable, so transitions with equal scores
+keep their current order. The entropy left in a transition's row and column
+enters the score itself, as an additive term weighted by
+`SEL_LINE_ENTROPY_WEIGHT_*` (default 0, so off), which every rescore
+recomputes. Value probes record nothing for branching: they only
+prune. Sorting retains an independent schedule even after score updates.
 At a scheduled sort, unchanged scores and the same selection criterion reuse
 the current order. The refresh stamp still advances, preserving the schedule.
 

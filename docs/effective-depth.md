@@ -1,7 +1,7 @@
 # Effective-depth scheduling and entropy migration
 
 This ports the methodology onto newer main while preserving
-independent positive/negative lookahead and the latest tuned defaults.
+the latest tuned defaults.
 No SPSA campaign or performance claim accompanies it.
 The baseline is main `ad5c908`, including its 2.5× numerical rescaling
 (subject to integer truncation) and subsequent tuning adjustments.
@@ -12,10 +12,10 @@ For each node, with `N = size * size`:
 
 ```
 d = tree.depth / N
-s = (N - num_unset - given_count) / N
+s = (N - num_unset) / N
 D = depth_warp[size](d)
 S = num_set_warp[size](s)
-alpha = c0 + cD*D + cS*S + cDD*D*D + cDS*D*S + cSS*S*S
+alpha = clamp(c0 + cD*D + cS*S + cDD*D*D + cDS*D*S + cSS*S*S, 0, 1)
 effective_depth = (1 - alpha)*D + alpha*S
 ```
 
@@ -29,17 +29,23 @@ Both warps use the existing piecewise-linear convention: fixed endpoints
 `(0, 0)` and `(1, 1)`, with tunable ordinates at `.25`, `.50`, `.75`. The size
 categories remain `<=7`, `8`, `9`. Both initialize to identity in every category.
 The shared coefficients initialize to `(.5, .1, -.1, 0, 0, 0)` in the order above.
-Neither alpha nor the warp ordinates are required to be monotone; the old depth
-warp ordering constraints are removed from SPSA.
+The warps are strictly increasing: their ordinates lie in `[.02, .98]` and
+registry constraints keep each at least `.02` above the previous one, in
+SPSA, sweeps and run aggregation alike: SPSA and run aggregation project onto
+the bounds and every constraint at once
+(`param_metadata.project_onto_constraints`), a sweep limits each candidate's
+interval by its partners. Alpha is clamped to `[0, 1]`, so
+effective depth stays a blend between the warped depth and the warped
+number of set cells. Unordered warps let effective depth fall as the search
+went deeper, which sent the schedules back towards their root values.
 
-All schedule tables contain `(physical_depth, solver_assigned)` pairs. The lookup
-index is `physical_depth * 82 + solver_assigned`, recomputed at each pruning entry,
-including entries from lookahead. A propagation assignment therefore changes
+All schedule tables contain `(physical_depth, set_cells)` pairs. The lookup
+index is `physical_depth * 82 + set_cells`, recomputed at each pruning entry,
+including repeated ones at the same node. A propagation assignment therefore changes
 the schedule even when physical depth stays fixed. The formula and the
-lookup share the same count of solver assignments, which excludes input
-givens. Givens still reduce remaining entropy and contribute to the per-line
-pruning periods. For a given board size, the same table works across all
-given counts. The tables occupy about
+lookup share the same count of set cells, which includes input givens: a
+puzzle with givens starts further along the schedule. (The count used to
+exclude givens, because the tuning sets had none.) The tables occupy about
 893 KiB, versus about 11 KiB previously; at most 6,724 coordinate pairs are
 initialized per board size. This retains constant-time lookup without mutable
 per-node schedule caches. There is no separate root schedule or rounded root
@@ -71,7 +77,7 @@ and no runtime requirement that a pruning gate remain reachable.
 
 ## Entropy units and parameter migration
 
-Every `PRUNE_MIN_ENTROPY_*` threshold except the line ratios is an integer in
+Every `*_MIN_ENTROPY_*` threshold except the line ratios (`*_LINE_*`) is an integer in
 entropy units and compares directly with `remaining_entropy`.
 
 `compute_max_entropy` uses the actual integer cell/constraint weights and
@@ -86,28 +92,25 @@ helpers are removed; an independent scan remains in tests as a reference.
 This simplification preserves the previous initialization values.
 
 Each pruning method has its own threshold schedule:
-`PRUNE_MIN_ENTROPY_CONSTR_*` (visibility propagation over scheduled lines),
-`PRUNE_MIN_ENTROPY_D1_*` and `PRUNE_MIN_ENTROPY_D3_*` (the two lookahead
-methods). Below its threshold a method is not scheduled at all. Visibility
+`CP_MIN_ENTROPY_*` (visibility propagation over scheduled lines),
+and `PROBE_MIN_ENTROPY_*` (value probing). Below its threshold a method is not scheduled at all. Visibility
 propagation also skips lines whose relative entropy lies outside
-`PRUNE_MIN_ENTROPY_CONSTR_PROP_LINE_*` .. `CONSTR_LOCAL_MAX_ENTROPY_*`.
+`CP_LINE_MIN_ENTROPY_*` .. `CP_LINE_MAX_ENTROPY_*`.
 
-The validity check after a grid operation can also propagate visibility on
-the lines it checks. Lookahead probe leaves and the main search use separate
-settings: `PRUNE_MIN_ENTROPY_LA_PROP_*`, `LOOKAHEAD_CONTINUE_SLOPE_*` and
-`LOOKAHEAD_CONSTR_LOCAL_MAX_ENTROPY_*` for probes, and the matching
-`PRUNE_MIN_ENTROPY_MAIN_PROP_*`, `MAIN_CONTINUE_SLOPE_*` and
-`MAIN_CONSTR_LOCAL_MAX_ENTROPY_*` for the main search. `*_PROP_GRID_*` is the
-entropy below which the check does not propagate, `*_PROP_LINE_*` and the local
-maximum bound the relative line entropy, and `*_PROP_CONT_*` with the slope
-decides whether rounds after the first keep propagating. Each search node
-carries the check settings of its context.
+The validity check after a grid operation in the main search can also
+propagate visibility on the lines it checks, with
+the `CHECK_*` parameters: `CHECK_MIN_ENTROPY_*` is the entropy below which
+the check does not propagate, `CHECK_LINE_MIN_ENTROPY_*` and
+`CHECK_LINE_MAX_ENTROPY_*` bound the relative line entropy, and
+`CHECK_CONT_MIN_ENTROPY_*` decides whether rounds after the first keep
+propagating. (Until December 2026 these were `PRUNE_MIN_ENTROPY_MAIN_PROP_*`
+and `MAIN_CONSTR_LOCAL_MAX_ENTROPY_*`.)
 
 For every scheduled parameter, migrate the former `ROOT_<NAME>` to
 `<NAME>_P00` (coordinate 0), and the former `<NAME>_P00` to `<NAME>_P1_64`
 (coordinate 1/64). The `.25`, `.50`, and `1` parameters retain their names and
 values. Apply this mapping simultaneously, so a former root value is not moved
-twice. All 17 schedules have these five knots. The former root
+twice. All 18 schedules have these five knots. The former root
 parameters are now ordinary zero-knot ordinates; the root-specific routine and
 metadata names are removed. The migration preserves the remaining parameter
 count, and every knot remains available in the existing joint tuning mode. The ordinate values are
@@ -118,10 +121,10 @@ preserved, but the curves between them intentionally change.
 The extern variables, metadata/defaults, winner mapping, physical/environment
 serialization, and override generator include the full model. Default
 `tune-mode=all` jointly exposes both warps, all six shared coefficients and
-every schedule for the chosen size except the D3-lookahead ones, which stay
-out while D3 is off. No separate campaigns are needed.
-Warp bounds are `.05–.95`, without ordering constraints; coefficient bounds are
-`-2–2`, including zero and negative interactions; entropy thresholds range over
+every schedule for the chosen size. No separate campaigns are needed.
+Warp bounds are `.02–.98`, with the ordering constraints above; coefficient
+bounds are `-8–8`, including zero and negative interactions (widened after
+sweep winners reached the old `-2–2` and `-4–4`); entropy thresholds range over
 `0–2,567,700`, which allows thresholds above empty entropy. With default SPSA
 `c=.03`, warp perturbations are `.0054` and coefficient perturbations `.012` in
 physical units.

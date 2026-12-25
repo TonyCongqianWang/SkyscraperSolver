@@ -18,17 +18,15 @@
 
 /*
 ** A method only runs while the entropy is at least min_entropy. Visibility
-** propagation also limits its lines by relative line entropy (constr);
-** lookahead probes run the lookahead check mode.
+** propagation also limits its lines by relative line entropy (constr).
 */
 typedef struct s_prune_routine_config
 {
-	int					min_entropy;
-	t_constr_limits		constr;
-	t_lookahead_config	lookahead;
+	int				min_entropy;
+	t_constr_limits	constr;
 }	t_prune_routine_cfg;
 
 void	run_pruning_routine(t_solver_state *puzzle,
-			const t_prune_routine_cfg *cfg, int method, unsigned int lines);
+			const t_prune_routine_cfg *cfg, int method, unsigned int set);
 
 #endif

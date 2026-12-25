@@ -17,8 +17,6 @@
 static int	refresh_due(t_node_state *node, t_node_select_config *config,
 				t_order_refresh operation, int allow_stale)
 {
-	if (operation == ORDER_BLEND && node->order_cache->state.scores_dirty)
-		return (1);
 	if (!allow_stale)
 		return (0);
 	return (config->refresh_period[operation] <= 0
@@ -36,11 +34,6 @@ static void	refresh_part(t_node_state *node, t_order_refresh operation,
 		compact_cache_entries(node, cache);
 	else if (operation == ORDER_RESCORE)
 		rescore_cache_entries(node, cache);
-	else if (operation == ORDER_BLEND)
-	{
-		recalculate_cache_scores(node, cache);
-		cache->state.scores_dirty = 0;
-	}
 	else if (operation == ORDER_SORT)
 		sort_cached_orders(node, cache, criterion);
 	cache->state.refresh_entropy[operation] = node->domain.remaining_entropy;

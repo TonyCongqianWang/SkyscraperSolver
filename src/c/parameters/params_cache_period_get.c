@@ -16,24 +16,21 @@ static void	get_le7_periods(const t_solver_params *p, double *scales)
 {
 	scales[0] = p->sel_compact_period_le7;
 	scales[1] = p->sel_rescore_period_le7;
-	scales[2] = p->sel_blend_period_le7;
-	scales[3] = p->sel_sort_period_le7;
+	scales[2] = p->sel_sort_period_le7;
 }
 
 static void	get_s8_periods(const t_solver_params *p, double *scales)
 {
 	scales[0] = p->sel_compact_period_s8;
 	scales[1] = p->sel_rescore_period_s8;
-	scales[2] = p->sel_blend_period_s8;
-	scales[3] = p->sel_sort_period_s8;
+	scales[2] = p->sel_sort_period_s8;
 }
 
 static void	get_s9_periods(const t_solver_params *p, double *scales)
 {
 	scales[0] = p->sel_compact_period_s9;
 	scales[1] = p->sel_rescore_period_s9;
-	scales[2] = p->sel_blend_period_s9;
-	scales[3] = p->sel_sort_period_s9;
+	scales[2] = p->sel_sort_period_s9;
 }
 
 double	get_sel_period_scale(const t_solver_params *p, int size)

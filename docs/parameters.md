@@ -9,7 +9,7 @@ from it and committed.
 
 | Kind | Where | Changes |
 |---|---|---|
-| Structural compile-time constants | `#define`s and `const` tables such as `MAX_SIZE`, `DEPTH_STRIDE` and the probe depths (`g_probe_depths`, `src/c/parameters/lookahead_depth.c`; alternative tables in `tests/c/config`) | Only by recompiling. Not in the registry. |
+| Structural compile-time constants | `#define`s and `const` tables such as `MAX_SIZE` and `DEPTH_STRIDE` | Only by recompiling. Not in the registry. |
 | Raw algorithm parameters | `t_solver_params` (`src/c/parameters/params_struct.h`), one member per registry entry | Compiled defaults; tunable builds can replace them between solves. |
 | Prepared tables | `t_depth_tables` (`src/c/parameters/solver_config.h`): schedules interpolated per (depth, assigned cells) bucket | Derived from the instance's parameters for one board size. |
 | Execution options | Budgets, solution limits, stop requests and work models: `sky_batch`, `sky_budget`, `sky_set_work_model`, the CLI flags and `SOLVER_*` environment | Per call or per row; the budget, work model and work counters are held by the solver instance (`t_search_timeout`, `t_work_model`, `t_work_state`; no budget or model by default). Not parameters. |
@@ -91,8 +91,7 @@ Each `[[parameter]]` entry has:
   coordinates.
 - `frozen`: tuning policy only. A frozen parameter is left out of every tune
   mode and sweep, but any value within `[min, max]` stays valid to set.
-- `group`: the tuning group: `"strategy:<subgroup>"`, `"math:<all|7|8|9>"` or
-  `"d3"`.
+- `group`: the tuning group: `"strategy:<subgroup>"` or `"math:<all|7|8|9>"`.
 
 `[[constraint]]` entries (`low`, `high`, `eps`) are tuning constraints:
 `value(low) <= value(high) + eps`.
@@ -119,6 +118,7 @@ vector order. Append new parameters; never reorder or rename them.
 | `make generate` | Regenerate every file. |
 | `make check-generated` | Fail if any file differs from its input. CI runs this check in the `generated-files` job. |
 | `python -m skyscraper_tools.parameters write` / `check` | The same for the parameter files only. |
+| `python -m skyscraper_tools.parameters write --set NAME=VALUE` | Generate the parameter files with overridden defaults for a one-off build; `config/parameters.toml` is unchanged, so `check` then fails until a plain `write`. `NAME` may be a glob (`'PROBE_PERIOD_COEF_*=0'`). An unknown name, a glob without a match, an invalid number or a value outside `[min, max]` is an error; `--allow-out-of-bounds` admits the last (the CI eager-probing build). |
 | `make INSTRUMENT=1 WORK_TIMEOUT=1 WORK_MODEL=path` | Generate a header for another model into `generated/` (ignored by git), which takes precedence. |
 
 The normal CLI build (`make`, every variant) never runs Python.

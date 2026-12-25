@@ -47,7 +47,7 @@ class NumpyFreeModuleTests(unittest.TestCase):
             import skyscraper_native, skyscraper_native.build, skyscraper_native.components
             assert skyscraper_native.Solver
             model, digest = work_model.load_model()
-            assert len(work_counters.COUNTER_NAMES) == 48
+            assert len(work_counters.COUNTER_NAMES) == 44
             assert "getenv" in cli_overrides.runtime_override_source()
             print("ok", digest[:8])
         """)

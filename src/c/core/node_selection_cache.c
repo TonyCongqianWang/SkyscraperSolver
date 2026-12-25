@@ -53,9 +53,7 @@ void	build_node_order(t_solver_state *puzzle, t_node_select_config *config)
 	else
 		compact_cache_entries(node, cache);
 	rescore_cache_entries(node, cache);
-	recalculate_cache_scores(node, cache);
 	sort_cached_orders(node, cache, config->criterion);
-	cache->state.scores_dirty = 0;
 	i = -1;
 	while (++i < ORDER_REFRESH_COUNT)
 		cache->state.refresh_entropy[i] = node->domain.remaining_entropy;

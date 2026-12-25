@@ -11,19 +11,19 @@
 /* ************************************************************************** */
 
 #include "pruning_routines.h"
-#include "prune_lookahead.h"
+#include "value_probe.h"
 #include "prune_check_constr.h"
 
 /*
-** Runs one method on the frozen set of scheduled lines. Only D1 records
-** lookahead branching scores.
+** Runs one method on a frozen set: lines for visibility propagation, values
+** for value probing.
 */
 void	run_pruning_routine(t_solver_state *puzzle,
-			const t_prune_routine_cfg *cfg, int method, unsigned int lines)
+			const t_prune_routine_cfg *cfg, int method, unsigned int set)
 {
 	puzzle->run.prune_runs_count++;
 	if (method == PRUNE_CONSTR)
-		prune_check_constr(puzzle, lines, &cfg->constr);
+		prune_check_constr(puzzle, set, &cfg->constr);
 	else
-		run_lookahead(puzzle, &cfg->lookahead, lines, method == PRUNE_D1);
+		run_value_probes(puzzle, set);
 }

@@ -51,22 +51,21 @@ static int	lowest_line(unsigned int lines)
 	return (MAX_SIZE + lowest_bit_idx((int)(lines >> MAX_SIZE)));
 }
 
+/*
+** The first round runs the mode; later rounds only while the node still has
+** at least the mode's continue entropy left, otherwise they only check clues.
+*/
 static t_check_mode	get_pass_mode(t_solver_state *puzzle, t_check_mode mode,
 		int iter)
 {
-	int	req_entropy;
-
-	if (iter == 0)
-		return (mode);
-	req_entropy = (int)((double)mode.continue_min_entropy
-			* (1.0 + mode.continue_slope * (double)iter));
-	if (puzzle->run.cur_node->domain.remaining_entropy >= req_entropy)
+	if (iter == 0 || puzzle->run.cur_node->domain.remaining_entropy
+		>= mode.continue_min_entropy)
 		return (mode);
 	return (g_check_constr);
 }
 
 const t_check_mode	g_check_constr = {
-	1, 0, 0, 0.0, {0.35, 0.70, 0}};
+	1, 0, 0, {0.35, 0.70, 0}};
 
 /*
 ** Visibility propagation over the dirty lines: each round takes the lines
@@ -99,5 +98,5 @@ int	propagate_dirty_lines(t_solver_state *puzzle, t_check_mode mode)
 int	check_node_validity(t_solver_state *puzzle)
 {
 	return (propagate_dirty_lines(puzzle,
-			select_search_check_mode(puzzle->run.cur_node)));
+			puzzle->run.cur_node->search_policy.check));
 }

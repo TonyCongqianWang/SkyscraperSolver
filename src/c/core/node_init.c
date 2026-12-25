@@ -14,7 +14,6 @@
 #include "node_init.h"
 #include "search_context.h"
 #include "fixed_cells.h"
-#include <stddef.h>
 
 static void	init_node_grid(t_node_state *node, int size);
 static void	init_root_search_state(t_node_state *node, int size);
@@ -34,37 +33,33 @@ static void	init_root_search_state(t_node_state *node, int size)
 	node->size = size;
 	node->domain.is_complete = 0;
 	node->domain.is_invalid = 0;
-	node->tree.lookahead_depth = 0;
-	node->tree.neg_lookahead_depth = 0;
 	node->tree.depth = 0;
-	node->tree.unbounded_depth = 0;
 	node->domain.num_unset = size * size;
 	node->domain.remaining_entropy = 0;
 	init_root_search_policy(node);
 }
 
 /*
-** Every method is due on every line at the root: no line has a checkpoint
-** yet, so the marks start far above any line potential.
+** Visibility propagation is due on every line at the root: its marks (the
+** global one and the lines') start far above any entropy, and no line counts
+** as unchanged since a run.
+** The value probes' clocks start at the empty grid once its entropy is
+** known (init_puzzle_entropy).
 */
 static void	init_root_pruning_state(t_node_state *node)
 {
-	int	method;
 	int	line;
 
-	method = -1;
-	while (++method < PRUNE_METHOD_COUNT)
-	{
-		line = -1;
-		while (++line < MAX_N_CONSTR_PAIRS)
-			node->sched_marks[method][line] = SCHED_MARK_UNSET;
-	}
+	node->sched_marks.dp_global = SCHED_MARK_UNSET;
+	line = -1;
+	while (++line < MAX_N_CONSTR_PAIRS)
+		node->sched_marks.dp_line[line] = SCHED_MARK_UNSET;
+	node->sched_marks.dp_idle = 0;
 	node->dirty_lines = 0;
 }
 
 static void	init_root_selection_state(t_node_state *node)
 {
-	node->lookahead_ctx = NULL;
 	node->order_cache = &node->solver->order_stack.orders[0];
 }
 

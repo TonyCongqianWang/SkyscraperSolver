@@ -13,8 +13,6 @@ static void check_copy(int count)
     memset(&source, 0x3b, sizeof(source));
     memset(&target, 0xa5, sizeof(target));
     source.items.count = count;
-    source.state.lookahead_build_entropy = 1234;
-    source.state.scores_dirty = 1;
     source.state.order_dirty = 1;
     source.state.order_criterion = SELECT_MIN;
     source.state.build_depth = 7;
@@ -25,9 +23,6 @@ static void check_copy(int count)
         source.items.entries[i].cell_idx = i / 9;
         source.items.entries[i].cell_val = i % 9 + 1;
         source.items.entries[i].score = i * .5;
-        source.items.meta[i].cached_br_score = i * .25;
-        source.items.meta[i].drop_pos = i + 1;
-        source.items.meta[i].drop_neg = i + 2;
     }
     before = target;
     copy_order_items(&work, &target.items, &source.items);
@@ -37,13 +32,9 @@ static void check_copy(int count)
     assert(memcmp(&target.state, &source.state, sizeof(source.state)) == 0);
     assert(memcmp(target.items.entries, source.items.entries,
                   count * sizeof(source.items.entries[0])) == 0);
-    assert(memcmp(target.items.meta, source.items.meta,
-                  count * sizeof(source.items.meta[0])) == 0);
     /* Inactive capacity must not be copied, cleared, or examined as entries. */
     assert(memcmp(target.items.entries + count, before.items.entries + count,
                   (MAX_TRANSITIONS - count) * sizeof(source.items.entries[0])) == 0);
-    assert(memcmp(target.items.meta + count, before.items.meta + count,
-                  (MAX_TRANSITIONS - count) * sizeof(source.items.meta[0])) == 0);
     assert(source.items.count == count && source.state.order_dirty == 1);
 }
 

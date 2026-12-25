@@ -1,20 +1,19 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   lookahead_depth.c                                  :+:      :+:    :+:   */
+/*   value_probe.h                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/06/26 11:52:00 by towang            #+#    #+#             */
-/*   Updated: 2026/06/26 11:52:00 by towang           ###   ########.fr       */
+/*   Created: 2025/01/25 11:55:53 by towang            #+#    #+#             */
+/*   Updated: 2025/01/30 23:02:06 by towang           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "lookahead_depth.h"
+#ifndef VALUE_PROBE_H
+# define VALUE_PROBE_H
+# include "puzzle_structs.h"
 
-const t_probe_depth	g_probe_depths[MAX_LOOKAHEAD_DEPTH][LOOKAHEAD_METHOD_COUNT]
-	= {
-{{1, 1}, {3, 3}},
-{{1, 1}, {2, 2}},
-{{1, 1}, {0, 0}}
-};
+void	run_value_probes(t_solver_state *puzzle, unsigned int values);
+
+#endif

@@ -170,8 +170,8 @@ jobs:
           make
           make test
 
-  verify-deep-lookahead:
-    name: Verify nested lookahead depth matrix
+  verify-eager-probing:
+    name: Verify eager value probing
     needs: changes
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.native == 'true'
     runs-on: ubuntu-24.04
@@ -181,9 +181,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Build normal solver with nested lookahead depths 3/2/1, 2/0/0, 1/0/0
+      # With zero probing periods a value is due once the entropy dropped
+      # since its last run (README.MD), so probing runs far more often than
+      # with the defaults. The generator writes the zeros into the generated
+      # defaults (0 is below the scale coefficients' tuning bounds, hence
+      # --allow-out-of-bounds) and leaves config/parameters.toml alone.
+      - name: Build normal solver with zero probing periods
+        env:
+          PYTHONPATH: src/python
         run: |
-          cp tests/c/config/lookahead_depth_ci.c src/c/parameters/lookahead_depth.c
+          python -m skyscraper_tools.parameters write --set 'PROBE_PERIOD_COEF_*=0' --allow-out-of-bounds
           make
       - name: Verify Python solver datasets with the normal solver
         run: |
@@ -357,7 +364,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, generated-files, norminette-formatting, verify-correctness, verify-deep-lookahead, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
+    needs: [changes, generated-files, norminette-formatting, verify-correctness, verify-eager-probing, python-solver-verification, pytest, spsa-tuning, python-interface, wasm-build, pages-index-check]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all selected checks to pass
