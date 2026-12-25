@@ -23,5 +23,6 @@ void	solve_puzzle(t_solver_state *puzzle)
 	if (!propagate(puzzle))
 		return ;
 	puzzle->run.nodes_visited++;
+	puzzle->run.restart_nodes = puzzle->tables.restart_nodes;
 	tree_search(puzzle);
 }

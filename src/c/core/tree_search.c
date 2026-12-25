@@ -52,6 +52,26 @@ static int	leave_child(t_solver_state *puzzle, t_candidate choice)
 	return (propagate(puzzle));
 }
 
+/*
+** The next choice and its depth. An early guess that proves wrong late can make
+** a search very large. So while no solution is known, the search starts again
+** at the root when it reaches 1, 2, 4, ... times the limit. The lines keep their
+** failures, so it then guesses differently. The first choices that were
+** searched stay removed at the root.
+*/
+static int	choose(t_solver_state *puzzle, int depth)
+{
+	if (puzzle->run.nodes_visited >= puzzle->run.restart_nodes
+		&& !puzzle->run.solutions_found)
+	{
+		puzzle->run.restart_nodes *= 2;
+		puzzle->run.cur_node = puzzle->run.nodes;
+		depth = 0;
+	}
+	puzzle->run.choices[depth] = timed_select_choice(puzzle);
+	return (depth);
+}
+
 void	tree_search(t_solver_state *puzzle)
 {
 	int	depth;
@@ -71,7 +91,7 @@ void	tree_search(t_solver_state *puzzle)
 		}
 		if (is_open)
 		{
-			puzzle->run.choices[depth] = timed_select_choice(puzzle);
+			depth = choose(puzzle, depth);
 			is_open = enter_child(puzzle, puzzle->run.choices[depth++]);
 		}
 		else if (depth-- == 0)

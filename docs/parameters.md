@@ -82,10 +82,11 @@ Each `[[parameter]]` entry has:
 `[[constraint]]` entries (`low`, `high`, `eps`) are tuning constraints:
 `value(low) <= value(high) + eps`.
 
-The solver has six parameters: the weight of line failures per size group, the
-weights of clues and of the distance to the open clue, and the lowest clue whose
-check waits for a second building ([line-support.md](line-support.md)). Only the
-last is an integer; none is frozen, log-scaled or constrained at the moment.
+The solver has seven parameters: the weight of line failures per size group, the
+weights of clues and of the distance to the open clue, the lowest clue whose
+check waits for a second building ([line-support.md](line-support.md)), and the
+guesses after which a search without a solution first restarts. Only the last two
+are integers; none is frozen, log-scaled or constrained at the moment.
 `tests/python/sample_parameters.toml` is a registry that uses these features, so
 that the tools stay tested with them.
 

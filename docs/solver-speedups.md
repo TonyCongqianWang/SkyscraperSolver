@@ -2,7 +2,61 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Eleven rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Twelve rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 12: restarts, and exact checks once more
+
+**Result:** a search that gets large starts again at the root and keeps what the lines learned. The largest searches of solvable size 9 puzzles shrink by about a factor of ten, and normal puzzles take the same time. Exact line checks cost far more than they save at every place in the search, the root included.
+
+## Restarts
+
+One early wrong guess can make a search huge, as everything below it is searched before the guess is taken back. While no solution is known, the search now starts again at the root when it reaches `SEARCH_RESTART_NODES` (400) guesses, then 800, 1,600 and so on. The lines keep their failures, so the next attempt starts with the lines that caused trouble. First choices that were searched completely stay removed.
+
+Guesses, size 9, `max_solutions=2`:
+
+| Puzzles | Mean before | after | 99.99th percentile before | after | Largest before | after |
+|---|---|---|---|---|---|---|
+| 45,000 training | 24.9 | 24.5 | 505 | 439 | 14,801 | 606 |
+| 15,000 validation | 24.7 | 24.4 | 1,134 | 417 | 4,630 | 439 |
+| 90,000 mirrored | 24.6 | 24.5 | 578 | 417 | 4,978 | 763 |
+| 60,000 with one wrong value | 12.5 | 12.4 | 1,134 | 453 | 3,555 | 2,423 |
+| 4,000 corrupted, first set | 20.9 | 8.3 | | | 51,740 | 1,117 |
+| 4,000 corrupted, second set | 8.1 | 8.5 | | | 924 | 2,748 |
+| 4,000 corrupted, third set | 8.1 | 8.1 | | | 488 | 517 |
+
+The 99.9th percentile does not change. The slowest training puzzle takes 0.4 ms instead of 4.5 ms, and the slowest corrupted one of the first set 0.7 ms instead of 25 ms. Sizes 7 and 8 rarely reach 400 guesses. The change of the shifted geometric mean of the time is within the error of 0.5% at sizes 7 to 9.
+
+- **The limit hardly matters for solvable puzzles.** With 50 to 400 the largest search always stayed below 1,000 guesses.
+- **Impossible puzzles stay a lottery.** Which one is the slowest changes with every setting, and a restart can also make one slower, as in the second corrupted set. 400 had the smallest largest search over all sets, but that is partly chance.
+- **Not after the first solution.** Searching all solutions would otherwise find many of them again: up to three times the guesses at size 6.
+
+## Exact checks
+
+The clue check is approximate. How much would an exact one save, where, and can that be predicted? An exact dynamic program over the taken cells, compared with brute force on random lines, ran at every node on every changed line, until nothing changed:
+
+| Exact checks | Guesses, size 8 | Guesses, size 9 |
+|---|---|---|
+| At every node (the most there is to gain) | −7.3% | −6.7% |
+| Only at the root | −3.5% | −2.3% |
+| Down to depth 3 | −5.6% | −3.8% |
+| Only lines with up to 4 open cells | −1.4% | −0.9% |
+| Only lines with an open clue | −7.0% | −6.3% |
+| Only lines with two open clues | −2.4% | −2.1% |
+| Root, tallest building placed, an open clue | −1.6% | −1.0% |
+
+- **The root is the best single place:** 14% to 20% of the checks and 34% to 45% of those that remove something.
+- **It can be predicted partly.** 25% to 31% of the checks with two open clues remove something, 13% to 16% with one and below 1% with none. Lines with up to 3 open cells have almost nothing to gain. Contradictions are found in 1 of 10,000 checks.
+- **A hit is worth too little.** 7% of the guesses are 0.5 to 0.8 µs per puzzle, spread over 15 to 21 hits. So a hit saves about 35 ns, and a check that never misses would have to be faster than that.
+
+The fastest exact check we found keeps all sets of taken cells as the bits of a word, one word per number of visible buildings for up to 6 open cells. Placing a building in a cell is then a mask and a shift for all sets at once. It takes 0.5 to 0.9 µs with one clue and 3 to 6 open cells, up to 4 µs with 8, and more with two clues. The approximate check takes about 20 ns.
+
+| Exact checks in the solver, once at the root | Guesses, size 8 / 9 | Time, size 8 / 9 |
+|---|---|---|
+| Lines with an open clue | −1.4% / −0.8% | +201% / +318% |
+| Lines with two open clues | −0.4% / −0.2% | +77% / +147% |
+| Lines with an open clue and up to 6 open cells | −0.8% / −0.3% | +77% / +18% |
+
+**In large searches only,** exact checks after the first 100 or 200 guesses keep the search small as well: at most 307 guesses in the corrupted sets. But each guess then costs so much more that the slowest puzzles take longer than with restarts alone in all three sets tried, and both together are no better.
 
 # Round 11: remembering the results of clue checks
 
