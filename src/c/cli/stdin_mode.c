@@ -26,24 +26,21 @@
 #include <string.h>
 #include <stdio.h>
 
-static void	process_stdin_instance(t_solver_state *puzzle, int argc,
+/* Returns 0 if the output could not be written. */
+static int	process_stdin_instance(t_solver_state *puzzle, int argc,
 		char **argv)
 {
 	reset_instance_state(puzzle);
 	work_reset(&puzzle->work);
 	cli_configure_instance(puzzle);
-	if (init_puzzle_from_argv(puzzle, argc, argv) != 0)
+	if (init_puzzle_from_argv(puzzle, argc, argv) == 0)
 	{
-		print_message(write_buffered, "--- END_OF_INSTANCE ---");
-		flush_buffered();
-		free_solution_storage(puzzle);
-		return ;
+		solve_puzzle(puzzle);
+		print_solver_result(write_buffered, puzzle);
 	}
-	solve_puzzle(puzzle);
-	print_solver_result(write_buffered, puzzle);
 	print_message(write_buffered, "--- END_OF_INSTANCE ---");
-	flush_buffered();
 	free_solution_storage(puzzle);
+	return (flush_buffered());
 }
 
 static int	build_fake_argv(char **fake_argv, char *prog,
@@ -72,8 +69,10 @@ static int	read_and_strip_line(char *line, int size)
 		return (0);
 	len = strlen(line);
 	if (len > 0 && line[len - 1] == '\n')
-		line[len - 1] = '\0';
-	if (strlen(line) == 0)
+		line[--len] = '\0';
+	if (len > 0 && line[len - 1] == '\r')
+		line[--len] = '\0';
+	if (len == 0)
 		return (-1);
 	return (1);
 }
@@ -97,7 +96,11 @@ int	run_stdin_mode(int argc, char **argv)
 		memset(fake_argv, 0, sizeof(fake_argv));
 		ret = build_fake_argv(fake_argv, argv[0], max_solutions,
 				line);
-		process_stdin_instance(&puzzle, ret, fake_argv);
+		if (!process_stdin_instance(&puzzle, ret, fake_argv))
+		{
+			print_error(WRITE_ERROR);
+			return (1);
+		}
 	}
 	return (0);
 }

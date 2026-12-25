@@ -2,11 +2,13 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
-from skyscraper_api import (BackendUnavailableError, BatchBackend, Puzzle, SolveOptions,
-                            Status, check_solution)
+from skyscraper_api import (BackendError, BackendUnavailableError, BatchBackend, Puzzle,
+                            SolveOptions, Status, check_solution)
 from skyscraper_native import Solver
 from skyscraper_native.backend import NativeBackend
+from skyscraper_native.build import build
 from native_helpers import LIBRARIES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +49,34 @@ class NativeBackendTests(unittest.TestCase):
             self.assertEqual(len(two.solutions), two.solution_count)
             self.assertEqual(two.solution_count, min(count, 2))
             self.assertTrue(all(check_solution(puzzle, grid) for grid in two.solutions))
+
+    def test_high_limits_and_split_batches(self):
+        few = benchmark("7_python20")[0][:4]
+        many = Puzzle((0,) * 16)  # 576 solutions
+        with mock.patch.multiple("skyscraper_native.backend", FIRST_LIMIT=4, LIMIT_FACTOR=5,
+                                 BATCH_BYTES=1000):
+            split = self.backend.solve_many([*few, many], SolveOptions(500))
+            huge = self.backend.solve(many, SolveOptions(10 ** 30))
+            count = self.backend.solve(many, SolveOptions(10 ** 18, return_solutions=False))
+        self.assertEqual(split, self.backend.solve_many([*few, many], SolveOptions(500)))
+        self.assertEqual((split[-1].status, len(split[-1].solutions)), (Status.LIMIT, 500))
+        self.assertEqual((huge.status, len(set(huge.solutions))), (Status.COMPLETE, 576))
+        self.assertEqual((count.status, count.solution_count, count.solutions),
+                         (Status.COMPLETE, 576, ()))
+
+    def test_too_many_solutions_for_the_memory(self):
+        with mock.patch("skyscraper_native.backend.FIRST_LIMIT", 10 ** 30):
+            for limit in (10 ** 15, 10 ** 19):
+                with self.subTest(limit=limit), self.assertRaisesRegex(BackendError, "memory"):
+                    self.backend.solve(Puzzle((0,) * 16), SolveOptions(limit))
+
+    def test_an_installation_without_the_sources(self):
+        with tempfile.TemporaryDirectory() as empty, \
+                mock.patch("skyscraper_native.components.COMPONENTS_FILE", Path(empty) / "none"):
+            with self.assertRaisesRegex(BackendUnavailableError, "pip install -e"):
+                NativeBackend(library_dir=empty)
+            with self.assertRaisesRegex(FileNotFoundError, "pip install -e"):
+                build(empty)
 
     def test_matches_the_solver(self):
         puzzles, _ = benchmark("9_minimal20")

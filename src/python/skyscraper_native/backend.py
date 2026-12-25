@@ -7,10 +7,10 @@ cancellation and the process runner stay on Solver and runner directly.
 from functools import lru_cache
 from pathlib import Path
 
-from skyscraper_api import (BackendUnavailableError, SolveOptions, SolveResult,
-                            Status as ApiStatus)
+from skyscraper_api import (BackendError, BackendUnavailableError, SolveOptions,
+                            SolveResult, Status as ApiStatus)
 
-from .build import HERE, SUFFIX
+from .build import HERE, SUFFIX, build_advice
 from .solver import Solver, Status
 
 _STATUS = {
@@ -18,6 +18,13 @@ _STATUS = {
     Status.CANCELLED: ApiStatus.CANCELLED, Status.INVALID: ApiStatus.INVALID,
     Status.ERROR: ApiStatus.ERROR, Status.TIMEOUT: ApiStatus.TIMEOUT,
 }
+
+
+# The solver reserves room for max_solutions grids per puzzle. Higher limits are
+# only used for the puzzles that need them, and batches are split.
+FIRST_LIMIT = 1024
+LIMIT_FACTOR = 16
+BATCH_BYTES = 64 << 20
 
 
 @lru_cache(maxsize=None)
@@ -29,7 +36,7 @@ def _values(mask):
 class NativeBackend:
     """Solve with a built native library variant (default native_fixed).
 
-    solve_many runs one native batch per puzzle size. The underlying Solver
+    solve_many solves the puzzles of a size together. The underlying Solver
     is available as the solver attribute.
     """
 
@@ -42,7 +49,7 @@ class NativeBackend:
         except FileNotFoundError as error:
             raise BackendUnavailableError(
                 f"The {variant} library is not built ({directory / (variant + SUFFIX)}); "
-                f"run `python -m skyscraper_native.build`") from error
+                f"{build_advice()}") from error
         except (OSError, RuntimeError) as error:
             raise BackendUnavailableError(
                 f"The {variant} library cannot be loaded: {error}") from error
@@ -63,22 +70,41 @@ class NativeBackend:
         results = [None] * len(puzzles)
         for size in sorted({p.size for p in puzzles}):
             rows = [i for i, p in enumerate(puzzles) if p.size == size]
-            for i, result in zip(rows, self._batch([puzzles[i] for i in rows], size, options)):
-                results[i] = result
+            limit = min(options.max_solutions, FIRST_LIMIT)
+            while rows:
+                step = max(1, BATCH_BYTES // (size * size * max(limit, 1)))
+                for start in range(0, len(rows), step):
+                    part = rows[start:start + step]
+                    for i, result in zip(part, self._batch([puzzles[i] for i in part], size,
+                                                           options, limit)):
+                        results[i] = result
+                if limit == options.max_solutions:
+                    break
+                # Search again where the limit was too low.
+                rows = [i for i in rows if results[i].status is ApiStatus.LIMIT]
+                limit = min(options.max_solutions, limit * LIMIT_FACTOR)
         return results
 
-    def _batch(self, puzzles, size, options):
+    def _batch(self, puzzles, size, options, limit):
+        try:
+            return list(self._solve(puzzles, size, options, limit))
+        except (MemoryError, OverflowError) as error:
+            raise BackendError(f"Not enough memory for {limit} solutions "
+                               f"(max_solutions={options.max_solutions})") from error
+
+    def _solve(self, puzzles, size, options, limit):
         clues = bytearray(b"".join(bytes(p.clues) for p in puzzles))
         givens = bytearray(b"".join(bytes(p.givens) for p in puzzles))
         # Without a limit the solver stores only the last solution.
         keep = options.return_solutions
         batch = self.solver.solve_batch(clues, size=size, givens=givens,
-                                        max_solutions=options.max_solutions, grids=keep,
+                                        max_solutions=limit, grids=keep,
                                         domains=options.keeps_domains)
         cells = size * size
         for index, row in enumerate(batch.rows):
             solutions = ()
-            if keep:
+            again = row.status == Status.LIMIT and limit != options.max_solutions
+            if keep and not again:
                 packed = bytes(batch.solution_grids(index))
                 solutions = tuple(tuple(packed[k:k + cells])
                                   for k in range(0, len(packed), cells))

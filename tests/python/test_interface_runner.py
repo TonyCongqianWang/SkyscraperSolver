@@ -84,6 +84,33 @@ def pools():
         runner.close()
 
 
+def test_close_ends_a_local_run():
+    runner = InterfaceRunner("native_fixed", workers=0)
+    results = []
+    thread = threading.Thread(daemon=True, target=lambda: results.append(
+        runner.run([bytes(36)], size=9, max_solutions=0)))
+    thread.start()
+    while runner._local.state.watched is None and thread.is_alive():
+        time.sleep(0.01)
+    runner.close()
+    thread.join(30)
+    assert not thread.is_alive()
+    assert results[0].cancelled and results[0].status[0] == Status.CANCELLED
+    assert_stopped(runner)
+
+
+def test_wide_integer_memoryviews():
+    clues = np.array([[3, 2, 1, 2, 2, 3, 2, 1, 2, 2, 1, 4, 2, 3, 3, 1]], np.int64)
+    with InterfaceRunner("native_fixed", workers=0) as runner:
+        expected = runner.run(clues, size=4)
+        assert len(expected) == 1
+        for value in (memoryview(clues), memoryview(clues[0]), memoryview(clues[0].astype("u1"))):
+            assert_same(runner.run(value, size=4), expected)
+        assert_same(runner.run([memoryview(clues[0])]), expected)
+        with pytest.raises(ValueError, match="between 0 and 255"):
+            runner.run(memoryview(clues + 300), size=4)
+
+
 def run_mixed(runner, **options):
     return runner.run(CLUES_7, max_solutions=2, grids=True, work=True,
                       main_node_limit=NODE_LIMITS_7, row_timeout=30.0, **options)

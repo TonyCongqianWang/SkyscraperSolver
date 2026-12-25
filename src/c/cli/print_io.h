@@ -14,6 +14,8 @@
 # define PRINT_IO_H
 # include "puzzle_structs.h"
 
+# define WRITE_ERROR "The output could not be written."
+
 /*
 ** Where results go: write_directly (direct_write.h) for a single puzzle and
 ** write_buffered (buffered_write.h) in the stdin mode. Errors are always

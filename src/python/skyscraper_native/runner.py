@@ -276,9 +276,9 @@ class _WorkerState:
         tick = None
         while True:
             wakeup.acquire(timeout=tick)
-            if self.closed:
-                return
             with self.lock:
+                if self.closed and self.watched is None:
+                    return
                 if self.watched is not None:
                     self.watched.check(self.stop)
                 tick = None if self.watched is None else self.watched.tick
@@ -407,6 +407,8 @@ class _WorkerState:
         finally:
             with self.lock:
                 self.watched = None
+            if self.closed:  # let the watcher see that it can end
+                self.stop.wakeups[self.index].release()
         count, done = len(clues), result.processed
         rows = np.frombuffer(result.rows, dtype=ROW_DTYPE, count=count).copy()
         if done and rows["status"][done - 1] == Status.CANCELLED \
@@ -613,7 +615,8 @@ def _uint8_rows(values, width, name, optional_rows=False):
             else:
                 rows.append(_uint8_rows(item, width, name).reshape(-1))
         array = np.stack(rows) if rows else np.zeros((0, width), np.uint8)
-    elif isinstance(values, (bytes, bytearray, memoryview)):
+    elif isinstance(values, (bytes, bytearray)) or (
+            isinstance(values, memoryview) and values.format == "B"):
         array = np.frombuffer(values, dtype=np.uint8)
     else:
         array = np.asarray(values)
@@ -699,8 +702,9 @@ class _LocalBackend:
         return [self.state.handle(message)]
 
     def close(self):
+        # A run in another thread ends as after cancel().
         self.state.closed = True
-        self.state.stop.wakeups[0].release()
+        self.state.stop.request(STOP_ALL)
 
 
 class InterfaceRunner:
@@ -802,7 +806,7 @@ class InterfaceRunner:
         self.close()
 
     def close(self):
-        """Stop the workers. Idempotent."""
+        """Stop the workers and the search of a run in another thread. Idempotent."""
         if self._closed:
             return
         self._abort()
@@ -1111,7 +1115,7 @@ class InterfaceRunner:
             if len(shape) != 2 or shape[1] % 4:
                 if isinstance(clues, (list, tuple)) and clues and \
                         isinstance(clues[0], (bytes, bytearray, memoryview, np.ndarray)):
-                    shape = (len(clues), len(memoryview(clues[0]).cast("B")))
+                    shape = (len(clues), np.size(np.asarray(memoryview(clues[0]))))
                 else:
                     raise ValueError("size is required unless clues have shape (count, 4 * size)")
             size = shape[1] // 4

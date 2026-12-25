@@ -88,6 +88,10 @@ This repository's distribution (`pyproject.toml`) registers:
 | `z3` | `skyscraper_reference.backends:Z3Backend` | `z3-solver` (`.[reference]`) |
 | `cpsat` | `skyscraper_reference.backends:CpSatBackend` | `ortools` (`.[reference]`) |
 
+The native backend needs an editable install (`-e`), as a normal one does not
+include the C sources. It keeps the solutions in memory and raises `BackendError`
+if they do not fit; a high `max_solutions` alone costs nothing.
+
 Entry points come from installed distribution metadata, so resolving names
 needs `pip install -e .`. Putting `src/python` on `PYTHONPATH` makes the
 packages importable but registers nothing. Backend instances work either way.

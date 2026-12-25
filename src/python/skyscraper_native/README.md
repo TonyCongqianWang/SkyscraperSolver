@@ -2,7 +2,8 @@
 
 With `src/python` importable (`pip install -e .` or `PYTHONPATH=src/python`),
 run `python -m skyscraper_native.build` with a
-GCC-compatible C compiler and linker that support LTO. It uses `gcc` unless
+GCC-compatible C compiler and linker that support LTO. A normal `pip install .`
+does not include the C sources, so the libraries cannot be built from it. It uses `gcc` unless
 you pass `--cc`, and `--cflags` adds shell-quoted compiler flags. The build
 reads no environment variables. It places the shared libraries in
 `src/python/skyscraper_native/build/`. Python 3.11 or later is required. The wrapper uses

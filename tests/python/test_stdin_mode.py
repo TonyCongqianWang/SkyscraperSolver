@@ -87,6 +87,35 @@ class StdinModeTests(unittest.TestCase):
                 watchdog.cancel()
                 process.stdin.close()
 
+    def test_windows_line_endings(self):
+        lines = first_lines(SETS / "stdin_mixed.txt", 3)
+        outputs = [subprocess.run([str(self.binary), "--stdin"], input=text.encode(),
+                                  capture_output=True, timeout=60)
+                   for text in ("\n".join(lines) + "\n", "\r\n".join(lines) + "\r\n\r\n")]
+        self.assertEqual(outputs[1].stderr, b"")
+        self.assertEqual(outputs[0].stdout, outputs[1].stdout)
+
+    def test_errors_name_the_solution_limit(self):
+        clues = "4 3 2 1 1 2 2 2 4 3 2 1 1 2 2 2"
+        for limit, message in (("abc", "(-s) must be"), ("-1", "(-s) must be"), ("", "(-s) must be"),
+                               ("18446744073709551616", "(-s) must be"),
+                               ("18446744073709551615", "Not enough memory")):
+            with self.subTest(limit=limit):
+                result = subprocess.run([str(self.binary), "-s", limit, clues],
+                                        capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
+    @unittest.skipUnless(Path("/dev/full").exists(), "Requires /dev/full")
+    def test_output_that_cannot_be_written(self):
+        line = first_lines(SETS / "stdin_mixed.txt", 1)[0]
+        for arguments, text in ((shlex.split(line), ""), (["--stdin"], line + "\n")):
+            with self.subTest(arguments=arguments), open("/dev/full", "w") as full:
+                result = subprocess.run([str(self.binary), *arguments], input=text, stdout=full,
+                                        stderr=subprocess.PIPE, text=True, timeout=60)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("could not be written", result.stderr)
+
     def check_batch(self, puzzles, option_sets):
         batch = puzzles + puzzles[::-1]
         for options in option_sets:

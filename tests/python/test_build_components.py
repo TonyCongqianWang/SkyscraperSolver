@@ -152,3 +152,18 @@ def test_parser_rejects_what_it_cannot_read():
                  "A = src/*.c\n", "A = x \\\n"):
         with pytest.raises(ComponentError):
             parse_components(text)
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make required")
+def test_build_variants_are_separate_and_keep_their_flags():
+    # -B -n: print the commands of a full build without running them.
+    normal, debug, both = (
+        subprocess.run(["make", "-B", "-n", *arguments, "CFLAGS=-O1"], cwd=ROOT, check=True,
+                       capture_output=True, text=True).stdout
+        for arguments in ((), ("DEBUG=1",), ("DEBUG=1", "INSTRUMENT=1")))
+    assert "-fsanitize" not in normal and "-o obj/core/bit_ops.o" in normal
+    assert "-fsanitize" in debug and "-o obj_debug/core/bit_ops.o" in debug
+    assert "-o skyscraper_solver_debug" in debug
+    assert "-fsanitize" in both and "-DWORK_INSTRUMENTED" in both
+    assert "-o obj_instrumented_debug/core/bit_ops.o" in both
+    assert "-o skyscraper_solver_work_debug" in both

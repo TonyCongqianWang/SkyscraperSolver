@@ -13,8 +13,29 @@
 #include "direct_write.h"
 #include <unistd.h>
 
+/* Remembers a failure until the program ends. */
+static int	record_failure(int failed)
+{
+	static int	has_failed = 0;
+
+	has_failed |= failed;
+	return (has_failed);
+}
+
 void	write_directly(const char *text, int length)
 {
-	if (write(1, text, length) < 0)
-		return ;
+	ssize_t	written;
+
+	while (length > 0 && !record_failure(0))
+	{
+		written = write(1, text, length);
+		record_failure(written <= 0);
+		text += written;
+		length -= written;
+	}
+}
+
+int	direct_write_failed(void)
+{
+	return (record_failure(0));
 }

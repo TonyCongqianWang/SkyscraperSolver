@@ -18,7 +18,7 @@ void	write_buffered(const char *text, int length)
 	fwrite(text, 1, length, stdout);
 }
 
-void	flush_buffered(void)
+int	flush_buffered(void)
 {
-	fflush(stdout);
+	return (fflush(stdout) == 0 && !ferror(stdout));
 }

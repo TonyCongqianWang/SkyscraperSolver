@@ -62,6 +62,12 @@
   databases, and its new generator replaces the old one. `puzzles.js` takes
   `version: "v3"`; the default is still v1. The website serves the v3 shards as
   `.json.gz`, which `puzzles.js` unpacks.
+- The CLI accepts `--stdin` lines with Windows line endings, says so if `-s` is
+  invalid or needs too much memory, and exits with status 1 if its output cannot
+  be written. Before, it blamed the clues or reported success.
+- `make DEBUG=1` builds `skyscraper_solver_debug` in its own directory, so it no
+  longer replaces the normal solver. `CFLAGS` on the command line no longer
+  drops the flags of the debug and instrumented builds.
 - The puzzle banks are release assets instead of files in the repository. The
   website keeps the banks v1 and v2 as archives. They were rated with an earlier
   solver.

@@ -15,7 +15,7 @@
 #include "puzzle_init.h"
 #include "puzzle_text.h"
 
-static int	parse_max_solution(char *str, t_sol_count *result)
+int	parse_max_solution(char *str, t_sol_count *result)
 {
 	int	digit;
 
@@ -38,19 +38,18 @@ static int	parse_max_solution(char *str, t_sol_count *result)
 
 /* Clue values are checked before the solution storage is allocated. */
 int	init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
-		char *max_sol)
+		t_sol_count max_solutions)
 {
-	int			size;
-	int			i;
-	t_sol_count	max_solutions;
-	char		clues[4 * MAX_SIZE];
+	int		size;
+	int		i;
+	char	clues[4 * MAX_SIZE];
 
 	puzzle->run.solutions = (0);
-	if (!parse_max_solution(max_sol, &max_solutions))
-		return (0);
 	size = puzzle_text_clues(str, clues);
-	if (!size || !init_puzzle(puzzle, size, max_solutions))
+	if (!size)
 		return (0);
+	if (!init_puzzle(puzzle, size, max_solutions))
+		return (-1);
 	i = 0;
 	while (i < 4 * size)
 	{
