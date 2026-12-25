@@ -12,6 +12,8 @@
 
 #include "print_grid.h"
 #include "print_io.h"
+#include "solution_storage.h"
+#include <unistd.h>
 
 void	print_solution_grid(const t_solution *solution, int size,
 			int append_nl)
@@ -36,4 +38,41 @@ void	print_solution_grid(const t_solution *solution, int size,
 	}
 	if (append_nl)
 		put_char('\n');
+}
+
+static void	set_domain(char *text, int digits, int size)
+{
+	int	digit;
+
+	text[0] = ' ';
+	digit = -1;
+	while (++digit < size)
+	{
+		text[digit + 1] = '.';
+		if (digits >> digit & 1)
+			text[digit + 1] = '1' + digit;
+	}
+}
+
+/* Whole lines, as a write per character would take longer than the search. */
+void	print_solution_domains(const t_solver_state *puzzle)
+{
+	char	line[MAX_SIZE * (MAX_SIZE + 1) + 1];
+	int		length;
+	int		row;
+	int		column;
+
+	print_message("\nDomains:");
+	length = puzzle->run.size * (puzzle->run.size + 1);
+	line[length] = '\n';
+	row = -1;
+	while (++row < puzzle->run.size)
+	{
+		column = -1;
+		while (++column < puzzle->run.size)
+			set_domain(line + column * (puzzle->run.size + 1),
+				get_solution_digits(puzzle, row, column), puzzle->run.size);
+		if (write(1, line, length + 1) < 0)
+			return ;
+	}
 }

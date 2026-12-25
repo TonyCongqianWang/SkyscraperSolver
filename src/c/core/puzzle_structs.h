@@ -122,36 +122,38 @@ typedef struct s_probe
 ** its last; line_scores[line] is the part of its score that
 ** does not depend on the node (node_selection.h). clue_checks counts the clues
 ** checked against their side of a line, cells_checked the cells of these sides.
+** solution_rows are the candidates of all solutions found, without a limit only.
 */
 typedef struct s_puzzle_run
 {
-	int				size;
-	int				squared_size;
-	char			given_grid[MAX_CELL_COUNT];
-	t_u8			clues[MAX_LINE_COUNT][2];
-	int				line_scores[MAX_LINE_COUNT];
-	t_sol_count		max_solutions;
-	t_sol_count		solutions_found;
-	t_node_count	nodes_visited;
-	t_node_count	clue_checks;
-	t_node_count	cells_checked;
-	t_node_count	attempt_start;
-	t_node_count	attempt_nodes;
-	int				restarts;
-	int				returned_to;
-	int				kept_length;
-	int				kept_used;
-	int				is_new_child;
-	int				is_probing;
-	t_solution		*solutions;
-	int				solutions_owned;
-	t_node_state	*cur_node;
-	t_solution		single_solution;
-	t_candidate		choices[MAX_NODE_COUNT];
-	t_node_state	nodes[MAX_NODE_COUNT];
-	t_candidate		kept_choices[MAX_NODE_COUNT];
-	t_node_state	kept_nodes[MAX_NODE_COUNT];
-	t_probe			probe;
+	int					size;
+	int					squared_size;
+	char				given_grid[MAX_CELL_COUNT];
+	t_u8				clues[MAX_LINE_COUNT][2];
+	int					line_scores[MAX_LINE_COUNT];
+	t_sol_count			max_solutions;
+	t_sol_count			solutions_found;
+	t_node_count		nodes_visited;
+	t_node_count		clue_checks;
+	t_node_count		cells_checked;
+	t_node_count		attempt_start;
+	t_node_count		attempt_nodes;
+	int					restarts;
+	int					returned_to;
+	int					kept_length;
+	int					kept_used;
+	int					is_new_child;
+	int					is_probing;
+	t_solution			*solutions;
+	int					solutions_owned;
+	t_candidate_rows	solution_rows;
+	t_node_state		*cur_node;
+	t_solution			single_solution;
+	t_candidate			choices[MAX_NODE_COUNT];
+	t_node_state		nodes[MAX_NODE_COUNT];
+	t_candidate			kept_choices[MAX_NODE_COUNT];
+	t_node_state		kept_nodes[MAX_NODE_COUNT];
+	t_probe				probe;
 }		t_puzzle_run;
 
 /*

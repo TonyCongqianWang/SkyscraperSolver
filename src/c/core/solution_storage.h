@@ -13,6 +13,7 @@
 #ifndef SOLUTION_STORAGE_H
 # define SOLUTION_STORAGE_H
 # include "puzzle_structs.h"
+# include "layer_rows.h"
 # include <stddef.h>
 
 /*
@@ -25,5 +26,15 @@ int		bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 int		solution_limit_reached(const t_solver_state *puzzle);
 /* Stores the solved current node; the limit must not be reached. */
 void	store_solution(t_solver_state *puzzle);
+
+/*
+** Without a limit: the digits that a cell has in the solutions found, as a mask.
+** After a complete search this is its smallest domain that keeps them all.
+*/
+static inline int
+	get_solution_digits(const t_solver_state *puzzle, int row, int column)
+{
+	return (get_column(puzzle->run.solution_rows.spots[row], column));
+}
 
 #endif

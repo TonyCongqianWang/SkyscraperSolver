@@ -1,5 +1,6 @@
 """Exercise native input and DP edge cases, including unsigned-char builds."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -68,6 +69,20 @@ class RobustnessTests(unittest.TestCase):
                      if len(line.split()) == 4
                      and all(value in "1234" for value in line.split())]
         self.assertEqual(len(grid_rows), 4, unlimited.stdout)
+        # Both solutions, as the limit of two prints them, give the domains.
+        grids = [line.split() for line in self.solve("-s", "2", CLUES_4).stdout.splitlines()
+                 if re.fullmatch(r"\d( \d)*", line)]
+        wanted = ["".join(str(v) if str(v) in (a, b) else "." for v in range(1, 5))
+                  for a, b in zip(sum(grids[:4], []), sum(grids[4:], []))]
+        head, _, domains = unlimited.stdout.partition("\nDomains:\n")
+        self.assertEqual(domains.split(), wanted)
+        self.assertIn(".", domains)
+        self.assertNotIn("Domains:", self.solve("-s", "2", CLUES_4).stdout)
+
+    def test_no_domains_without_a_solution(self):
+        result = self.solve("-s", "0", "1 1 0 0 0 0 0 0")
+        self.assertIn("Solutions found: 0", result.stdout)
+        self.assertNotIn("Domains:", result.stdout)
 
     def test_one_by_one_with_and_without_limit(self):
         for args in ((CLUES_1,), ("-s", "0", CLUES_1)):

@@ -57,6 +57,7 @@ on `skyscraper_native` directly, unchanged:
 - budgets and the work model;
 - work counters and micro-timing;
 - reusable workspaces and cancellation;
+- the domains of all solutions (`domains=True`);
 - the process `runner`.
 
 `NativeBackend(...).solver` exposes the underlying `Solver`.

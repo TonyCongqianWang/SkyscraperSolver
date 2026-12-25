@@ -54,8 +54,19 @@ class StdinModeTests(unittest.TestCase):
             + ['"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"', '"1 2 x"']
             + first_lines(SETS / "calibrated_all_solutions/benchmarkSet8_hard.txt", 2)
             + first_lines(SETS / "benchmarkSet7_python20.txt", 2))
+        self.check_batch(puzzles, (["-s", "1"], ["-s", "2"]))
+
+    def test_batch_matches_separate_processes_without_a_limit(self):
+        # Puzzles with few solutions; the domains must not carry over.
+        puzzles = (
+            first_lines(SETS / "benchmarkSet9_minimal20.txt", 3)
+            + ['"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"', '"1 1 0 0 0 0 0 0"', '"1 2 x"']
+            + first_lines(SETS / "benchmarkSet7_python20.txt", 3))
+        self.check_batch(puzzles, (["-s", "0"],))
+
+    def check_batch(self, puzzles, option_sets):
         batch = puzzles + puzzles[::-1]
-        for options in (["-s", "1"], ["-s", "2"]):
+        for options in option_sets:
             with self.subTest(options=options):
                 result = subprocess.run(
                     [str(self.binary), *options, "--stdin"],

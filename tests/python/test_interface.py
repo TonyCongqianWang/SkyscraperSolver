@@ -115,6 +115,26 @@ class InterfaceTests(unittest.TestCase):
         self.assertIn("Grid violates puzzle rules.", result.stderr)
         self.assertNotIn("Solutions found", outputs[1])
 
+    def test_domains(self):
+        s = self.solver()
+        # All size 2 grids, one that is fixed by a clue, invalid, no solution.
+        clues = bytes(8) + bytes([1]) + bytes(7) + bytes([3]) + bytes(7) + bytes([1, 1]) + bytes(6)
+        out = OutputBuffers(domains=bytearray(b"\xff" * 32))
+        result = s.solve_batch(clues, size=2, max_solutions=0, domains=True, out=out)
+        self.assertEqual([r.solutions_found for r in result.rows], [2, 1, 0, 0])
+        self.assertEqual([list(result.solution_domains(i)) for i in range(4)],
+                         [[3, 3, 3, 3], [2, 1, 1, 2], [0] * 4, [0] * 4])
+        full = s.solve(bytes(36), max_solutions=0, domains=True, main_node_limit=1000)
+        self.assertEqual(full.rows[0].status, Status.TIMEOUT)
+        self.assertGreater(full.rows[0].solutions_found, 0)
+        self.assertTrue(all(0 < mask < 512 for mask in full.solution_domains(0)))
+        with self.assertRaises(ValueError):
+            s.solve(bytes(8), max_solutions=2, domains=True)
+        with self.assertRaises(ValueError):
+            s.solve(bytes(8), max_solutions=0).solution_domains(0)
+        with self.assertRaises(IndexError):
+            result.solution_domains(4)
+
     def test_invalid_rows_and_buffer_reuse(self):
         s = self.solver()
         out = OutputBuffers(
@@ -190,6 +210,7 @@ class InterfaceTests(unittest.TestCase):
             ("max_solutions", 2**64 - 1),
             ("size", 10),
             ("timing", 2),
+            ("domains", _pointer(_aligned_buffer(8, 2))),  # has a limit
         ]
         for field, value in bad:
             with self.subTest(field=field, value=value):

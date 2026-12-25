@@ -12,6 +12,7 @@
 
 #include "solution_storage.h"
 #include "bit_ops.h"
+#include "candidate_rows.h"
 #include "placement.h"
 #include <stdint.h>
 
@@ -79,6 +80,9 @@ void	store_solution(t_solver_state *puzzle)
 	solution = puzzle->run.solutions;
 	if (puzzle->run.max_solutions > 1)
 		solution += puzzle->run.solutions_found;
+	else if (puzzle->run.max_solutions == 0)
+		add_candidates(puzzle->run.cur_node, puzzle->run.size,
+			&puzzle->run.solution_rows);
 	digit = -1;
 	while (++digit < puzzle->run.size)
 	{

@@ -14,7 +14,7 @@
  * libraries only). Consumers: the Python bindings (ctypes) and the WASM
  * adapter. No variables are exported.
  *
- * ABI v7. All buffers are caller-owned, aligned and nonoverlapping.
+ * ABI v8. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length.
  * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {
@@ -48,6 +48,11 @@ typedef struct {
     uint64_t max_solutions;
     sky_buffer workspace, scratch, clues, givens, results, grids, work, micro;
     sky_buffer budgets; /* optional: count sky_budget entries */
+    /* Optional, only with max_solutions 0: size * size uint16_t per row, cell
+     * by cell in row-major order. Bit v - 1 is set if a solution found has
+     * value v there. If the row is COMPLETE, these are the smallest domains
+     * that keep all solutions. All zero without a solution. */
+    sky_buffer domains;
 } sky_batch;
 
 SKY_API uint32_t sky_abi_version(void);

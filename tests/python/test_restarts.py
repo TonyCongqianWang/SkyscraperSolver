@@ -27,6 +27,26 @@ class RestartTests(unittest.TestCase):
             solutions.append(set(grids))
         return solutions, [row.nodes for row in batch.rows]
 
+    def test_domains_are_the_union_of_all_solutions(self):
+        for name in ("7_python20", "8_python20", "9_minimal20"):
+            puzzles, _ = benchmark(name)
+            size = puzzles[0].size
+            clues = b"".join(bytes(p.clues) for p in puzzles)
+            givens = b"".join(bytes(p.givens) for p in puzzles)
+            for parameters in (EARLY, NEVER):
+                with self.subTest(name, parameters=parameters):
+                    solutions, _ = self.solve(puzzles, parameters, 5000)
+                    solver = Solver("native_tunable", library_dir=LIBRARIES)
+                    solver.set_parameters(parameters)
+                    batch = solver.solve_batch(clues, size=size, givens=givens,
+                                               max_solutions=0, domains=True)
+                    for row, grids in enumerate(solutions):
+                        self.assertLess(len(grids), 5000)
+                        self.assertEqual(batch.rows[row].solutions_found, len(grids))
+                        wanted = [sum({1 << (grid[cell] - 1) for grid in grids})
+                                  for cell in range(size * size)]
+                        self.assertEqual(list(batch.solution_domains(row)), wanted)
+
     def test_same_solutions_with_early_restarts(self):
         for name in ("7_python20", "8_python20", "9_minimal20"):
             puzzles, _ = benchmark(name)
