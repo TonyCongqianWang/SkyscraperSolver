@@ -71,8 +71,7 @@ size have fewer, but at least 200 at sizes 6 to 9.
 ## Generation
 
 ```sh
-pip install -r src/python/skyscraper_tools/puzzle_data/requirements.txt
-export PYTHONPATH=src/python
+pip install -e ".[generation]"
 python -m skyscraper_native.build
 bank=scratch/bank_v3/puzzle-bank-v3-training.sqlite
 python -m skyscraper_tools.puzzle_bank.generate run --output scratch/bank_v3
