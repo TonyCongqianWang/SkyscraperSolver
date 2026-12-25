@@ -86,7 +86,9 @@ The solver has eight parameters: the weight of line failures per size group, the
 weights of clues and of the distance to the open clue, the lowest clue whose
 check waits for a second building ([line-support.md](line-support.md)), and two
 for the restarts of large searches (`src/c/core/restarts.h`). Only the last three
-are integers; none is frozen, log-scaled or constrained at the moment.
+are integers. `SEARCH_RESTART_NODES` is frozen: its range reaches up to "never",
+so a perturbation in proportion to the range would switch the restarts off. None
+is log-scaled or constrained at the moment.
 `tests/python/sample_parameters.toml` is a registry that uses these features, so
 that the tools stay tested with them.
 

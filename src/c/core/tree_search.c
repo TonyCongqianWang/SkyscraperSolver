@@ -72,18 +72,21 @@ static inline int
 	return (1);
 }
 
-/* Changes the current node or moves to another one; 0 if the search is over. */
+/*
+** Changes the current node or moves to another one; 0 if the search is over. The
+** way back takes no guess, so the limits are only checked before the next one.
+** What ends without one is complete.
+*/
 static inline int
 	take_step(t_solver_state *puzzle, int is_open)
 {
 	t_candidate	choice;
 
-	is_open = settle_node(puzzle, is_open);
-	if (solution_limit_reached(puzzle) || search_timeout_check(&puzzle->timeout,
-			puzzle->run.nodes_visited, &puzzle->stop))
+	if (!settle_node(puzzle, is_open))
+		return (!solution_limit_reached(puzzle) && go_up(puzzle));
+	if (search_timeout_check(&puzzle->timeout, puzzle->run.nodes_visited,
+			&puzzle->stop))
 		return (0);
-	if (!is_open)
-		return (go_up(puzzle));
 	if (!puzzle->run.is_probing && is_restart_due(puzzle))
 		restart(puzzle);
 	if (choose(puzzle, &choice))
