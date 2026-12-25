@@ -2,7 +2,49 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Ten rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Eleven rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 11: remembering the results of clue checks
+
+**Question:** does the search reach the same line domains on different paths, and is there potential in caching the results of clue checks, above all the expensive ones?
+
+**Answer:** the same inputs do come back, but rarely in normal puzzles, and a check is about as cheap as a lookup. Every cache was slower or made no difference, so the solver is unchanged.
+
+## How much repeats
+
+Every check of 4,000 puzzles per set, with an unlimited cache that starts empty for each puzzle:
+
+| Puzzles | Checks per puzzle | Same input seen before in this solve | Weighted by cost |
+|---|---|---|---|
+| Validation, size 7 | 44 | 5% | 4% |
+| Validation, size 8 | 65 | 5% | 5% |
+| Validation, size 9 | 90 | 7% | 6% |
+| Corrupted, size 9 | 120 | 54% | 52% |
+| Largest search in 4,000 training puzzles, size 9 (14,800 nodes) | 34,376 | 79% | |
+
+The input is the candidates of a side and its clue, with mirrored sides counted as equal. Nearly all repeats are in the same line. Cost is estimated from the cells.
+
+- **The expensive checks repeat least:** at size 9, 14% of the sides with 2 cells, 4% of those with 8.
+- **Across puzzles more repeats.** A table that stays warm finds 22% of the checks at size 9 with 4,096 entries and 51% with a million, which is 24 MB and far outside the fast caches.
+- **Whole subproblems hardly ever repeat.** Two nodes leave the same puzzle if the candidates of the open cells, the open clues and the filled cells of their lines agree. That happened at 2 of 185,000 nodes of the validation puzzles. Remembering these nodes would save 0.6% of the nodes on training puzzles and 0.2% on corrupted ones, all in one very large search each. The two children of a guess never share a solution, so equal states need lines that no longer matter.
+
+## Timed
+
+Tables with one entry per slot, kept between puzzles, against no cache. The search is identical. Errors are about 1%:
+
+| Cache | Size 7 | Size 8 | Size 9 |
+|---|---|---|---|
+| 256 entries | +8% | +7% | +8% |
+| 4,096 entries | +9% | +9% | +9% |
+| 65,536 entries | +27% | +37% | +28% |
+| 4,096 entries, only sides with 5 cells or more | +6% | +7% | +9% |
+| 4,096 entries, only after 100 nodes | −1% | 0% | +1% |
+
+The benchmark solves the same puzzles several times and keeps the fastest run, which favours a cache. Even so, the largest search above only gets 1% faster with a cache that starts after 100 nodes, although 79% of its checks repeat, and the 33 largest searches together do not get faster.
+
+**Why:** a check takes about 63 cycles, some 20 ns. All checks of a size 9 puzzle are less than a fifth of its time, so even a free cache could save about 1% there. A lookup needs a hash, a memory access and a jump that is hard to predict.
+
+**A stronger check behind a cache** does not pay either. Exact line support saves about 6% of the nodes at size 9, but takes 1.6 µs per line. With half of the checks answered by a table, the rest would still take several times as long as the whole solve now.
 
 # Round 10: outdated candidates and one word for all borders
 
