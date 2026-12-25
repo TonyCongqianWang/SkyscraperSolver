@@ -97,6 +97,30 @@ class RunTests(unittest.TestCase):
         strip = [[row[:2] + row[3:] for row in rows] for rows in runs]
         self.assertEqual(strip[0], strip[1])
 
+    def test_solver_output_matches_between_engines(self):
+        if "native" not in self.engines:
+            self.skipTest(SKIP_REASON)
+        for limit in (["-s", "1"], ["-s", "2"], ["--all-sols"]):
+            with self.subTest(limit=limit):
+                texts = []
+                for engine in ("cli", "native"):
+                    path = self.dir / f"solver_{engine}_{limit[-1]}.txt"
+                    status = self.run_benchmark("--size", "6", "7", "--split", "train",
+                                                "--limit", "12", "--solver-output", str(path),
+                                                *limit, engine=engine)[0]
+                    self.assertEqual(status, 0)
+                    texts.append([line for line in path.read_text().splitlines()
+                                  if not line.startswith("Elapsed: ")])
+                self.assertEqual(texts[0], texts[1])
+                self.assertEqual(sum(line.startswith("Instance: ") for line in texts[0]), 24)
+                self.assertEqual(any(line == "Domains:" for line in texts[0]),
+                                 limit == ["--all-sols"])
+
+    def test_solver_output_to_stdout(self):
+        text = self.run_benchmark("--size", "8", "--limit", "2", "--solver-output", "-")[3]
+        self.assertEqual(text.count("Instance: "), 2)
+        self.assertEqual(text.count("Solutions found: "), 2)
+
     def test_all_solutions(self):
         for engine in self.engines:
             with self.subTest(engine=engine):

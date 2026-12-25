@@ -26,14 +26,18 @@ binary (one --stdin process, or one process each with --no-use-stdin), and
 an instance's time is the wall time of that round trip. -c, -f and
 --no-use-stdin select the cli engine.
 
-The output file (-o) holds one tab-separated row per instance (size, ref,
-seconds, solutions and the search counts; ref is square_id/mask or
-file:line), followed by the summary with every line starting with "# ".
+Output: stdout gets a progress line every --print-time-period (default
+60s) and the summary. The output file (-o) holds one tab-separated row per
+instance (size, ref, seconds, solutions and the search counts; ref is
+square_id/mask or file:line), followed by the summary with every line
+starting with "# ". --solver-output FILE saves each instance's full solver
+output (counts, solution grids, and the domains with --all-sols, as the CLI
+prints them) after its ref and input line; FILE "-" prints it to stdout.
 
     python -m skyscraper_tools.benchmarking.run_benchmark [--size N ...] \
         [--split benchmark|train|val] [--db FILE ... | --plaintext-file FILE ...] \
         [--limit N | --sample N] [--max-solutions N | --all-sols] \
-        [--engine native|cli] [-o OUTPUT] [--time-limit 1h]
+        [--engine native|cli] [-o OUTPUT] [--solver-output FILE|-] [--time-limit 1h]
 """
 import argparse
 import os
@@ -178,17 +182,20 @@ def resolve_command(command):
 
 @dataclass
 class Outcome:
-    """One instance: seconds, solutions found, search counts and whether it failed."""
+    """One instance: seconds, solutions found, search counts, whether it failed
+    and (when kept) the solver output."""
     seconds: float
     solutions: int
     counts: dict
     error: bool
+    output: str = None
 
 
 class CliEngine:
     """Runs puzzles through the CLI: one --stdin process, or one process each."""
 
-    def __init__(self, command, options, use_stdin):
+    def __init__(self, command, options, use_stdin, keep_output=False):
+        self.keep_output = keep_output
         self.command = command
         self.options = shlex.split(options)
         self.description = " ".join([command] + self.options)
@@ -229,7 +236,7 @@ class CliEngine:
             output, seconds = self._solve_line(puzzle_line(clues, givens))
             solutions = read_count(output, "Solutions found")
             outcomes.append(Outcome(seconds, solutions or 0, read_search_counts(output),
-                                    not solutions))
+                                    not solutions, output if self.keep_output else None))
             tick(len(outcomes))
         return outcomes
 
@@ -243,7 +250,7 @@ class CliEngine:
 class NativeEngine:
     """Solves batches through the Python interface; times are the solver's own."""
 
-    def __init__(self, max_solutions, variant=NATIVE_VARIANT):
+    def __init__(self, max_solutions, keep_output=False, variant=NATIVE_VARIANT):
         from skyscraper_native import Solver
         from skyscraper_native.runner import BUILD_COMMAND
         try:
@@ -252,6 +259,7 @@ class NativeEngine:
             raise RuntimeError(f"cannot load the {variant} library ({error}); "
                                f"build it with {BUILD_COMMAND}") from None
         self.max_solutions = max_solutions
+        self.keep_output = keep_output
         self.description = f"skyscraper_native {variant} (Python interface), -s {max_solutions}"
 
     def solve(self, chunk, deadline, tick):
@@ -266,25 +274,56 @@ class NativeEngine:
             timer.start()
         try:
             givens = chunk.givens if chunk.givens.any() else None
+            keep = self.keep_output
             result = self.solver.solve_batch(chunk.clues, givens=givens,
                                              max_solutions=self.max_solutions,
-                                             timing=True, cancellation=token)
+                                             timing=True, cancellation=token, grids=keep,
+                                             domains=keep and self.max_solutions == 0)
         finally:
             if timer is not None:
                 timer.cancel()
         outcomes = []
-        for row in result.rows[:result.processed]:
+        for index, row in enumerate(result.rows[:result.processed]):
             if row.status == Status.CANCELLED:
                 break
+            ok = row.status in (Status.COMPLETE, Status.LIMIT)
             outcomes.append(Outcome(
                 (row.setup_ns + row.solve_ns) / 1e9, row.solutions_found,
                 {name: getattr(row, name) for name in SEARCH_COUNTS},
-                row.status not in (Status.COMPLETE, Status.LIMIT) or not row.solutions_found))
+                not ok or not row.solutions_found,
+                cli_output(result, index, self.max_solutions) if self.keep_output and ok
+                else f"Error: status {Status(row.status).name}\n" if self.keep_output else None))
         tick(len(outcomes))
         return outcomes
 
     def close(self):
         pass
+
+
+def cli_output(result, index, max_solutions):
+    """One native result row as the CLI prints it (print_solver_result)."""
+    row, size = result.rows[index], result.size
+    lines = [f"Max solutions: {max_solutions}", f"Solutions found: {row.solutions_found}",
+             f"Nodes visited: {row.nodes}", f"Clue checks: {row.clue_checks}",
+             f"Cells checked: {row.cells_checked}"]
+    grids = result.solution_grids(index)
+    cells, found = size * size, row.solutions_found
+    shown = 0
+    while shown < min(found, row.stored) and (shown < max_solutions or shown == 0):
+        grid = grids[shown * cells:(shown + 1) * cells]
+        lines += [" ".join(str(v) for v in grid[r * size:(r + 1) * size]) for r in range(size)]
+        if shown < found - 1 and shown + 1 < max_solutions:
+            lines.append("")
+        shown += 1
+    if max_solutions == 0 and found > 0:
+        masks = result.solution_domains(index)
+        lines += ["", "Domains:"]
+        for r in range(size):
+            lines.append("".join(
+                " " + "".join(str(d + 1) if masks[r * size + c] >> d & 1 else "."
+                              for d in range(size))
+                for c in range(size)))
+    return "\n".join(lines) + "\n"
 
 
 @dataclass
@@ -366,23 +405,30 @@ def solution_limit(args):
 
 def make_engine(args):
     limit = solution_limit(args)
+    keep = args.solver_output is not None
     if args.engine == "native":
-        return NativeEngine(limit)
+        return NativeEngine(limit, keep)
     options = f"-s {limit} {args.options}".strip()
-    return CliEngine(resolve_command(args.command), options, args.use_stdin)
+    return CliEngine(resolve_command(args.command), options, args.use_stdin, keep)
 
 
 def run(args):
     sizes = set(args.size) if args.size else None
-    if args.output and os.path.exists(args.output):
-        print(f"Error: output file {args.output} already exists.", file=sys.stderr)
-        return 2
+    for path in (args.output, args.solver_output):
+        if path and path != "-" and os.path.exists(path):
+            print(f"Error: output file {path} already exists.", file=sys.stderr)
+            return 2
     time_limit = parse_duration(args.time_limit)
     print_period = parse_duration(args.print_time_period)
     sources = plan_sources(args, sizes)
     engine = make_engine(args)
 
     out = open(args.output, "w") if args.output else None
+    solver_out = None
+    if args.solver_output == "-":
+        solver_out = sys.stdout
+    elif args.solver_output:
+        solver_out = open(args.solver_output, "w")
 
     def emit(text, to_stdout=True):
         if out:
@@ -422,6 +468,11 @@ def run(args):
                     ref = chunk.refs[i]
                     current.add(outcome, ref, chunk.clues[i], chunk.givens[i],
                                 args.print_limit_summary)
+                    if solver_out:
+                        solver_out.write(f"Instance: {ref}\n"
+                                         f"Input: {puzzle_line(chunk.clues[i], chunk.givens[i])}\n"
+                                         f"{outcome.output}"
+                                         f"Elapsed: {outcome.seconds * 1e3:.3f} ms\n\n")
                     if out:
                         out.write(f"{source.size}\t{ref}\t{outcome.seconds:.9f}\t"
                                   f"{outcome.solutions}\t"
@@ -435,6 +486,8 @@ def run(args):
                 break
     finally:
         engine.close()
+        if solver_out not in (None, sys.stdout):
+            solver_out.close()
         for db in {id(s.db): s.db for s in sources if isinstance(s, DatabaseSource)}.values():
             db.close()
 
@@ -491,6 +544,8 @@ def parse_args(argv=None):
                         help="Start one CLI process per instance instead of one --stdin "
                              "process (cli)")
     parser.add_argument("-o", "--output", help="Write per-instance rows and the summary here")
+    parser.add_argument("--solver-output", metavar="FILE",
+                        help="Save every instance's full solver output here ('-': stdout)")
     parser.add_argument("--time-limit", default=None,
                         help="Stop after this duration (e.g. 10m, 2h, 01:30:00)")
     parser.add_argument("--print-time-period", default="60s",
