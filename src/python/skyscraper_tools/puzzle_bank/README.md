@@ -1,12 +1,12 @@
 # Puzzle bank
 
 The bank v3 has uniquely solvable puzzles of sizes 4–9 in 50 difficulty levels.
-It is made by `generate.py` and stored in two SQLite files:
+It is made by `generate.py` and stored as SQLite files:
 
-- `puzzle-bank-v3-training.sqlite`: public, used by the website
-- `puzzle-bank-v3-multiplayer.sqlite`: private
-
-Neither is in the repository. No solution, in any orientation, is in both.
+- `puzzle-bank-v3-training.sqlite`: public, used by the website. It can be
+  generated again from `puzzle_bank/bank_v3.json`.
+- `puzzle-bank-v3-multiplayer.sqlite`: private. It is generated with a random seed
+  that is not stored, and has no solution of the public file in any orientation.
 
 ## Difficulty
 
@@ -46,31 +46,41 @@ that rated it, and later solvers can need a different amount of work.
 - A solution can have several puzzles. Two of them differ in at least `n` shown
   items, and neither shows everything that the other one shows. This also holds
   after rotating or reflecting the board.
-- A (size, level) with fewer than 200 puzzles in both files together is left out.
+- A (size, level) with fewer than 200 generated puzzles is left out (140 in a
+  private bank).
+- Sizes 4 and 5 have few solutions: 108 and about 20,000 up to rotation and
+  reflection. The public file has 30% of them, the others are left to private
+  banks. Of sizes 6 to 9 all generated puzzles are public.
 
 ## Contents
 
-| Size | Easy | Medium | Hard | Extreme | Hardest level | Public | Private |
-|---|---|---|---|---|---|---|---|
-| 4 | 13,116 | | | | Easy 8 | 3,531 | 9,585 |
-| 5 | 150,000 | 55,699 | | | Medium 10 | 61,685 | 144,014 |
-| 6 | 150,000 | 147,650 | 17,909 | | Hard 8 | 94,628 | 220,931 |
-| 7 | 150,000 | 150,000 | 93,806 | 3,936 | Extreme 5 | 119,317 | 278,425 |
-| 8 | 150,000 | 150,000 | 150,000 | 33,013 | Extreme 13 | 144,921 | 338,092 |
-| 9 | 150,000 | 150,000 | 150,000 | 127,794 | Extreme 20 | 173,379 | 404,415 |
+The public file has 1,839,324 puzzles:
 
-The band columns count both files together. In total there are 597,461 public and
-1,395,462 private puzzles. The smallest level has
-208 puzzles in both files together.
+| Size | Easy | Medium | Hard | Extreme | Total | Hardest level |
+|---|---|---|---|---|---|---|
+| 4 | 3,531 | | | | 3,531 | Easy 8 |
+| 5 | 45,000 | 16,685 | | | 61,685 | Medium 10 |
+| 6 | 150,000 | 147,650 | 17,909 | | 315,559 | Hard 8 |
+| 7 | 150,000 | 150,000 | 93,806 | 3,936 | 397,742 | Extreme 5 |
+| 8 | 150,000 | 150,000 | 150,000 | 33,013 | 483,013 | Extreme 13 |
+| 9 | 150,000 | 150,000 | 150,000 | 127,794 | 577,794 | Extreme 20 |
+
+Most levels have 15,000 puzzles, or 4,500 at size 5. The hardest levels of each
+size have fewer, but at least 200 at sizes 6 to 9.
 
 ## Generation
 
 ```sh
 python -m skyscraper_native.build
 export PYTHONPATH=src/python
+bank=scratch/bank_v3/puzzle-bank-v3-training.sqlite
 python -m skyscraper_tools.puzzle_bank.generate run --output scratch/bank_v3
+python -m skyscraper_tools.puzzle_bank.generate verify $bank
+
+# A private bank with 70% of the quotas
+python -m skyscraper_tools.puzzle_bank.generate private --output scratch/private --public $bank
 python -m skyscraper_tools.puzzle_bank.generate verify \
-  scratch/bank_v3/puzzle-bank-v3-training.sqlite
+  scratch/private/puzzle-bank-v3-multiplayer.sqlite --public $bank
 ```
 
 `puzzle_bank/bank_v3.json` has the seed and the quotas. `puzzles` is the number

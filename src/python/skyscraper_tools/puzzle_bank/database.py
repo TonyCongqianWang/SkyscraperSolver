@@ -126,6 +126,13 @@ class PuzzleBank:
             result[size][self.levels[level]] = count
         return result
 
+    def solutions(self, size):
+        """The solutions of a size, as bytes with one value per cell."""
+        blobs = [blob for (blob,) in self._connection.execute(
+            "SELECT square FROM squares WHERE size = ?", (size,))]
+        packed = np.frombuffer(b"".join(blobs), dtype=np.uint8).reshape(len(blobs), -1)
+        return {row.tobytes() for row in unpack_values(packed, BITS, size * size)} if blobs else set()
+
     def refs(self, size, level=None):
         """(N, 2) references of a size, and of one level if it is given by name."""
         query = ("SELECT square_id, mask_index FROM puzzles JOIN squares ON square_id = id "

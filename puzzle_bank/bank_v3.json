@@ -1,6 +1,7 @@
 {
   "seed": 20261225,
   "training_percent": 30,
+  "split_sizes": [4, 5],
   "most_givens_percent": 70,
   "rare_puzzles": 1000,
   "fewest_puzzles": 200,

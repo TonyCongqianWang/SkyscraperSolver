@@ -137,7 +137,7 @@ def test_collector_limits_levels_and_puzzles_per_solution():
 @pytest.fixture(scope="module")
 def bank_files(engine, tmp_path_factory):
     """A small bank of size 5, generated twice with different numbers of workers."""
-    config = {"seed": 5, "training_percent": 50, "most_givens_percent": 70, "rare_puzzles": 10,
+    config = {"seed": 5, "training_percent": 50, "split_sizes": [5], "most_givens_percent": 70, "rare_puzzles": 10,
               "fewest_puzzles": 3, "sizes": {"5": {
                   "puzzles": 40, "per_solution_and_level": 4, "sample_tasks": 2,
                   "search_tasks": 1}}}
@@ -149,21 +149,47 @@ def bank_files(engine, tmp_path_factory):
     return folders
 
 
+def contents(path):
+    with sqlite3.connect(path) as connection:
+        rows = [connection.execute(f"SELECT * FROM {table}").fetchall()
+                for table in ("squares", "puzzles")]
+    connection.close()
+    return rows
+
+
 def test_generated_bank_verifies_and_does_not_depend_on_workers(bank_files):
-    contents = []
-    for folder in bank_files:
-        parts = []
-        for role in generate.ROLES:
-            path = folder / f"puzzle-bank-v3-{role}.sqlite"
-            generate.verify(path, 1)
-            with sqlite3.connect(path) as connection:
-                parts.append([connection.execute(f"SELECT * FROM {table}").fetchall()
-                              for table in ("squares", "puzzles")])
-            connection.close()
-        contents.append(parts)
-    assert contents[0] == contents[1]
-    training, multiplayer = ({row[3] for row in part[0]} for part in contents[0])
-    assert training and multiplayer and not training & multiplayer
+    paths = [folder / "puzzle-bank-v3-training.sqlite" for folder in bank_files]
+    generate.verify(paths[0], 1)
+    assert contents(paths[0]) == contents(paths[1])
+
+
+def test_sizes_that_are_not_split_are_public_as_a_whole(bank_files, tmp_path):
+    for path in bank_files[0].glob("*.npz"):
+        (tmp_path / path.name).write_bytes(path.read_bytes())  # finished sizes are kept
+    name = "puzzle-bank-v3-training.sqlite"
+    with database.PuzzleBank(bank_files[0] / name) as bank:
+        config = bank.meta["config"]
+        split = bank.solutions(5)
+    generate.run({**config, "split_sizes": []}, tmp_path, [5], 1)
+    generate.verify(tmp_path / name, 1)
+    with database.PuzzleBank(tmp_path / name) as bank:
+        assert split < bank.solutions(5)
+        assert bank.solutions(5) == {row.tobytes() for row in bank.materialize(bank.refs(5))[0].solution}
+
+
+def test_private_bank_shares_no_solution_and_keeps_its_seed_secret(bank_files, tmp_path):
+    public = bank_files[0] / "puzzle-bank-v3-training.sqlite"
+    with database.PuzzleBank(public) as bank:
+        config = bank.meta["config"]
+    # The seed of the public bank would give its solutions again.
+    generate.run_private(config, public, tmp_path, [5], 1, seed=config["seed"])
+    private = tmp_path / "puzzle-bank-v3-multiplayer.sqlite"
+    generate.verify(private, 1, public=public)
+    with database.PuzzleBank(private) as bank:
+        assert bank.meta["split"] == "multiplayer" and "seed" not in bank.meta["config"]
+        assert max(bank.counts()[5].values()) == 20
+    with pytest.raises(ValueError, match="is also in"):
+        generate.verify(public, 1, public=public)
 
 
 def test_bank_reader(bank_files):

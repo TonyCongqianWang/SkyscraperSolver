@@ -130,16 +130,6 @@ class Engine:
             shown[rows[unique], items[unique]] = False
         return shown
 
-    def perturb(self, full, shown, rng, most=6):
-        """Show one to `most` hidden items, then minimize in random order."""
-        shown = shown.copy()
-        order = np.argsort(np.where(shown, 2.0, rng.random(shown.shape)), axis=1)
-        counts = np.minimum(rng.integers(1, most + 1, len(shown)), (~shown).sum(axis=1))
-        for step in range(most):
-            rows = np.flatnonzero(counts > step)
-            shown[rows, order[rows, step]] = True
-        return self.minimize(full, shown, rng.random(shown.shape))
-
     def swap(self, full, shown, rng):
         """Hide one item and repair the puzzle with others, then try to hide one more.
 

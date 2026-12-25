@@ -49,8 +49,8 @@
   packages to `src/python`.
 - `make PROFILE=x86-64-v3` builds a faster CLI for x86-64 CPUs from 2013 onwards.
 - The browser solver also returns the clue checks and cells checked.
-- New puzzle bank v3 for sizes 4 to 9 with 50 difficulty levels: Easy, Medium and
-  Hard 1 to 10 and Extreme 1 to 20. A level is a fixed amount of solver work, so
+- New puzzle bank v3 with 1.8 million public puzzles of sizes 4 to 9 in 50
+  difficulty levels: Easy, Medium and Hard 1 to 10 and Extreme 1 to 20. A level is a fixed amount of solver work, so
   it means the same for every size. The bank is an SQLite file like the tuning
   databases, and its new generator replaces the old one. `puzzles.js` takes
   `version: "v3"`; the default is still v1. The website serves the v3 shards as

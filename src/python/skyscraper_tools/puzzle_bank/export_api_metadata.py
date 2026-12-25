@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate curated banks and publish shard files plus compact statistics."""
 import gzip
+from itertools import chain
 import json
 from pathlib import Path
 import shutil
@@ -83,7 +84,7 @@ class _Export:
         }
         data = (json.dumps(shard, separators=(",", ":")) + "\n").encode()
         if self.compress:
-            (folder / f"{level}.json.gz").write_bytes(gzip.compress(data, mtime=0))
+            (folder / f"{level}.json.gz").write_bytes(gzip.compress(data, 6, mtime=0))
         else:
             (folder / f"{level}.json").write_bytes(data)
 
@@ -125,9 +126,13 @@ def export_curated(source, destination, *, version="v1", levels=V1_LEVELS):
     return export.finish()
 
 
+# The values that each byte holds, by the bits per value.
+_VALUES = {bits: [tuple(byte >> shift & (1 << bits) - 1 for shift in range(0, 8, bits))
+                  for byte in range(256)] for bits in (1, 4)}
+
+
 def _unpack(blob, bits, count):
-    value, mask = int.from_bytes(blob, "little"), (1 << bits) - 1
-    return [value >> bits * index & mask for index in range(count)]
+    return list(chain.from_iterable(map(_VALUES[bits].__getitem__, blob)))[:count]
 
 
 def export_bank(path, destination):

@@ -1,6 +1,8 @@
 """Generate the puzzle bank and verify it.
 
     python -m skyscraper_tools.puzzle_bank.generate run --output scratch/bank
+    python -m skyscraper_tools.puzzle_bank.generate private --output scratch/bank \\
+        --public scratch/bank/puzzle-bank-v3-training.sqlite
     python -m skyscraper_tools.puzzle_bank.generate verify scratch/bank/puzzle-bank-v3-training.sqlite
 """
 import argparse
@@ -12,6 +14,7 @@ import json
 import multiprocessing
 import os
 from pathlib import Path
+import secrets
 import time
 
 import numpy as np
@@ -57,14 +60,16 @@ class Collector:
     """Accepts puzzles of one size while their level needs them.
 
     Two puzzles of the same solution differ in at least `size` shown items, and
-    neither shows everything that the other one shows.
+    neither shows everything that the other one shows. No puzzle has one of the
+    `excluded` solutions.
     """
 
-    def __init__(self, size, quotas, training_percent, per_solution):
+    def __init__(self, size, quotas, training_percent, per_solution, excluded=frozenset()):
         self.size = size
         self.quotas = np.array(quotas)
         self.training_percent = training_percent
         self.per_solution = per_solution
+        self.excluded = excluded
         self.solutions = {}
         self.counts = np.zeros((len(ROLES), len(LEVELS)), dtype=np.int64)
         self.rows = []
@@ -85,6 +90,8 @@ class Collector:
         for row, (square, mask, level) in enumerate(zip(found.squares, as_integers(shown),
                                                         levels.tolist())):
             key = square.tobytes()
+            if key in self.excluded:
+                continue
             entry = self.solutions.get(key)
             role = entry.role if entry else self.role(key)
             if self.counts[role, level] >= self.quotas[role, level]:
@@ -150,12 +157,12 @@ def level_quotas(settings, percent):
     return np.repeat(quotas[:, None], len(LEVELS), axis=1)
 
 
-def generate_size(executor, size, config):
+def generate_size(executor, size, config, excluded=frozenset()):
     settings = config["sizes"][str(size)]
     percent = config["training_percent"]
     quotas = level_quotas(settings, percent)
     most_givens = size * size * config["most_givens_percent"] // 100
-    collector = Collector(size, quotas, percent, settings["per_solution_and_level"])
+    collector = Collector(size, quotas, percent, settings["per_solution_and_level"], excluded)
     start = time.monotonic()
     sampled = run_tasks(executor, recipes.sample, collector, size, config["seed"],
                         settings["sample_tasks"], most_givens, stage=0)
@@ -179,29 +186,79 @@ def solver_build():
     return {key: build[key] for key in ("commit", "compiler", "abi")}
 
 
+def save_arrays(path, arrays):
+    pending = path.with_suffix(".tmp.npz")
+    np.savez_compressed(pending, *arrays)
+    pending.replace(path)
+
+
+def load_arrays(path):
+    with np.load(path) as arrays:
+        return tuple(arrays[name] for name in arrays.files)
+
+
+def joined(first, second):
+    """The arrays of two sets of puzzles that share no solution."""
+    squares, owner, *rest = second
+    parts = zip(first, (squares, owner + len(first[0]), *rest))
+    return tuple(np.concatenate(pair) for pair in parts)
+
+
+def write_bank(output, split, sizes, config):
+    path = output / f"puzzle-bank-{BANK_VERSION}-{split}.sqlite"
+    write_database(path, split, sizes, {"config": config, "solver": solver_build()})
+    with PuzzleBank(path) as bank:
+        counts = bank.counts()
+    path.with_suffix(".counts.json").write_text(json.dumps(counts, indent=1) + "\n")
+    print(f"{path.name}: {sum(sum(c.values()) for c in counts.values()):,} puzzles", flush=True)
+
+
 def run(config, output, sizes, workers):
+    """Generate the public bank.
+
+    At the sizes in `split_sizes` the multiplayer solutions are left to a private bank.
+    """
     output.mkdir(parents=True, exist_ok=True)
-    parts = {role: {} for role in ROLES}
+    parts = {}
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(workers, mp_context=context) as executor:
         for size in sizes:
-            files = {role: output / f"size_{size}_{role}.npz" for role in ROLES}
-            if not all(path.is_file() for path in files.values()):
+            files = [output / f"size_{size}_{role}.npz" for role in ROLES]
+            if not all(path.is_file() for path in files):
                 collector = generate_size(executor, size, config)
-                for index, role in enumerate(ROLES):
-                    pending = files[role].with_suffix(".tmp.npz")
-                    np.savez_compressed(pending, *collector.result(index, config["fewest_puzzles"]))
-                    pending.replace(files[role])
-            for role in ROLES:
-                with np.load(files[role]) as arrays:
-                    parts[role][size] = tuple(arrays[name] for name in arrays.files)
-    for role in ROLES:
-        path = output / f"puzzle-bank-{BANK_VERSION}-{role}.sqlite"
-        write_database(path, role, parts[role], {"config": config, "solver": solver_build()})
-        with PuzzleBank(path) as bank:
-            counts = bank.counts()
-        path.with_suffix(".counts.json").write_text(json.dumps(counts, indent=1) + "\n")
-        print(f"{path.name}: {sum(sum(c.values()) for c in counts.values()):,} puzzles", flush=True)
+                for index, path in enumerate(files):
+                    save_arrays(path, collector.result(index, config["fewest_puzzles"]))
+            training, multiplayer = map(load_arrays, files)
+            parts[size] = training if size in config["split_sizes"] else joined(training, multiplayer)
+    write_bank(output, ROLES[0], parts, config)
+
+
+def run_private(config, public, output, sizes, workers, seed=None):
+    """Generate a multiplayer bank without any solution of the public one.
+
+    The seed is random and not stored, as the bank could be made again with it.
+    """
+    output.mkdir(parents=True, exist_ok=True)
+    stored = {key: value for key, value in config.items() if key != "seed"}
+    config = {**config, "seed": secrets.randbits(64) if seed is None else seed,
+              "training_percent": 0}
+    share = 100 - stored["training_percent"]
+    config["sizes"] = {size: {**settings, "puzzles": settings["puzzles"] * share // 100}
+                       for size, settings in config["sizes"].items()}
+    for name in ("rare_puzzles", "fewest_puzzles"):
+        config[name] = config[name] * share // 100
+    parts = {}
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(workers, mp_context=context) as executor:
+        for size in sizes:
+            path = output / f"size_{size}_private.npz"
+            if not path.is_file():
+                with PuzzleBank(public) as bank:
+                    excluded = bank.solutions(size)
+                collector = generate_size(executor, size, config, excluded)
+                save_arrays(path, collector.result(1, config["fewest_puzzles"]))
+            parts[size] = load_arrays(path)
+    write_bank(output, ROLES[1], parts, stored)
 
 
 def verify_part(path, size, start, stop, rate):
@@ -259,9 +316,14 @@ def verify_solutions(path):
                     masks[number].append(mask)
 
 
-def verify(path, workers, rate=True):
+def verify(path, workers, rate=True, public=None):
     with PuzzleBank(path) as bank:
         totals = {size: len(bank.refs(size)) for size in bank.sizes}
+        if public is not None:
+            with PuzzleBank(public) as other:
+                for size in bank.sizes:
+                    if bank.solutions(size) & other.solutions(size):
+                        raise ValueError(f"size {size}: a solution is also in {other.path.name}")
     tasks = [(path, size, start, start + 2000, rate)
              for size, total in totals.items() for start in range(0, total, 2000)]
     context = multiprocessing.get_context("spawn")
@@ -277,20 +339,29 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--workers", type=int, default=os.cpu_count())
     commands = parser.add_subparsers(dest="command", required=True)
-    make = commands.add_parser("run", help="generate both parts; finished sizes are kept")
-    make.add_argument("--config", type=Path, default=CONFIG)
-    make.add_argument("--output", type=Path, required=True)
-    make.add_argument("--sizes", type=int, nargs="+", choices=range(4, 10), default=range(4, 10))
+    make = commands.add_parser("run", help="generate the public bank")
+    private = commands.add_parser("private", help="generate a multiplayer bank with a secret seed")
+    private.add_argument("--public", type=Path, required=True,
+                         help="public bank, whose solutions are not used")
+    for command in (make, private):
+        command.add_argument("--config", type=Path, default=CONFIG)
+        command.add_argument("--output", type=Path, required=True, help="finished sizes are kept")
+        command.add_argument("--sizes", type=int, nargs="+", choices=range(4, 10),
+                             default=range(4, 10))
     check = commands.add_parser("verify", help="solve and rate every puzzle of a bank again")
     check.add_argument("bank", type=Path)
     check.add_argument("--no-ratings", action="store_true", help="only check that they are unique")
+    check.add_argument("--public", type=Path, help="also check that no solution is in this bank")
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("--workers must be positive")
     if args.command == "run":
         run(json.loads(args.config.read_text()), args.output, args.sizes, args.workers)
+    elif args.command == "private":
+        run_private(json.loads(args.config.read_text()), args.public, args.output, args.sizes,
+                    args.workers)
     else:
-        verify(args.bank, args.workers, not args.no_ratings)
+        verify(args.bank, args.workers, not args.no_ratings, args.public)
 
 
 if __name__ == "__main__":
