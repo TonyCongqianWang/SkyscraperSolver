@@ -17,8 +17,9 @@ It is made separately, takes about as long as the public one (1.5 hours on 4
 cores) and must not be committed or uploaded:
 
 ```sh
-python -m skyscraper_native.build
+pip install -r src/python/skyscraper_tools/puzzle_data/requirements.txt
 export PYTHONPATH=src/python
+python -m skyscraper_native.build
 public=scratch/release_v3/puzzle-bank-v3-training.sqlite
 python -m skyscraper_tools.puzzle_bank.generate private --output scratch/private --public $public
 python -m skyscraper_tools.puzzle_bank.generate verify \
