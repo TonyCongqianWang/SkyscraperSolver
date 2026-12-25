@@ -26,7 +26,8 @@ def input_inventory(root, sizes):
     for path in originals:
         if not path.is_file():
             raise ValueError(f'Missing original dataset: {path}')
-    exclusions = sorted(set(datasets.rglob('*.txt')) | set((root / 'puzzle_bank/archive/legacy_benchmark_sets').rglob('*.txt')))
+    exclusions = sorted(set(datasets.rglob('*.txt')) | set((root / 'puzzle_bank/archive/legacy_benchmark_sets').rglob('*.txt'))
+                        | set((root / 'puzzle_bank/ci').rglob('*.txt')))
     return originals, {path.relative_to(root).as_posix(): sha256(path) for path in exclusions}
 
 

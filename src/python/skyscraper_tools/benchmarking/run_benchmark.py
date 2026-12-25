@@ -6,9 +6,12 @@ train or val split instead, and --db names other database files. --limit
 takes the first N puzzles of each size (by square, then mask; the squares
 are shuffled), --sample N a uniform random sample of N, seeded by --seed.
 
-Every puzzle has its generator square as a solution, so an instance that
-reports no solution is a solver error: it is listed, and the run exits
-with status 1.
+The solver looks for up to two solutions by default (-s 2): it finds one
+and proves or refutes that it is unique. --max-solutions N changes the
+limit, and --all-sols enumerates every solution (-s 0). The summary counts
+the unique puzzles. Every puzzle has its generator square as a solution, so
+an instance that reports no solution is a solver error: it is listed, and
+the run exits with status 1.
 
 The output file (-o) holds one tab-separated row per instance (size,
 square_id, mask, seconds, solutions and the search counts), followed by
@@ -16,7 +19,7 @@ the summary with every line starting with "# ".
 
     python -m skyscraper_tools.benchmarking.run_benchmark [--size N ...] \
         [--split benchmark|train|val] [--db FILE ...] [--limit N | --sample N] \
-        [--all-sols] [-o OUTPUT] [--time-limit 1h]
+        [--max-solutions N | --all-sols] [-o OUTPUT] [--time-limit 1h]
 
 The text-file sets in puzzle_bank/archive run with
 skyscraper_tools.benchmarking.legacy.run_benchmark.
@@ -136,6 +139,7 @@ class SizeStats:
     slowest: list = field(default_factory=list)   # (seconds, square_id, mask, line)
     unsolved: list = field(default_factory=list)  # (square_id, mask, line)
     planned: int = 0
+    unique: int = 0     # instances that report exactly one solution
 
     def add(self, seconds, counts, square_id, mask, line, keep):
         self.times.append(seconds)
@@ -157,6 +161,7 @@ def merge(stats):
         total.slowest += one.slowest
         total.unsolved += one.unsolved
         total.planned += one.planned
+        total.unique += one.unique
     return total
 
 
@@ -176,6 +181,9 @@ def summary_lines(title, stats, keep):
     lines = [f"== {title}: {len(stats.times)} / {stats.planned} instances =="]
     if not stats.times:
         return lines
+    lines.append(f"Unique: {stats.unique} | more than one: "
+                 f"{len(stats.times) - stats.unique - len(stats.unsolved)} | "
+                 f"none: {len(stats.unsolved)}")
     lines.append("Time (ms): " + distribution(np.asarray(stats.times) * 1e3, lambda v: f"{v:.3f}"))
     for name, label in SEARCH_COUNTS.items():
         if stats.counts[name]:
@@ -215,7 +223,8 @@ def run(args):
         return 2
     time_limit = parse_duration(args.time_limit)
     print_period = parse_duration(args.print_time_period)
-    options = ("-s 0 " + args.options).strip() if args.all_sols else args.options
+    limit = 0 if args.all_sols else args.max_solutions
+    options = f"-s {limit} {args.options}".strip()
     command = resolve_command(args.command)
     plan = open_databases(databases, sizes)
 
@@ -256,6 +265,8 @@ def run(args):
                 current.add(seconds, counts, square_id, mask, line, args.print_limit_summary)
                 if not solutions:
                     current.unsolved.append((square_id, mask, line))
+                elif solutions == 1:
+                    current.unique += 1
                 if out:
                     out.write(f"{size}\t{square_id}\t{mask}\t{seconds:.6f}\t{solutions}\t"
                               + "\t".join("" if counts[n] is None else str(counts[n])
@@ -303,8 +314,12 @@ def parse_args(argv=None):
     pick.add_argument("--sample", type=int,
                       help="Run N puzzles of each size, drawn uniformly without replacement")
     parser.add_argument("--seed", type=int, default=0, help="Seed of --sample (default: 0)")
-    parser.add_argument("--all-sols", action="store_true",
-                        help="Enumerate all solutions (adds -s 0 to the solver options)")
+    limit = parser.add_mutually_exclusive_group()
+    limit.add_argument("--max-solutions", "-s", type=int, default=2,
+                       help="Solutions to look for (default: 2, which finds one and proves or "
+                            "refutes uniqueness)")
+    limit.add_argument("--all-sols", action="store_true",
+                       help="Enumerate all solutions (-s 0)")
     parser.add_argument("-f", "--options", default="", help="Extra solver arguments")
     parser.add_argument("-c", "--command", default=None,
                         help="Solver binary (default: the repository's skyscraper_solver)")
@@ -320,6 +335,8 @@ def parse_args(argv=None):
     parser.add_argument("--batch-size", default=10000, type=int,
                         help="Puzzles materialized from the database at a time")
     args = parser.parse_args(argv)
+    if args.max_solutions < 0:
+        parser.error("--max-solutions must not be negative")
     for name in ("limit", "sample"):
         value = getattr(args, name)
         if value is not None and value < 1:

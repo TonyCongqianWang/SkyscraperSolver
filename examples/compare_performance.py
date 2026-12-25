@@ -22,7 +22,7 @@ def resolve_binary_path(path):
 BIN_BASELINE = resolve_binary_path(os.path.join(ROOT_DIR, "skyscraper_solver_main"))
 BIN_OPTIMIZED = resolve_binary_path(os.path.join(ROOT_DIR, "skyscraper_solver"))
 
-PATH_S7 = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "benchmarkSet7_easy500.txt")
+PATH_S7 = os.path.join(ROOT_DIR, "puzzle_bank", "ci", "benchmarkSet7_easy500.txt")
 PATH_S8 = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "calibrated_all_solutions", "benchmarkSet8_medium.txt")
 PATH_S9 = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "calibrated_single_solution", "benchmarkSet9_calibrated.txt")
 PATH_S9_HARDER = os.path.join(ROOT_DIR, "puzzle_bank", "archive", "legacy_benchmark_sets", "calibrated_single_solution", "benchmarkSet9_calibrated_harder.txt")

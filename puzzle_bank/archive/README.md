@@ -8,13 +8,11 @@ benchmarking. Time a database split with:
 PYTHONPATH=src/python python -m skyscraper_tools.benchmarking.run_benchmark --size 9 --sample 100000
 ```
 
-The text files stay for verification and comparison with older results:
+The text files stay for comparison with older results:
 
-- `legacy_benchmark_sets/`: the former `benchmark_sets/` directory. It holds the
-  benchmark sets `benchmarkSet{7,8,9}.txt` and the calibrated sets. CI and the
-  tests still use its verification sets (`*_python20`, `benchmarkSet7_easy500`,
-  `benchmarkSet8_easy50`, `benchmarkSet9_minimal20`, with their
-  `_num_solutions_*` counts).
+- `legacy_benchmark_sets/`: the former `benchmark_sets/` directory, with the
+  benchmark sets `benchmarkSet{7,8,9}.txt` and the calibrated sets. The
+  verification sets that CI and the tests read moved to `puzzle_bank/ci/`.
 - `legacy_puzzle_bank/`: the former `puzzle_bank/puzzle_bank{4..9}.txt`.
 
 One puzzle per line: quoted clues, optionally followed by quoted givens. Run a

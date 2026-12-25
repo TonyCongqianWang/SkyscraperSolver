@@ -39,7 +39,7 @@ class InterfaceTests(unittest.TestCase):
                         "-DWORK_INSTRUMENTED", "-DWORK_MICRO_TIMING", *OVERLAY_CFLAGS,
                         *cli_include_flags(),
                         str(overrides), *map(str, sources), "-o", str(cls.cli)], check=True)
-        lines = (ROOT / "puzzle_bank/archive/legacy_benchmark_sets" / "benchmarkSet9_minimal20.txt").read_text().splitlines()
+        lines = (ROOT / "puzzle_bank/ci" / "benchmarkSet9_minimal20.txt").read_text().splitlines()
         cls.clues, cls.givens = (bytes(map(int, x.split())) for x in shlex.split(lines[0]))
 
     def solver(self, variant="native_fixed"):

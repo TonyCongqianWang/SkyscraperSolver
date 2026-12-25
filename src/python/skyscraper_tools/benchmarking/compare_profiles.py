@@ -55,6 +55,7 @@ from skyscraper_tools.repository import ROOT
 from skyscraper_tools.solver_output import SEARCH_COUNTS, read_count, read_search_counts
 
 SETS = ROOT / "puzzle_bank/archive/legacy_benchmark_sets"
+CI_SETS = ROOT / "puzzle_bank/ci"
 NAME = "skyscraper_solver"
 # Enumeration puzzles: benchmarkSet8_subset30 entries on even lines of
 # benchmarkSet8 that each take under 2 s.
@@ -63,7 +64,8 @@ CLONE = re.compile(r"\.(constprop|isra|part|cold|lto_priv)\.")
 
 
 def _lines(name):
-    return [line for line in (SETS / name).read_text().splitlines() if line.strip()]
+    path = CI_SETS / name if (CI_SETS / name).exists() else SETS / name
+    return [line for line in path.read_text().splitlines() if line.strip()]
 
 
 def _every_other(lines, odd):

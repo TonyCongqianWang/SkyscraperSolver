@@ -27,9 +27,11 @@ class PuzzleLineTests(unittest.TestCase):
         self.assertEqual(rb.SPLIT_ALIASES[rb.parse_args(["--split", "validation"]).split], "val")
         self.assertEqual(rb.parse_args([]).split, "benchmark")
 
-    def test_limit_and_sample_exclude_each_other(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            rb.parse_args(["--limit", "3", "--sample", "3"])
+    def test_exclusive_options(self):
+        for argv in (["--limit", "3", "--sample", "3"], ["--all-sols", "-s", "3"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rb.parse_args(argv)
+        self.assertEqual(rb.parse_args([]).max_solutions, 2)
 
 
 @unittest.skipUnless(shutil.which("gcc"), "Requires the solver compiler")
@@ -67,8 +69,11 @@ class RunTests(unittest.TestCase):
             self.assertEqual(header[:5], ["size", "square_id", "mask", "seconds", "solutions"])
             self.assertEqual(sorted({row[0] for row in rows}), ["6", "8"])
             self.assertEqual(len(rows), 10)
-            self.assertTrue(all(int(row[4]) == 1 for row in rows))
+            self.assertTrue(all(int(row[4]) in (1, 2) for row in rows))
             self.assertIn("All sizes: 10 / 10 instances", text)
+            self.assertIn(" -s 2", text.splitlines()[0])
+            unique = sum(int(row[4]) == 1 for row in rows)
+            self.assertIn(f"Unique: {unique} | more than one: {10 - unique} | none: 0", text)
 
     def test_all_solutions(self):
         status, _, rows, text = self.run_benchmark("--size", "5", "--split", "train", "--all-sols",
@@ -77,6 +82,13 @@ class RunTests(unittest.TestCase):
         self.assertEqual(len(rows), 8)
         self.assertTrue(all(int(row[4]) >= 1 for row in rows))
         self.assertNotIn("All sizes", text)
+
+    def test_max_solutions(self):
+        status, _, rows, text = self.run_benchmark("--size", "9", "--split", "train",
+                                                   "--limit", "10", "--max-solutions", "1")
+        self.assertEqual(status, 0, text)
+        self.assertIn(" -s 1", text.splitlines()[0])
+        self.assertTrue(all(int(row[4]) == 1 for row in rows))
 
     def test_time_limit_stops_early(self):
         status, _, rows, text = self.run_benchmark("--size", "9", "--split", "train",

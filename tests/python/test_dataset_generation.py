@@ -175,6 +175,7 @@ class DatasetTests(unittest.TestCase):
         active = self.root / 'puzzle_bank/spsa_datasets'
         active.mkdir(parents=True)
         (self.root / 'puzzle_bank/archive/legacy_benchmark_sets').mkdir(parents=True)
+        (self.root / 'puzzle_bank/ci').mkdir(parents=True)
         originals = {}
         for size in sizes:
             for split in ('train', 'val'):

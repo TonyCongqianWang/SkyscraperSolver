@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def benchmark(name):
-    sets = ROOT / "puzzle_bank/archive/legacy_benchmark_sets"
+    sets = ROOT / "puzzle_bank/ci"
     rows = [r for r in (sets / f"benchmarkSet{name}.txt").read_text().splitlines() if r.strip()]
     counts = [int(c) for c in (sets / f"_num_solutions_benchmarkSet{name}.txt").read_text().split()]
     return [Puzzle.from_line(row) for row in rows], counts
