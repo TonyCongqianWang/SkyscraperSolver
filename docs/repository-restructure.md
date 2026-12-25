@@ -2,7 +2,7 @@
 
 > This is a record of the restructuring. Later changes removed the CLI's
 > `SOLVER_*` environment variables, the `WORK_TIMEOUT` build with its generated
-> header, the SEARCH_STATUS line and every CPU clock. The native ABI is now 5.
+> header, the SEARCH_STATUS line and every CPU clock. The native ABI has changed since, see `include/skyscraper/solver_api.h`.
 
 **Status: complete.** All six phases are merged (#112, #114–#118) and
 tracking issue #111 is closed; see [Completion](#completion) for the

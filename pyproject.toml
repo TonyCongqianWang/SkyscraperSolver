@@ -12,8 +12,8 @@ requires-python = ">=3.11"
 # The packages need no third-party dependency to import; skyscraper_api and
 # the skyscraper frontend use only the standard library. NumPy is needed by
 # the batch runner (skyscraper_native.runner) and most tools; the reference
-# solvers need Z3 or OR-Tools. Pinned versions for CI live in
-# src/python/skyscraper_reference/requirements.txt and
+# solvers need Z3 or OR-Tools. CI installs
+# src/python/skyscraper_reference/requirements.txt and the pinned versions of
 # src/python/skyscraper_tools/generation/requirements.txt.
 dependencies = []
 

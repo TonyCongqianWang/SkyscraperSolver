@@ -143,8 +143,7 @@ jobs:
         run: make norm
 
   # The committed generated sources (parameter code from
-  # config/parameters.toml, the default work model's header) must match their
-  # inputs. Cheap and standard-library only, so it always runs.
+  # config/parameters.toml) must match their inputs. Cheap and standard-library only, so it always runs.
   generated-files:
     needs: changes
     runs-on: ubuntu-24.04

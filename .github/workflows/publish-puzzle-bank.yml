@@ -3,7 +3,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'puzzle_bank/unique/v1/minimal/size_*.json'
       - 'puzzle_bank/curated/v1/**'
       - 'puzzle_bank/curated/v2/linear-quotas.json'
       - 'web/**'

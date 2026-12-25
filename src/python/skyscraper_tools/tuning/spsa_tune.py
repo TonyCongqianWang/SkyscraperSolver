@@ -704,7 +704,7 @@ def parse_args(argv=None):
                         help="Compact pooled v1 work calibration file")
     parser.add_argument("--work-timeout", type=positive_float, default=None,
                         help="Predicted-work budget per puzzle in seconds; a timeout is charged "
-                             "budget x --timeout-penalty (default: per size group, see SPSA_WORKFLOW.md)")
+                             "budget x --timeout-penalty (default: per size group, see docs/spsa-workflow.md)")
     parser.add_argument("--work-watchdog", type=positive_float, default=DEFAULT_WORK_WATCHDOG,
                         help="Wall-clock watchdog per puzzle for the work objective; a trip "
                              f"aborts tuning without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)")

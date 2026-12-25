@@ -1,6 +1,6 @@
 # Version History
 
-### Unreleased
+### v2.0.0
 
 - Enumerating all solutions (`-s 0`) also returns the smallest domains that keep
   every solution: the values each cell has in at least one of them. The CLI

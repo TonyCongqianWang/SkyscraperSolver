@@ -3,10 +3,10 @@
 The site is published on GitHub Pages. All processing and random selection run
 in the browser, with no server-side endpoints.
 
-Production publishing runs when website files, published puzzle banks, or the
-metadata exporter change, and when a GitHub release or prerelease is published.
-Manual publishing remains available. The workflow checks out site content and
-puzzle data from `main`, then builds the latest stable GitHub release and the
+Production publishing runs when website files, the curated bank's settings or the
+exporter change on `main`, and when a GitHub release or prerelease of the solver
+is published. It can also be started manually. The workflow checks out the site
+from `main`, downloads the puzzle banks from a data release, then builds the latest stable GitHub release and the
 most recently published prerelease if it was published after the stable release.
 Each solver is compiled and smoke-tested from its own tagged checkout.
 
@@ -21,6 +21,16 @@ Published versions must include the WASM adapter and `web/smoke_test.cjs`;
 native C ABI, `include/skyscraper/solver_api.h`) and the flat `src/` layout
 of earlier releases (adapter in `web/wasm_api.c`);
 `v0.9.1` can supply the initial build even while marked as a prerelease.
+
+To publish a new puzzle bank:
+
+1. Publish a data release whose tag starts with `puzzle-banks-`. It needs the
+   assets `puzzle-bank-v1.tar.gz` and `puzzle-bank-v2-training.jsonl.gz`. Such
+   releases do not start the workflow.
+2. Set the repository variable `PUZZLE_BANK_RELEASE_TAG` to that tag. The default
+   is in `web/prepare_puzzle_banks.sh`.
+3. Start the workflow "Publish puzzle-bank API and WebAssembly solver" manually
+   on `main`.
 
 CI's WASM job still builds the code under test on `main` pushes and pull
 requests. PR website previews also build the PR's solver so changes can be

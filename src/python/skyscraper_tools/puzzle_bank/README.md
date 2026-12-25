@@ -1,7 +1,14 @@
 # Puzzle bank generation
 
-The current datasets are `puzzle_bank/unique/v1/minimal/size_N.json` and
-`puzzle_bank/curated/v1/size_N.json` for sizes 4–9.
+The current datasets are `unique/v1/minimal/size_N.json` and
+`curated/v1/size_N.json` for sizes 4–9, and the v2 training puzzles. They are
+release assets, not files in the repository; see "Pages builds" below. The
+generator writes to the same paths below `puzzle_bank/`.
+
+They were rated with the solver of v1.0.0. The current solver needs far fewer
+nodes, so its counts do not fit the difficulty limits below. A new bank is
+planned in
+[#173](https://github.com/TonyCongqianWang/SkyscraperSolver/issues/173).
 
 The generator samples Latin squares using MCMC, groups canonical solutions
 modulo board D4 symmetries, and verifies each minimal configuration with the

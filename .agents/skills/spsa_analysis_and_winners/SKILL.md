@@ -6,7 +6,7 @@ description: Analyze SPSA winner files and run provenance, interpret tuning and 
 # SPSA tuning, analysis and winners
 
 Run commands from the repository root. Keep downloads, proposed winners, analysis
-scripts and reports under `scratch/`. Read [SPSA_WORKFLOW.md](../../../docs/spsa-workflow.md)
+scripts and reports under `scratch/`. Read [docs/spsa-workflow.md](../../../docs/spsa-workflow.md)
 for detailed CLI options and SGM shifts; follow [repository rules](../../AGENTS.md)
 for phase boundaries and verification. For remote artifacts, use the
 [Kaggle run skill](../kaggle_kernel_runs/SKILL.md).
@@ -91,24 +91,28 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   runs.
 - Training timeouts are charged budget × `timeout_penalty` (default 4) at
   per-group budgets of milliseconds to a second; INVALID/ERROR rows stop a run
-  instead of being charged. See SPSA_WORKFLOW.md "Budgets, timeouts and
+  instead of being charged. See docs/spsa-workflow.md "Budgets, timeouts and
   failures" for the clocks and the work watchdog. A high `timeouts_total` means the budgets were
   binding, so check it before trusting a winner.
-- `spsa_tune.py` defaults to four perturbation directions, partitioning the batch
+- `spsa_tune.py` defaults to eight perturbation directions, partitioning the batch
   budget between them. `--directions 1` retains the single-direction mode. Record
   `--seed`; missing seeds are generated and saved in the winner sidecar. With the
   work objective the seed reproduces the whole run.
 - Final values normally use SWA. The final table shows projected start, final
   physical value and absolute change. Sensitivity is average absolute combined
-  raw gradient before clipping/momentum; it is unavailable for one direction,
+  raw gradient before normalization; it is unavailable for one direction,
   although absolute parameter changes are still shown.
-- `GradNormClipped(T/N)` is the L2 norm across parameter components, after clipping
-  and before EMA division. `GradEMA(T/N)` is its running scale;
-  `GradNormalized(T/N)` is the norm entering momentum. Time and node gradients
-  have separate EMAs. A large clipped norm alone does not imply a large step.
+- `GradNorm(T/N)` is the L2 norm of the raw gradient across parameters.
+  `GradEMA(T/N)` is its running scale; `GradNormalized(T/N)` is the norm after
+  division by it, which the step uses. There is no momentum. Time and node
+  gradients have separate EMAs. A large norm alone does not imply a large step:
+  `--step-cap` and `--trust-radius` bound the step and the distance from the
+  start, and `Spikes` counts pairs whose loss blew up (`--spike-ratio`).
+  Older logs show `GradNormClipped(T/N)` instead, which was clipped.
 - Post-tuning comparisons run tuned against default parameters on one
-  `native_tunable` runner, on the first 10% of the training puzzles and a
-  seeded `val` subset (`--comparison-count` 2000, `--comparison-seed` 0).
+  `native_tunable` runner, on a seeded `val` subset (`--comparison-count` 10000,
+  `--comparison-seed` 271828). `--compare-train` adds the first 10% of the
+  training puzzles.
   Standalone: `compare_performance.py --database PATH --split val [--size N]
   [--winners FILE]`.
 - Comparisons default to two balanced AB/BA rounds, fixed worker settings and
@@ -158,6 +162,5 @@ any limitations before starting broader experiments.
 
 The tuning databases are built with `python -m skyscraper_tools.puzzle_data
 generate` (see [puzzle_data/README.md](../../../src/python/skyscraper_tools/puzzle_data/README.md));
-their identity is in each sidecar. The older text banks come from
-[dataset_generation/README.md](../../../src/python/skyscraper_tools/generation/README.md)
-and are no longer read by the tuners.
+their identity is in each sidecar. Older runs used the text banks in
+`puzzle_bank/spsa_datasets/`, which the tuners no longer read.

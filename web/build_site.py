@@ -13,7 +13,7 @@ from solver_assets import register_solver_assets
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build_site(output, bank_root=ROOT / "puzzle_bank"):
+def build_site(output, bank_root):
     output = Path(output)
     bank_root = Path(bank_root)
     site = EndpointRegistry(output)
@@ -79,6 +79,7 @@ def build_site(output, bank_root=ROOT / "puzzle_bank"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "public")
-    parser.add_argument("--bank-root", type=Path, default=ROOT / "puzzle_bank")
+    parser.add_argument("--bank-root", type=Path, required=True,
+                        help="Banks staged by web/prepare_puzzle_banks.sh")
     args = parser.parse_args()
     build_site(args.output, args.bank_root)
