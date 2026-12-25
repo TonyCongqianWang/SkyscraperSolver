@@ -85,9 +85,13 @@ python -m skyscraper_tools.puzzle_bank.generate verify \
 
 `puzzle_bank/bank_v3.json` has the seed and the quotas. `puzzles` is the number
 wanted in each level of a size. The result does not depend on `--workers`. A
-finished size is kept, so an interrupted run continues with the next one.
-`verify` solves and rates every puzzle again and checks the rules above. It needs
-the solver version of the rating; with other versions use `--no-ratings`.
+finished size is kept, so an interrupted run continues with the next one. This
+needs the same settings, solver build and public file; otherwise use another
+folder. With `--sizes` the file contains only the given sizes.
+
+`verify` solves and rates every puzzle again and checks the first two rules above,
+and with `--public` that no solution is in the public file. It needs the solver
+version of the rating; with other versions use `--no-ratings`.
 
 1. `sample` draws random Latin squares (Jacobson–Matthews), shows some clues and
    hides whatever is not needed. For the easier levels it then shows more again,

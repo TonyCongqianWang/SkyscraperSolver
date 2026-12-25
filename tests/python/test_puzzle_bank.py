@@ -177,6 +177,68 @@ def test_sizes_that_are_not_split_are_public_as_a_whole(bank_files, tmp_path):
         assert bank.solutions(5) == {row.tobytes() for row in bank.materialize(bank.refs(5))[0].solution}
 
 
+def test_finished_sizes_of_other_runs_are_refused(bank_files, tmp_path, monkeypatch):
+    public = bank_files[0] / "puzzle-bank-v3-training.sqlite"
+    with database.PuzzleBank(public) as bank:
+        config = bank.meta["config"]
+    for path in bank_files[0].glob("*.npz"):
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    generate.run_private(config, public, tmp_path, [5], 1, seed=1)
+    private = tmp_path / "size_5_private.npz"
+    with np.load(private) as arrays:
+        assert "seed" not in json.loads(str(arrays["made_from"]))
+    before = private.read_bytes()
+    generate.run_private(config, public, tmp_path, [5], 1, seed=2)  # another seed is fine
+    assert private.read_bytes() == before
+
+    other_public = tmp_path / "other.sqlite"
+    other_public.write_bytes(public.read_bytes())
+    with sqlite3.connect(other_public) as connection:
+        connection.execute("DELETE FROM squares WHERE id = 1")
+    connection.close()
+    changed = {**config, "most_givens_percent": 60}
+    with pytest.raises(ValueError, match="another output folder"):
+        generate.run({**config, "seed": 6}, tmp_path, [5], 1)
+    with pytest.raises(ValueError, match="another output folder"):
+        generate.run_private(changed, public, tmp_path, [5], 1)
+    with pytest.raises(ValueError, match="another output folder"):
+        generate.run_private(config, other_public, tmp_path, [5], 1)
+    with pytest.raises(FileNotFoundError):
+        generate.run_private(config, tmp_path / "missing.sqlite", tmp_path, [5], 1)
+    with monkeypatch.context() as patch:
+        patch.setattr(generate, "solver_build", lambda: {"commit": "other"})
+        with pytest.raises(ValueError, match="another output folder"):
+            generate.run(config, tmp_path, [5], 1)
+        with pytest.raises(ValueError, match="another output folder"):
+            generate.run_private(config, public, tmp_path, [5], 1)
+    with np.load(private) as arrays:
+        old = [arrays[name] for name in arrays.files if name != "made_from"]
+    np.savez_compressed(private, *old)  # without a record
+    with pytest.raises(ValueError, match="another output folder"):
+        generate.run_private(config, public, tmp_path, [5], 1)
+
+
+def test_sizes_without_puzzles_are_reported(bank_files, tmp_path):
+    public = bank_files[0] / "puzzle-bank-v3-training.sqlite"
+    with database.PuzzleBank(public) as bank:
+        assert bank.solutions(6) == set()
+        config = bank.meta["config"]
+    with pytest.raises(ValueError, match="has no puzzles of size 6"):
+        generate.run_private(config, public, tmp_path, [5, 6], 1)
+    strict = {**config, "fewest_puzzles": 1000}
+    with pytest.raises(ValueError, match="size 5: no puzzle is kept"):
+        generate.run(strict, tmp_path, [5], 1)
+    with pytest.raises(ValueError, match="size 5: no puzzle is kept"):
+        generate.run_private(strict, public, tmp_path, [5], 1)
+
+
+def test_sample_can_find_no_wanted_puzzle():
+    result = recipes.sample(4, [1], np.zeros(50), 11)
+    assert result.squares.shape == (0, 16) and result.shown.shape == (0, 32)
+    assert result.points.shape == (0,) and result.counts.shape == (0, 3)
+    assert collector().add(result) == 0
+
+
 def test_private_bank_shares_no_solution_and_keeps_its_seed_secret(bank_files, tmp_path):
     public = bank_files[0] / "puzzle-bank-v3-training.sqlite"
     with database.PuzzleBank(public) as bank:
@@ -225,6 +287,38 @@ def test_verify_finds_damage(bank_files, tmp_path, statement, message):
     connection.close()
     with pytest.raises(ValueError, match=message):
         generate.verify(path, 1)
+
+
+def test_verify_finds_too_many_givens(bank_files, tmp_path):
+    path = tmp_path / "strict.sqlite"
+    path.write_bytes((bank_files[0] / "puzzle-bank-v3-training.sqlite").read_bytes())
+    with database.PuzzleBank(path) as bank:
+        config = bank.meta["config"]
+        most = bank.materialize(bank.refs(5))[0].shown_givens.max()
+    with sqlite3.connect(path) as connection:
+        connection.execute("UPDATE meta SET value = ? WHERE key = 'config'",
+                           [json.dumps({**config, "most_givens_percent": int(most) * 4 - 4})])
+    connection.close()
+    with pytest.raises(ValueError, match=f"more than {most - 1} givens"):
+        generate.verify(path, 1)
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_verify_finds_near_copies(tmp_path, turned):
+    square = np.array([[1 + (r + c) % 4 for c in range(4)] for r in range(4)], np.uint8).ravel()
+    mask = np.zeros(32, dtype=bool)
+    mask[[0, 1, 2, 5, 17, 18, 19, 23]] = True
+    near = mask.copy()
+    near[[0, 3]] = False, True
+    if turned:  # the solution is its own mirror image
+        near = near[generate.self_symmetries(square, 4)[0]]
+        assert (near != mask).sum() >= 4
+    path = tmp_path / "near.sqlite"
+    database.write_database(path, "training", {4: (
+        square[None], np.zeros(2, int), np.array([mask, near]), np.full(2, 100),
+        np.ones((2, 3), int))}, {})
+    with pytest.raises(ValueError, match="differ in fewer than 4"):
+        generate.verify_solutions(path)
 
 
 def test_configuration_lists_every_size():

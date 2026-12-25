@@ -106,7 +106,7 @@ def search(size, seed, need, most_givens):
     full, shown = (np.concatenate(arrays) for arrays in zip(*parts))
     enough = shown[:, :engine.edges].sum(axis=1) >= size
     full, shown = full[enough], shown[enough]
-    # Each solution climbs once, also at size 4, where solutions repeat.
+    # At small sizes solutions repeat, so several climbers can share one.
     order = np.argsort(-engine.quick_points(full, shown))[:climbers]
     full, shown = full[order], shown[order]
     current = _found(engine, full, shown)

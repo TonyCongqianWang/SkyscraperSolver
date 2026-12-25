@@ -130,8 +130,10 @@ class PuzzleBank:
         """The solutions of a size, as bytes with one value per cell."""
         blobs = [blob for (blob,) in self._connection.execute(
             "SELECT square FROM squares WHERE size = ?", (size,))]
+        if not blobs:
+            return set()
         packed = np.frombuffer(b"".join(blobs), dtype=np.uint8).reshape(len(blobs), -1)
-        return {row.tobytes() for row in unpack_values(packed, BITS, size * size)} if blobs else set()
+        return {row.tobytes() for row in unpack_values(packed, BITS, size * size)}
 
     def refs(self, size, level=None):
         """(N, 2) references of a size, and of one level if it is given by name."""

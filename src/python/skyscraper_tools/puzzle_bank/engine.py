@@ -64,6 +64,8 @@ class Engine:
         return self._solve(self._checker, full, shown)[1]["solutions_found"] == 1
 
     def _points(self, full, shown):
+        if not len(shown):
+            return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=ROW)
         result, rows = self._solve(self._rater, full, shown, work=True)
         if (rows["solutions_found"] != 1).any():
             raise RuntimeError("only puzzles with one solution can be rated")

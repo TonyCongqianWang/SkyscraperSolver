@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import secrets
 import time
+import zipfile
 
 import numpy as np
 
@@ -186,15 +187,42 @@ def solver_build():
     return {key: build[key] for key in ("commit", "compiler", "abi")}
 
 
-def save_arrays(path, arrays):
+def origin(size, config, solver, **more):
+    """Text that names all that the puzzles of a size depend on."""
+    # split_sizes only selects among finished puzzles.
+    settings = {key: value for key, value in config.items() if key not in ("sizes", "split_sizes")}
+    return json.dumps({**settings, "size": config["sizes"][str(size)], "solver": solver, **more},
+                      sort_keys=True)
+
+
+def save_arrays(path, arrays, made_from):
     pending = path.with_suffix(".tmp.npz")
-    np.savez_compressed(pending, *arrays)
+    np.savez_compressed(pending, *arrays, made_from=made_from)
     pending.replace(path)
 
 
-def load_arrays(path):
-    with np.load(path) as arrays:
-        return tuple(arrays[name] for name in arrays.files)
+def load_arrays(path, made_from):
+    try:
+        with np.load(path) as arrays:
+            stored = str(arrays["made_from"])
+            result = tuple(arrays[name] for name in arrays.files if name != "made_from")
+    except (KeyError, ValueError, OSError, EOFError, zipfile.BadZipFile):
+        stored = None
+    if stored != made_from:
+        raise ValueError(f"{path} was made with other settings, another solver or another public "
+                         "bank, or is not readable; use another output folder")
+    return result
+
+
+def load_finished(files, made_from):
+    """The arrays of the files of a size, or None if one is missing."""
+    loaded = [load_arrays(path, made_from) for path in files if path.is_file()]
+    return loaded if len(loaded) == len(files) else None
+
+
+def require_puzzles(size, part):
+    if not len(part[1]):
+        raise ValueError(f"size {size}: no puzzle is kept; change its settings or leave it out")
 
 
 def joined(first, second):
@@ -219,18 +247,30 @@ def run(config, output, sizes, workers):
     At the sizes in `split_sizes` the multiplayer solutions are left to a private bank.
     """
     output.mkdir(parents=True, exist_ok=True)
+    solver = solver_build()
+    made_from = {size: origin(size, config, solver) for size in sizes}
+    files = {size: [output / f"size_{size}_{role}.npz" for role in ROLES] for size in sizes}
+    # All files are checked before the first size is generated.
+    finished = {size: load_finished(files[size], made_from[size]) for size in sizes}
     parts = {}
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(workers, mp_context=context) as executor:
-        for size in sizes:
-            files = [output / f"size_{size}_{role}.npz" for role in ROLES]
-            if not all(path.is_file() for path in files):
+        for size, results in finished.items():
+            new = results is None
+            if new:
                 collector = generate_size(executor, size, config)
-                for index, path in enumerate(files):
-                    save_arrays(path, collector.result(index, config["fewest_puzzles"]))
-            training, multiplayer = map(load_arrays, files)
-            parts[size] = training if size in config["split_sizes"] else joined(training, multiplayer)
+                results = [collector.result(index, config["fewest_puzzles"])
+                           for index in range(len(ROLES))]
+            parts[size] = results[0] if size in config["split_sizes"] else joined(*results)
+            require_puzzles(size, parts[size])
+            if new:
+                for path, arrays in zip(files[size], results):
+                    save_arrays(path, arrays, made_from[size])
     write_bank(output, ROLES[0], parts, config)
+
+
+def solutions_hash(solutions):
+    return hashlib.blake2b(b"".join(sorted(solutions)), digest_size=16).hexdigest()
 
 
 def run_private(config, public, output, sizes, workers, seed=None):
@@ -240,6 +280,18 @@ def run_private(config, public, output, sizes, workers, seed=None):
     """
     output.mkdir(parents=True, exist_ok=True)
     stored = {key: value for key, value in config.items() if key != "seed"}
+    with PuzzleBank(public) as bank:
+        missing = sorted(set(sizes) - set(bank.sizes))
+        if missing:
+            raise ValueError(f"{bank.path.name} has no puzzles of size "
+                             f"{', '.join(map(str, missing))}")
+        excluded = {size: bank.solutions(size) for size in sizes}
+    # The seed is left out, as it must stay secret.
+    solver = solver_build()
+    made_from = {size: origin(size, stored, solver, public=solutions_hash(excluded[size]))
+                 for size in sizes}
+    files = {size: output / f"size_{size}_private.npz" for size in sizes}
+    finished = {size: load_finished([files[size]], made_from[size]) for size in sizes}
     config = {**config, "seed": secrets.randbits(64) if seed is None else seed,
               "training_percent": 0}
     share = 100 - stored["training_percent"]
@@ -250,14 +302,13 @@ def run_private(config, public, output, sizes, workers, seed=None):
     parts = {}
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(workers, mp_context=context) as executor:
-        for size in sizes:
-            path = output / f"size_{size}_private.npz"
-            if not path.is_file():
-                with PuzzleBank(public) as bank:
-                    excluded = bank.solutions(size)
-                collector = generate_size(executor, size, config, excluded)
-                save_arrays(path, collector.result(1, config["fewest_puzzles"]))
-            parts[size] = load_arrays(path)
+        for size, results in finished.items():
+            if results is None:
+                collector = generate_size(executor, size, config, excluded[size])
+                results = [collector.result(1, config["fewest_puzzles"])]
+                require_puzzles(size, results[0])
+                save_arrays(files[size], results[0], made_from[size])
+            parts[size] = results[0]
     write_bank(output, ROLES[1], parts, stored)
 
 
@@ -266,9 +317,12 @@ def verify_part(path, size, start, stop, rate):
     with PuzzleBank(path) as bank:
         refs = bank.refs(size)[start:stop]
         batch, stored = bank.materialize(refs)
+        most_givens = size * size * bank.meta["config"]["most_givens_percent"] // 100
     squares, edges = batch.solution, 4 * size
     if batch.shown_clues.min() < size:
         raise ValueError(f"size {size}: a puzzle has fewer than {size} clues")
+    if batch.shown_givens.max() > most_givens:
+        raise ValueError(f"size {size}: a puzzle has more than {most_givens} givens")
     full = full_values(squares)
     shown = np.concatenate([batch.clues, batch.givens], axis=1) > 0
     if not is_latin(squares, size).all():
@@ -293,7 +347,7 @@ def verify_part(path, size, start, stop, rate):
 
 
 def verify_solutions(path):
-    """No solution appears twice, and no puzzle shows all that another one shows."""
+    """No solution appears twice, and its puzzles differ as the Collector demands."""
     with PuzzleBank(path) as bank:
         for size in bank.sizes:
             seen, squares, masks = {}, {}, {}
@@ -313,6 +367,10 @@ def verify_solutions(path):
                     if any(image & other in (image, other)
                            for image in images for other in masks[number]):
                         raise ValueError(f"size {size}: a puzzle contains another one")
+                    if any((image ^ other).bit_count() < size
+                           for image in images for other in masks[number]):
+                        raise ValueError(f"size {size}: two puzzles of a solution differ in "
+                                         f"fewer than {size} shown items")
                     masks[number].append(mask)
 
 
@@ -347,7 +405,8 @@ def main():
         command.add_argument("--config", type=Path, default=CONFIG)
         command.add_argument("--output", type=Path, required=True, help="finished sizes are kept")
         command.add_argument("--sizes", type=int, nargs="+", choices=range(4, 10),
-                             default=range(4, 10))
+                             default=range(4, 10),
+                             help="the file will contain only these sizes (default: all)")
     check = commands.add_parser("verify", help="solve and rate every puzzle of a bank again")
     check.add_argument("bank", type=Path)
     check.add_argument("--no-ratings", action="store_true", help="only check that they are unique")
