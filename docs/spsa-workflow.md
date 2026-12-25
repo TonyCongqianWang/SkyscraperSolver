@@ -286,14 +286,16 @@ that normalized gradient, in widths, then:
 
 | Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
 |---|---:|---:|---:|
-| 5 | 1.93e-06 / 1.7e-06 / 4.26e-06 | 1.7e-06 / 1.51e-06 / 4.44e-05 | 2 / 1.69 / 11 |
-| 6 | 3.48e-06 / 3.09e-06 / 1.23e-05 | 3.6e-06 / 3.15e-06 / 0.00268 | 7 / 4.46 / 21 |
-| 7 | 5.59e-06 / 5.08e-06 / 3.06e-05 | 5.94e-06 / 5.31e-06 / 0.00353 | 12 / 8.9 / 35 |
-| 8 | 8.28e-06 / 7.72e-06 / 9.9e-05 | 8.92e-06 / 8.07e-06 / 0.00307 | 19 / 15.2 / 112 |
-| 9 | 1.16e-05 / 1.11e-05 / 0.000839 | 1.31e-05 / 1.22e-05 / 0.00289 | 29 / 23.8 / 1,021 |
+| 5 | 2.94e-06 / 2.58e-06 / 7.34e-06 | 1.7e-06 / 1.51e-06 / 4.44e-05 | 2 / 1.69 / 11 |
+| 6 | 5.32e-06 / 4.77e-06 / 2.05e-05 | 3.6e-06 / 3.15e-06 / 0.00268 | 7 / 4.46 / 21 |
+| 7 | 8.57e-06 / 7.93e-06 / 5.24e-05 | 5.94e-06 / 5.31e-06 / 0.00353 | 12 / 8.9 / 35 |
+| 8 | 1.28e-05 / 1.21e-05 / 0.00017 | 8.92e-06 / 8.07e-06 / 0.00307 | 19 / 15.2 / 112 |
+| 9 | 1.8e-05 / 1.75e-05 / 0.00144 | 1.31e-05 / 1.22e-05 / 0.00289 | 29 / 23.8 / 1,021 |
 
-Measured with two workers after round 8 of
-[solver-speedups.md](solver-speedups.md). The largest elapsed times are
+Elapsed times and nodes were measured with two workers after round 8 of
+[solver-speedups.md](solver-speedups.md), predicted work after round 10 with the
+Kaggle work model ([work-calibration.md](work-calibration.md)). It is in the
+seconds of the Kaggle machines, about 1.5 times those of the elapsed column. The largest elapsed times are
 interruptions of a shared machine. Measure again after every large speedup, not
 only after a recalibration: the previous shifts, from a solver that took 20 to
 250 times as long, hid every difference between parameters.
@@ -344,8 +346,8 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 The solver checks its budgets only at main-node checkpoints, so a row can
-overshoot its budget until the next one. The work budgets are 32 (le7), 20 (s8)
-and 24 (s9) times the slowest default solve of the table above, and 13, 10 and 4
+overshoot its budget until the next one. The work budgets are 19 (le7), 12 (s8)
+and 14 (s9) times the slowest default solve of the table above, and 7, 6 and 2
 times the slowest of 400,000 train puzzles each of sizes 7, 8 and 9. So no
 default solve timed out; they bound the cost of a bad candidate without biting
 on normal ones. The wall-clock limits leave more room, as interruptions of a

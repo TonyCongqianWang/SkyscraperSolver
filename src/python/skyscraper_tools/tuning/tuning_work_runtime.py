@@ -43,11 +43,11 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
 # defaults under max_solutions=2 the slowest of 40,000 le7, 20,000 s8 and
-# 15,000 s9 masked format 3 train puzzles predicted 0.031, 0.099 and 0.84 ms
+# 15,000 s9 masked format 3 train puzzles predicted 0.052, 0.17 and 1.4 ms
 # of work (the objective table in docs/spsa-workflow.md), and the slowest of
-# larger samples (400,000 each of sizes 7, 8 and 9) 0.078, 0.20 and 5.1 ms, so
+# larger samples (400,000 each of sizes 7, 8 and 9) 0.13, 0.33 and 8.4 ms, so
 # none timed out: a work timeout marks a candidate that made a puzzle about
-# 32x (le7), 20x (s8) or 24x (s9) slower than the slowest of the table. The row
+# 19x (le7), 12x (s8) or 14x (s9) slower than the slowest of the table. The row
 # timeouts leave more room, as interruptions of a few milliseconds are common.
 # Measure again when the solver or the work model changes much.
 WORK_TIMEOUTS = {7: 0.001, 8: 0.002, 9: 0.02}  # predicted work seconds

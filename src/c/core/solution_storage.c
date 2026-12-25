@@ -46,7 +46,11 @@ int	solution_limit_reached(const t_solver_state *puzzle)
 		&& puzzle->run.solutions_found >= puzzle->run.max_solutions);
 }
 
-/* The map of each digit in a solved grid has its cells and nothing else. */
+/*
+** The map of each digit in a solved grid has its cells and nothing else: the
+** digit is placed in every row, which cleared the rest of the row, outdated
+** candidates included. So the map needs no mask.
+*/
 static inline __attribute__((always_inline)) void
 	store_digit(const t_solver_state *puzzle, t_u8 *values, int is_border,
 						int digit)

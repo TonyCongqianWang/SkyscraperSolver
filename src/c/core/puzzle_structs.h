@@ -64,8 +64,9 @@ typedef struct s_spots
 /*
 ** One node of the search. unplaced holds the spots whose candidate has not been
 ** placed. Placing a candidate removes the ones it rules out from its own three
-** layers only. In other layers its spots may keep candidates; they are outdated
-** and never read, as the spot is no longer unplaced.
+** layers only. In other layers its spots may keep candidates. They are outdated:
+** readers mask them, as the spot is no longer unplaced, or only use the result
+** at unplaced spots. A solved grid has none left in the view of the digits.
 ** dirty_lines gained a placed cell since they were last checked. open_clues are
 ** not yet sure to be met: from bit 0 on the first clue of each line, from bit
 ** CLUE_SHIFT on the last. A clue of 1 only places the tallest building, which

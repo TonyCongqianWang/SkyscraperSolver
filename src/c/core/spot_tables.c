@@ -13,7 +13,6 @@
 #include "size_tables.h"
 #include "spots.h"
 #include <string.h>
-#include <string.h>
 
 static t_u64	make_spot(int y, int x)
 {

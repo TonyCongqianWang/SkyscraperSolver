@@ -24,6 +24,11 @@ void	init_line_scores(t_solver_state *puzzle)
 				- puzzle->run.clues[line][1]);
 }
 
+/*
+** The score stops growing at half its limit, after some 164,000 failures of a
+** line with the default weight. Only a long enumeration gets there. Its lines
+** then differ less and less in their failures, which only affects the speed.
+*/
 void	count_failure(t_solver_state *puzzle, int line)
 {
 	if (puzzle->run.line_scores[line] < LINE_SCORE_LIMIT / 2)

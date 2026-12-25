@@ -8,11 +8,11 @@ Ten rounds, newest first. How the solver works now is in [line-support.md](line-
 
 **Goal:** a better representation, fewer state changes, cheaper singles and clue checks. Can the clue checks be made optimal for near-empty, half-full and near-full lines alike?
 
-**Answer:** 6% less time at size 9, 2% at size 8 and 1% at size 7, with exactly the same search. Together with rounds 8 and 9 that is 8% to 11% at size 9, 5% to 6% at size 8 and 4% at size 7, and in WebAssembly 15%, 10% and 9%. Checks that adapt to how full the line is halve the checked cells, but save no time in native builds.
+**Answer:** 6% less time at size 9, 2% at size 8 and 1% at size 7, with the same search. Together with rounds 8 and 9 that is 8% to 11% at size 9, 5% to 6% at size 8 and 4% at size 7, and in WebAssembly 15%, 10% and 9%. Checks that adapt to how full the line is halve the checked cells, but save no time in native builds.
 
 ## Results
 
-Validation puzzles, `max_solutions=2`. Each change is the median of 16 runs of 1,000 puzzles, every run a new process with the versions in random order. Counts are unchanged, so p99.9 (8,000 puzzles) only shows the speed:
+Validation puzzles, `max_solutions=2`. Each change is the median of 16 runs of 1,000 puzzles, every run a new process with the versions in random order. Counts are unchanged, so p99.9 (8,000 puzzles) only shows the speed. Only very long enumerations search differently, as the scores of lines now stop growing after half as many failures (`count_failure`): a size 9 one was the same up to 40 million nodes, but not at 100 million.
 
 | Size | Against round 9 | Against round 7 | p99.9, 7 → 9 → 10 | WebAssembly against round 9 | Against round 7 |
 |---|---|---|---|---|---|

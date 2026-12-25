@@ -17,8 +17,10 @@ spots, are its border. The borders of the three views share a fourth word.
 The node also has the spots that are not placed yet. Placing a candidate removes
 those it rules out from its own layer of each view, and its spots from the
 unplaced ones. Other layers may keep candidates at these spots. They are
-**outdated** and never read: every reader masks a layer with the unplaced spots
-(`layer_rows.h`).
+**outdated** and never used: a reader masks a layer with the unplaced spots
+(`layer_rows.h`), or only uses its result at such spots (`singles.c`). Only a
+solution is stored without a mask, as the maps of the digits in a full grid have
+no outdated candidates left.
 
 ## Propagation
 
