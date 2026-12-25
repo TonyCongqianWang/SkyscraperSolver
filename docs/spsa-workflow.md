@@ -314,9 +314,9 @@ defaults are:
 
 | Group | `--work-timeout` (predicted work s) | `--row-timeout` (wall-clock s) |
 |---|---:|---:|
-| le7 | 0.05 | 0.05 |
-| s8 | 0.1 | 0.1 |
-| s9 | 1.0 | 1.0 |
+| le7 | 0.001 | 0.02 |
+| s8 | 0.002 | 0.02 |
+| s9 | 0.02 | 0.05 |
 
 Either flag replaces the defaults of every group with one value.
 
@@ -344,11 +344,12 @@ Either flag replaces the defaults of every group with one value.
   node budget to either objective; a trip is a charged TIMEOUT.
 
 The solver checks its budgets only at main-node checkpoints, so a row can
-overshoot its budget until the next one. The defaults are 21 (le7), 11 (s8)
-and 7.5 (s9) times the slowest measured default solve in predicted work, and
-about 6, 6 and 10 times the slowest in elapsed time (the wall-clock limit; one run,
-so indicative), so no default solve of the measurement timed out; they bound
-the cost of a bad candidate without biting on normal ones.
+overshoot its budget until the next one. The work budgets are 32 (le7), 20 (s8)
+and 24 (s9) times the slowest default solve of the table above, and 13, 10 and 4
+times the slowest of 400,000 train puzzles each of sizes 7, 8 and 9. So no
+default solve timed out; they bound the cost of a bad candidate without biting
+on normal ones. The wall-clock limits leave more room, as interruptions of a
+few milliseconds are common. Measure them again with the shifts.
 
 A TIMEOUT row from the work, time or node budget (not the watchdog) is charged `budget × --timeout-penalty` (default
 4, PAR-4; at least 1) seconds and its nodes at the trip × the penalty, and is

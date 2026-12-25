@@ -99,7 +99,8 @@ def refresh(args):
             prov = source["provenance"]
             def metrics(data):
                 return cal.diagnostics(data, allocated, prov.get("ranking_noise_z", 2),
-                                       prov.get("ranking_min_delta_seconds", 5e-5))
+                                       prov.get("ranking_min_delta_seconds",
+                                                cal.DEFAULT_MIN_DELTA_SECONDS))
             allocation["held_out_validation"] = metrics(heldout)
             allocation["held_out_validation_by_size"] = {
                 str(n): metrics([r for r in heldout if r["size"] == n]) for n in cal.DEFAULT_SIZES}

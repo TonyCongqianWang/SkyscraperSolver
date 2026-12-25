@@ -7,6 +7,9 @@ not a statistical significance test with guaranteed coverage.
 import math
 import statistics
 
+# Differences up to this never count as clear. Solves take a few microseconds.
+DEFAULT_MIN_DELTA_SECONDS = 2e-6
+
 
 def timing_standard_error(row):
     """Approximate standard error of the measured median in seconds."""
@@ -18,8 +21,13 @@ def timing_standard_error(row):
     return 1.253314 * sigma / math.sqrt(len(times))
 
 
+def same_search(a, b):
+    """Whether both rows did the same work, so that only noise tells them apart."""
+    return a.get("counters") is not None and a["counters"] == b.get("counters")
+
+
 def ranking_diagnostics(rows, predict, noise_z=2.0,
-                        min_delta_seconds=5e-5):
+                        min_delta_seconds=DEFAULT_MIN_DELTA_SECONDS):
     """Aggregate comparisons in O(puzzles * configurations**2)."""
     groups = {}
     for row in rows:
@@ -62,7 +70,7 @@ def ranking_diagnostics(rows, predict, noise_z=2.0,
                     min_delta_seconds,
                     noise_z * math.hypot(
                         timing_standard_error(a), timing_standard_error(b)))
-                if abs(measured) <= threshold:
+                if abs(measured) <= threshold or same_search(a, b):
                     excluded_noise += 1
                     continue
                 confident += 1

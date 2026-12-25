@@ -336,28 +336,29 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(effective_work_budget(None, [8]), WORK_TIMEOUTS[8])
         self.assertEqual(effective_work_budget(None, [8, 9]), WORK_TIMEOUTS[9])
         self.assertEqual(effective_work_budget(0.3, [9]), 0.3)
-        for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", "1.0"]),
-                            (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", "0.05"]),
-                            (sweep_tune.parse_args, ["--mode", "math8", "--mode", "math9", "--work-watchdog", "0.5"])):
+        for parse, argv in ((spsa_tune.parse_args, ["--size", "9", "--work-watchdog", str(WORK_TIMEOUTS[9])]),
+                            (spsa_tune.parse_args, ["--size", "8", "--work-watchdog", str(WORK_TIMEOUTS[8] / 2)]),
+                            (sweep_tune.parse_args, ["--mode", "math8", "--mode", "math9",
+                                                     "--work-watchdog", str(WORK_TIMEOUTS[9] / 2)])):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr", io.StringIO()) as stderr:
                 parse(argv)
             self.assertIn("work budget", stderr.getvalue())
         # Each group is checked against its own default budget ...
-        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--work-watchdog", "0.5"]).work_watchdog, 0.5)
-        self.assertEqual(sweep_tune.parse_args(["--mode", "math8", "--work-watchdog", "0.5"]).work_watchdog, 0.5)
+        self.assertEqual(spsa_tune.parse_args(["--size", "8", "--work-watchdog", "0.01"]).work_watchdog, 0.01)
+        self.assertEqual(sweep_tune.parse_args(["--mode", "math8", "--work-watchdog", "0.01"]).work_watchdog, 0.01)
         # ... and the watchdog only applies to the work objective.
-        spsa_tune.parse_args(["--size", "9", "--nodes-time", "--work-watchdog", "0.5"])
+        spsa_tune.parse_args(["--size", "9", "--nodes-time", "--work-watchdog", "0.01"])
 
     def test_evaluator_checks_the_watchdog_against_the_evaluated_groups(self):
         from skyscraper_tools.tuning.tuning_work_runtime import TuningEvaluator
         with self.assertRaisesRegex(ValueError, "work budget"):
-            TuningEvaluator(WORK, work_watchdog=0.5, groups=[9])
+            TuningEvaluator(WORK, work_watchdog=WORK_TIMEOUTS[9] / 2, groups=[9])
         with self.assertRaisesRegex(ValueError, "work budget"):
-            TuningEvaluator(WORK, work_watchdog=0.5)  # all groups
+            TuningEvaluator(WORK, work_watchdog=WORK_TIMEOUTS[9] / 2)  # all groups
         # Size 8 alone passes the check and fails later, on the missing model.
         with self.assertRaises(FileNotFoundError):
-            TuningEvaluator(WORK, work_watchdog=0.5, groups=[8],
+            TuningEvaluator(WORK, work_watchdog=WORK_TIMEOUTS[9] / 2, groups=[8],
                             work_model=Path(tempfile.gettempdir()) / "no-such-model.json")
 
     def test_directions_must_not_exceed_the_batch_size(self):

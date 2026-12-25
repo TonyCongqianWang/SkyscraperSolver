@@ -223,7 +223,9 @@ class _Watched:
     def __init__(self, run_id, timeouts=None):
         self.run_id = run_id
         self.token = Cancellation()
-        self.progress = ctypes.c_size_t(0)
+        # Not a row until the solver starts and sets it to 0, so that the
+        # preparation of the batch does not count as time of its first row.
+        self.progress = ctypes.c_size_t(-1)
         self.timeouts = timeouts
         self.expired = None
         # The row seen last, and when it was first seen. A stop needs two
@@ -257,7 +259,7 @@ class _WorkerState:
         self.stop = stop
         self.lock = threading.Lock()
         self.watched = None
-        # Puzzle size whose depth-schedule tables the workspace holds, or None
+        # Puzzle size whose tables the workspace holds, or None
         # after loading and after any parameter or work-model change. The
         # first solve of another size rebuilds them inside setup_ns.
         self.warm_size = None
@@ -856,7 +858,7 @@ class InterfaceRunner:
 
         ``model`` is a path (relative paths resolve against the current
         directory) or a mapping, as for Solver.set_work_model. Returns the
-        SHA-256: of the file bytes for a path (the CLI's --work-model-sha256),
+        SHA-256: of the file bytes for a path,
         of the compact sorted-key JSON for a mapping.
 
         The parent reads the file, or normalises the mapping to plain JSON

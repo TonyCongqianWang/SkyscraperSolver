@@ -317,7 +317,7 @@ def _budgets(count, main_node_limit, work_seconds):
 def _work_model(model, names):
     """Validate a pooled work model; return (coefficients, intercept, sha256).
 
-    A path is hashed as file bytes, matching the CLI's --work-model-sha256.
+    A path is hashed as file bytes.
     A mapping is hashed as compact JSON with sorted keys.
     """
     if isinstance(model, Mapping):

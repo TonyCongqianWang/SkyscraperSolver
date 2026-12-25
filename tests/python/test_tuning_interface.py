@@ -30,7 +30,7 @@ import skyscraper_tools.benchmarking.compare_performance as comparison  # noqa: 
 import skyscraper_tools.tuning.spsa_tune as tuning  # noqa: E402
 import skyscraper_tools.tuning.sweep_tune as sweep  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import TIME_NODES, WORK  # noqa: E402
-from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_MODEL, BadStatusError, TuningEvaluator,  # noqa: E402
+from skyscraper_tools.tuning.tuning_work_runtime import (WORK_TIMEOUTS, DEFAULT_MODEL, BadStatusError, TuningEvaluator,  # noqa: E402
                                  WatchdogError, database_identity, load_model,
                                  open_database, refs_identity)
 
@@ -95,7 +95,7 @@ class TuningInterfaceTests(unittest.TestCase):
         self.assertEqual(evaluation['max_solutions'], 2)
         self.assertEqual(evaluation['work_model_sha256'], load_model(DEFAULT_MODEL)[1])
         self.assertEqual(evaluation['build_info']['variant'], 'work_tunable')
-        self.assertEqual(evaluation['time_budget_seconds']['7'], 0.05)
+        self.assertEqual(evaluation['time_budget_seconds']['7'], WORK_TIMEOUTS[7])
         self.assertEqual(evaluation['timeout_penalty'], 4.0)
         self.assertEqual(metadata['datasets']['train']['group'], 'le7')
         self.assertEqual(metadata['datasets']['train']['seed'], 11)
