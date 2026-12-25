@@ -33,7 +33,7 @@ static t_candidate	timed_select_choice(t_solver_state *puzzle)
 }
 
 /* The next guess. Without one, the lookahead has changed the root. */
-static inline __attribute__((always_inline)) int
+static inline int
 	choose(t_solver_state *puzzle, t_candidate *choice)
 {
 	if (!puzzle->run.is_probing)
@@ -49,7 +49,7 @@ static inline __attribute__((always_inline)) int
 }
 
 /* What a propagated node comes to; returns if it is still open. */
-static inline __attribute__((always_inline)) int
+static inline int
 	settle_node(t_solver_state *puzzle, int is_open)
 {
 	t_candidate	choice;
@@ -73,7 +73,7 @@ static inline __attribute__((always_inline)) int
 }
 
 /* Changes the current node or moves to another one; 0 if the search is over. */
-static inline __attribute__((always_inline)) int
+static inline int
 	take_step(t_solver_state *puzzle, int is_open)
 {
 	t_candidate	choice;

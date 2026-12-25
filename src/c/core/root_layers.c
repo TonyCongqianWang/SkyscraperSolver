@@ -19,7 +19,7 @@
 ** The digits of a cell in the layer of its line: in the square or, at the last
 ** place, in the border. The ninth digit is left to set_row.
 */
-static inline __attribute__((always_inline)) void
+static inline void
 	add_cell(t_u64 *square, t_u64 *border, int place, t_spots digits)
 {
 	if (place < MAX_SIZE - 1)
@@ -29,7 +29,7 @@ static inline __attribute__((always_inline)) void
 }
 
 /* Each cell keeps what the clues of both of its lines and its given leave. */
-static inline __attribute__((always_inline)) void
+static inline void
 	set_row(const t_solver_state *puzzle, int size, int y,
 						t_root_layers *root)
 {
@@ -59,7 +59,7 @@ static inline __attribute__((always_inline)) void
 }
 
 /* The places of a digit in a row are the digit's row of the row's layer. */
-static inline __attribute__((always_inline)) void
+static inline void
 	set_places(int size, int y, t_root_layers *root)
 {
 	t_spots	row;
@@ -84,7 +84,7 @@ static inline __attribute__((always_inline)) void
 }
 
 /* With a constant size the loops are unrolled. */
-static inline __attribute__((always_inline)) void
+static inline void
 	set_layers(t_solver_state *puzzle, int size)
 {
 	t_root_layers	root;

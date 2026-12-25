@@ -23,7 +23,7 @@ static inline int	get_depth(const t_solver_state *puzzle)
 }
 
 /* Makes a node above the current one the current one. */
-static inline __attribute__((always_inline)) void
+static inline void
 	return_to(t_solver_state *puzzle, int depth)
 {
 	puzzle->run.cur_node = puzzle->run.nodes + depth;
@@ -36,7 +36,7 @@ static inline __attribute__((always_inline)) void
 ** back up to the parent, from which the choice is removed. The node is then to
 ** be propagated. 0 if there is no parent.
 */
-static inline __attribute__((always_inline)) void
+static inline void
 	go_down(t_solver_state *puzzle, t_candidate choice)
 {
 	puzzle->run.nodes_visited++;
@@ -47,7 +47,7 @@ static inline __attribute__((always_inline)) void
 	place_candidate(puzzle, choice);
 }
 
-static inline __attribute__((always_inline)) int
+static inline int
 	go_up(t_solver_state *puzzle)
 {
 	int	depth;

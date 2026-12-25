@@ -22,7 +22,7 @@
 ** view of lines has it, and layer y of the view of the digits. For lines off
 ** the border. Goes through all layers, as branches would cost more.
 */
-static inline __attribute__((always_inline)) void
+static inline void
 	remove_from_square(t_solver_state *puzzle, int view, int layer, t_u64 lost)
 {
 	t_node_state	*node;
@@ -45,7 +45,7 @@ static inline __attribute__((always_inline)) void
 }
 
 /* The same one by one, for all lines and also for spots of the border. */
-static inline __attribute__((always_inline)) void
+static inline void
 	remove_each(t_solver_state *puzzle, int line, int part, t_u64 lost)
 {
 	int	view;
@@ -63,7 +63,7 @@ static inline __attribute__((always_inline)) void
 ** Removes lost[0] of the square and lost[1] of the border. The line's own layer
 ** loses all at once.
 */
-static inline __attribute__((always_inline)) void
+static inline void
 	remove_lost(t_solver_state *puzzle, int line, const t_u64 *lost)
 {
 	t_node_state	*node;

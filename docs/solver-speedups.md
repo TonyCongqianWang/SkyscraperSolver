@@ -2,7 +2,63 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Sixteen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Seventeen rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 17: compiler effort, predicting misses, and learned combinations
+
+**Questions:** can compilers do more on their own, with profiles or more effort? Can checks and guesses that achieve nothing be predicted? Can the search learn more combinations of guesses that fail?
+
+**Result:** no speedup. Only 22 of the 45 forced inlinings are needed, so the others are gone. The search stays as it is.
+
+## Compiler effort
+
+Time against the build as it is, GCC 13. The profiles come from the training puzzles, the times from the validation puzzles:
+
+| Build | Size 5 | Size 7 | Size 8 | Size 9 |
+|---|---|---|---|---|
+| With a profile (PGO) | 0% | +2% | 0% | +1% to +2% |
+| No forced inlining | +3% | +3% | 0% | +4% |
+| The same, with a profile | +4% | +2% | +3% | +6% |
+| The same, with much higher inlining limits | +2% | +2% | 0% | +4% |
+| Pointer analysis across functions, one link partition, more register allocation effort | +1% | -1% | 0% | -1% |
+| Clang 18, forced inlining | | | | +3% |
+
+The standard errors are 0.3% to 1.7%, so the last GCC row is noise. Neither a profile nor higher limits replace the forced inlining. It matters in `singles.c`, `clue_check.h`, `placement.h`, `layer_rows.h` and `line_check.c`. The attribute made no measurable difference elsewhere, so those functions are plain `static inline` now.
+
+## Predicting checks that achieve nothing
+
+11% (size 7), 17% (size 8) and 20% (size 9) of the clue checks neither settle the clue nor rule out anything nor find a contradiction. Boosted decision trees predict them well (AUC 0.91 at size 9), but only for a few checks: of the 5% they are most sure of, 84% achieve nothing, of the first 20% only 65%. A skipped check that would have found something costs guesses.
+
+They are mostly checks of high clues in lines with many open cells. Rules that let these wait, too:
+
+| A check also waits if | Checks, size 9 | Guesses, size 9 | Time, size 8 | Time, size 9 |
+|---|---|---|---|---|
+| clue of 4 or more, up to two buildings placed, more than 4 cells | -4% | +3% | 0% | 0% |
+| clue of 5 or more, the same | -1% | +1% | +1% | 0% |
+| clue + open cells at least the size + 3 | +3% | +4% | +1% | +3% |
+| clue + open cells at least the size + 2 | +28% | +29% | +11% | +20% |
+
+**Guesses** have even less room: 6% of them fail at once at size 9, and 20 of 23 lead straight to the solution.
+
+## Learned combinations
+
+When a guess fails, often only a few of the guesses before it are to blame. A combination of them can be avoided in the rest of the search. Guesses on hard puzzles of size 9, first without the cost of learning:
+
+| Learned | Hard solvable | Impossible |
+|---|---|---|
+| Up to 2 guesses to blame, found by leaving out one at a time | -6% | -29% |
+| Up to 4 | -9% | -34% |
+| Every failure explained as in a SAT solver, from the reason of each removal (first 600 puzzles) | -7% | -19% |
+| **With the cost:** up to 2, by halving, only after 200 guesses | +7% | +17% |
+| **With the cost:** trying a failed guess again further up the path | +5% | +1% |
+| What each probe of the lookahead ruled out, used in both directions | -1% | -2% |
+| All earlier paths instead of the last | 0% | -1% |
+| A lookahead after the first guess as well | 0% | 0% |
+
+- **There is something to learn,** but finding out which guesses are to blame takes several propagations per failure, more than it saves.
+- **Explanations** need one replay of the path per failure, and tracking the reasons in the normal search would slow down every puzzle.
+- **What costs nothing extra** knows little that propagation does not find anyway. Its 2% come before the cost of looking it up at every node.
+- Normal puzzles gain less than 1% in every case.
 
 # Round 16: one loop for all searches
 

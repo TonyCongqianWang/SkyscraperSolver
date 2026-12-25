@@ -48,14 +48,14 @@
 ** The score and, for ties, the index, so that the largest number belongs to
 ** the best candidate with the lowest index.
 */
-static inline __attribute__((always_inline)) t_u64
+static inline t_u64
 	rank(t_u64 score, int index)
 {
 	return (score * INDEX_LIMIT + INDEX_LIMIT - 1 - index);
 }
 
 /* A line's score, with the open cells. */
-static inline __attribute__((always_inline)) int
+static inline int
 	score_line(const t_solver_state *puzzle, int line)
 {
 	return (SCORE_UNIT * puzzle->run.cur_node->open_cells[line]

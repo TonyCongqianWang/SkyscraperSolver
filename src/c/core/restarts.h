@@ -38,7 +38,7 @@ void	restart(t_solver_state *puzzle);
 void	start_attempt(t_solver_state *puzzle);
 
 /* Most searches end while the first test still holds. */
-static inline __attribute__((always_inline)) int
+static inline int
 	is_restart_due(const t_solver_state *puzzle)
 {
 	t_node_count	nodes;
