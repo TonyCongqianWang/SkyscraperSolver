@@ -16,7 +16,7 @@
 /*
 ** Output of the stdin mode, a t_write_text like write_directly. It
 ** collects the text, as a system call per character would take several times
-** longer than the search. flush_buffered sends it.
+** longer than the search. flush_buffered sends what is left.
 */
 void	write_buffered(const char *text, int length);
 void	flush_buffered(void);

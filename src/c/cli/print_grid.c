@@ -53,7 +53,7 @@ static void	set_domain(char *text, int digits, int size)
 	}
 }
 
-/* Whole lines, as a write per character would take longer than the search. */
+/* Whole lines, as write_directly makes a system call each time. */
 void	print_solution_domains(t_write_text write_text,
 			const t_solver_state *puzzle)
 {
