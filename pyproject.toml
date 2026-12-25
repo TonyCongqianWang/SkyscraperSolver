@@ -14,7 +14,7 @@ requires-python = ">=3.11"
 # the batch runner (skyscraper_native.runner) and most tools; the reference
 # solvers need Z3 or OR-Tools. CI installs
 # src/python/skyscraper_reference/requirements.txt and the pinned versions of
-# src/python/skyscraper_tools/generation/requirements.txt.
+# src/python/skyscraper_tools/puzzle_data/requirements.txt.
 dependencies = []
 
 [project.optional-dependencies]

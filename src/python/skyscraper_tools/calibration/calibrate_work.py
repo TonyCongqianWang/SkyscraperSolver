@@ -745,9 +745,9 @@ def _run_rows(runners, kind, block, positions, config, repeat, arrays, options, 
         if kind == "native":
             # Two discarded solves keep cold-start costs out of the timed
             # rows. 1. prime_native: applying this configuration's parameters
-            # makes the next solve of each worker rebuild the depth-schedule
-            # tables inside setup_ns (0.25-0.8 ms), so every worker first
-            # solves a trivial puzzle with these parameters. 2. A light timed
+            # makes the next solve of each worker rebuild the size tables
+            # inside setup_ns (1 to 5 us instead of 0.1 to 0.25), so every worker
+            # first solves a trivial puzzle with these parameters. 2. A light timed
             # row also follows a discarded solve of the same row on the same
             # worker: the first solve of a puzzle after another one runs
             # slower (cold caches and branch predictors). Heavy rows skip

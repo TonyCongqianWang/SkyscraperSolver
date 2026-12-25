@@ -257,7 +257,7 @@ groups with 4 workers and Numba). It replaces the committed files and their
 manifest entries:
 
 ```bash
-pip install -r src/python/skyscraper_tools/generation/requirements.txt  # Numba, optional but much faster
+pip install -r src/python/skyscraper_tools/puzzle_data/requirements.txt  # Numba, optional but much faster
 for group in le7 s8 s9; do
   nice python -m skyscraper_tools.puzzle_data generate --group $group \
       --output puzzle_bank/tuning_data/$group.sqlite --workers 4 \

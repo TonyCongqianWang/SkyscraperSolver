@@ -4,8 +4,8 @@ Originally created for the Rush01 project during the C Piscine at 42 Heilbronn, 
 
 ## Release v2.0.0
 
-The solver core is rewritten. Checking whether a puzzle has a unique solution
-takes 85% (size 5) to 98% (size 9) less time than in v1.0.0. Enumerating all
+The solver core is rewritten. Checking whether a puzzle has a unique solution is
+about 55 (size 5) to 860 times (size 9) as fast as in v1.0.0. Enumerating all
 solutions also returns the values each cell can take. New are a Python package
 with a common interface to this solver, Z3 and CP-SAT, and a native Python
 interface that solves in batches. See the [release highlights](HISTORY.md#v200)

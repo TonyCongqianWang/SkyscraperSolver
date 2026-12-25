@@ -7,9 +7,11 @@
   prints them below the last solution. The native Python interface and the runner
   return them with `domains=True`, and `skyscraper.solve` with every backend as
   `result.domains`. The latter now also returns the last solution found.
-- Finding up to two solutions takes 85%, 86%, 92%, 97% and 98% less total time
-  than v1.0.0 on random validation puzzles of sizes 5 to 9, both with their
-  default builds. The solver core is rewritten: clue checks that fit a
+- Finding up to two solutions is about 55, 90, 200, 400 and 860 times as fast as
+  in v1.0.0 for sizes 5 to 9. This is the mean time in the solver for random
+  validation puzzles, both with their default builds; at size 9 it fell from
+  7.2 ms to 8.4 µs. The command line gains less, as reading and printing a puzzle
+  take 20 to 50 µs. The solver core is rewritten: clue checks that fit a
   machine word, branching that picks a line first, and candidates stored as bit
   planes in which all singles are found at once. See
   [docs/solver-speedups.md](docs/solver-speedups.md).
@@ -58,7 +60,7 @@
 - The puzzle banks are release assets instead of files in the repository. The
   website keeps the banks v1 and v2 as archives. They were rated with an earlier
   solver.
-- Tuning reads the puzzle databases in `puzzle_bank/tuning_data/`. The generator
+- Tuning reads the puzzle databases in `puzzle_bank/tuning_data/`. The generators
   and the files of the older text datasets, `examples/` and
   `compile_ref_binaries.py` are gone.
 - The size of a search is reported as `nodes` (guesses), `clue_checks` and

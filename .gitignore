@@ -12,8 +12,7 @@ benchmark_sets/*rand*.txt
 benchmark_sets/*subset*.txt
 scratch/
 
-# Large, reproducible intermediate candidate banks
-/puzzle_bank/unique/v1/candidates/
+# Files of the archived bank v1, which are in the data releases
 /puzzle_bank/unique/v1/minimal/size_*.json
 /puzzle_bank/curated/v1/size_*.json
 

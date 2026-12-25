@@ -14,9 +14,8 @@ Every test module belongs to exactly one CI group, selected with --group:
           the skyscraper frontend (python-interface CI job, which runs them
           with unittest and needs neither NumPy nor pytest).
 - tuning: work calibration, SPSA tuning and benchmark/verification tooling.
-- data:   dataset generation, puzzle bank curation, the binary puzzle
-          databases (puzzle_data), website assets and the independent Python
-          solver backends (also as skyscraper_api backends).
+- data:   the puzzle bank, the binary puzzle databases (puzzle_data),
+          website assets and the independent Python solver backends (also as skyscraper_api backends).
 
 Modules outside the selected group are not imported at all, so a group's
 job only needs that group's dependencies (e.g. NumPy only for `data`); a

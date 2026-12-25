@@ -165,13 +165,12 @@ theirs.
 
 ## Timing and warm-up
 
-Any parameter change marks the workspace's depth-schedule tables stale
+Any parameter change marks the workspace's size tables stale
 (`sky_set_parameters` in `src/c/interfaces/python/parameters.c`), and the
 tables also hold one puzzle size at a time. The next solve rebuilds them
-inside its setup, which adds about 250–800 µs to `setup_ns`, tens to
-hundreds of times a normal setup. Left alone, the first timed row on each worker after a parameter
-change would be an outlier, which biases ABBA comparisons, calibration and
-time-based objectives.
+inside its setup, which then takes 1 to 5 µs instead of 0.1 to 0.25 µs. Left
+alone, the first timed row on each worker after a parameter change would be an
+outlier, which biases ABBA comparisons, calibration and time-based objectives.
 
 So when `run` asks for `timing=True` or `micro=True`, a worker whose tables
 are not current for the run's size (after loading, after a parameter set or
