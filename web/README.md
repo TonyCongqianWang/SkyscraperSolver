@@ -53,7 +53,7 @@ reviewed before release.
 - `/assets/puzzles/curated/v1/statistics.json`: precomputed explorer statistics
 - `/assets/puzzles/curated/v1/N/LEVEL.json`: published curated shards
 - `/assets/puzzles/curated/v2/` and `/assets/puzzles/curated/v3/`: the same files for
-  these banks. v3 stores clues, givens and solutions as strings of digits.
+  these banks. The shards of v3 are compressed: `N/LEVEL.json.gz`
 - `/assets/puzzles/puzzles.js`: browser-side random and ID-based puzzle API
 
 Import the API as an ES module from the deployed site:
@@ -75,6 +75,15 @@ Extreme+++++. The curated explorer opens the newest available bank. Select anoth
 in the bank menu or with `?bank=v1`.
 The clues, givens and solution are arrays of numbers for every bank. They are
 copies, so they can be changed.
+
+To read a v3 shard without the module, unpack it with gzip. In a browser:
+
+```js
+const response = await fetch("https://tonycongqianwang.github.io/SkyscraperSolver/assets/puzzles/curated/v3/9/hard_3.json.gz");
+const unpacked = response.body.pipeThrough(new DecompressionStream("gzip"));
+const { puzzles } = await new Response(unpacked).json();
+```
+
 Each puzzle includes source metadata, size, difficulty, and a version-tagged `puzzle_id` (`v1:<size>:<difficulty>:<original-id>`), while preserving the original `id`. `getPuzzleById` parses that ID and loads only the corresponding shard; unknown IDs reject with `RangeError`. The API is a
 JavaScript module, not a dynamic HTTP JSON endpoint.
 

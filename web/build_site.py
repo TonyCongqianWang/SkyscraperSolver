@@ -51,9 +51,11 @@ def build_site(output, bank_root):
                                    ("v1", V1_LEVELS, "v1 Archive")):
         source = bank_root / "curated" / version
         base = f"assets/puzzles/curated/{version}"
+        extension = ".json"
         if version == "v3":
             if not (source / V3_ASSET).is_file():
                 continue
+            extension = ".json.gz"
             metadata, _ = export_bank(source / V3_ASSET, output / base)
         elif version == "v2" and not (source / "size_4.json").is_file():
             continue
@@ -68,9 +70,9 @@ def build_site(output, bank_root):
             for level in levels:
                 if counts[level]:
                     site.add_asset(
-                        f"/{base}/{size}/{level}.json",
+                        f"/{base}/{size}/{level}{extension}",
                         description=f"{size}x{size} {level} curated puzzles ({counts[level]})",
-                        kind="json",
+                        kind="json" if extension == ".json" else "gzip",
                     )
     catalog = site.build()
     for page, token, value in (

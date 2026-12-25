@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate curated banks and publish shard files plus compact statistics."""
+import gzip
 import json
 from pathlib import Path
 import shutil
@@ -50,7 +51,8 @@ def details(rows, metrics=METRICS):
 class _Export:
     """Writes the shards of one bank, then its metadata and statistics."""
 
-    def __init__(self, destination, version, levels, metrics):
+    def __init__(self, destination, version, levels, metrics, *, compress=False):
+        self.compress = compress
         self.destination = Path(destination)
         if self.destination.exists():
             shutil.rmtree(self.destination)
@@ -79,8 +81,11 @@ class _Export:
             "size": size, "difficulty": level, "source_bank": source_bank,
             "difficulty_policy": policy, "puzzles": puzzles,
         }
-        (folder / f"{level}.json").write_text(
-            json.dumps(shard, separators=(",", ":")) + "\n", encoding="utf-8")
+        data = (json.dumps(shard, separators=(",", ":")) + "\n").encode()
+        if self.compress:
+            (folder / f"{level}.json.gz").write_bytes(gzip.compress(data, mtime=0))
+        else:
+            (folder / f"{level}.json").write_bytes(data)
 
     def finish(self):
         for level, rows in self.values.items():
@@ -125,20 +130,16 @@ def _unpack(blob, bits, count):
     return [value >> bits * index & mask for index in range(count)]
 
 
-def _digits(values):
-    return "".join(map(str, values))
-
-
 def export_bank(path, destination):
     """Export a v3 SQLite bank (see database.py). Needs only the standard library.
 
-    Clues, givens and solutions are strings of digits, which keeps the site below
-    the size limit of GitHub Pages. puzzles.js turns them into arrays.
+    The shards are compressed with gzip, which keeps the site well below the size
+    limit of GitHub Pages. puzzles.js unpacks them.
     """
     path = Path(path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"puzzle bank {path} does not exist")
-    export = _Export(destination, "v3", V3_LEVELS, V3_METRICS)
+    export = _Export(destination, "v3", V3_LEVELS, V3_METRICS, compress=True)
     connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
     try:
         meta = {key: json.loads(value) for key, value in
@@ -161,9 +162,9 @@ def export_bank(path, destination):
                 shown = _unpack(mask, 1, edges + cells)
                 levels[level].append({
                     "id": f"{number}-{index}",
-                    "clues": _digits(v * s for v, s in zip(_unpack(clues, bits, edges), shown)),
-                    "givens": _digits(v * s for v, s in zip(solution, shown[edges:])),
-                    "canonical_solution": _digits(solution), "points": points,
+                    "clues": [v * s for v, s in zip(_unpack(clues, bits, edges), shown)],
+                    "givens": [v * s for v, s in zip(solution, shown[edges:])],
+                    "canonical_solution": solution, "points": points,
                     "nodes_visited": nodes, "clue_checks": checks, "cells_checked": checked,
                     "clue_count": sum(shown[:edges]), "given_count": sum(shown[edges:]),
                 })

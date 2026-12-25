@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { gzipSync } = require("node:zlib");
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skyscraper-api-"));
@@ -33,10 +34,11 @@ const { pathToFileURL } = require("node:url");
       "v2/4/extreme_5plus.json": { size: 4, difficulty: "extreme_5plus", curated_version: "v2",
         schema_version: 1, puzzles: [puzzle(4, "training-a")] },
       "v3/metadata.json": { schema_version: 1, curated_version: "v3",
-        sizes: { "4": { extreme_20: 1 } }, difficulties: ["extreme_20"] },
-      "v3/4/extreme_20.json": { size: 4, difficulty: "extreme_20", curated_version: "v3",
-        schema_version: 1, puzzles: [{ id: "7-1", points: 9, clues: "4000000000000000",
-          givens: "0200000000000000", canonical_solution: "1234234134124123" }] }
+        sizes: { "4": { easy_1: 1, extreme_20: 1 } }, difficulties: ["easy_1", "extreme_20"] },
+      "v3/4/extreme_20.json.gz": { size: 4, difficulty: "extreme_20", curated_version: "v3",
+        schema_version: 1, puzzles: [{ ...puzzle(4, "7-1"), points: 9 }] },
+      "v3/4/easy_1.json.gz": { size: 4, difficulty: "easy_1", curated_version: "v3",
+        schema_version: 1, puzzles: [puzzle(4, "8-0")] }
     };
     const calls = [];
     global.fetch = async url => {
@@ -44,7 +46,12 @@ const { pathToFileURL } = require("node:url");
       const key = pathname.replace(/^.*\/curated\/(?:v1\/)?/, "");
       calls.push(key);
       return { ok: Boolean(datasets[key]), status: datasets[key] ? 200 : 404,
-        json: async () => datasets[key] };
+        json: async () => datasets[key],
+        // easy_1 is as if the server had declared the compression.
+        arrayBuffer: async () => {
+          const data = Buffer.from(JSON.stringify(datasets[key]));
+          return new Uint8Array(key.includes("easy_1") ? data : gzipSync(data)).buffer;
+        } };
     };
     const { getRandomPuzzle, getPuzzleById, getMetadata } =
       await import(pathToFileURL(modulePath).href);
@@ -69,10 +76,10 @@ const { pathToFileURL } = require("node:url");
       const training = await getRandomPuzzle({ version: "v2", size: 4, difficulty: "extreme_5plus" });
       assert.equal(training.puzzle_id, "v2:4:extreme_5plus:training-a");
       assert.deepEqual(await getPuzzleById(training.puzzle_id), training);
-      const digits = await getPuzzleById("v3:4:extreme_20:7-1");
-      assert.deepEqual(digits.clues, [4, ...Array(15).fill(0)]);
-      assert.deepEqual(digits.givens.slice(0, 3), [0, 2, 0]);
-      assert.deepEqual(digits.canonical_solution.slice(0, 5), [1, 2, 3, 4, 2]);
+      const compressed = await getPuzzleById("v3:4:extreme_20:7-1");
+      assert.equal(compressed.points, 9);
+      assert.deepEqual(compressed.canonical_solution, Array(16).fill(1));
+      assert.equal((await getPuzzleById("v3:4:easy_1:8-0")).id, "8-0");
       training.givens[0] = 9; // Callers get copies of the cached records.
       assert.equal((await getPuzzleById(training.puzzle_id)).givens[0], 0);
       await assert.rejects(getRandomPuzzle({ size: 3 }), RangeError);

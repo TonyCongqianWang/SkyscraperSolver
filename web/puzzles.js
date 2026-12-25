@@ -3,11 +3,20 @@ const root = new URL("./curated/", import.meta.url);
 const cache = new Map();
 const supportedVersions = new Set(["v1", "v2", "v3"]);
 
+async function readCompressed(response) {
+  const data = await response.arrayBuffer();
+  const start = new Uint8Array(data, 0, Math.min(2, data.byteLength));
+  // Some servers declare the compression, then the browser has already unpacked it.
+  if (start[0] !== 0x1f || start[1] !== 0x8b) return new Response(data).json();
+  const unpacked = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(unpacked).json();
+}
+
 function readJSON(path) {
   if (!cache.has(path)) {
     const request = fetch(new URL(path, root)).then(async response => {
       if (!response.ok) throw new Error("Puzzle request failed (" + response.status + "): " + path);
-      return response.json();
+      return path.endsWith(".gz") ? readCompressed(response) : response.json();
     });
     cache.set(path, request);
     request.catch(() => { if (cache.get(path) === request) cache.delete(path); });
@@ -45,7 +54,9 @@ async function readShard(metadata, size, difficulty) {
   if (!count) {
     throw new RangeError("No curated puzzles for this size and difficulty");
   }
-  const shard = await readJSON(metadata.curated_version + "/" + size + "/" + difficulty + ".json");
+  const extension = metadata.curated_version === "v3" ? ".json.gz" : ".json";
+  const shard = await readJSON(
+    metadata.curated_version + "/" + size + "/" + difficulty + extension);
   if (shard?.size !== size || shard?.difficulty !== difficulty ||
       !Array.isArray(shard.puzzles) || shard.puzzles.length !== count ||
       shard.curated_version !== metadata.curated_version) {
@@ -56,16 +67,15 @@ async function readShard(metadata, size, difficulty) {
 
 function completePuzzle(shard, puzzle) {
   const { size, difficulty } = shard;
-  // v3 stores strings of digits, older banks arrays. Both become new arrays, so
-  // that callers may change them without changing the cached shard.
+  // Copies, so that callers may change them without changing the cached shard.
   const values = {};
   for (const [field, length] of [
     ["clues", 4 * size], ["givens", size ** 2], ["canonical_solution", size ** 2]]) {
     const stored = puzzle?.[field];
-    if (!(Array.isArray(stored) || typeof stored === "string") || stored.length !== length) {
+    if (!Array.isArray(stored) || stored.length !== length) {
       throw new Error("Invalid curated puzzle record");
     }
-    values[field] = Array.from(stored, Number);
+    values[field] = [...stored];
   }
   if (typeof puzzle.id !== "string" || !puzzle.id) {
     throw new Error("Invalid curated puzzle record");

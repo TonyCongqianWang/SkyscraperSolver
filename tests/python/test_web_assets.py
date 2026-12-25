@@ -1,5 +1,6 @@
 """Small fixture checks for the static website registry and curated exporter."""
 import gzip
+import gzip
 import json
 import sqlite3
 import tempfile
@@ -82,10 +83,10 @@ class StaticAssetsTests(unittest.TestCase):
             self.assertEqual(len(metadata["difficulties"]), 50)
             self.assertEqual(metadata["sizes"]["4"]["medium_2"], 1)
             self.assertEqual(sum(metadata["sizes"]["9"].values()), 0)
-            shard = json.loads((root / "site/4/medium_2.json").read_text())
+            shard = json.loads(gzip.decompress((root / "site/4/medium_2.json.gz").read_bytes()))
             self.assertEqual(shard["puzzles"], [{
-                "id": "7-1", "clues": "4" + "0" * 15, "givens": "02" + "0" * 14,
-                "canonical_solution": "1234234134124123", "points": 3500, "nodes_visited": 5,
+                "id": "7-1", "clues": [4] + [0] * 15, "givens": [0, 2] + [0] * 14,
+                "canonical_solution": square, "points": 3500, "nodes_visited": 5,
                 "clue_checks": 6, "cells_checked": 7, "clue_count": 1, "given_count": 1}])
             self.assertEqual(stats["details"]["all"]["medium_2"]["metrics"]["points"]["p50"], 3500)
             with self.assertRaisesRegex(ValueError, "only the training bank"):
