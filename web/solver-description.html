@@ -33,7 +33,8 @@ Supported sizes: 4–9.</p>
 
 <p><strong>Response:</strong> <code>count|nodes|size|first_solution|clue_checks|cells_checked</code>
 (row-major digits), or <code>ERR:message</code>. Use a solution limit of
-<code>2</code> to check uniqueness; the wrapper accepts limits 1–100.</p>
+<code>2</code> to check uniqueness; the wrapper accepts limits 1–100. v1.0.0
+returns only the first four fields.</p>
 
 <p>The solver call is synchronous and can be expensive. For interactive pages,
 run it in a Web Worker, as
