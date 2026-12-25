@@ -7,6 +7,8 @@ import argparse
 import os
 import hashlib
 
+from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
+
 def run_solver(binary, options, clues):
     # Legacy sets contain one bare clue sequence; mixed sets quote the edge
     # sequence and given-cell sequence separately, as accepted by both CLIs.
@@ -22,7 +24,6 @@ def run_solver(binary, options, clues):
         return {"error": f"Exit code {proc.returncode}. Stderr: {stderr.strip()}"}
     
     solutions_found = None
-    nodes_visited = None
     for line in stdout.splitlines():
         line_lower = line.lower()
         if "solutions found" in line_lower or "unique solutions found" in line_lower:
@@ -35,19 +36,14 @@ def run_solver(binary, options, clues):
                 pass
         elif "unsatisfiable" in line_lower or "no solution found" in line_lower:
             solutions_found = 0
-        elif line.startswith("Nodes visited:"):
-            try:
-                nodes_visited = int(line.split(":")[1].strip())
-            except ValueError:
-                pass
                 
     if solutions_found is None:
         return {"error": f"Could not find solutions count in stdout. Output: {stdout}"}
         
-    return {"solutions": solutions_found, "nodes": nodes_visited}
+    return {"solutions": solutions_found, **read_search_counts(stdout)}
 
 def verification_signature(node_counts):
-    """Sign the ordered sequence of node counts from one enumeration run.
+    """Sign the ordered sequence of node counts (or clue checks, or cells checked) from one enumeration run.
 
     The hash is the first 16 hexadecimal characters of SHA-256 over decimal
     node counts separated by newlines, including a final newline.
@@ -62,7 +58,7 @@ def verification_signature(node_counts):
 
 
 def run_pass(name, instances, candidate, reference, options, jobs):
-    """Check a pass and return its node counts in benchmark input order."""
+    """Check a pass and return its search counts in benchmark input order."""
     print(f"  Pass: {name} ({len(instances)} instances, {options})", flush=True)
 
     def check(item):
@@ -81,22 +77,22 @@ def run_pass(name, instances, candidate, reference, options, jobs):
                 return idx, f"reference error: {ref_result['error']}", None
             if result["solutions"] != ref_result["solutions"]:
                 return idx, f"candidate {result['solutions']} vs reference {ref_result['solutions']}", None
-        return idx, None, result["nodes"]
+        return idx, None, {name: result.get(name) for name in SEARCH_COUNTS}
 
     failures = 0
-    nodes_by_idx = {}
+    counts_by_idx = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
         futures = [executor.submit(check, item) for item in instances]
         for future in concurrent.futures.as_completed(futures):
-            idx, error, nodes = future.result()
+            idx, error, counts = future.result()
             if error:
                 failures += 1
                 print(f"[FAIL] {name}, instance {idx}: {error}")
             else:
-                nodes_by_idx[idx] = nodes
+                counts_by_idx[idx] = counts
     print(f"  {name}: {len(instances) - failures}/{len(instances)} passed", flush=True)
-    ordered_nodes = [nodes_by_idx[idx] for idx, _, _ in instances] if not failures else None
-    return failures == 0, ordered_nodes
+    ordered_counts = [counts_by_idx[idx] for idx, _, _ in instances] if not failures else None
+    return failures == 0, ordered_counts
 
 def verify_file(benchmark_file, expected_file, candidate, reference, options, jobs,
                 num_instances=None, limit_instances=None):
@@ -134,7 +130,7 @@ def verify_file(benchmark_file, expected_file, candidate, reference, options, jo
     print(f"  Finite limits: first {limit_count} instances")
 
     # Finish all exhaustive checks before starting any limited-search pass.
-    success, enum_nodes = run_pass("enumeration", items, candidate, reference, options, jobs)
+    success, enum_counts = run_pass("enumeration", items, candidate, reference, options, jobs)
     limited_success, _ = run_pass("-s 10", limited_items, candidate, None, "-s 10", jobs)
     success = success and limited_success
 
@@ -161,7 +157,12 @@ def verify_file(benchmark_file, expected_file, candidate, reference, options, jo
                 print(f"[FAIL] exact-count instance {idx}: {error}")
     print(f"  Exact count: {len(exact_items) - failures}/{len(exact_items)} passed")
     if success and failures == 0:
-        print(f"  Verification signature: {verification_signature(enum_nodes)}")
+        print("  Verification signature: "
+              f"{verification_signature([counts['nodes'] for counts in enum_counts])}")
+        for name, label in list(SEARCH_COUNTS.items())[1:]:
+            values = [counts[name] for counts in enum_counts]
+            if None not in values:
+                print(f"  {label} signature: {verification_signature(values)}")
     return success and failures == 0
 
 

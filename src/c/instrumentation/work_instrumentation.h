@@ -17,7 +17,8 @@
 ** Version 4: the operations of the solver without line tables, entropies and
 ** schedules.
 **   SETUP_CELL             cells of the root set up
-**   CONSTRAINT_CHECK_CALL  runs of line support, and _CELL their cells
+**   CONSTRAINT_CHECK_CALL  clues checked against their side of a line, and
+**                          _CELL the cells of these sides
 **   SELECTION_CALL         branches chosen, each in a new node, and _CELL
 **                          the cells of their grids
 **   ASSIGNMENT             cells placed

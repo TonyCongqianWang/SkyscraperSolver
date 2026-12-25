@@ -467,7 +467,7 @@ it the defaults are compared with themselves, an A/A control),
 Each comparison writes per-instance JSONL and a JSON summary alongside its log
 (or to `scratch/` if no log is supplied). `--records` selects the standalone
 JSONL path. Records include the dataset label, row index, square id and mask
-index, round, evaluation order, arm, time, nodes, main nodes, status, raw
+index, round, evaluation order, arm, time, nodes, clue checks, cells checked, status, raw
 interface status, solution count and worker. The summaries also record the
 database identity, split, subset seed and refs hash, `max_solutions` and the
 library `build_info`. Summary tables show median per-round metrics, median

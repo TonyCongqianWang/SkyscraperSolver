@@ -16,7 +16,8 @@
 
 /* Rebuilds the tables when the size or the parameters changed. */
 void	prepare_size_tables(t_solver_state *puzzle);
-/* spot_tables.c: spots, crosses and squares. */
+/* spot_tables.c: spots, crosses and squares; clue_tables.c: clue_digits. */
 void	init_spots(t_size_tables *tables, int size);
+void	init_clue_digits(t_size_tables *tables, int size);
 
 #endif

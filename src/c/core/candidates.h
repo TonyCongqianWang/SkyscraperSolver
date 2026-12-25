@@ -27,6 +27,8 @@ int		get_layer_row(const t_node_state *node, int view, int layer,
 			int y);
 int		count_digits(const t_node_state *node, int view, int layer,
 			int x);
+/* The lines of the other direction that still have to get digit y. */
+int		get_unplaced_places(const t_node_state *node, int view, int y);
 /* The digits a column or a row still has to get. */
 int		get_unplaced_digits(const t_node_state *node, int view,
 			int layer);

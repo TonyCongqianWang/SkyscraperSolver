@@ -15,6 +15,7 @@ import traceback
 from pathlib import Path
 
 from skyscraper_tools.repository import ROOT
+from skyscraper_tools.solver_output import read_search_counts
 
 from skyscraper_tools.generation.generator import (
     MCMCLatinSquareSampler,
@@ -65,6 +66,7 @@ def clues_for(g):
        + [visibility(g[r][::-1]) for r in range(n)])
 
 def verify(binary, clues, cells, timeout, *, diagnose=False):
+    """(solutions found, search counts), or None if the solver failed."""
     try:
         p = subprocess.run([str(binary), "-s", "2", " ".join(map(str, clues)),
                             " ".join(map(str, cells))], text=True, capture_output=True,
@@ -78,13 +80,21 @@ def verify(binary, clues, cells, timeout, *, diagnose=False):
             raise RuntimeError(f"Solver exited {p.returncode} for clues={clues}, cells={cells}\\nstdout={p.stdout}\\nstderr={p.stderr}")
         return None
     m = re.search(r"^Solutions found:\s*(\d+)\s*$", p.stdout, re.M)
-    nodes = re.search(r"^Nodes visited:\s*(\d+)\s*$", p.stdout, re.M)
-    main_nodes = re.search(r"^Main nodes visited:\s*(\d+)\s*$", p.stdout, re.M)
-    if not m or not nodes or not main_nodes:
+    counts = read_search_counts(p.stdout)
+    if not m or None in counts.values():
         if diagnose:
             raise RuntimeError(f"Solver output could not be parsed for clues={clues}, cells={cells}\\nstdout={p.stdout}\\nstderr={p.stderr}")
         return None
-    return (int(m[1]), int(nodes[1]), int(main_nodes[1]))
+    return int(m[1]), counts
+
+
+def published_counts(counts):
+    """The counts of a published puzzle. The bank format and the difficulty
+    policies know total and main nodes, which are the same since the solver
+    has no lookahead."""
+    return {"nodes_visited": counts["nodes"], "main_nodes_visited": counts["nodes"],
+            "clue_checks": counts["clue_checks"], "cells_checked": counts["cells_checked"]}
+
 
 def print_failure_diagnostics(binary, ident, label, minimal, variant, cells,
                               solution, timeout, seed, attempt, original_error=None):
@@ -157,7 +167,7 @@ def minimize(binary, full, solved, rng, timeout, weight):
         if not test or test[0] != 1:
             target[i] = old
     test = verify(binary, clues, cells, timeout)
-    return (clues, cells, test[1], test[2]) if test and test[0] == 1 else None
+    return (clues, cells, test[1]) if test and test[0] == 1 else None
 
 def unique_samples(positions, count, rng, samples_per_step):
     """Choose up to four distinct unordered subsets for a given density."""
@@ -178,7 +188,7 @@ def unique_samples(positions, count, rng, samples_per_step):
             yield key
 
 
-def generate_variants(binary, ident, clues, cells, full, solution, minimal_nodes,
+def generate_variants(binary, ident, clues, cells, full, solution, minimal_counts,
                       rng, timeout, seed, attempt, samples_per_step):
     """Vary extra edge clues and extra givens independently."""
     n = len(solution)
@@ -188,12 +198,12 @@ def generate_variants(binary, ident, clues, cells, full, solution, minimal_nodes
     variants = []
     seen = set()
 
-    def append(label, new_clues, new_cells, known_nodes=None):
+    def append(label, new_clues, new_cells, known_counts=None):
         key = (tuple(new_clues), tuple(new_cells))
         if key in seen:
             return
         seen.add(key)
-        if known_nodes is None:
+        if known_counts is None:
             try:
                 result = verify(binary, new_clues, new_cells, timeout, diagnose=True)
                 if result[0] != 1:
@@ -203,18 +213,17 @@ def generate_variants(binary, ident, clues, cells, full, solution, minimal_nodes
                     binary, ident, label, clues, new_clues, new_cells,
                     solution, timeout, seed, attempt, exc)
                 raise RuntimeError(f"Verification failed for {ident}/{label}") from exc
-            nodes, main_nodes = result[1], result[2]
+            counts = result[1]
         else:
-            nodes, main_nodes = known_nodes
+            counts = known_counts
         variants.append({
             "label": label, "clues": new_clues[:], "givens": new_cells[:],
             "clue_count": sum(bool(x) for x in new_clues),
             "given_count": sum(bool(x) for x in new_cells),
-            "nodes_visited": nodes,
-            "main_nodes_visited": main_nodes,
+            **published_counts(counts),
         })
 
-    append("minimal", clues, cells, minimal_nodes)
+    append("minimal", clues, cells, minimal_counts)
     for added in range(1, len(missing_clues) + 1):
         for index, subset in enumerate(unique_samples(
                 missing_clues, added, rng, samples_per_step), 1):
@@ -299,7 +308,7 @@ def main():
         item = minimize(binary, full, solution, rng, args.timeout, args.weight)
         if item is None:
             continue
-        clues, cells, nodes, main_nodes = item
+        clues, cells, counts = item
         puzzle_key = (key, tuple(clues), tuple(cells))
         if puzzle_key in seen_puzzles:
             continue
@@ -319,13 +328,12 @@ def main():
             "solution": list(key), "clue_count": sum(bool(v) for v in clues),
             "given_count": sum(bool(v) for v in cells),
             "cost": sum(bool(v) for v in clues) + args.weight*sum(bool(v) for v in cells),
-            "nodes_visited": nodes,
-            "main_nodes_visited": main_nodes,
+            **published_counts(counts),
         }
         group["puzzles"].append(base)
         if not args.minimal_only:
             variants = generate_variants(
-                binary, ident, clues, cells, full, solution, (nodes, main_nodes), rng,
+                binary, ident, clues, cells, full, solution, counts, rng,
                 args.timeout, args.seed, attempt, args.variants_per_step)
             candidate_groups[key]["puzzles"].append({
                 "id": ident, "size": args.size, "variants": variants,

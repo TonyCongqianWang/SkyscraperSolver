@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "work_instrumentation.h"
-#include "line_support.h"
+#include "line_check.h"
 #include "skyscraper/solver_api.h"
 
 void *__wrap_malloc(size_t size) { (void)size; abort(); }
@@ -55,7 +55,7 @@ void __cyg_profile_func_enter(void *function, void *caller)
     (void)caller;
     t_work_state *work;
 
-    if (guard.mode == -1 && function == (void *)find_line_support)
+    if (guard.mode == -1 && function == (void *)check_line)
     {
         guard.mode = 0;
         work = &((t_solver_state *)guard.workspace)->work;

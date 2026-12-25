@@ -12,15 +12,17 @@ import time
 
 import numpy as np
 
+from skyscraper_tools.solver_output import read_search_counts, result_counts
+
 
 def parse_output(lines, elapsed):
     text = ''.join(lines)
-    nodes = re.search(r'^Nodes visited:\s*(\d+)', text, re.M)
+    counts = read_search_counts(text)
     solutions = re.search(r'^(?:Unique )?Solutions found:\s*(\d+)',
                           text, re.M | re.I)
-    return {'seconds': elapsed, 'nodes': int(nodes[1]) if nodes else None,
+    return {'seconds': elapsed, **counts,
             'solutions': int(solutions[1]) if solutions else None,
-            'status': 'ok' if nodes and solutions else 'error'}
+            'status': 'ok' if counts['nodes'] is not None and solutions else 'error'}
 
 
 END_OF_INSTANCE = b'--- END_OF_INSTANCE ---'
@@ -110,8 +112,7 @@ def interface_rows(result, refs):
             'index': index,
             'square_id': int(refs[index][0]), 'mask_index': int(refs[index][1]),
             'seconds': float(seconds[index]),
-            'nodes': int(result.nodes[index]),
-            'main_nodes': int(result.main_nodes[index]),
+            **result_counts(result, index),
             'solutions': int(result.solutions_found[index]),
             'status': row_status(status), 'raw_status': Status(status).name,
             'worker': int(result.worker[index]),
@@ -161,7 +162,7 @@ def predict_batch(runner, model, batch, parameters=None, *, max_solutions=2,
         status = row_status(int(result.status[index]))
         row = {'index': index, 'square_id': int(batch.refs[index][0]),
                'mask_index': int(batch.refs[index][1]), 'status': status,
-               'nodes': int(result.nodes[index]),
+               **result_counts(result, index),
                'solutions': int(result.solutions_found[index])}
         if status == 'ok':
             row['predicted_seconds'] = float(predicted[index])

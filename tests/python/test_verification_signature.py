@@ -40,7 +40,7 @@ class SignatureTests(unittest.TestCase):
                 passed, nodes = verify.run_pass(
                     "enumeration", instances, "solver", None, "-s 0", 3)
         self.assertTrue(passed)
-        self.assertEqual(nodes, [9, 3, 15])
+        self.assertEqual([counts["nodes"] for counts in nodes], [9, 3, 15])
 
     def test_missing_nodes_fails_instead_of_signing(self):
         with patch.object(verify, "run_solver",
@@ -60,7 +60,9 @@ class SignatureTests(unittest.TestCase):
             expected.write_text("1\n1\n", encoding="utf-8")
 
             def solver(binary, options, clue):
-                return {"solutions": 1, "nodes": {"first": 6, "second": 4}[clue]}
+                nodes = {"first": 6, "second": 4}[clue]
+                return {"solutions": 1, "nodes": nodes, "clue_checks": 2 * nodes,
+                        "cells_checked": 5 * nodes}
 
             output = io.StringIO()
             with patch.object(verify, "run_solver", side_effect=solver):
@@ -69,9 +71,11 @@ class SignatureTests(unittest.TestCase):
                                                 "solver", None, "-s 0", 2)
             self.assertTrue(passed)
             lines = [line.strip() for line in output.getvalue().splitlines()
-                     if "Verification signature:" in line]
+                     if "ignature:" in line]
             self.assertEqual(lines, [
-                f"Verification signature: {verify.verification_signature([6, 4])}"
+                f"Verification signature: {verify.verification_signature([6, 4])}",
+                f"Clue checks signature: {verify.verification_signature([12, 8])}",
+                f"Cells checked signature: {verify.verification_signature([30, 20])}",
             ])
 
 

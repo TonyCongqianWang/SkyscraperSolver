@@ -53,6 +53,11 @@ static int count_places(int line, int digit)
     return count;
 }
 
+static int is_open(const t_node_state *node, int line)
+{
+    return (node->open_clues >> line | node->open_clues >> (line + CLUE_SHIFT)) & 1;
+}
+
 static void check(int size)
 {
     const t_node_state *node = g_puzzle.run.cur_node;
@@ -64,10 +69,10 @@ static void check(int size)
     {
         assert(node->open_cells[line] == count_open(line));
         assert((node->unfilled_lines >> line & 1) == (count_open(line) > 0));
-        any_open |= count_open(line) && node->open_lines >> line & 1;
+        any_open |= count_open(line) && is_open(node, line);
     }
     for (line = 0; line < 2 * size; line++)
-        if (count_open(line) && (!any_open || node->open_lines >> line & 1)
+        if (count_open(line) && (!any_open || is_open(node, line))
             && (chosen < 0 || line_score(line) > line_score(chosen)))
             chosen = line;
     digit = size - 1;
@@ -142,7 +147,8 @@ int main(void)
                 remove_digits(&g_puzzle, cell, 1 << digit);
                 if (!place_singles(&g_puzzle))
                     break;
-                g_puzzle.run.cur_node->open_lines &= ~(1u << next_rand(2 * size));
+                g_puzzle.run.cur_node->open_clues &= ~(1ull << (next_rand(2 * size)
+                        + next_rand(2) * CLUE_SHIFT));
                 if (g_puzzle.run.cur_node->unfilled_lines)
                     check(size);
             }

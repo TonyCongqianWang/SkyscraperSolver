@@ -160,11 +160,11 @@ $("solve").onclick=()=>{
    if(data.error||data.response?.startsWith("ERR:")){
     $("status").className="error";$("status").textContent=data.error||data.response;return;
    }
-   const [countText,nodes,sizeText,solution=""]=data.response.split("|");
+   const [countText,nodes,sizeText,solution="",clueChecks,cellsChecked]=data.response.split("|");
    const count=Number(countText),size=Number(sizeText);
    if(count===0){$("status").textContent="No solutions.";return;}
    if(size!==n||solution.length!==n*n){$("status").className="error";$("status").textContent="Invalid solver response.";return;}
-   $("status").textContent=(count===1?"Unique solution.":"Not unique: at least two solutions.")+" Nodes visited: "+nodes;
+   $("status").textContent=(count===1?"Unique solution.":"Not unique: at least two solutions.")+" Nodes visited: "+nodes+", clue checks: "+clueChecks+", cells checked: "+cellsChecked;
    $("output").textContent=ascii(n,clues,[...solution].map(Number));
   };
   worker.onerror=e=>{if(worker!==activeWorker)return;worker.terminate();worker=null;$("solve").disabled=false;$("status").className="error";$("status").textContent=e.message};

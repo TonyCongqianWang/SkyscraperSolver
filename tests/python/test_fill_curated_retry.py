@@ -25,7 +25,7 @@ class RetryTests(unittest.TestCase):
             calls = []
             def fake_verify(*args):
                 calls.append(1)
-                return (1, 20, 1)
+                return 1, {"nodes": 1, "clue_checks": 3, "cells_checked": 9}
             quotas = {name: 0 for name in fill_curated.LEVELS}
             quotas["easy"] = 1  # Unreachable with fake verification.
             with patch.object(fill_curated, "verify", side_effect=fake_verify), \

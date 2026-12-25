@@ -1,7 +1,9 @@
 /* Minimal synchronous C API for the WebAssembly worker.
  * Inputs use the same space-separated clue/grid format as the native CLI
  * (core/puzzle_text.h); an empty grid string means no givens.
- * Result: "count|nodes|size|first-solution-row-major-digits", or "ERR:reason".
+ * Result: "count|nodes|size|first-solution-row-major-digits|clue-checks|
+ * cells-checked",
+ * or "ERR:reason".
  * The result is owned by this module and overwritten by the next invocation.
  *
  * Solving goes through the native C ABI (include/skyscraper/solver_api.h)
@@ -74,9 +76,11 @@ const char *solve_web(const char *clues, const char *grid, int max_solutions)
         (unsigned long long)row.solutions_found,
         (unsigned long long)row.nodes, size);
     if (row.solutions_found > 0) {
-        for (i = 0; i < size * size && used + 2 < sizeof(result); ++i)
+        for (i = 0; i < size * size; ++i)
             result[used++] = (char)('0' + web_grids[i]);
     }
-    result[used] = '\0';
+    snprintf(result + used, sizeof(result) - used, "|%llu|%llu",
+        (unsigned long long)row.clue_checks,
+        (unsigned long long)row.cells_checked);
     return result;
 }

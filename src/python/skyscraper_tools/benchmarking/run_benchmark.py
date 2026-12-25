@@ -7,6 +7,7 @@ import statistics
 import os
 import argparse
 
+from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
 from skyscraper_tools.symmetry import deduplicate_dataset
 
 
@@ -113,7 +114,7 @@ def main(command_name, filename, output_file=None, options="",
 
     elapsed_times      = []
     commands           = []
-    nodes_visited_list = []
+    search_counts      = {field: [] for field in SEARCH_COUNTS}
     total_start_time   = time.time()
     total_start_dt     = datetime.now().strftime("%H:%M:%S.%f")[:-3]
     time_limit_reached = False
@@ -199,14 +200,9 @@ def main(command_name, filename, output_file=None, options="",
         elapsed_times.append(elapsed_time)
         commands.append(command)
 
-        nodes_visited = 0
-        for line_out in stdout.splitlines():
-            if line_out.startswith("Nodes visited:"):
-                try:
-                    nodes_visited = int(line_out.split(":")[1].strip())
-                except ValueError:
-                    pass
-        nodes_visited_list.append(nodes_visited)
+        for field, count in read_search_counts(stdout).items():
+            if count is not None:
+                search_counts[field].append(count)
 
         instance_block = (
             f"\nCommand: {command}\n"
@@ -249,11 +245,6 @@ def main(command_name, filename, output_file=None, options="",
         max_time    = max(elapsed_times)
         total_time  = sum(elapsed_times)
 
-        mean_nodes   = statistics.mean(nodes_visited_list)   if nodes_visited_list else 0
-        median_nodes = statistics.median(nodes_visited_list) if nodes_visited_list else 0
-        max_nodes    = max(nodes_visited_list)               if nodes_visited_list else 0
-        total_nodes  = sum(nodes_visited_list)               if nodes_visited_list else 0
-
         write_summary(f"\nSorted Times:\n\n")
         sorted_cmds_times = sorted(zip(commands, elapsed_times), key=lambda x: x[1])
         for i, (cmd, et) in enumerate(sorted_cmds_times):
@@ -272,11 +263,15 @@ def main(command_name, filename, output_file=None, options="",
         write_summary(f"Max: {format_time(max_time)}\n")
         write_summary(f"Total: {format_time(total_time)}\n")
 
-        write_summary("\nTotal Nodes Visited Statistics:\n")
-        write_summary(f"Mean: {mean_nodes:.2f}\n")
-        write_summary(f"Median: {median_nodes:.2f}\n")
-        write_summary(f"Max: {max_nodes}\n")
-        write_summary(f"Total: {total_nodes}\n")
+        for field, label in SEARCH_COUNTS.items():
+            counts = search_counts[field]
+            if not counts:
+                continue
+            write_summary(f"\nTotal {label.title()} Statistics:\n")
+            write_summary(f"Mean: {statistics.mean(counts):.2f}\n")
+            write_summary(f"Median: {statistics.median(counts):.2f}\n")
+            write_summary(f"Max: {max(counts)}\n")
+            write_summary(f"Total: {sum(counts)}\n")
 
     # ── Trailing time-limit warning ───────────────────────────────────────────
     if time_limit_reached:

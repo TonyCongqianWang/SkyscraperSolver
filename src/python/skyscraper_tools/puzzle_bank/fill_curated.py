@@ -19,7 +19,7 @@ from skyscraper_tools.repository import ROOT
 from skyscraper_tools.puzzle_bank.curate import (
     LEGACY_POLICY, LEVELS, SCORE_LEVELS, SCORE_POLICIES, difficulty, score_difficulty,
 )
-from skyscraper_tools.puzzle_bank.generate_unique import verify
+from skyscraper_tools.puzzle_bank.generate_unique import published_counts, verify
 from skyscraper_tools.puzzle_bank.variants import VariantSource
 
 
@@ -125,8 +125,9 @@ def fill_size(size, quotas, source, target, solver, timeout, seed, attempts,
                         _, result = future.result()
                     if result is not None and result[0] == 1:
                         group, base, solution, clues, givens, key = item
-                        nodes, main_nodes = result[1:3]
-                        grade = grade_puzzle(nodes, main_nodes)
+                        counts = published_counts(result[1])
+                        grade = grade_puzzle(counts["nodes_visited"],
+                                             counts["main_nodes_visited"])
                         if len(buckets[grade]) < caps[grade]:
                             counts_as_progress = (wanted[grade] > 0 and
                                 2 * len(buckets[grade]) < 3 * wanted[grade])
@@ -141,8 +142,7 @@ def fill_size(size, quotas, source, target, solver, timeout, seed, attempts,
                                 "clues": clues, "givens": givens,
                                 "clue_count": sum(bool(x) for x in clues),
                                 "given_count": sum(bool(x) for x in givens),
-                                "nodes_visited": nodes,
-                                "main_nodes_visited": main_nodes,
+                                **counts,
                             })
                             if counts_as_progress:
                                 stalled = 0

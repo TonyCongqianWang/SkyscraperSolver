@@ -348,7 +348,7 @@ class CalibrationModelTests(unittest.TestCase):
                     "identity": puzzle["identity"], "configuration": config["name"],
                     "parameters": config["parameters"], "kind": kind, "repeat": 0,
                     "max_solutions": 2, "status": "LIMIT", "solutions": 1,
-                    "nodes": 5, "main_nodes": 2, "worker": 0,
+                    "nodes": 5, "clue_checks": 9, "cells_checked": 20, "worker": 0,
                     "counters": dict.fromkeys(calibration.COUNTER_NAMES, 1)}
             if kind == "micro":
                 base["micro_sections"] = []
@@ -396,7 +396,7 @@ class CalibrationModelTests(unittest.TestCase):
                        run_plan=dict(manifest["run_plan"], journal_version=2,
                                      puzzles_per_size=6000))
             raw.with_suffix(".build.json").write_text(json.dumps(old))
-            with self.assertRaisesRegex(ValueError, "journal version 2.*version 3 only"):
+            with self.assertRaisesRegex(ValueError, "journal version 2.*version 4 only"):
                 calibration.bind_journal(raw, manifest, True)
             # The same version with other options is still a manifest mismatch.
             other = dict(manifest, run_plan=dict(manifest["run_plan"],
@@ -564,7 +564,7 @@ class CounterRefreshExclusionTests(unittest.TestCase):
             count = len(statuses)
             self.status = statuses
             self.solutions_found = [1] * count
-            self.nodes = self.main_nodes = self.worker = [0] * count
+            self.nodes = self.clue_checks = self.cells_checked = self.worker = [0] * count
             self.work = [SimpleNamespace(tolist=lambda: [1] * len(calibration.COUNTER_NAMES))
                          for _ in range(count)]
             self.cancelled = False

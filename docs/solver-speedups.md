@@ -2,7 +2,62 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Six rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Seven rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 7: one clue at a time
+
+**Goal:** at least 30% fewer line checks by simple rules, and fewer weak guesses by refuting wrong ones early.
+
+**Answer:** a third fewer checks and 11% to 15% less time, with a shorter solver. Refuting guesses early did not pay off, at the root or anywhere else.
+
+## Results
+
+4,000 validation puzzles per size, `max_solutions=2`, fastest of three alternating runs. Before is `495c35b`, round 3 started at `72e58e4`. The held-out training puzzles are 2,500 per size:
+
+| Size | Start of round 3 | before | after | Validation | Held-out train | Since round 3 | p99.9, before | after |
+|---|---|---|---|---|---|---|---|---|
+| 5 | 2.4 µs | 1.5 µs | 1.3 µs | −11% | −11% | −45% | 5 µs | 4 µs |
+| 6 | 5.3 µs | 3.2 µs | 2.7 µs | −15% | (not run) | −49% | 10 µs | 8 µs |
+| 7 | 10.4 µs | 5.7 µs | 4.9 µs | −14% | −11% | −54% | 20 µs | 16 µs |
+| 8 | 17.7 µs | 8.3 µs | 7.3 µs | −12% | −12% | −58% | 33 µs | 43 µs |
+| 9 | 28.9 µs | 13.9 µs | 12.0 µs | −14% | −14% | −58% | 126 µs | 87 µs |
+
+- **Checks:** a puzzle took about 122 sweeps over one side of a line at size 8 and 169 at size 9. Now it takes 81 and 109. The number of nodes changed by less than 1% at sizes 7 to 9 and by 2% to 3% at size 5.
+- **Answers:** same number of solutions on every puzzle, and nothing timed out.
+- **Tail:** size 8 has the only worse p99.9, on the validation puzzles; on the held-out training puzzles it fell from 45 to 34 µs, at size 9 from 104 to 47 µs. The worst single puzzle takes 10.4x as long as at the start of round 3 (size 9, below 0.3 ms).
+- **Puzzles with one wrong clue** (size 9, three sets): −1% to −10%. One of them now takes 5.1 ms instead of 1.8 ms. Hard size 9 puzzles: −17%.
+- **WebAssembly** (1,500 puzzles per size): −10%, −17%, −22% and −19% at sizes 5, 7, 8 and 9.
+
+## What made it faster
+
+- **Wait for the tallest building.** A line is not checked before its tallest building is placed. The root has already removed what the clues say about the empty line, and guesses place tall buildings first. This rule alone gives −4% to −7%.
+- **Each clue on its own.** The two sides of the tallest building are independent. A clue that can no longer rule out anything is closed, while the other one stays open. Before, both sides were swept as long as one was open.
+- **Less code.** Trying all places of the tallest building, joining the two sides and the shortcut for full lines are gone.
+
+## Tried without gain
+
+- **Only checking the side that gained a building:** 1.4 to 1.9 times as many nodes. The other side loses that digit, too.
+- **Waiting for a second building** unless the clue is 2: about −1%, not worth a rule. Waiting for more makes the search much larger.
+- **Stopping the first walk where the open cells end:** +2% to +7%.
+- **The rule that one side must hold the second tallest building:** no difference.
+
+## Refuting weak guesses early
+
+The idea: place a candidate, propagate, and if that fails, remove it for good before the real guess. Which candidates to try, and up to which depth, were varied. Size 9, checks and nodes per puzzle on 2,500 held-out training puzzles (rows marked * on 1,500 to 3,000):
+
+| What is tried | Nodes | Clue checks | Time |
+|---|---|---|---|
+| nothing | 23.8 | 109 | |
+| the place that looks worst, at the root | 23.7 | 117 to 119 | +5% to +6% |
+| every place of the chosen digit, at the root * | 23.7 | | +13% |
+| the same down to depth 3 * | 23.5 | | +32% |
+| the same, then the place that fills most, at the root * | 23.1 | | +10% |
+| the same at every depth * | 15.2 | | +88% |
+| the tallest building everywhere, at the root * | 23.5 | | +45% |
+
+- **Too few wrong guesses can be seen early.** At the root 1 in 10 trials fails at size 9. A failed trial removes a single candidate, and it takes about 30 trials of the tallest building to save one node.
+- **Only long searches could gain**, and starting the trials after 40 or 100 nodes made hard size 9 puzzles no faster.
+- **Guessing the worst looking place on purpose**, so that it is refuted: −1% to +3% at the root, with up to 2.3 times the p99.9 at size 9.
 
 # Round 6: candidates as bit planes
 

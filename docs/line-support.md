@@ -1,4 +1,4 @@
-# Propagation: singles and line support
+# Propagation: singles and clue checks
 
 ## The candidates
 
@@ -22,29 +22,58 @@ last row and column of the layer; smaller sizes never touch it.
   "at least one" and one for "at least two", finds all of its spots with a single
   candidate at once. A spot with none is a contradiction. Placing a single
   (`placement.h`) removes the others of its spot in every view.
-- **Line support** (`line_support.c`, `line_sweep.c`, `line_join.c`). Every
-  clued line that changed is checked once, all in one batch. The clues rule out
-  digits, which may create singles and change other lines. A line's layer in its
-  own view is just what line support needs as input.
+- **Clue checks** (`line_check.c`, `clue_check.h`). The clues of the lines that
+  changed rule out digits, all lines in one batch. That may create singles and
+  change other lines. A line's layer in its own view is just what a check needs
+  as input.
 
-A line that did not change is never checked again: line support would find
-nothing new. A line without open cells only has its visible buildings counted
-(`full_line.c`). The order within a batch makes no difference. Skipping line
-support on other lines or nodes, for example almost finished ones, was slower or
-made no difference ([solver-speedups.md](solver-speedups.md#skipping-line-support)).
+A line is only checked when its **tallest building is placed**. That building
+hides everything behind it, so it splits the line into two sides, and each clue
+only concerns its own side. Before that, a clue rarely rules out more than it did
+on the empty line, which the root has taken care of.
+
+Each clue is checked against its side on its own, and skipped if
+
+- the line gained no building since its last check, or
+- the clue is **settled**: however the side is filled, the clue can no longer
+  rule out anything. It then stays closed for the rest of the subtree. A clue of
+  1 is settled from the start, as it only says where the tallest building is.
+
+A building placed on one side also takes its digit from the other side, so both
+clues are checked again. The order within a batch makes no difference.
+
+## Counting the work
+
+Three counts describe the size of a search. They are deterministic and reported
+by every build: in the native result, the Python interface, the command line and
+the web interface.
+
+| Field | Command line | Counts |
+|---|---|---|
+| `nodes` | Nodes visited | guesses, and the root |
+| `clue_checks` | Clue checks | clues checked against their side of a line |
+| `cells_checked` | Cells checked | the cells of these sides |
+
+They replace the total and main nodes of earlier versions. There
+is no lookahead and no probing any more, so a node is always a guess that the
+search really makes. What happens inside a node is singles, which are cheap, and
+clue checks: about 5 per node with 5 cells each at size 9. The time of a check
+grows with its cells. Compare `cells_checked` as well as `nodes` when a
+change is meant to make the search smaller; a rule that saves nodes by more
+propagation gains nothing.
 
 ## The relaxation
 
-Line support asks which digits a cell can hold in some completion of the line
-that fits both clues. The exact answer needs the set of buildings already used,
-which is up to 512 sets at size 9. The solver keeps less:
+A check asks which digits the cells of a side can hold so that the clue is met.
+The exact answer needs the set of buildings already used, which is up to 256 sets
+at size 9. The solver keeps less:
 
-1. Try the line's tallest building at each of its places. It hides everything
-   behind it, so each clue only concerns its own side.
-2. Walk from the clue to the tallest building. All that is remembered of the
+1. Walk from the clue to the tallest building. All that is remembered of the
    cells passed is the tallest building so far and how many are visible.
-3. Walk back and keep, for each cell, the digits that lie on a walk ending with
-   the right count.
+2. If every walk ends with the right count, the clue is settled. If none does,
+   it is a contradiction.
+3. Otherwise walk back and keep, for each cell, the digits that lie on a walk
+   ending with the right count.
 
 A state is a pair (tallest, count). With the tallest building left out there are
 at most 8 × 8, so a set of states is one 64-bit word, and one step along the line
@@ -53,7 +82,7 @@ is a few shifts. The cost does not depend on how many permutations are left.
 The price: the used buildings are forgotten, so a walk may use one twice. The
 result can keep a digit that no permutation has. It never drops one that some
 permutation has, and a line with one candidate per cell is checked exactly.
-`tests/c/line_support_harness.c` compares it with an independent state-by-state
+`tests/c/line_check_harness.c` compares it with an independent state-by-state
 version and with all permutations.
 
 Time per line and nodes, on up to 400,000 lines that the solver checks on 5,000
@@ -68,26 +97,14 @@ validation puzzles per size. The old kernels ran on the same lines:
 | 9 | 1623 ns | none | 756 ns | 85 ns | 21.3 | 22.6 |
 
 Nodes are geometric means of the solver with either kind of support. The table
-is from round 2 of [solver-speedups.md](solver-speedups.md); the relaxation has
-become faster since.
-
-## Closed lines
-
-Some lines cannot violate their clues any more, whatever completes them. They
-are dropped from the open lines for the rest of the subtree, and later changes
-do not queue them. The check that finds this also skips its backward walk, as
-there is nothing to remove.
-
-A side can be settled on its own: if the tallest building has one place and every
-walk to it ends with a right count, the clue removes nothing there and the walk
-back is skipped. All that is lost is a digit that the forgotten used buildings
-would have ruled out, which the singles find anyway.
+is from round 2 of [solver-speedups.md](solver-speedups.md), when a check covered
+the whole line and tried every place of the tallest building.
 
 ## The root
 
-The clues of an empty line rule out digits by position alone: with clue c, the
-cell k places from the edge holds at most n − c + 1 + k. These masks are
-tabulated per size (`size_tables.c`), combined with the givens, and followed by
+The clues of an empty line rule out digits by position alone. The same check
+finds them, once for each place of the tallest building (`clue_tables.c`). These
+masks are tabulated per size, combined with the givens, and followed by
 the same propagation as every other node. Contradictory givens and clues are
 found there or by the search.
 
@@ -126,8 +143,8 @@ propagated and a new choice is made, so the next choice may be in another cell.
 
 | Removed | Why |
 |---|---|
-| Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | Line support on both lines of a cell removes everything a probe can. |
+| Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | The clue checks on both lines of a cell removed everything these probes could. Trying a guess in full removes more, but costs more than it saves ([solver-speedups.md](solver-speedups.md#refuting-weak-guesses-early)). |
 | Line tables, the exact position-set DP and its interval relaxation | The one-word relaxation replaces all three. |
-| The clue-bound check and its entropy thresholds (`CHECK_MIN_ENTROPY_*`) | Line support is now cheap enough for every changed line. |
+| The clue-bound check and its entropy thresholds (`CHECK_MIN_ENTROPY_*`) | A check is now cheap enough for every changed line. |
 | Line entropies | Open cells score as well. |
 | Effective depth, warps and depth schedules | No setting that depends on the depth was faster ([solver-speedups.md](solver-speedups.md)). |

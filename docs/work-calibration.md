@@ -168,8 +168,8 @@ For each block and configuration, in this order:
    The runtime fitted is the median of the repeats; the spread is saved as
    a stability proxy.
 
-Native runs must agree with the counter run on status, solutions, nodes
-and main nodes, or calibration stops. Each run solves with
+Native runs must agree with the counter run on status, solutions, nodes,
+clue checks and cells checked, or calibration stops. Each run solves with
 `--max-solutions` **2** by default: find a solution and prove uniqueness,
 the tuning objective (`0` enumerates, `1` stops at the first solution).
 The previous per-size modes (size-7 enumeration, first solution for 8/9)
@@ -324,7 +324,7 @@ The controlled microbenchmark uses actual C operations, repeated under
 section-timing check uses `val`-split puzzles and never changes
 coefficients.
 Timing disagreements and their source measurements remain visible.
-It runs line support, the choice of a branch and assignments on states of sizes
+It runs clue checks, the choice of a branch and assignments on states of sizes
 3 to 9. Each is an affine experiment: the fixed cost per call and the cost per
 cell (for assignments: per removed digit) follow from how the time grows with
 the size. Assignments change the state, so their time is the difference to a
@@ -418,37 +418,42 @@ repository restructuring (see "Known limitations" in
 | Counter | Counts |
 |---|---|
 | `setup_cell` | cells of the root set up |
-| `constraint_check_call`, `constraint_check_cell` | runs of line support, and the cells of their lines |
+| `constraint_check_call`, `constraint_check_cell` | clues checked against their side of a line, and the cells of these sides |
 | `selection_call`, `selection_cell` | branches chosen, each entering a new node, and the cells of the chosen lines |
 | `assignment` | cells placed |
-| `domain_invalidation` | digits removed from cells by line support or after their branch was searched, not by a placement |
+| `domain_invalidation` | digits removed from cells by clue checks or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
-The deployed model is one calibration (seed 20261227) of the solver of commit
-`495c35b`, on a shared 4-core cloud machine, an Intel Xeon @ 2.10 GHz, with a
+The deployed model is one calibration (seed 20261228) of the solver of commit
+`fba9ee6`, on a shared 4-core cloud machine, an Intel Xeon @ 2.10 GHz, with a
 quarter of the default sample: 24,000, 12,000, 6,000, 3,000 and 1,500 puzzles of
 sizes 5 to 9. No puzzle timed out and no counters had to be merged.
 
-It replaces the model of seed 20261223, because `domain_invalidation` no longer
-counts the digits that a placement removes.
+It replaces the model of seed 20261227, because a check now covers one clue and
+its side of a line instead of the whole line.
 
-Its recorded held-out scores look poor within a size: R² is 0.79 overall and
-0.12 to 0.65 within a size, and no pair of settings was clear of the noise.
-Solves take 1 to 15 µs, and the median of two timings is mostly noise. Against
-the fastest of 8 timings of 3,000 validation puzzles per size, at failure
-weights 0, 0.1, 0.2 and 1, both models compare as follows:
+Its recorded held-out scores look poor within a size: R² is 0.91 overall and
+0.09 to 0.98 within a size. Solves take 1 to 12 µs, and the median of two timings
+is mostly noise. Against the fastest of 8 timings of 3,000 validation puzzles
+per size, at failure weights 0, 0.1, 0.2 and 1, both models compare as follows:
 
 | Size | R², new | old | Median relative error, new | old | Predicted / measured mean, new | old | Pairs over 2 µs apart, ranked right by the new model |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 5 | 0.70 | 0.37 | 0.07 | 0.16 | 1.06 | 1.17 | (no pair) |
-| 7 | 0.78 | 0.92 | 0.09 | 0.04 | 0.90 | 1.02 | 100% of 40 |
-| 8 | 0.95 | 0.82 | 0.03 | 0.13 | 0.99 | 1.12 | 100% of 182 |
-| 9 | 0.97 | 0.92 | 0.04 | 0.09 | 0.96 | 1.09 | 99.8% of 448 |
+| 5 | -1.08 | 0.19 | 0.38 | 0.23 | 1.36 | 1.20 | (no pair) |
+| 7 | 0.65 | 0.84 | 0.17 | 0.08 | 1.16 | 0.91 | 100% of 39 |
+| 8 | 0.77 | 0.89 | 0.16 | 0.10 | 1.15 | 0.90 | 100% of 226 |
+| 9 | 0.97 | 0.83 | 0.05 | 0.20 | 1.02 | 0.80 | 99.8% of 632 |
 
-Size 6 was not checked. The machine changes between two speeds about 25% apart,
-sometimes within a check, so absolute times are only right to about 30%. Use the
-model to compare settings, not single size 5 puzzles, and recalibrate on a
-machine with a steady clock if absolute times matter.
+The new model is right at size 9 and too high at the small sizes, by 36% at
+size 5. A second calibration (seed 20261229) shows the same: 1.27, 1.17, 1.18 and
+1.04. The calibration solves every puzzle in a different order and takes the
+median, the comparison takes the fastest of many runs in a row; that difference
+may weigh more on short solves, but this was not tested. Size 6 was not checked.
+
+The machine changes between two speeds about 25% apart, sometimes within a
+check, so absolute times are only right to about 30%. Use the model to compare
+settings of one size, not sizes with each other or single size 5 puzzles, and
+recalibrate on a machine with a steady clock if absolute times matter.
 
 ## The schema v3 model
 

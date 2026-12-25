@@ -90,7 +90,7 @@ class DirectCurationTests(unittest.TestCase):
             quota = {k: 0 for k in LEVELS}
             quota["very_easy"] = 2
             with patch("skyscraper_tools.puzzle_bank.fill_curated.verify",
-                       return_value=(1, 40, 1)):
+                       return_value=(1, {"nodes": 1, "clue_checks": 9, "cells_checked": 30})):
                 counts = fill_size(4, quota, minimal, out, None, 1, 42, 20)
             self.assertEqual(counts["very_easy"]["selected"], 2)
             entries = json.loads(out.read_text())["difficulties"]["very_easy"]

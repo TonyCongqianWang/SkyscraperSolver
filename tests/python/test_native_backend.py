@@ -54,7 +54,9 @@ class NativeBackendTests(unittest.TestCase):
         results = self.backend.solve_many(puzzles, SolveOptions(3))
         for index, (row, result) in enumerate(zip(batch.rows, results)):
             self.assertEqual(result.solution_count, row.solutions_found)
-            self.assertEqual(dict(result.details), {"nodes": row.nodes, "main_nodes": row.main_nodes})
+            self.assertEqual(dict(result.details), {
+                "nodes": row.nodes, "clue_checks": row.clue_checks,
+                "cells_checked": row.cells_checked})
             packed = bytes(batch.solution_grids(index))
             self.assertEqual(b"".join(bytes(g) for g in result.solutions), packed)
 

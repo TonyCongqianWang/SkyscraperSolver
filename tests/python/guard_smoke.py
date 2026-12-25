@@ -56,7 +56,7 @@ def main(directory):
             broken = solver.solve(TOP_CLUES, max_solutions=0, micro=True,
                                   main_node_limit=1000, workspace=workspace)
             assert broken.rows[0].status == Status.ERROR
-            # Signal during an instrumented line support run. The work done
+            # Signal during an instrumented line check. The work done
             # after the signal must reach the next existing outer DFS
             # checkpoint; a node limit ends the enumeration should no line
             # run (a TIMEOUT instead of a hang).

@@ -95,7 +95,7 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
 | Field | Shape and type | Notes |
 | --- | --- | --- |
 | `status` | (N,) uint32 | `skyscraper_native.Status` values |
-| `solutions_found`, `nodes`, `main_nodes`, `stored` | (N,) uint64 | |
+| `solutions_found`, `nodes`, `clue_checks`, `cells_checked`, `stored` | (N,) uint64 | |
 | `setup_ns`, `solve_ns` | (N,) uint64 | zero unless `timing=True` |
 | `worker` | (N,) int32 | worker that ran the row; -1 if it never started |
 | `work`, `work_names` | (N, len(work_names)) uint64 | when `work=True`, `WORK_COUNTERS v4` order |
