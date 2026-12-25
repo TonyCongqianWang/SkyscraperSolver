@@ -48,6 +48,21 @@ that rated it, and later solvers can need a different amount of work.
   after rotating or reflecting the board.
 - A (size, level) with fewer than 200 puzzles in both files together is left out.
 
+## Contents
+
+| Size | Easy | Medium | Hard | Extreme | Hardest level | Public | Private |
+|---|---|---|---|---|---|---|---|
+| 4 | 13,116 | | | | Easy 8 | 3,531 | 9,585 |
+| 5 | 150,000 | 55,699 | | | Medium 10 | 61,685 | 144,014 |
+| 6 | 150,000 | 147,650 | 17,909 | | Hard 8 | 94,628 | 220,931 |
+| 7 | 150,000 | 150,000 | 93,806 | 3,936 | Extreme 5 | 119,317 | 278,425 |
+| 8 | 150,000 | 150,000 | 150,000 | 33,013 | Extreme 13 | 144,921 | 338,092 |
+| 9 | 150,000 | 150,000 | 150,000 | 127,794 | Extreme 20 | 173,379 | 404,415 |
+
+The band columns count both files together. In total there are 597,461 public and
+1,395,462 private puzzles. The smallest level has
+208 puzzles in both files together.
+
 ## Generation
 
 ```sh
