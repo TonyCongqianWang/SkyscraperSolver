@@ -51,7 +51,7 @@ examples/
 config/
 web/
 docs/
-puzzle_bank/                # tuning_data databases; archive/ holds the legacy text sets
+puzzle_bank/                # tuning_data databases; ci/ the CI verification sets; archive/ the legacy text sets
 calibration/
 ```
 

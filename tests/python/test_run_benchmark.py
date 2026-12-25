@@ -4,6 +4,7 @@ import contextlib
 import io
 import shutil
 import tempfile
+import time
 import unittest
 
 import numpy as np
@@ -178,9 +179,88 @@ class RunTests(unittest.TestCase):
                                    "--seed", "4")[2]
         self.assertEqual([r[:2] for r in first], [r[:2] for r in again])
 
-    def test_missing_size_is_an_error(self):
-        with self.assertRaises(ValueError):
-            self.run_benchmark("--size", "4")
+    def run_status(self, *argv):
+        """(exit status, stderr) of a run that fails before writing output."""
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            status = rb.main(["-c", str(self.binary), "--print-time-period", "0", *argv])
+        return status, stderr.getvalue()
+
+    def plaintext(self, name, lines):
+        path = self.dir / name
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def test_setup_errors_exit_2(self):
+        db = ["--db", str(self.dir / "s8.sqlite")]
+        empty = self.plaintext("empty.txt", [""])
+        existing = self.plaintext("existing.txt", ["x"])
+        for argv, message in ((["--size", "4", *db], "no input holds size [4]"),
+                              (["--plaintext-file", str(empty)], "no puzzles to run"),
+                              (["-o", str(existing), *db], "already exists")):
+            with self.subTest(argv=argv):
+                status, stderr = self.run_status(*argv)
+                self.assertEqual(status, 2)
+                self.assertIn(message, stderr)
+
+    def test_failed_instances_are_listed_and_kept_out_of_the_statistics(self):
+        good = (ROOT / "puzzle_bank/ci/benchmarkSet7_python20.txt").read_text().splitlines()[0]
+        bad = '"0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" "1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0"'
+        # 2500 errors write about 90 kB to the solver's stderr: more than a pipe holds.
+        path = self.plaintext("bad.txt", [good] + [bad] * 2500)
+        results = []
+        for engine in self.engines:
+            with self.subTest(engine=engine):
+                status, _, rows, text = self.run_benchmark("--plaintext-file", str(path),
+                                                           engine=engine)
+                self.assertEqual(status, 1, text)
+                self.assertEqual(len(rows), 2501)
+                self.assertIn("none or error: 2500", text)
+                self.assertIn("NO SOLUTION OR ERROR: 2500 instances", text)
+                self.assertIn("bad.txt:2: " + bad, text)
+                # Time and three counts for size 7 and for all sizes; size 4 only failed.
+                self.assertEqual(text.count("Max: "), 8)
+                self.assertIn("== Size 4: 2500 / 2500 instances ==\nUnique: 0 | more than "
+                              "one: 0 | none or error: 2500\nNO SOLUTION", text)
+                self.assertTrue(all(row[4:] == ["", "", ""] for row in rows if row[0] == "4"))
+                results.append([row[:2] + row[3:] for row in rows])
+        self.assertEqual(results[0], results[-1])
+
+    def test_time_limit_cuts_a_running_instance(self):
+        good = (ROOT / "puzzle_bank/ci/benchmarkSet7_python20.txt").read_text().splitlines()[0]
+        endless = '"' + " ".join(["0"] * 36) + '"'   # every 9x9 Latin square
+        path = self.plaintext("endless.txt", [good, endless, good])
+        for engine, extra in [(e, []) for e in self.engines] + [("cli", ["--no-use-stdin"])]:
+            with self.subTest(engine=engine, extra=extra):
+                start = time.time()
+                status, _, rows, text = self.run_benchmark(
+                    "--plaintext-file", str(path), "--all-sols", "--time-limit", "1",
+                    "--print-time-period", "0.2", *extra, engine=engine)
+                self.assertLess(time.time() - start, 10)
+                self.assertEqual(status, 0, text)
+                # Size 7 (lines 1 and 3) runs before size 9 (line 2).
+                self.assertEqual([row[1] for row in rows], ["endless.txt:1", "endless.txt:3"])
+                self.assertIn("Time limit reached", text)
+                self.assertIn("cut short: endless.txt:2", text)
+                self.assertIn("Size 9: 0 / 1 instances", text)
+                if engine == "native":   # progress while the batch runs
+                    self.assertGreaterEqual(text.count("] size 9: "), 2)
+
+    def test_argument_conflicts(self):
+        path = str(self.dir / "x.txt")
+        for argv in (["-f", "-s 1"], ["--plaintext-file", path, "--split", "val"],
+                     ["-o", path, "--solver-output", path], ["--time-limit", "-5"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                rb.parse_args(argv)
+
+    def test_sample_caps_at_the_population_and_depends_on_the_seed(self):
+        refs = {seed: [r[1] for r in self.run_benchmark(
+            "--size", "6", "--split", "train", "--sample", "20", "--seed", str(seed))[2]]
+            for seed in (1, 2)}
+        self.assertNotEqual(refs[1], refs[2])
+        rows = self.run_benchmark("--size", "5", "--split", "train", "--sample", "1000")[2]
+        self.assertEqual(len(rows), 10)
 
 
 if __name__ == "__main__":

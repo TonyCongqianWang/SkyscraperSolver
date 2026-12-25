@@ -1,10 +1,12 @@
 """Duration parsing and formatting for the benchmark runners."""
-import time
 from datetime import datetime
 
 
 def format_time(seconds):
-    return time.strftime("%H:%M:%S", time.gmtime(seconds)) + f".{int(seconds * 1000) % 1000:03d}"
+    """hh:mm:ss.mmm; hours go past 24 instead of wrapping."""
+    millis = int(seconds * 1000)
+    hours, rest = divmod(millis // 1000, 3600)
+    return f"{hours:02d}:{rest // 60:02d}:{rest % 60:02d}.{millis % 1000:03d}"
 
 
 def parse_duration(s):

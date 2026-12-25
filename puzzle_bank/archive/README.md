@@ -13,6 +13,8 @@ The text files stay for comparison with older results:
 - `legacy_benchmark_sets/`: the former `benchmark_sets/` directory, with the
   benchmark sets `benchmarkSet{7,8,9}.txt` and the calibrated sets. The
   verification sets that CI and the tests read moved to `puzzle_bank/ci/`.
+  Some benchmarking tools still read files here (`compare_profiles`,
+  `verify_nodes`, `scripts/kaggle/tail_check.py`); CI and the tests do not.
 - `legacy_puzzle_bank/`: the former `puzzle_bank/puzzle_bank{4..9}.txt`.
 
 One puzzle per line: quoted clues, optionally followed by quoted givens. The
@@ -27,5 +29,5 @@ The legacy runner (which deduplicates symmetric puzzles first) still runs them t
 
 ```sh
 PYTHONPATH=src/python python -m skyscraper_tools.benchmarking.legacy.run_benchmark \
-    puzzle_bank/archive/legacy_benchmark_sets/benchmarkSet9.txt --all-sols -o results.txt
+    puzzle_bank/archive/legacy_benchmark_sets/benchmarkSet9.txt -o results.txt
 ```

@@ -52,8 +52,11 @@ class LibraryBuildNameTests(unittest.TestCase):
         argv = ["--library-only", "--no-build"]
         for spec in specs:
             argv += ["--library-build", spec]
+        # A stand-in workload, so the test does not read the legacy sets.
+        loads = {"representative": (2, [PUZZLE])}
         with tempfile.TemporaryDirectory() as work_dir, \
-                mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                mock.patch("sys.stderr", new_callable=io.StringIO) as stderr, \
+                mock.patch.object(compare_profiles, "workloads", return_value=loads):
             with self.assertRaises(SystemExit):
                 compare_profiles.main(argv + ["--work-dir", work_dir])
         return stderr.getvalue()
