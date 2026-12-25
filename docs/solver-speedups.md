@@ -2,7 +2,60 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Nine rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+Ten rounds, newest first. How the solver works now is in [line-support.md](line-support.md).
+
+# Round 10: outdated candidates and one word for all borders
+
+**Goal:** a better representation, fewer state changes, cheaper singles and clue checks. Can the clue checks be made optimal for near-empty, half-full and near-full lines alike?
+
+**Answer:** 6% less time at size 9, 2% at size 8 and 1% at size 7, with the same search. Together with rounds 8 and 9 that is 8% to 11% at size 9, 5% to 6% at size 8 and 4% at size 7, and in WebAssembly 15%, 10% and 9%. Checks that adapt to how full the line is halve the checked cells, but save no time in native builds.
+
+## Results
+
+Validation puzzles, `max_solutions=2`. Each change is the median of 16 runs of 1,000 puzzles, every run a new process with the versions in random order. Counts are unchanged, so p99.9 (8,000 puzzles) only shows the speed. Only very long enumerations search differently, as the scores of lines now stop growing after half as many failures (`count_failure`): a size 9 one was the same up to 40 million nodes, but not at 100 million.
+
+| Size | Against round 9 | Against round 7 | p99.9, 7 → 9 → 10 | WebAssembly against round 9 | Against round 7 |
+|---|---|---|---|---|---|
+| 5 | −3% | +4% | | | |
+| 6 | −2% | −1% | | | |
+| 7 | −1% | −4% | 15 → 15 → 15 µs | −5% | −9% |
+| 8 | −2% | −6% | 30 → 32 → 30 µs | −6% | −10% |
+| 9 | −6% | −11% | 97 → 82 → 78 µs | −10% | −15% |
+
+On training puzzles the change since round 7 is −5% at size 8 and −8% at size 9. The slowest of the 8,000 validation puzzles takes 1.9 ms, the slowest corrupted one 24 ms. None timed out.
+
+**Earlier rounds timed all versions in one process.** That repeats to 0.1%, but a version can be up to 5% faster or slower in all of it than in the next process. Differences of 1% to 3% in the rounds below are therefore uncertain.
+
+## What made it faster
+
+- **Placing leaves outdated candidates.** A placed candidate rules out others in its own layer of each view. It also used to clear its spot in all other layers, 14 of 16 writes at size 9. Nothing reads these, as the spot is no longer among the unplaced ones, so they stay. Only a clue check reads placed candidates as well; it masks them once per line. Alone this gains 1% to 2.5% at sizes 7 and 8 and nothing at size 9: the writes were almost free.
+- **One word for the borders of all views** at size 9. The last row and column of a layer are 17 spots, so those of all three views fit one word. A search for singles covers four words instead of six. This is most of the gain at size 9.
+- **The layer of a single is read as a binary number.** Bit k of the number is the union of the layers whose index has bit k. That is 12 operations for all singles of a word, instead of a sum over the layers for each.
+- **The walk back collects what is lost,** not what is kept, and its arrays are in a struct. With plain pointers the compiler does not see that a walk has at most 8 cells and does not unroll it: 1% to 2%.
+- **All lines are ranked without shifts by the line,** which compilers turn into operations on several lines at once.
+
+## Checks that adapt to the line
+
+After the tallest building is placed, the same split can be repeated: if the tallest digit that a side can still have is placed, everything behind it is hidden, so the side ends there and its clue is one lower. A near-full line shrinks to nothing, a near-empty one keeps its length.
+
+| Per check, size 9 | Now | Split repeatedly |
+|---|---|---|
+| Cells | 4.95 | 2.43 |
+| Clue checks | 100% | 70% |
+| Search | same | same |
+| Time, native, size 7 / 8 / 9 | | +4% / +2% / +2% |
+| Time, WebAssembly, size 7 / 8 / 9 | | −3% / −4% / −5% |
+
+It works as intended, and is optimal in the sense that no hidden cell is walked. But the cells it saves are the cheapest ones, walked in a loop the processor predicts well, and finding the split costs as much, whether it is searched for each time or stored in the node. It is left out: it needs more code and loses in native builds.
+
+## Tried without gain
+
+- **Counters per spot** as bit planes, updated on every removal, so that no search for singles is needed: the search takes half the instructions, removals take twice as many. +8% to +18%.
+- **Clearing outdated candidates in batches:** +17% to +26%.
+- **Trimming hidden cells inside the walk:** a third of the checked cells are always hidden, but leaving them out gains nothing.
+- **A closed form for clues of 2,** 40% of the sides after the repeated split: 0% to +1.5% without the split. The prototype was not finished.
+- **Walks of a fixed length without jumps** for the shortened sides: +1% to +8%, although a simulated processor mispredicts 20% fewer jumps.
+- **Skipping more checks:** 75% of those left find something.
 
 # Round 9: checks that wait, and cheaper checks
 

@@ -11,8 +11,16 @@ digit, and a node (`t_node_state`) stores it as one bit in three views:
 | `ROW` | row | digit and column | the digit has one place in the row |
 | `DIGIT` | digit | row and column | the cell has one digit left |
 
-A layer of 8 x 8 spots is one 64-bit word. For size 9 a second word holds the
-last row and column of the layer; smaller sizes never touch it.
+A layer of 8 x 8 spots is one 64-bit word. For size 9 its last row and column, 17
+spots, are its border. The borders of the three views share a fourth word.
+
+The node also has the spots that are not placed yet. Placing a candidate removes
+those it rules out from its own layer of each view, and its spots from the
+unplaced ones. Other layers may keep candidates at these spots. They are
+**outdated** and never used: a reader masks a layer with the unplaced spots
+(`layer_rows.h`), or only uses its result at such spots (`singles.c`). Only a
+solution is stored without a mask, as the maps of the digits in a full grid have
+no outdated candidates left.
 
 ## Propagation
 
@@ -20,8 +28,8 @@ last row and column of the layer; smaller sizes never touch it.
 
 - **Singles** (`singles.c`). Adding up the layers of a view, with one bit for
   "at least one" and one for "at least two", finds all of its spots with a single
-  candidate at once. A spot with none is a contradiction. Placing a single
-  (`placement.h`) removes the others of its spot in every view.
+  candidate at once. A spot with none is a contradiction. The layers of the
+  singles are read off as binary numbers, also for all spots at once.
 - **Clue checks** (`line_check.c`, `clue_check.h`). The clues of the lines that
   changed rule out digits, all lines in one batch. That may create singles and
   change other lines. A line's layer in its own view is just what a check needs

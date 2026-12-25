@@ -46,27 +46,28 @@ int	solution_limit_reached(const t_solver_state *puzzle)
 		&& puzzle->run.solutions_found >= puzzle->run.max_solutions);
 }
 
-/* The map of each digit in a solved grid has its cells and nothing else. */
+/*
+** The map of each digit in a solved grid has its cells and nothing else: the
+** digit is placed in every row, which cleared the rest of the row, outdated
+** candidates included. So the map needs no mask.
+*/
 static inline __attribute__((always_inline)) void
-	store_digit(const t_solver_state *puzzle, t_u8 *values,
+	store_digit(const t_solver_state *puzzle, t_u8 *values, int is_border,
 						int digit)
 {
-	t_scan		scan;
 	t_candidate	cell;
 	t_u64		spots;
 
-	scan.view = DIGIT;
-	scan.part = -1;
-	while (++scan.part < PART_COUNT)
+	if (is_border)
+		spots = puzzle->run.cur_node->layers[BORDER][digit]
+			>> BORDER_BITS * DIGIT;
+	else
+		spots = puzzle->run.cur_node->layers[DIGIT][digit];
+	while (spots)
 	{
-		spots = puzzle->run.cur_node->parts[scan.part].layers[DIGIT][digit];
-		while (spots)
-		{
-			cell = get_candidate(&scan, digit, lowest_long_bit(spots));
-			spots &= spots - 1;
-			values[cell.at[ROW] * puzzle->run.size + cell.at[COLUMN]]
-				= digit + 1;
-		}
+		cell = get_candidate(DIGIT, digit, is_border, lowest_long_bit(spots));
+		spots &= spots - 1;
+		values[cell.at[ROW] * puzzle->run.size + cell.at[COLUMN]] = digit + 1;
 	}
 }
 
@@ -80,7 +81,10 @@ void	store_solution(t_solver_state *puzzle)
 		solution += puzzle->run.solutions_found;
 	digit = -1;
 	while (++digit < puzzle->run.size)
-		store_digit(puzzle, solution->values, digit);
+	{
+		store_digit(puzzle, solution->values, 0, digit);
+		store_digit(puzzle, solution->values, 1, digit);
+	}
 	work_add(&puzzle->work, WORK_SOLUTION_COPY, 1);
 	puzzle->run.solutions_found++;
 }

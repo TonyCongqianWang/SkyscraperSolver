@@ -13,6 +13,7 @@
 #include "propagation.h"
 #include "line_check.h"
 #include "candidates.h"
+#include "layer_rows.h"
 #include "bit_ops.h"
 
 /*
@@ -29,8 +30,8 @@ static inline t_u64	get_lines_to_check(const t_solver_state *puzzle)
 
 	node = puzzle->run.cur_node;
 	size = puzzle->run.size;
-	unplaced = (t_u64)get_unplaced_places(node, ROW, size - 1)
-		| (t_u64)get_unplaced_places(node, COLUMN, size - 1) << size;
+	unplaced = (t_u64)get_row(get_unplaced(node, ROW), size - 1)
+		| (t_u64)get_row(get_unplaced(node, COLUMN), size - 1) << size;
 	return (node->dirty_lines & ~unplaced
 		& (node->open_clues | node->open_clues >> CLUE_SHIFT));
 }

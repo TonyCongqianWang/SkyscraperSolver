@@ -12,36 +12,41 @@
 
 #include "root_domain.h"
 #include "node_selection.h"
-#include "candidates.h"
+#include "layer_rows.h"
 #include "bit_ops.h"
 #include <string.h>
 
-/* The cell's digits fill a column of its line's layer. */
-static inline __attribute__((always_inline)) void
-	set_digits(t_part *parts, t_candidate cell, int view,
-						t_u64 digits)
+/* Column x of the layer gets the mask columns[x]. */
+static void	set_layer(t_node_state *node, int view, int layer,
+				const t_u16 *columns)
 {
-	t_u64	*first;
-	t_u64	*second;
-	int		place;
+	t_u64	square;
+	t_u64	border;
+	int		x;
 
-	first = &parts[0].layers[view][cell.at[view]];
-	second = &parts[1].layers[view][cell.at[view]];
-	place = cell.at[!view];
-	if (place < 8)
-		*first |= spread_bits(digits & 0xff) << place;
-	else
-		*second |= (digits & 0xff) << SIDE_SHIFT;
-	*second |= (digits >> 8) << place;
+	square = 0;
+	border = 0;
+	x = -1;
+	while (++x < MAX_SIZE - 1)
+	{
+		square |= spread_bits(columns[x] & 0xff) << x;
+		border |= (t_u64)(columns[x] >> 8) << x;
+	}
+	border |= (t_u64)(columns[x] & 0xff) << BORDER_SIDE;
+	border |= (t_u64)(columns[x] >> 8) << x;
+	node->layers[view][layer] = square;
+	node->layers[BORDER][layer] |= border << BORDER_BITS * view;
 }
 
-/* A cell keeps what the clues of both lines and its given leave. */
-static void	set_root_cells(t_solver_state *puzzle, t_part *parts)
+/* What the clues of both lines and the givens leave: cells[line][place]. */
+static void	find_cell_digits(t_solver_state *puzzle,
+				t_u16 cells[MAX_LINE_COUNT][MAX_SIZE])
 {
 	const t_u16	*clue_digits[MAX_LINE_COUNT];
-	t_candidate	cell;
-	int			digits;
 	int			i;
+	int			row;
+	int			column;
+	int			digits;
 
 	i = -1;
 	while (++i < 2 * puzzle->run.size)
@@ -50,36 +55,44 @@ static void	set_root_cells(t_solver_state *puzzle, t_part *parts)
 	i = -1;
 	while (++i < puzzle->run.squared_size)
 	{
-		cell.at[COLUMN] = i % puzzle->run.size;
-		cell.at[ROW] = i / puzzle->run.size;
-		digits = clue_digits[cell.at[COLUMN]][cell.at[ROW]]
-			& clue_digits[puzzle->run.size + cell.at[ROW]][cell.at[COLUMN]];
+		row = i / puzzle->run.size;
+		column = i % puzzle->run.size;
+		digits = clue_digits[column][row]
+			& clue_digits[puzzle->run.size + row][column];
 		if (puzzle->run.given_grid[i])
 			digits &= 1 << (puzzle->run.given_grid[i] - 1);
-		set_digits(parts, cell, COLUMN, digits);
-		set_digits(parts, cell, ROW, digits);
+		cells[column][row] = digits;
+		cells[puzzle->run.size + row][column] = digits;
 		work_add(&puzzle->work, WORK_SETUP_CELL, 1);
 	}
 }
 
-/* A digit's places in the rows are the rows of its map. */
-static void	set_digit_map(t_solver_state *puzzle, t_part *parts, int digit)
+/* A digit's places in the columns are the columns of its map. */
+static void	set_layers(t_solver_state *puzzle)
 {
-	t_u64	places;
-	int		row;
+	t_u16			cells[MAX_LINE_COUNT][MAX_SIZE];
+	t_u16			places[MAX_SIZE];
+	t_node_state	*node;
+	int				i;
+	int				column;
 
-	row = -1;
-	while (++row < puzzle->run.size)
+	memset(cells, 0, sizeof(cells));
+	memset(places, 0, sizeof(places));
+	find_cell_digits(puzzle, cells);
+	node = puzzle->run.cur_node;
+	i = -1;
+	while (++i < puzzle->run.size)
 	{
-		places = get_layer_row(puzzle->run.cur_node, ROW, row, digit);
-		if (row < 8)
-		{
-			parts[0].layers[DIGIT][digit] |= (places & 0xff) << 8 * row;
-			parts[1].layers[DIGIT][digit] |= (places >> 8)
-				<< (SIDE_SHIFT + row);
-		}
-		else
-			parts[1].layers[DIGIT][digit] |= places;
+		set_layer(node, COLUMN, i, cells[i]);
+		set_layer(node, ROW, i, cells[puzzle->run.size + i]);
+	}
+	while (--i >= 0)
+	{
+		column = -1;
+		while (++column < puzzle->run.size)
+			places[column] = get_row(get_candidates(node, COLUMN, column),
+					i);
+		set_layer(node, DIGIT, i, places);
 	}
 }
 
@@ -103,21 +116,13 @@ static void	init_lines(t_solver_state *puzzle)
 
 void	init_root_domain(t_solver_state *puzzle)
 {
-	t_part	*parts;
-	int		i;
+	int	i;
 
 	puzzle->run.cur_node = &puzzle->run.nodes[0];
 	memset(puzzle->run.cur_node, 0, sizeof(*puzzle->run.cur_node));
+	i = -1;
+	while (++i < WORD_COUNT)
+		puzzle->run.cur_node->unplaced[i] = puzzle->tables.all_spots[i];
 	init_lines(puzzle);
-	parts = puzzle->run.cur_node->parts;
-	set_root_cells(puzzle, parts);
-	i = -1;
-	while (++i < puzzle->run.size)
-		set_digit_map(puzzle, parts, i);
-	i = -1;
-	while (++i < VIEW_COUNT)
-	{
-		parts[0].unplaced[i] = puzzle->tables.squares[0];
-		parts[1].unplaced[i] = puzzle->tables.squares[1];
-	}
+	set_layers(puzzle);
 }

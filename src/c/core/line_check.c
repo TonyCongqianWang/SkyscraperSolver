@@ -13,7 +13,7 @@
 #include "line_check.h"
 #include "clue_check.h"
 #include "node_selection.h"
-#include "candidates.h"
+#include "layer_rows.h"
 #include "placement.h"
 #include "bit_ops.h"
 
@@ -26,26 +26,29 @@ static inline __attribute__((always_inline)) void
 	split_line(const t_solver_state *puzzle, int line,
 						t_clue_side *sides)
 {
-	const t_part	*parts;
-	t_u64			rows;
-	t_u64			before;
-	int				view;
-	int				tallest;
+	t_spots	spots;
+	t_u64	before;
+	int		view;
+	int		tallest;
 
-	parts = puzzle->run.cur_node->parts;
 	view = line >= puzzle->run.size;
-	rows = parts[0].layers[view][line - view * puzzle->run.size];
-	tallest = lowest_bit(get_layer_row(puzzle->run.cur_node, view,
-				line - view * puzzle->run.size, puzzle->run.size - 1));
-	if (puzzle->run.size < MAX_SIZE)
-		rows &= ~(~0ULL << 8 * (puzzle->run.size - 1));
-	before = ((1ULL << tallest) - 1) * BYTE_ONES;
-	sides[0].digits = rows & before;
-	sides[0].cell_count = tallest;
-	sides[1].digits = rows >> 1 & LOW_BITS;
+	spots = get_line(puzzle->run.cur_node, view, line - view * puzzle->run.size,
+			puzzle->run.size == MAX_SIZE);
+	sides[1].digits = spots.square >> 1 & LOW_BITS;
 	if (puzzle->run.size == MAX_SIZE)
-		sides[1].digits |= spread_bits(parts[1].layers[view][
-				line - view * MAX_SIZE] >> SIDE_SHIFT) << 7;
+	{
+		tallest = lowest_bit(spots.border);
+		sides[1].digits |= spread_bits(spots.border >> BORDER_SIDE & 0xff) << 7;
+	}
+	else
+	{
+		tallest = lowest_long_bit(spots.square >> 8 * (puzzle->run.size - 1));
+		spots.square &= ~(~0ULL << 8 * (puzzle->run.size - 1));
+		sides[1].digits &= spots.square >> 1;
+	}
+	before = ((1ULL << tallest) - 1) * BYTE_ONES;
+	sides[0].digits = spots.square & before;
+	sides[0].cell_count = tallest;
 	sides[1].digits &= ~before;
 	sides[1].cell_count = puzzle->run.size - 1 - tallest;
 }
@@ -99,27 +102,31 @@ static inline __attribute__((always_inline)) int
 }
 
 /*
-** The line's own layer loses all at once. Always inlined for a fixed view: with
-** a variable one the candidates would pass through memory.
+** Removes lost[0] of the square and lost[1] of the border. The line's own layer
+** loses all at once.
 */
 static inline __attribute__((always_inline)) void
-	remove_lost(t_solver_state *puzzle, int view, int layer,
-						const t_u64 *lost)
+	remove_lost(t_solver_state *puzzle, int line, const t_u64 *lost)
 {
-	t_scan	scan;
-	t_u64	spots;
+	t_u64	bits;
+	int		view;
+	int		layer;
+	int		part;
 
-	scan.view = view;
-	scan.part = -1;
-	while (++scan.part < PART_COUNT)
+	view = line >= puzzle->run.size;
+	layer = line - view * puzzle->run.size;
+	puzzle->run.cur_node->layers[view][layer] &= ~lost[0];
+	puzzle->run.cur_node->layers[BORDER][layer]
+		&= ~(lost[1] << BORDER_BITS * view);
+	part = -1;
+	while (++part < PART_COUNT)
 	{
-		spots = lost[scan.part];
-		puzzle->run.cur_node->parts[scan.part].layers[view][layer] &= ~spots;
-		while (spots)
+		bits = lost[part];
+		while (bits)
 		{
-			remove_candidate(puzzle, get_candidate(&scan, layer,
-					lowest_long_bit(spots)), view);
-			spots &= spots - 1;
+			remove_candidate(puzzle, get_candidate(view, layer, part,
+					lowest_long_bit(bits)), view);
+			bits &= bits - 1;
 		}
 	}
 }
@@ -136,14 +143,11 @@ int	check_line(t_solver_state *puzzle, int line, int *has_lost)
 		count_failure(puzzle, line);
 		return (0);
 	}
-	if (!(sides[0].lost | sides[1].lost))
+	lost[0] = sides[0].lost | (sides[1].lost & LOW_BITS) << 1;
+	lost[1] = (t_u64)gather_bits(sides[1].lost >> 7 & BYTE_ONES) << BORDER_SIDE;
+	if (!(lost[0] | lost[1]))
 		return (1);
 	*has_lost = 1;
-	lost[0] = sides[0].lost | (sides[1].lost & LOW_BITS) << 1;
-	lost[1] = (t_u64)gather_bits(sides[1].lost >> 7 & BYTE_ONES) << SIDE_SHIFT;
-	if (line < puzzle->run.size)
-		remove_lost(puzzle, COLUMN, line, lost);
-	else
-		remove_lost(puzzle, ROW, line - puzzle->run.size, lost);
+	remove_lost(puzzle, line, lost);
 	return (1);
 }

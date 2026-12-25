@@ -29,5 +29,5 @@ int	highest_bit(t_u32 mask)
 
 int	bit_count(t_u32 mask)
 {
-	return (__builtin_popcount(mask));
+	return ((spread_bits(mask & 0xff) * BYTE_ONES >> 56) + (mask >> 8));
 }

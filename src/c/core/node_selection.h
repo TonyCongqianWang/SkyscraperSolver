@@ -36,10 +36,10 @@
 **
 ** Remaining ties go to the lowest line and the lowest place. Scores are in units
 ** of 1 / SCORE_UNIT, never negative and below LINE_SCORE_LIMIT, so that the rank
-** of a line has 32 bits.
+** of a line fits an int.
 */
 # define SCORE_UNIT 1024
-# define LINE_SCORE_LIMIT 134217728
+# define LINE_SCORE_LIMIT 67108864
 
 /* More than twice MAX_SIZE; the index shares a number with the score. */
 # define INDEX_LIMIT 32
@@ -52,6 +52,14 @@ static inline __attribute__((always_inline)) t_u64
 	rank(t_u64 score, int index)
 {
 	return (score * INDEX_LIMIT + INDEX_LIMIT - 1 - index);
+}
+
+/* A line's score, with the open cells. */
+static inline __attribute__((always_inline)) int
+	score_line(const t_solver_state *puzzle, int line)
+{
+	return (SCORE_UNIT * puzzle->run.cur_node->open_cells[line]
+		+ puzzle->run.line_scores[line]);
 }
 
 t_candidate	select_choice(const t_solver_state *puzzle);

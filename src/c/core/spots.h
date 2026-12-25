@@ -28,13 +28,6 @@ typedef struct s_spot
 	int	x;
 }		t_spot;
 
-/* The second for the last row and column of a square of size 9. */
-static inline __attribute__((always_inline)) int
-	get_part(int y, int x)
-{
-	return ((y | x) >> 3);
-}
-
 static inline __attribute__((always_inline)) t_spot
 	get_spot(t_candidate candidate, int view)
 {
@@ -48,6 +41,13 @@ static inline __attribute__((always_inline)) t_spot
 	if (view == COLUMN)
 		spot.x = candidate.at[ROW];
 	return (spot);
+}
+
+/* Whether a spot is in the border: 1 for the last row and column of size 9. */
+static inline __attribute__((always_inline)) int
+	get_part(int y, int x)
+{
+	return ((y | x) >> 3);
 }
 
 #endif
