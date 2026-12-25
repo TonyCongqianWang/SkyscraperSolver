@@ -33,7 +33,8 @@ import numpy as np
 from skyscraper_tools.repository import ROOT
 
 from skyscraper_tools.calibration.work_collinearity import analyze_and_merge, collapse_row  # noqa: E402
-from skyscraper_tools.calibration.work_ranking import ranking_diagnostics  # noqa: E402
+from skyscraper_tools.calibration.work_ranking import (  # noqa: E402
+    DEFAULT_MIN_DELTA_SECONDS, ranking_diagnostics)
 from skyscraper_tools.calibration.work_model_export import export_compact_model, export_collinearity  # noqa: E402
 from skyscraper_native.param_metadata import (  # noqa: E402
     PARAM_METADATA, from_unit, get_active_param_names, project_theta,
@@ -1107,7 +1108,7 @@ def agreement(rows, pooled, sized):
     }
 
 
-def diagnostics(rows, model, noise_z=2.0, min_delta_seconds=5e-5):
+def diagnostics(rows, model, noise_z=2.0, min_delta_seconds=DEFAULT_MIN_DELTA_SECONDS):
     if not rows:
         return {"samples": 0}
     errors = [predict(r, model) - r["runtime_median_seconds"] for r in rows]
@@ -1154,7 +1155,7 @@ def split(rows, validation_fraction, seed):
 
 def choose_regularization(train, correlation_threshold,
                           dependency_tolerance, ridge_grid, contrast_grid,
-                          seed=72, noise_z=2.0, min_delta_seconds=5e-5,
+                          seed=72, noise_z=2.0, min_delta_seconds=DEFAULT_MIN_DELTA_SECONDS,
                           weighting="relative"):
     """Select hyperparameters on an inner puzzle-level holdout ONLY.
 
@@ -1221,7 +1222,7 @@ def choose_regularization(train, correlation_threshold,
 def fit_four_models(train, validation, correlation_threshold,
                     dependency_tolerance, ridge_grid=(0.0, 1e-6, 1e-4, 1e-2),
                     contrast_grid=(0.0, 1.0, 4.0, 16.0),
-                    seed=72, noise_z=2.0, min_delta_seconds=5e-5,
+                    seed=72, noise_z=2.0, min_delta_seconds=DEFAULT_MIN_DELTA_SECONDS,
                     weighting="relative"):
     """Fit each size independently and a pooled model; compare predictions."""
     fits = {}
@@ -1345,7 +1346,9 @@ def build_parser():
                      help="Weight rows by 1/runtime (relative error, default) or "
                           "equally (absolute error, the fit before December 2026)")
     fit.add_argument("--ranking-noise-z", type=float, default=2.0)
-    fit.add_argument("--ranking-min-delta-seconds", type=float, default=5e-5)
+    fit.add_argument("--ranking-min-delta-seconds", type=float,
+                     default=DEFAULT_MIN_DELTA_SECONDS,
+                     help="Pairs of configurations closer than this are not clear (default: %(default)s)")
     fit.add_argument("--correlation-threshold", type=float, default=0.995)
     fit.add_argument("--dependency-tolerance", type=float, default=1e-3)
     micro = parser.add_argument_group("timing allocation and verification")
