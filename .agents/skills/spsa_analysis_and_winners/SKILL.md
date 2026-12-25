@@ -163,4 +163,4 @@ any limitations before starting broader experiments.
 The tuning databases are built with `python -m skyscraper_tools.puzzle_data
 generate` (see [puzzle_data/README.md](../../../src/python/skyscraper_tools/puzzle_data/README.md));
 their identity is in each sidecar. Older runs used the text banks in
-`puzzle_bank/spsa_datasets/`, which the tuners no longer read.
+`puzzle_bank/spsa_datasets/`, which are only in the git history.
