@@ -93,6 +93,9 @@ include the C sources. It keeps the solutions in memory, and a high `max_solutio
 costs nothing. If they do not fit, the result of that puzzle has the status
 `error`, a `reason` in `details` and no solutions.
 
+Ctrl-C during a search of `z3` or `cpsat` raises `KeyboardInterrupt`, if the search
+runs in the main thread.
+
 Entry points come from installed distribution metadata, so resolving names
 needs `pip install -e .`. Putting `src/python` on `PYTHONPATH` makes the
 packages importable but registers nothing. Backend instances work either way.

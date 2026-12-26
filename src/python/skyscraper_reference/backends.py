@@ -2,12 +2,14 @@
 
 Registered as "z3" and "cpsat". Each solve builds a fresh, unrandomized
 model from solver_core_z3 or solver_core_cpsat and enumerates solutions by
-blocking (Z3) or with a solution callback (CP-SAT), as solve_sky does. The
+blocking (Z3) or with a solution callback (CP-SAT), as solve_sky does. Ctrl-C
+during a search raises KeyboardInterrupt, as in any other Python code. The
 models are unchanged and independent of the native solver.
 """
 
 from skyscraper_api import BackendUnavailableError, SolveOptions, SolveResult, Status
 
+from .interrupts import interruptible
 from .models import Puzzle as ModelPuzzle
 
 _INSTALL_HINT = "install the reference extra: pip install -e '.[reference]'"
@@ -47,19 +49,24 @@ class Z3Backend:
 
     def __init__(self):
         try:
-            import z3
-            from . import solver_core_z3
+            with interruptible():
+                import z3
+                from . import solver_core_z3
         except ImportError as error:
             raise BackendUnavailableError(f"z3 is not installed ({error}); {_INSTALL_HINT}") from error
         self._z3, self._core = z3, solver_core_z3
 
     def solve(self, puzzle, options=SolveOptions()):
+        with interruptible():
+            return self._solve(puzzle, options)
+
+    def _solve(self, puzzle, options):
         z3, limit = self._z3, options.max_solutions
         model_puzzle = _model_puzzle(puzzle)
         solver, cells = self._core.create_base_solver(model_puzzle, randomize=False)
         count, solutions, domains = 0, [], _Domains(puzzle, options)
         while True:
-            outcome = solver.check()
+            outcome = self._core.check(solver)
             if outcome == z3.unsat:
                 return SolveResult(Status.COMPLETE, count, solutions, self.name,
                                    domains=domains.get())
@@ -88,14 +95,19 @@ class CpSatBackend:
 
     def __init__(self):
         try:
-            from ortools.sat.python import cp_model
-            from . import solver_core_cpsat
+            with interruptible():
+                from ortools.sat.python import cp_model
+                from . import solver_core_cpsat
         except ImportError as error:
             raise BackendUnavailableError(
                 f"OR-Tools is not installed ({error}); {_INSTALL_HINT}") from error
         self._cp_model, self._core = cp_model, solver_core_cpsat
 
     def solve(self, puzzle, options=SolveOptions()):
+        with interruptible():
+            return self._solve(puzzle, options)
+
+    def _solve(self, puzzle, options):
         cp_model, limit = self._cp_model, options.max_solutions
         solver, model, cells = self._core.create_base_solver(_model_puzzle(puzzle),
                                                              randomize=False)
@@ -105,6 +117,7 @@ class CpSatBackend:
             def __init__(self):
                 super().__init__()
                 self.count, self.solutions = 0, []
+                self.limit_reached = False
 
             def on_solution_callback(self):
                 self.count += 1
@@ -116,12 +129,13 @@ class CpSatBackend:
                     elif options.keeps_last_solution:
                         self.solutions = [flat]
                 if limit and self.count >= limit:
+                    self.limit_reached = True
                     self.StopSearch()
 
         collector = Collector()
         solver.parameters.enumerate_all_solutions = True
-        outcome = solver.Solve(model, collector)
-        if limit and collector.count >= limit:
+        outcome = self._core.solve(solver, model, collector)
+        if collector.limit_reached:
             status = Status.LIMIT
         elif outcome in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
             status = Status.COMPLETE

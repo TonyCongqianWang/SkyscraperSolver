@@ -56,7 +56,7 @@ def test_cli_stdin_numbers_the_puzzles():
     result = subprocess.run(
         [sys.executable, "-m", "skyscraper_reference.solve_sky", "-b", "cpsat", "--stdin"],
         input=f'"{EMPTY_4}"\n\n"1 2 x"\n"{EMPTY_4}"\n', capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr  # for the invalid row
     markers = [line for line in result.stdout.splitlines() if "INSTANCE" in line]
     assert markers == [marker for number in (1, 2, 3)
                        for marker in (f"--- INSTANCE {number} ---", "--- END_OF_INSTANCE ---")]

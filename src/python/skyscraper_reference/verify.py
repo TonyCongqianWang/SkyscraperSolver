@@ -3,10 +3,11 @@ import argparse
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import time
+
+from skyscraper_reference.parser import split_row
 
 ROOT = Path(__file__).resolve().parents[3]
 # Directory holding the skyscraper_reference package, passed to the solver
@@ -30,7 +31,7 @@ def verify_dataset(backend, puzzles, expected, case_timeout=10, deadline=None):
         remaining = deadline - time.monotonic() if deadline else case_timeout
         if remaining <= 0:
             raise RuntimeError("Total verification time budget exceeded")
-        args = shlex.split(row) if row.startswith(('"', "'")) else [row]
+        args = split_row(row)
         before = time.monotonic()
         try:
             result = subprocess.run(

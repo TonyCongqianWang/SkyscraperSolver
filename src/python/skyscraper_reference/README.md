@@ -6,6 +6,24 @@ the `skyscraper` frontend (`backends.py`; see
 unrandomized, and depend on nothing but `skyscraper_api` and their solver
 packages.
 
+## Command line
+
+`scripts/python_solver.sh` runs `python -m skyscraper_reference.solve_sky`:
+
+```sh
+scripts/python_solver.sh -b z3 -s 0 "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"
+scripts/python_solver.sh -b cpsat -s 0 --stdin < puzzle_bank/ci/benchmarkSet7_python20.txt
+```
+
+A row for `--stdin` holds the clues and optional givens, each in quotes,
+with a space between them. The solver only prints a count or `UNSATISFIABLE` if it is certain:
+
+| Case | Exit status |
+| --- | --- |
+| The search is complete, or `-s N` solutions are found | 0 |
+| Invalid puzzle, or the search gave up: an error on stderr. `--stdin` goes on with the next row. | 1 |
+| Ctrl-C: a message on stderr and no result for this puzzle; `--stdin` stops | 130 |
+
 ## Verification
 
 Install `requirements.txt`, then run both reference backends explicitly:
@@ -29,8 +47,9 @@ Timeouts terminate and reap the child process. Override the budgets or provide
 other sets with `--dataset PUZZLES COUNTS` (repeatable).
 
 CI creates separate Z3 and CP-SAT matrix jobs, in parallel. They run only when
-`src/python/skyscraper_reference/**` changes, including on manually forced full-suite runs: this
-path guard is deliberate. Each job installs the solver dependencies, runs its
+the reference solver, `skyscraper_api`, their tests or `puzzle_bank/ci` change (the
+`python_solver` filter in `ci.yml`), including on manually forced full-suite runs:
+this path guard is deliberate. Each job installs the solver dependencies, runs its
 backend and verifier regression tests, and checks all 60 puzzles. Jobs have a
 four-minute timeout, leaving margin for the changes and gate jobs within the
 five-minute pipeline target. Runner scheduling and dependency downloads can
