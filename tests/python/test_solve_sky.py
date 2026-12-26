@@ -250,6 +250,7 @@ def test_invalid_options(backend, tmp_path):
 
 
 def test_generator_needs_a_size():
+    pytest.importorskip("z3")
     result = subprocess.run([sys.executable, "-m", "skyscraper_reference.generate_sky",
                              "--size", "0"], capture_output=True, text=True, timeout=60)
     assert result.returncode == 2 and "--size must be at least 1" in result.stderr
