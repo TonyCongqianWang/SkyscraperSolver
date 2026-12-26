@@ -83,37 +83,42 @@ def get_latest_version_number(owner, slug):
         return resp.metadata.current_version_number
 
 
-def inspect_version(owner, slug, version_num):
+@retry_transient
+def get_version(owner, slug, version_num):
     api.authenticate()
-    v_label = f"v{version_num}"
     with api.build_kaggle_client() as client:
         req = client.kernels.kernels_api_client.get_kernel.__annotations__["request"]()
         req.user_name = owner
         req.kernel_slug = slug
-        req.version_label = v_label
+        req.version_label = f"v{version_num}"
+        return client.kernels.kernels_api_client.get_kernel(req)
+
+
+def inspect_version(owner, slug, version_num):
+    """(version, ok, run time, command, size); without ok the command is the error."""
+    try:
+        resp = get_version(owner, slug, version_num)
+    except Exception as e:
+        return version_num, False, None, f"{type(e).__name__}: {e}", None
+    run_time = resp.metadata.last_run_time if resp.metadata else None
+    cmd = ""
+    size = None
+    if resp.blob and resp.blob.source:
         try:
-            resp = client.kernels.kernels_api_client.get_kernel(req)
-            run_time = resp.metadata.last_run_time if resp.metadata else None
-            cmd = ""
-            size = None
-            if resp.blob and resp.blob.source:
-                try:
-                    nb = json.loads(resp.blob.source)
-                    for cell in nb.get("cells", []):
-                        src = cell.get("source", "")
-                        if isinstance(src, list):
-                            src = "".join(src)
-                        for line in src.splitlines():
-                            if "setup_and_tune" in line or "spsa_tune" in line:
-                                cmd = line.strip()
-                                m_sz = re.search(r"--size\s+(\d+)", line)
-                                if m_sz:
-                                    size = int(m_sz.group(1))
-                except Exception:
-                    pass
-            return version_num, True, run_time, cmd, size
-        except Exception as e:
-            return version_num, False, None, str(e), None
+            nb = json.loads(resp.blob.source)
+            for cell in nb.get("cells", []):
+                src = cell.get("source", "")
+                if isinstance(src, list):
+                    src = "".join(src)
+                for line in src.splitlines():
+                    if "setup_and_tune" in line or "spsa_tune" in line:
+                        cmd = line.strip()
+                        m_sz = re.search(r"--size\s+(\d+)", line)
+                        if m_sz:
+                            size = int(m_sz.group(1))
+        except Exception:
+            pass
+    return version_num, True, run_time, cmd, size
 
 
 @retry_transient
@@ -274,12 +279,20 @@ def main():
             ]
             results = [t.result() for t in tasks]
 
+        # An unreadable version may be a matching run. Skipping it would change
+        # the sample, so it stops the selection.
+        unreadable = []
         for v_num, ok, run_time, cmd, sz in results:
-            if ok:
-                if args.size is None or sz == args.size:
-                    target_versions.append(v_num)
-                    if len(target_versions) >= count:
-                        break
+            if not ok:
+                unreadable.append(f"v{v_num} ({cmd})")
+            elif args.size is None or sz == args.size:
+                target_versions.append(v_num)
+                if len(target_versions) >= count:
+                    break
+        if unreadable:
+            print(f"Error: cannot read {', '.join(unreadable)}. Try again, or select the runs "
+                  "with --versions.", file=sys.stderr)
+            sys.exit(1)
 
         # Sort chronologically (oldest to newest in the batch)
         target_versions.sort()
@@ -306,6 +319,7 @@ def main():
         dest_template += ".txt"
 
     downloaded_count = 0
+    failed = []
     for idx, v in enumerate(target_versions):
         try:
             files = list_version_output_files(owner, slug, v)
@@ -352,9 +366,13 @@ def main():
                     download_file(sidecar.url, local_sidecar)
                     print(f"[v{v}] Downloaded metadata -> {os.path.relpath(local_sidecar, ROOT_DIR)}")
         except Exception as e:
-            print(f"[v{v}] Error: {e}")
+            failed.append(f"v{v}")
+            print(f"[v{v}] Error: {e}", file=sys.stderr)
 
     print(f"\nDownload completed: {downloaded_count} file(s) saved to scratch/ as .txt.")
+    if failed:
+        print(f"Error: download failed for {', '.join(failed)}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

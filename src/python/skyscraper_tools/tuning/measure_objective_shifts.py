@@ -8,7 +8,7 @@ reports per size and measure the shift quantile (the 75th percentile by
 default, so the harder puzzles of a size weigh more in the loss), the
 shifted geometric mean (SGM) at that shift, which becomes the reference, the
 median and the maximum. Prints the table of docs/spsa-workflow.md
-("Objective") and the -s 2 entries of spsa_metrics.SGM_SHIFTS and
+("Objective") and the --max-solutions entries of spsa_metrics.SGM_SHIFTS and
 tuning_objective.REFERENCES, rounded to two significant figures.
 
 Predicted work and nodes do not depend on the machine; elapsed times do and
@@ -27,7 +27,7 @@ import numpy as np
 
 from skyscraper_tools.tuning.spsa_metrics import shifted_geo_mean
 from skyscraper_tools.tuning.tuning_objective import (DEFAULT_MAX_SOLUTIONS, GROUP_SIZES,
-                                                      MAX_SOLUTIONS_CHOICES, TIME_NODES, WORK)
+                                                      TIME_NODES, TUNING_MAX_SOLUTIONS, WORK)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL,
                                                          TuningEvaluator, database_identity,
                                                          database_path, open_database)
@@ -108,7 +108,7 @@ def parse_args(argv=None):
     parser.add_argument('--seed', type=int, default=1, help='Sampling seed (default: 1)')
     parser.add_argument('--quantile', type=float, default=DEFAULT_QUANTILE,
                         help=f'Shift quantile (default: {DEFAULT_QUANTILE:g})')
-    parser.add_argument('--max-solutions', type=int, choices=MAX_SOLUTIONS_CHOICES,
+    parser.add_argument('--max-solutions', type=int, choices=TUNING_MAX_SOLUTIONS,
                         default=DEFAULT_MAX_SOLUTIONS)
     parser.add_argument('--work-model', type=Path, default=DEFAULT_MODEL)
     parser.add_argument('--max-workers', type=int, default=2)

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -310,6 +311,30 @@ class SweepTests(unittest.TestCase):
                 if not skip:
                     self.assertEqual([c.args[0].size for c in compare.call_args_list], [8, 9])
                     self.assertNotEqual(compare.call_args_list[0].args[0].log, compare.call_args_list[1].args[0].log)
+
+    def test_kaggle_reports_read_real_sweep_output(self):
+        # Without --log, a sweep writes its comparison summary beside the winners.
+        with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder:
+            path = Path(folder) / 'owner__scratch__sweep_winners_math8_0.txt'
+            with patch.object(sweep, 'output_path', return_value=path), \
+                 patch.object(sweep.spsa, 'open_evaluator', return_value=FakeEvaluator()), \
+                 redirect_stdout(io.StringIO()):
+                sweep.main(['--mode', 'math8', '--nodes-time', '--seed', '3', '--s8-panel', '2',
+                            '--data-dir', self.data.name, '--no-compare'])
+            path.with_name(path.stem + '_val_instances_summary.json').write_text('[{}]')
+            score = json.loads(path.with_suffix('.json').read_text())['results']['8']['score']
+            scripts = ROOT / 'scripts' / 'kaggle'
+            output = {}
+            with patch.object(sys, 'path', [str(scripts), *sys.path]):
+                import edge_report
+                import sweep_report
+                for name, run in (('sweep', lambda: sweep_report.main([folder])),
+                                  ('edge', lambda: edge_report.main(['4', folder]))):
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        self.assertEqual(run(), 0)
+                    output[name] = stdout.getvalue()
+        self.assertIn(f'math8: 1 runs; score {score:.4g}\n', output['sweep'])
+        self.assertTrue(output['edge'].startswith('math8_0.json'), output['edge'])
 
     def test_wrapper_dispatch_help_and_misplaced_sweep_do_not_compile(self):
         result = subprocess.run(['bash', 'setup_and_tune.sh', '--sweep', '--help'], cwd=ROOT,

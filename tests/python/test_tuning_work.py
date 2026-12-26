@@ -28,7 +28,7 @@ from skyscraper_tools.tuning.tuning_work_runtime import (ROW_TIMEOUTS, DEFAULT_M
                                  model_coefficients, predict_rows, resolve_budget, size_shares)
 from skyscraper_tools.calibration.calibrate_work import COUNTER_NAMES, SCHEMA
 from skyscraper_tools.tuning.spsa_run_metadata import ROOT_DIR, build_run_metadata, save_run_metadata
-from skyscraper_native.param_metadata import PARAM_METADATA
+from skyscraper_native.param_metadata import PARAM_METADATA, from_unit, to_unit
 from skyscraper_tools.calibration.work_model_export import predict_seconds
 
 
@@ -124,7 +124,12 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual((args.objective, args.max_solutions), (WORK, 2))
         self.assertEqual(spsa_tune.parse_args(["--size", "9", "--nodes-time"]).objective,
                          TIME_NODES)
-        self.assertEqual(spsa_tune.parse_args(["--size", "9", "--enumeration-only"]).max_solutions, 0)
+        # Enumeration cannot be tuned: most puzzles would time out.
+        for parse, argv in ((spsa_tune.parse_args, ["--size", "9"]),
+                            (sweep_tune.parse_args, ["--mode", "math9"])):
+            with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()) as stderr:
+                parse([*argv, "--max-solutions", "0"])
+            self.assertIn("argument --max-solutions: invalid choice", stderr.getvalue())
         self.assertEqual(sweep_tune.parse_args(["--mode", "math8"]).objective, WORK)
         self.assertEqual(sweep_tune.parse_args(["--mode", "math8", "--nodes-time",
                                                 "--max-solutions", "1"]).max_solutions, 1)
@@ -140,11 +145,9 @@ class ObjectiveTableTests(unittest.TestCase):
                         time_shift, node_shift = get_sgm_shifts(size, limit, measure)
                         self.assertGreater(time_shift, 0)
                         self.assertGreater(node_shift, 0)
-                        self.assertGreater(REFERENCES[(size, limit)][measure], 0)
-        self.assertEqual(set(SGM_SHIFTS), set(REFERENCES))
-        # -s 1 / -s 0 keep the CLI-era group values for every size of the group.
-        self.assertEqual(get_sgm_shifts(5, 0, "work"), (0.005, 1000.0))
-        self.assertEqual(get_sgm_shifts(8, 1, "elapsed"), (0.2, 10000.0))
+                        if limit:
+                            self.assertGreater(REFERENCES[(size, limit)][measure], 0)
+        self.assertEqual({key for key in SGM_SHIFTS if key[1]}, set(REFERENCES))
         with self.assertRaises(ValueError):
             get_sgm_shifts(9, 3)
         with self.assertRaises(ValueError):
@@ -187,14 +190,14 @@ class ObjectiveTableTests(unittest.TestCase):
 
     def test_shifts_and_references_match_the_documented_measurement(self):
         """docs/spsa-workflow.md records the measured p75 / SGM / max of the defaults;
-        the -s 2 shifts are the 75th percentiles and the references the SGMs,
-        each to two significant figures."""
+        the shifts are the 75th percentiles and the references the SGMs, each to
+        two significant figures. The first table is for -s 2, the second for -s 1."""
         text = (Path(__file__).resolve().parents[2] / "docs" / "spsa-workflow.md").read_text()
-        rows = {int(m[1]): [[float(x.replace(",", "")) for x in cell.split(" / ")]
-                            for cell in m.group(2, 3, 4)]
+        rows = [(int(m[1]), [[float(x.replace(",", "")) for x in cell.split(" / ")]
+                             for cell in m.group(2, 3, 4)])
                 for m in re.finditer(r"^\| (\d) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$",
-                                     text, re.M)}
-        self.assertEqual(sorted(rows), [5, 6, 7, 8, 9])
+                                     text, re.M)]
+        self.assertEqual([size for size, _ in rows], [5, 6, 7, 8, 9] * 2)
 
         def close(rounded, measured):
             # Within half a unit of the second significant figure (+2% slack
@@ -202,13 +205,28 @@ class ObjectiveTableTests(unittest.TestCase):
             unit = 10 ** (math.floor(math.log10(measured)) - 1)
             return abs(rounded - measured) <= 0.51 * unit
 
-        for size, columns in rows.items():
+        for index, (size, columns) in enumerate(rows):
+            key = (size, 2 if index < 5 else 1)
             for measure, (p75, sgm, _) in zip(("work", "elapsed", "nodes"), columns):
-                with self.subTest(size=size, measure=measure):
-                    self.assertTrue(close(SGM_SHIFTS[(size, 2)][measure], p75),
-                                    (SGM_SHIFTS[(size, 2)][measure], p75))
-                    self.assertTrue(close(REFERENCES[(size, 2)][measure], sgm),
-                                    (REFERENCES[(size, 2)][measure], sgm))
+                with self.subTest(key=key, measure=measure):
+                    self.assertTrue(close(SGM_SHIFTS[key][measure], p75),
+                                    (SGM_SHIFTS[key][measure], p75))
+                    self.assertTrue(close(REFERENCES[key][measure], sgm),
+                                    (REFERENCES[key][measure], sgm))
+
+    def test_default_steps_change_every_tuned_parameter(self):
+        # A step below half a unit never changes the rounded value of an integer.
+        perturb = spsa_tune.parse_args(["--size", "8"]).perturb
+        rows = {row[0]: row for row in PARAM_METADATA}
+        values = sweep_tune.default_values()
+        for mode in sweep_tune.SWEEP_MODES:
+            for name in sweep_tune.active_parameters(mode):
+                with self.subTest(mode=mode, name=name):
+                    row = rows[name]
+                    width = perturb * row[5]
+                    start = to_unit(row, values[name])
+                    self.assertGreater(from_unit(row, start + width), from_unit(row, start - width))
+                    self.assertGreater(len(sweep_tune.candidate_values(name, values, perturb)), 2)
 
     def test_le7_sizes_contribute_by_documented_weights(self):
         self.assertEqual(GROUP_SIZES[7], (5, 6, 7))
@@ -323,7 +341,10 @@ class MetadataTests(unittest.TestCase):
         for argv in (["--work-timeout", "0"], ["--work-timeout", "nan"],
                      ["--work-timeout", "20"], ["--timeout-penalty", "0.5"],
                      ["--row-timeout", "-1"], ["--main-node-limit", "-1"],
-                     ["--comparison-count", "0"]):
+                     ["--comparison-count", "0"], ["--perturb", "0"], ["--perturb", "nan"],
+                     ["--perturb", "-0.03"], ["--lr", "nan"], ["--trust-radius", "-1"],
+                     ["--trust-radius", "inf"], ["--spike-ratio", "-5"], ["--step-cap", "nan"],
+                     ["--shift-scale", "inf"], ["--alpha", "nan"], ["--gamma", "-1"]):
             with self.subTest(argv=argv), self.assertRaises(SystemExit), \
                     patch("sys.stderr"):
                 spsa_tune.parse_args(["--size", "8", *argv])
@@ -436,12 +457,12 @@ class MetadataTests(unittest.TestCase):
                 patch.object(measure, "open_database", fake_database), \
                 patch.object(measure, "database_identity", lambda db: {}), \
                 patch("sys.stdout", io.StringIO()) as stdout, patch("sys.stderr", io.StringIO()):
-            self.assertEqual(measure.main(["--max-solutions", "0"]), 0)
-        self.assertEqual(limits, [0, 0])
+            self.assertEqual(measure.main(["--max-solutions", "1"]), 0)
+        self.assertEqual(limits, [1, 1])
         output = stdout.getvalue()
-        self.assertIn("# SGM_SHIFTS, -s 0 entries", output)
-        self.assertIn("# REFERENCES, -s 0 entries", output)
-        self.assertIn("    (9, 0): {", output)
+        self.assertIn("# SGM_SHIFTS, -s 1 entries", output)
+        self.assertIn("# REFERENCES, -s 1 entries", output)
+        self.assertIn("    (9, 1): {", output)
         self.assertNotIn("-s 2", output)
         self.assertNotIn(", 2): {", output)
 

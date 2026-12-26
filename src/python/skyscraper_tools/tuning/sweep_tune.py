@@ -23,7 +23,7 @@ from skyscraper_tools.benchmarking.comparison_statistics import validate_policy
 from skyscraper_native.param_metadata import (PARAM_METADATA, PARAM_CONSTRAINTS,
                             get_active_param_names, offset_value, require_tunable)
 from skyscraper_tools.tuning.tuning_objective import (TIME_NODES, WORK, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,
-                              GROUPS, MAX_SOLUTIONS_CHOICES, OBJECTIVE_TIME_MEASURE,
+                              GROUPS, TUNING_MAX_SOLUTIONS, OBJECTIVE_TIME_MEASURE,
                               SIZE_WEIGHTS, SWEEP_TIME_WEIGHTS, SWEEP_SHIFT_SCALE, group_losses,
                               sweep_score)
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAULT_MODEL, DEFAULT_TIMEOUT_PENALTY,
@@ -281,7 +281,7 @@ def parse_args(argv=None):
                                                'pinned workers) + search nodes instead of '
                                                'predicted work')
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
-    parser.add_argument('--max-solutions', type=int, choices=MAX_SOLUTIONS_CHOICES,
+    parser.add_argument('--max-solutions', type=int, choices=TUNING_MAX_SOLUTIONS,
                         default=DEFAULT_MAX_SOLUTIONS,
                         help='Solutions to search for per puzzle (default: 2, prove uniqueness)')
     parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA_DIR,
@@ -314,7 +314,7 @@ def parse_args(argv=None):
                              '--sweep-grid, e.g. 0.25,0.6,1.6,4')
     parser.add_argument('--confirm', action='store_true',
                         help='Keep a change only if it also improves a second, equally large panel')
-    parser.add_argument('--shift-scale', type=float, default=SWEEP_SHIFT_SCALE,
+    parser.add_argument('--shift-scale', type=spsa.positive_float, default=SWEEP_SHIFT_SCALE,
                         help='Multiplier of the SGM shifts in the training loss; larger values '
                              'weigh outliers like an arithmetic mean '
                              f'(default: {SWEEP_SHIFT_SCALE:g}; see docs/spsa-workflow.md)')
@@ -366,8 +366,6 @@ def parse_args(argv=None):
     if min(args.max_workers, args.s7_panel, args.s8_panel, args.s9_panel,
            args.comparison_count) < 1:
         parser.error('Workers, panel sizes and the comparison count must be positive')
-    if not args.shift_scale > 0:
-        parser.error('--shift-scale must be positive')
     budget = effective_work_budget(args.work_timeout, sizes)
     if args.objective == WORK and args.work_watchdog <= budget:
         parser.error(f'--work-watchdog ({args.work_watchdog:g}s) must exceed the work budget '

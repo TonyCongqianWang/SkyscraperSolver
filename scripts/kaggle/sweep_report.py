@@ -40,6 +40,19 @@ def comparison_lines(log):
     return parts
 
 
+def sweep_winners(directory):
+    """The winners sidecars of a version directory, without the comparison
+    summaries that a sweep without --log writes beside them."""
+    return [path for path in sorted(Path(directory).glob("*sweep_winners_*.json"))
+            if not path.name.endswith("_summary.json")]
+
+
+def final_score(run):
+    """The training score of the final values: the mean over the size groups."""
+    scores = [group["score"] for group in run.get("results", {}).values()]
+    return sum(scores) / len(scores) if scores else float("nan")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1:
@@ -57,15 +70,13 @@ def main(argv=None):
         return 1
 
     by_mode = {}
-    for w in sorted(d.glob("*sweep_winners_*.json")):
+    for w in sweep_winners(d):
         data = json.loads(w.read_text())
         by_mode.setdefault(data["mode"], []).append(data)
     for mode, runs in by_mode.items():
         init = runs[0]["initial_parameters"]
         print(f"\n{mode}: {len(runs)} runs; score " +
-              ", ".join(f"{r['history'][-1].get('score', float('nan')):.4g}"
-                        if isinstance(r.get("history"), list) and r["history"] and
-                        isinstance(r["history"][-1], dict) else "?" for r in runs))
+              ", ".join(f"{final_score(r):.4g}" for r in runs))
         print(f"{'param':40} {'default':>10} "
               + " ".join(f"{'run' + str(i):>10}" for i in range(len(runs))))
         for k in sorted(init):

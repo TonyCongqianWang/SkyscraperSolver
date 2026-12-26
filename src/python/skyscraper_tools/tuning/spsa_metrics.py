@@ -9,13 +9,12 @@ comparison use the same table, so both report the same shifted geometric
 means.
 
 max_solutions=2 (find a solution and prove uniqueness, or find a second
-solution) is the primary objective. Its shifts are the 75th percentiles of
-the default parameters on a train sample of the masked format 3 puzzle
-databases, rounded to two significant digits; see docs/spsa-workflow.md
-("Objective") for the measurement. The max_solutions=0 and 1
-entries keep the earlier full-enumeration (-s 0) and single-solution (-s 1)
-values of the CLI-era objective for the size group (le7 for sizes 5-7), which
-were set on CLI wall time and also served for predicted work.
+solution) is the primary objective. The shifts for 2 and 1 are the 75th
+percentiles of the default parameters on a train sample of the masked format 3
+puzzle databases, rounded to two significant digits; see docs/spsa-workflow.md
+("Objective") for the measurement. max_solutions=0 (enumeration) cannot be
+tuned (tuning_objective.TUNING_MAX_SOLUTIONS). Its entries, from the CLI era,
+only serve the performance comparison.
 """
 import math
 
@@ -32,17 +31,17 @@ SGM_SHIFTS = {
     (7, 2): {"work": 8.6e-06, "elapsed": 5.9e-06, "nodes": 12.0},
     (8, 2): {"work": 1.3e-05, "elapsed": 8.9e-06, "nodes": 19.0},
     (9, 2): {"work": 1.8e-05, "elapsed": 1.3e-05, "nodes": 29.0},
+    # -s 1, measured in the same way
+    (5, 1): {"work": 2.6e-06, "elapsed": 1.5e-06, "nodes": 2.0},
+    (6, 1): {"work": 4.8e-06, "elapsed": 2.9e-06, "nodes": 6.0},
+    (7, 1): {"work": 8e-06, "elapsed": 4e-06, "nodes": 12.0},
+    (8, 1): {"work": 1.2e-05, "elapsed": 7e-06, "nodes": 19.0},
+    (9, 1): {"work": 1.8e-05, "elapsed": 1.3e-05, "nodes": 29.0},
+    # -s 0, only for comparisons
+    **{(size, 0): {"work": seconds, "elapsed": seconds, "nodes": nodes}
+       for size, seconds, nodes in ((5, 0.005, 1000.0), (6, 0.005, 1000.0), (7, 0.005, 1000.0),
+                                    (8, 2.0, 100000.0), (9, 1.0, 120000.0))},
 }
-_LEGACY = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
-    7: ((0.002, 100.0), (0.005, 1000.0)),
-    8: ((0.200, 10000.0), (2.000, 100000.0)),
-    9: ((1.000, 120000.0), (1.000, 120000.0)),
-}
-for _size in (5, 6, 7, 8, 9):
-    for _max_solutions, (_seconds, _nodes) in ((1, _LEGACY[max(7, _size)][0]),
-                                               (0, _LEGACY[max(7, _size)][1])):
-        SGM_SHIFTS[(_size, _max_solutions)] = {
-            "work": _seconds, "elapsed": _seconds, "nodes": _nodes}
 
 
 def size_group(size):

@@ -26,7 +26,7 @@ from skyscraper_tools.repository import ROOT
 from skyscraper_tools.tuning.spsa_metrics import SGM_SHIFTS
 from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, TuningEvaluator,
                                                          database_path, open_database)
-from skyscraper_tools.tuning.winners_file import read_winners
+from skyscraper_tools.tuning.winners_file import read_winners, winner_value
 from skyscraper_native.param_metadata import PARAM_METADATA
 
 KINDS = {row[0]: row[4] for row in PARAM_METADATA}
@@ -44,7 +44,7 @@ def parse_spec(spec):
     unknown = sorted(set(values) - KINDS.keys())
     if unknown:
         raise SystemExit(f'error: unknown parameters {unknown}')
-    return {name: KINDS[name](float(value)) for name, value in values.items()}
+    return {name: winner_value(name, KINDS[name], value) for name, value in values.items()}
 
 
 def load_clue_file(path):

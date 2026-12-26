@@ -55,25 +55,28 @@ class SignTestTests(unittest.TestCase):
             self.assertLessEqual(binomial_sign_test(minimum, n - minimum)['p_value'], .05)
             self.assertGreater(binomial_sign_test(minimum - 1, n - minimum + 1)['p_value'], .05)
 
-    def test_direction_counts_keep_optimizer_cohorts_separate(self):
+    def test_settings_that_change_the_loss_keep_cohorts_separate(self):
         root = Path(__file__).resolve().parents[2]
         (root / 'scratch').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=root / 'scratch') as temporary:
             paths = []
-            for directions in (1, 4):
-                path = Path(temporary) / f'run_{directions}.txt'
+            settings = (dict(config={'directions': 1}), dict(config={'directions': 4}),
+                        dict(config={'directions': 1, 'shift_scale': 30.0}),
+                        dict(config={'directions': 1}, work_model_sha256='a'))
+            for index, setting in enumerate(settings):
+                path = Path(temporary) / f'run_{index}.txt'
                 path.write_text('SPSA WINNING PARAMETERS FOR SIZE 8 (Final; mode=math)\n'
                                 '#define WEIGHT_S8 1400\n')
                 path.with_suffix('.json').write_text(json.dumps(dict(
                     size=8, complete=True,
                     initial_parameters={'WEIGHT_S8': 1452.308},
-                    active_parameters=['WEIGHT_S8'], config={'directions': directions})))
+                    active_parameters=['WEIGHT_S8'], **setting)))
                 paths.append(str(path))
             reports = analyze_files(paths)
-        self.assertEqual(len(reports), 2)
+        self.assertEqual(len(reports), 4)
         for report in reports:
             test = report['parameters']['WEIGHT_S8']['sign_test']
-            self.assertEqual(test['family_tests'], 2)
+            self.assertEqual(test['family_tests'], 4)
             self.assertFalse(test['significant'])
 
     def test_invalid_inputs(self):
