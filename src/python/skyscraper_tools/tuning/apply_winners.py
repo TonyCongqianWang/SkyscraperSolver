@@ -15,7 +15,7 @@ import tomllib
 
 from skyscraper_tools.parameters import REGISTRY, RegistryError, set_value, validate
 from skyscraper_tools.parameters.generate import write
-from skyscraper_tools.tuning.winners_file import read_winners
+from skyscraper_tools.tuning.winners_file import integer_winner, read_winners
 
 
 def parse_winners(winners_path):
@@ -38,7 +38,7 @@ def format_value(kind, raw):
     double.
     """
     if kind == "int":
-        return str(int(float(raw)))
+        return str(integer_winner(raw))
     text = f"{float(raw):.15g}"
     return text if any(c in text for c in ".eEn") else f"{text}.0"
 
@@ -56,7 +56,10 @@ def apply(text, winners, update_tune=True):
     changes = []
     for name, raw in winners.items():
         entry = entries[name]
-        value = format_value(entry["type"], raw)
+        try:
+            value = format_value(entry["type"], raw)
+        except ValueError as error:
+            raise RegistryError(f"{name}: {error}") from None
         start = entry.get("tuning_default", entry["default"])
         text = set_value(text, name, "default", value)
         # tuning_default only records a starting point that differs.
@@ -108,10 +111,12 @@ def main(argv=None):
     parser.add_argument("--no-update-tune", action="store_true",
                         help="Keep the tuning starting points (tuning_default); change only the compiled defaults.")
     parser.add_argument("--registry", type=os.path.abspath, default=str(REGISTRY),
-                        help="registry to update (default: config/parameters.toml)")
+                        help="registry to update (an alternate registry requires --no-generate)")
     parser.add_argument("--no-generate", action="store_true",
                         help="Update the registry only; run `make generate` later.")
     args = parser.parse_args(argv)
+    if args.registry != str(REGISTRY) and not args.no_generate:
+        parser.error("a custom --registry requires --no-generate")
 
     winners = parse_winners(args.winners_file)
     if not winners:

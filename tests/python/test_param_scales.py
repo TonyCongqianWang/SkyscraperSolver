@@ -377,6 +377,33 @@ class FrozenTests(unittest.TestCase):
         self.assertEqual(entry['default'], 0.5)
         self.assertNotIn('tuning_default', entry)
 
+    def test_apply_rejects_invalid_integer_winners(self):
+        from skyscraper_tools.parameters import RegistryError
+        from skyscraper_tools.tuning.apply_winners import apply
+        text = REGISTRY.read_text()
+        for raw in ('3.9', 'nan', 'inf', '-inf', '3.0000000000000001'):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(RegistryError, 'COUNT_A'):
+                    apply(text, {'COUNT_A': raw})
+
+    def test_custom_registry_requires_no_generate(self):
+        from skyscraper_tools.tuning import apply_winners
+        with tempfile.TemporaryDirectory() as folder:
+            registry = Path(folder) / 'parameters.toml'
+            shutil.copy(REGISTRY, registry)
+            before = registry.read_bytes()
+            winners = Path(folder) / 'winners.txt'
+            winners.write_text('COUNT_A = 140123.0\n')
+            args = [str(winners), '--registry', str(registry)]
+            with patch.object(apply_winners, 'write') as generate:
+                with self.assertRaises(SystemExit) as error:
+                    apply_winners.main(args)
+                self.assertEqual(error.exception.code, 2)
+                self.assertEqual(registry.read_bytes(), before)
+                apply_winners.main(args + ['--no-generate'])
+                generate.assert_not_called()
+            self.assertNotEqual(registry.read_bytes(), before)
+
     def test_apply_winners_rejects_unknown_names(self):
         from skyscraper_tools.parameters import RegistryError
         from skyscraper_tools.tuning.apply_winners import apply
