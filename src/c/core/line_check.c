@@ -91,9 +91,9 @@ static inline __attribute__((always_inline)) int
 	side->step = 1 - 2 * is_last;
 	puzzle->run.clue_checks++;
 	puzzle->run.cells_checked += side->cell_count;
+	work_micro_begin(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
 	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL, 1);
 	work_add(&puzzle->work, WORK_CONSTRAINT_CHECK_CELL, side->cell_count);
-	work_micro_begin(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
 	is_possible = check_clue(side);
 	work_micro_end(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
 	if (side->is_settled)

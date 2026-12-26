@@ -399,7 +399,9 @@ compare configurations of the same puzzle only when their measured
 runtime difference exceeds the maximum of 2 microseconds and twice
 the estimated combined standard error of the native timing medians, and
 their work counters are not all equal: then the search was the same, and
-the difference is noise.
+the difference is noise. Such pairs are only counted (`identical_search_pairs`).
+Models from before December 26, 2026, the committed one included, counted them as
+wrong in `ranking_accuracy`.
 Absolute R² alone does not measure ranking ability. The primary fit
 is pooled; size-specific fits are diagnostics.
 

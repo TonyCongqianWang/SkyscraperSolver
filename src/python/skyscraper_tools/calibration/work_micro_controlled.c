@@ -10,6 +10,8 @@
 #include "candidates.h"
 #include "placement.h"
 #include "clue_check.h"
+#include "line_check.h"
+#include "puzzle_solver.h"
 #include "node_selection.h"
 #include "work_instrumentation.h"
 #include "monotonic_clock.h"
@@ -106,6 +108,49 @@ static void bench_setup(int repeats, int round)
     check_work_units("setup_cell", WORK_SETUP_CELL, repeats / 49 * 49ULL);
 }
 
+/* The cells that the experiments report per call. */
+static int clue_check_cells(int size)
+{
+    return size - 1;
+}
+
+static int selection_cells(int size)
+{
+    return size;
+}
+
+/* The solver counts clue checks and selections in the callers of the functions
+ * timed below, so its counts are compared with the reported cells here: for a
+ * clue of 2 with the tallest building at the other end of the line, and for the
+ * selections in an empty puzzle.
+ */
+static void check_solver_units(int size)
+{
+#ifdef WORK_INSTRUMENTED
+    int has_lost;
+
+    prepare(size);
+    puzzle.run.clues[0][0] = 2;
+    init_root_domain(&puzzle);
+    puzzle.tables.wait_clue = MAX_SIZE + 1;
+    place_candidate(&puzzle, (t_candidate){{0, size - 1, size - 1}});
+    work_reset(&puzzle.work);
+    check_line(&puzzle, 0, &has_lost);
+    check_work_units("constraint_check_call", WORK_CONSTRAINT_CHECK_CALL, 1);
+    check_work_units("constraint_check_cell", WORK_CONSTRAINT_CHECK_CELL,
+                     clue_check_cells(size));
+    prepare(size);
+    solve_puzzle(&puzzle);
+    if (!work_get(&puzzle.work, WORK_SELECTION_CALL))
+        fail("The empty puzzle needs no selection");
+    check_work_units("selection_cell", WORK_SELECTION_CELL,
+                     selection_cells(size)
+                     * work_get(&puzzle.work, WORK_SELECTION_CALL));
+#else
+    (void)size;
+#endif
+}
+
 /* A clue of 2 on all cells of a line but its tallest building, all empty. */
 static void bench_clue_check(int size, int repeats, int round)
 {
@@ -116,7 +161,7 @@ static void bench_clue_check(int size, int repeats, int round)
     side.digits = (BYTE_ONES >> 8 * (MAX_SIZE - size))
         * ((1ULL << (size - 1)) - 1);
     side.step = 1;
-    side.cell_count = size - 1;
+    side.cell_count = clue_check_cells(size);
     side.clue = 2;
     start = clock_seconds();
     for (i = 0; i < repeats; i++)
@@ -127,7 +172,7 @@ static void bench_clue_check(int size, int repeats, int round)
         barrier(&side);
     }
     emit_affine("constraint_check_call", round, repeats,
-                (long long)repeats * (size - 1), elapsed(start));
+                (long long)repeats * clue_check_cells(size), elapsed(start));
 }
 
 /* The choice of a branch and the copy of the node it is tried in. */
@@ -145,7 +190,7 @@ static void bench_selection(int size, int repeats, int round)
         barrier(&puzzle);
     }
     emit_affine("selection_call", round, repeats,
-                (long long)size * size * repeats, elapsed(start));
+                (long long)selection_cells(size) * repeats, elapsed(start));
 }
 
 /* Seconds of the node copies that precede a timed update. */
@@ -215,6 +260,7 @@ int main(int argc, char **argv)
     bench_setup(repeats, round);
     for (size = 3; size <= MAX_SIZE; size++)
     {
+        check_solver_units(size);
         bench_clue_check(size, repeats, round);
         bench_selection(size, repeats, round);
         bench_assignment(size, repeats, round);

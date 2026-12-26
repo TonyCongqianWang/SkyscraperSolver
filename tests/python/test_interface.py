@@ -194,8 +194,9 @@ assert len(grids) == 81 * row.stored and sorted(grids[-9:]) == list(range(1, 10)
                             calls, samples, _, volume = result.micro[i:i + 4]
                             self.assertEqual([calls, samples, volume],
                                              [result.micro[width + i + j] for j in (0, 1, 3)])
-                            # Every 64th call is timed.
-                            self.assertEqual(samples, calls // 64)
+                            # Every 8th call is timed.
+                            self.assertEqual(samples, calls // 8)
+                            self.assertEqual(volume > 0, samples > 0)
 
     def test_stdin_mixed_sizes_and_invalid_then_valid(self):
         inputs = ['"0 0 0 0"', '"0 0 0 0 0 0 0 0" "1 1 0 0"',

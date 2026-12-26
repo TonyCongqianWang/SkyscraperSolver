@@ -136,11 +136,32 @@ class CalibrationModelTests(unittest.TestCase):
             })
         result = ranking_diagnostics(
             rows, lambda row: row["counters"]["setup_cell"] / 1000)
-        self.assertEqual(result["ranking_pairs"], 6)
+        # "clear" and "same search" did the same work: nothing to rank.
+        self.assertEqual(result["identical_search_pairs"], 1)
+        self.assertEqual(result["ranking_pairs"], 5)
+        self.assertEqual(result["ranking_accuracy"], 1.0)
         self.assertEqual(result["clear_ranking_pairs"], 4)
-        self.assertEqual(result["noise_excluded_pairs"], 2)
+        self.assertEqual(result["noise_excluded_pairs"], 1)
         self.assertEqual(result["clear_ranking_accuracy"], 1.0)
         self.assertIsNotNone(result["within_puzzle_r2"])
+
+    def test_identical_searches_do_not_disable_ranking_based_selection(self):
+        rows = []
+        for index in range(2400):
+            for variant in (0, 1):
+                counts = {name: 0 for name in calibration.COUNTER_NAMES}
+                # Only every 15th puzzle's search depends on the configuration.
+                counts["assignment"] = 10 + index % 7 + 40 * variant * (index % 15 == 0)
+                seconds = counts["assignment"] * 1e-6
+                rows.append(dict(
+                    dataset="fixture", line=index, identity=str(index), size=7,
+                    max_solutions=2, configuration=str(variant), counters=counts,
+                    runtime_median_seconds=seconds + variant * 1e-9,
+                    native_times_seconds=[seconds, seconds]))
+        chosen = calibration.choose_regularization(rows, 0.999, 1e-6, (0.0,), (0.0,))
+        metrics = chosen["candidates"][0]["inner_validation"]
+        self.assertGreater(metrics["identical_search_pairs"], 10 * metrics["ranking_pairs"])
+        self.assertEqual(chosen["reason"], "clear_ranking_accuracy")
 
     def test_hyperparameter_selection_uses_only_inner_training(self):
         rows = []
