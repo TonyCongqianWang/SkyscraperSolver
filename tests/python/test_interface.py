@@ -1,4 +1,5 @@
 import ctypes as C
+import gc
 import mmap
 import os
 from pathlib import Path
@@ -97,6 +98,25 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(s.solve(clues, max_solutions=170000, grow=True).rows[0].status,
                          Status.COMPLETE)
 
+    @unittest.skipUnless(sys.platform == "linux", "Requires RLIMIT_AS")
+    def test_real_memory_limit_keeps_the_solutions(self):
+        code = """
+import re, resource
+from skyscraper_native import Solver, Status
+solver = Solver("native_fixed", library_dir=%r)
+solver.solve(bytes(36))
+used = int(re.search(r"VmSize:\\s+(\\d+)", open("/proc/self/status").read())[1]) << 10
+resource.setrlimit(resource.RLIMIT_AS, (used + (50 << 20),) * 2)
+result = solver.solve(bytes(36), max_solutions=10**12, grow=True)
+row, grids = result.rows[0], result.solution_grids(0)
+assert row.status == Status.OUT_OF_MEMORY and row.stored == row.solutions_found > 100000
+assert len(grids) == 81 * row.stored and sorted(grids[-9:]) == list(range(1, 10))
+""" % str(LIBRARIES)
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "src/python")}
+        result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                                text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_growing_storage_is_freed(self):
         s, freed, blocks = self.solver(), [], []
         malloc, free = solver_module._raw_malloc, solver_module._raw_free
@@ -118,9 +138,19 @@ class InterfaceTests(unittest.TestCase):
             s.solve(bytes(8), max_solutions=5000, grow=True, cancellation=token)
             with self.assertRaises(ValueError):  # a token that was used before
                 s.solve(bytes(8), max_solutions=5000, grow=True, cancellation=used)
-            self.assertEqual(freed, blocks)
-            s.solve(bytes(20), max_solutions=5000, grow=True)
-        self.assertEqual((len(freed), len(blocks)), (4, 4))
+            gc.collect()
+            self.assertEqual((len(blocks), freed), (3, blocks))
+            # The block lives as long as any view of the solutions.
+            result = s.solve(bytes(20), max_solutions=5000, grow=True)
+            expected = bytes(result.solution_grids(0))
+            last = result.solution_grids(0)[-25:]
+            del result
+            gc.collect()
+            self.assertEqual((len(blocks), len(freed)), (4, 3))
+            self.assertEqual(last, expected[-25:])
+            del last
+            gc.collect()
+            self.assertEqual(len(freed), 4)
         with mock.patch.object(solver_module, "_raw_malloc", return_value=None), \
                 self.assertRaises(MemoryError):
             s.solve(bytes(8), max_solutions=5000, grow=True)

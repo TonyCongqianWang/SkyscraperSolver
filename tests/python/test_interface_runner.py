@@ -90,8 +90,11 @@ def test_close_ends_a_local_run():
     thread = threading.Thread(daemon=True, target=lambda: results.append(
         runner.run([bytes(36)], size=9, max_solutions=0)))
     thread.start()
-    while runner._local.state.watched is None and thread.is_alive():
+    # The solver sets the progress to 0 when it starts.
+    while (watched := runner._local.state.watched) is None or watched.progress.value != 0:
+        assert thread.is_alive()
         time.sleep(0.01)
+    time.sleep(0.05)
     runner.close()
     thread.join(30)
     assert not thread.is_alive()
@@ -99,12 +102,29 @@ def test_close_ends_a_local_run():
     assert_stopped(runner)
 
 
+def test_close_publishes_the_stop_before_the_watcher_may_end():
+    runner = InterfaceRunner("native_fixed", workers=0)
+    state = runner._local.state
+    seen = []
+
+    class State(type(state)):
+        def __setattr__(self, name, value):
+            if name == "closed":
+                seen.append(self.stop.cancelled(1))
+            super().__setattr__(name, value)
+
+    state.__class__ = State
+    runner.close()
+    assert seen == [True]
+
+
 def test_wide_integer_memoryviews():
     clues = np.array([[3, 2, 1, 2, 2, 3, 2, 1, 2, 2, 1, 4, 2, 3, 3, 1]], np.int64)
     with InterfaceRunner("native_fixed", workers=0) as runner:
         expected = runner.run(clues, size=4)
         assert len(expected) == 1
-        for value in (memoryview(clues), memoryview(clues[0]), memoryview(clues[0].astype("u1"))):
+        for value in (memoryview(clues), memoryview(clues[0]), memoryview(clues[0].astype("u1")),
+                      memoryview(clues[0].astype("u1").tobytes()).cast("c")):
             assert_same(runner.run(value, size=4), expected)
         assert_same(runner.run([memoryview(clues[0])]), expected)
         with pytest.raises(ValueError, match="between 0 and 255"):

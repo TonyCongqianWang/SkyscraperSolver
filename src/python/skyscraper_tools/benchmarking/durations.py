@@ -33,9 +33,17 @@ def parse_duration(s):
         except ValueError:
             pass
 
-    # Xs / Xm / Xh shorthand and combinations such as 1h30m
-    number = r'(\d+\.?\d*|\.\d+)'
-    match = re.fullmatch(f'(?:{number}h)?(?:{number}m)?(?:{number}s)?', s, re.IGNORECASE)
+    # Xs / Xm / Xh shorthand
+    suffixes = {'s': 1, 'm': 60, 'h': 3600}
+    if s and s[-1].lower() in suffixes:
+        try:
+            return float(s[:-1]) * suffixes[s[-1].lower()]
+        except ValueError:
+            pass
+
+    # combinations such as 1h30m
+    number = r'(\d+\.?\d*|\.\d+)\s*'
+    match = re.fullmatch(rf'(?:{number}h\s*)?(?:{number}m\s*)?(?:{number}s)?', s, re.IGNORECASE)
     if s and match:
         return sum(float(value) * seconds
                    for value, seconds in zip(match.groups(), (3600, 60, 1)) if value)

@@ -616,7 +616,7 @@ def _uint8_rows(values, width, name, optional_rows=False):
                 rows.append(_uint8_rows(item, width, name).reshape(-1))
         array = np.stack(rows) if rows else np.zeros((0, width), np.uint8)
     elif isinstance(values, (bytes, bytearray)) or (
-            isinstance(values, memoryview) and values.format == "B"):
+            isinstance(values, memoryview) and values.format in ("B", "c")):
         array = np.frombuffer(values, dtype=np.uint8)
     else:
         array = np.asarray(values)
@@ -703,6 +703,8 @@ class _LocalBackend:
 
     def close(self):
         # A run in another thread ends as after cancel().
+        # The watcher must not end before a batch that starts now sees the stop.
+        self.state.stop.generation.value = STOP_ALL
         self.state.closed = True
         self.state.stop.request(STOP_ALL)
 

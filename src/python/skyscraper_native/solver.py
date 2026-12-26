@@ -66,6 +66,33 @@ _RAW_REALLOC = C.cast(C.pythonapi.PyMem_RawRealloc, C.c_void_p).value
 FIRST_CAPACITY = 1024
 
 
+class _GrowingStorage:
+    """The scratch of a batch with resize. The block is freed with this object.
+
+    The address is only kept in the batch, where the solver updates it, so it is
+    right even if an exception arrives as soon as the solver returns.
+    """
+
+    def __init__(self, batch, size):
+        self._batch = batch
+        batch.scratch, batch.resize = _Buffer(), _RAW_REALLOC
+        batch.scratch.data = _raw_malloc(size)
+        if not batch.scratch.data:
+            raise MemoryError("Not enough memory for the solutions")
+        batch.scratch.bytes = size
+
+    def __del__(self):
+        _raw_free(self._batch.scratch.data)
+
+    def view(self, length):
+        """The first bytes, without a copy, which may not fit in memory either."""
+        if not length:
+            return memoryview(bytearray())
+        array = (C.c_ubyte * length).from_address(self._batch.scratch.data)
+        array._storage = self  # the view keeps the array and so the block
+        return memoryview(array).cast("B")
+
+
 class Budget(C.Structure):
     """One row's search budgets in the ABI layout. Zero disables a budget."""
 
@@ -700,29 +727,21 @@ class Solver:
                 results, grid_bytes, work_bytes, micro_bytes, budgets, domain_bytes,
             )))
             if grow:
-                block = _raw_malloc(scratch_size)
-                if not block:
-                    raise MemoryError("Not enough memory for the solutions")
-                batch.scratch, batch.resize = _Buffer(block, scratch_size), _RAW_REALLOC
+                storage = _GrowingStorage(batch, scratch_size)
             identity = object()
+            with self._lock:
+                self._running[workspace] = identity
             try:
-                with self._lock:
-                    self._running[workspace] = identity
-                try:
-                    processed = workspace._solve(
-                        batch, cancellation, identity,
-                        C.c_size_t() if progress is None else progress)
-                finally:
-                    with self._lock:
-                        del self._running[workspace]
-                rows = (Row * count).from_buffer(results) if count else (Row * 0)()
-                if grow and grids:
-                    slots = rows[0].stored
-                    grid_bytes = memoryview(bytearray(
-                        (C.c_ubyte * (slots * cells)).from_address(batch.scratch.data)))
+                processed = workspace._solve(
+                    batch, cancellation, identity,
+                    C.c_size_t() if progress is None else progress)
             finally:
-                if grow:
-                    _raw_free(batch.scratch.data)
+                with self._lock:
+                    del self._running[workspace]
+        rows = (Row * count).from_buffer(results) if count else (Row * 0)()
+        if grow and grids:
+            slots = rows[0].stored
+            grid_bytes = storage.view(slots * cells)
         return BatchResult(rows, processed, size, slots, grid_bytes,
                            None if work_bytes is None else work_bytes.cast("Q"),
                            None if micro_bytes is None else micro_bytes.cast("Q"),

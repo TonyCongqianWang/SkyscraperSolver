@@ -31,7 +31,8 @@ class PuzzleLineTests(unittest.TestCase):
 
     def test_durations(self):
         for text, seconds in (("1h30m", 5400), ("1.5h", 5400), ("1m30s", 90), ("10m", 600),
-                              ("01:30:00", 5400), ("2:05", 125), ("2.5", 2.5), ("90S", 90)):
+                              ("01:30:00", 5400), ("2:05", 125), ("2.5", 2.5), ("90S", 90),
+                              ("10 m", 600), ("1h 30m", 5400), ("1e3s", 1000), ("-5m", -300)):
             with self.subTest(text=text):
                 self.assertEqual(parse_duration(text), seconds)
         for text in ("", "h", "30m1h", "1h30", "soon"):

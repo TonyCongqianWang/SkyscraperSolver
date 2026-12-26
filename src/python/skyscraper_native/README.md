@@ -70,8 +70,8 @@ single puzzle, `grow=True` makes room as solutions are found: first for 1024, an
 eight times as many whenever it is full. The search goes on where it was. If
 there is not enough memory for that, the solver tries four and two times as many.
 Then the row stops with `OUT_OF_MEMORY`; the solutions found before are counted
-and stored. If not even the start or the copy for the result fits, `solve` raises
-`MemoryError`.
+and stored. They are returned without a copy, and their memory is freed with the
+result. If not even the start fits, `solve` raises `MemoryError`.
 
 With `max_solutions=0`, `domains=True` returns the values that each cell has in
 the solutions found, as a native `uint16` view of `size ** 2` masks per row.

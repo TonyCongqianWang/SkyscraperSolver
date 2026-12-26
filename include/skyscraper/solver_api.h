@@ -61,8 +61,8 @@ typedef struct {
     sky_buffer domains;
     /* Optional, only for a single row without grids. The scratch may then be
      * a block of any size from sky_scratch_size(1) that resize can enlarge
-     * whenever it is full. After the call scratch is the block to free, also if
-     * the call failed. It starts with the stored solutions, size * size bytes
+     * whenever it is full. After the call scratch is the block to free, with
+     * its current size, also if the call failed. It starts with the stored solutions, size * size bytes
      * each. */
     sky_resize resize;
 } sky_batch;
