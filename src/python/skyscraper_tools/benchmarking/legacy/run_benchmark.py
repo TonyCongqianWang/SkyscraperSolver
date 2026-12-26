@@ -13,6 +13,7 @@ import statistics
 import os
 import argparse
 
+from skyscraper_api.types import split_row
 from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
 from skyscraper_tools.symmetry import deduplicate_dataset
 from skyscraper_tools.benchmarking.durations import format_time, parse_duration
@@ -29,6 +30,10 @@ def main(command_name, filename, output_file=None, options="",
         return
 
     lines = [l.strip() for l in raw_lines if l.strip()]
+    if any(len(split_row(line)) > 1 for line in lines):
+        print("Error: this benchmark takes clues only. For puzzles with givens use "
+              "skyscraper_tools.benchmarking.run_benchmark --plaintext-file.", file=sys.stderr)
+        sys.exit(1)
     lines = deduplicate_dataset(lines, include_symmetries)
 
     total = len(lines)
@@ -87,12 +92,12 @@ def main(command_name, filename, output_file=None, options="",
         try:
             interactive_process = subprocess.Popen(
                 [command_name] + base_args,
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1
             )
         except FileNotFoundError:
             interactive_process = subprocess.Popen(
                 ["./" + command_name] + base_args,
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1
             )
 
     for idx, line in enumerate(lines, start=1):
@@ -116,8 +121,7 @@ def main(command_name, filename, output_file=None, options="",
                 interactive_process.stdin.write(line + "\n")
                 interactive_process.stdin.flush()
             except BrokenPipeError:
-                hidden_error = interactive_process.stderr.read()
-                print(f"\n[CRITICAL] Solver crashed! Hidden Traceback:\n{hidden_error}", file=sys.stderr)
+                print("\n[CRITICAL] Solver crashed!", file=sys.stderr)
                 break
             # 2. Wait for the output or EOF
             out_lines = []
@@ -133,8 +137,7 @@ def main(command_name, filename, output_file=None, options="",
 
             # 3. Check if the process died while computing this specific instance
             if interactive_process.poll() is not None:
-                stderr = interactive_process.stderr.read()
-                print(f"\n[CRITICAL] Solver died during execution! Traceback:\n{stderr}", file=sys.stderr)
+                print("\n[CRITICAL] Solver died during execution!", file=sys.stderr)
                 break
         else:
             args = shlex.split(options) + shlex.split(line)

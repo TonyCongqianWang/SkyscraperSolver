@@ -273,6 +273,13 @@ def solutions_hash(solutions):
     return hashlib.blake2b(b"".join(sorted(solutions)), digest_size=16).hexdigest()
 
 
+def require_sizes(bank, sizes):
+    missing = sorted(set(sizes) - set(bank.sizes))
+    if missing:
+        raise ValueError(f"{bank.path.name} has no puzzles of size "
+                         f"{', '.join(map(str, missing))}")
+
+
 def run_private(config, public, output, sizes, workers, seed=None):
     """Generate a multiplayer bank without any solution of the public one.
 
@@ -281,10 +288,7 @@ def run_private(config, public, output, sizes, workers, seed=None):
     output.mkdir(parents=True, exist_ok=True)
     stored = {key: value for key, value in config.items() if key != "seed"}
     with PuzzleBank(public) as bank:
-        missing = sorted(set(sizes) - set(bank.sizes))
-        if missing:
-            raise ValueError(f"{bank.path.name} has no puzzles of size "
-                             f"{', '.join(map(str, missing))}")
+        require_sizes(bank, sizes)
         excluded = {size: bank.solutions(size) for size in sizes}
     # The seed is left out, as it must stay secret.
     solver = solver_build()
@@ -379,6 +383,7 @@ def verify(path, workers, rate=True, public=None):
         totals = {size: len(bank.refs(size)) for size in bank.sizes}
         if public is not None:
             with PuzzleBank(public) as other:
+                require_sizes(other, bank.sizes)
                 for size in bank.sizes:
                     if bank.solutions(size) & other.solutions(size):
                         raise ValueError(f"size {size}: a solution is also in {other.path.name}")

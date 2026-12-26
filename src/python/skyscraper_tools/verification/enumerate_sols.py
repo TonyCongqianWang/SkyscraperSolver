@@ -101,8 +101,8 @@ def run_full_enum(args):
 def parse_args():
     parser = argparse.ArgumentParser(description="Skyscraper puzzle enumeration and filtering tool.")
     parser.add_argument("--binary", type=str, 
-                        default="./skyscraper_solver_main", 
-                        help="Path to the solver executable (defaults to ./skyscraper_solver_main).")
+                        default="./skyscraper_solver",
+                        help="Path to the solver executable (defaults to ./skyscraper_solver).")
     parser.add_argument("--benchmarks", type=str, nargs='+', required=True,
                         help="One or more paths to positive benchmark input files (union).")
     parser.add_argument("--exclude", type=str, nargs='+', default=[],
@@ -172,6 +172,11 @@ def main():
     t1 = time.time()
     print(f"Pre-screening completed in {t1 - t0:.2f} seconds.", flush=True)
 
+    failed = sum(result[3] not in ("success", "timeout") for result in prescreen_results)
+    if failed:
+        print(f"Error: the solver failed on {failed} of {len(prescreen_results)} instances.",
+              file=sys.stderr)
+
     group1 = []
     group2 = []
     for idx, cmd_str, origin, status, sols, nodes, duration in prescreen_results:
@@ -189,7 +194,7 @@ def main():
     
     if not candidates:
         print("No valid candidates passed the pre-screening. Exiting.")
-        sys.exit(0)
+        sys.exit(1 if failed else 0)
         
     print(f"Total candidates queued for full enumeration: {len(candidates)}", flush=True)
 
@@ -243,6 +248,9 @@ def main():
                         if sols_f:
                             sols_f.write(f'{r["sols_found"]}\n')
                             sols_f.flush()
+                    elif r["status"] != "timeout":
+                        failed += 1
+                        print(f"Error: {r['origin']}: {r['status']}", file=sys.stderr)
                             
             except KeyboardInterrupt:
                 print("\nExecution interrupted by user. Terminating worker pool cleanly...")
@@ -257,6 +265,8 @@ def main():
             sols_f.close()
 
     print(f"\nCompleted! Found and successfully logged {solved_count} solvable instances.", flush=True)
+    if failed:
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

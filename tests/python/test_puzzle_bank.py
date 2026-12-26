@@ -252,6 +252,14 @@ def test_private_bank_shares_no_solution_and_keeps_its_seed_secret(bank_files, t
         assert max(bank.counts()[5].values()) == 20
     with pytest.raises(ValueError, match="is also in"):
         generate.verify(public, 1, public=public)
+    empty = tmp_path / "empty.sqlite"
+    empty.write_bytes(public.read_bytes())
+    with sqlite3.connect(empty) as connection:
+        for table in ("puzzles", "squares"):
+            connection.execute(f"DELETE FROM {table}")
+    connection.close()
+    with pytest.raises(ValueError, match="empty.sqlite has no puzzles of size 5"):
+        generate.verify(private, 1, public=empty)
 
 
 def test_bank_reader(bank_files):

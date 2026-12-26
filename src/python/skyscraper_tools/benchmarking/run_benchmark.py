@@ -754,6 +754,10 @@ def main(argv=None):
     except (OSError, ValueError, RuntimeError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
+    except (MemoryError, OverflowError):
+        print("Error: not enough memory for this many solutions per puzzle; lower -s or use "
+              "--engine cli", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
