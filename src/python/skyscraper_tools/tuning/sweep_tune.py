@@ -30,7 +30,8 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAU
                                  DEFAULT_WORK_WATCHDOG, _available_cpus, database_identity,
                                  database_path, effective_work_budget, generator,
                                  open_database, refs_identity, sample_panel)
-from skyscraper_tools.tuning.spsa_run_metadata import build_run_metadata, save_run_metadata
+from skyscraper_tools.tuning.spsa_run_metadata import (build_run_metadata,
+    reserve_winners_path, save_run_metadata)
 
 from skyscraper_tools.repository import ROOT
 
@@ -253,14 +254,7 @@ def coordinate_sweep(initial, names, sizes, evaluate, rng, perturb,
 
 
 def output_path(mode):
-    folder = ROOT / 'scratch'
-    folder.mkdir(exist_ok=True)
-    index = 0
-    while True:
-        path = folder / f'sweep_winners_{mode}_{index}.txt'
-        if not path.exists() and not path.with_suffix('.json').exists():
-            return path
-        index += 1
+    return reserve_winners_path(ROOT / 'scratch', f'sweep_winners_{mode}')
 
 
 def save_checkpoint(path, values, names, metadata, label):

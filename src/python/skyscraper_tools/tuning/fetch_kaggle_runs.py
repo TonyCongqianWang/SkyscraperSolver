@@ -94,15 +94,27 @@ def get_version(owner, slug, version_num):
         return client.kernels.kernels_api_client.get_kernel(req)
 
 
+def command_sizes(line):
+    """The sizes that a tuner command names, with --size N or --mode mathN; 7 means up to 7."""
+    return {int(size) for size in
+            re.findall(r"--size[=\s]+(\d+)", line) + re.findall(r"--mode[=\s]+[a-z]+(\d+)", line)}
+
+
+def file_sizes(name):
+    """The sizes in a winners file's name, such as spsa_winners_s8_0.txt or
+    sweep_winners_math7+math8_0.txt."""
+    return {int(size) for size in re.findall(r"(?:_s|[_+]math)(\d+)", os.path.basename(name))}
+
+
 def inspect_version(owner, slug, version_num):
-    """(version, ok, run time, command, size); without ok the command is the error."""
+    """(version, ok, run time, commands, sizes); without ok the commands are the error."""
     try:
         resp = get_version(owner, slug, version_num)
     except Exception as e:
-        return version_num, False, None, f"{type(e).__name__}: {e}", None
+        return version_num, False, None, f"{type(e).__name__}: {e}", set()
     run_time = resp.metadata.last_run_time if resp.metadata else None
-    cmd = ""
-    size = None
+    commands = []
+    sizes = set()
     if resp.blob and resp.blob.source:
         try:
             nb = json.loads(resp.blob.source)
@@ -111,14 +123,12 @@ def inspect_version(owner, slug, version_num):
                 if isinstance(src, list):
                     src = "".join(src)
                 for line in src.splitlines():
-                    if "setup_and_tune" in line or "spsa_tune" in line:
-                        cmd = line.strip()
-                        m_sz = re.search(r"--size\s+(\d+)", line)
-                        if m_sz:
-                            size = int(m_sz.group(1))
+                    if any(tuner in line for tuner in ("setup_and_tune", "spsa_tune", "sweep_tune")):
+                        commands.append(line.strip())
+                        sizes |= command_sizes(line)
         except Exception:
             pass
-    return version_num, True, run_time, cmd, size
+    return version_num, True, run_time, "; ".join(commands), sizes
 
 
 @retry_transient
@@ -250,13 +260,13 @@ def main():
             results = [t.result() for t in tasks]
 
         results.sort(key=lambda x: x[0], reverse=True)
-        print(f"{'Version':<10} | {'Size':<6} | {'Last Run Time (UTC)':<20} | {'Command / Configuration'}")
-        print("-" * 88)
-        for v_num, ok, run_time, cmd, sz in results:
+        print(f"{'Version':<10} | {'Size':<8} | {'Last Run Time (UTC)':<20} | {'Command / Configuration'}")
+        print("-" * 90)
+        for v_num, ok, run_time, cmd, sizes in results:
             if ok:
                 rt_str = str(run_time)[:19] if run_time else "N/A"
-                sz_str = f"S{sz}" if sz else "-"
-                print(f"v{v_num:<9} | {sz_str:<6} | {rt_str:<20} | {cmd}")
+                sz_str = ",".join(f"S{size}" for size in sorted(sizes)) or "-"
+                print(f"v{v_num:<9} | {sz_str:<8} | {rt_str:<20} | {cmd}")
             else:
                 print(f"v{v_num:<9} | ERROR: {cmd}")
         return
@@ -282,10 +292,10 @@ def main():
         # An unreadable version may be a matching run. Skipping it would change
         # the sample, so it stops the selection.
         unreadable = []
-        for v_num, ok, run_time, cmd, sz in results:
+        for v_num, ok, run_time, cmd, sizes in results:
             if not ok:
                 unreadable.append(f"v{v_num} ({cmd})")
-            elif args.size is None or sz == args.size:
+            elif args.size is None or args.size in sizes:
                 target_versions.append(v_num)
                 if len(target_versions) >= count:
                     break
@@ -326,6 +336,7 @@ def main():
             matched = [
                 f for f in files
                 if fnmatch.fnmatch(os.path.basename(f.file_name), args.filter)
+                and (target_size is None or target_size in (file_sizes(f.file_name) or {target_size}))
             ]
             if not matched:
                 print(f"[v{v}] No file matched pattern '{args.filter}' (out of {len(files)} files)")
@@ -335,11 +346,8 @@ def main():
                 # Infer size from filename if not already known (e.g. spsa_winners_s8_0.txt -> 8)
                 inferred_size = target_size
                 if not inferred_size:
-                    m = re.search(r"_s(\d+)", mf.file_name)
-                    if m:
-                        inferred_size = int(m.group(1))
-                    else:
-                        inferred_size = "x"
+                    sizes = file_sizes(mf.file_name)
+                    inferred_size = sizes.pop() if len(sizes) == 1 else "x"
 
                 target_rel = dest_template.format(
                     index=idx,

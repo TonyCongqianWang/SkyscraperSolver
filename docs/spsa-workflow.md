@@ -696,13 +696,14 @@ Several complete runs of one mode from the same start (for example, different
 seeds) can be combined with `src/python/skyscraper_tools/tuning/aggregate_runs.py`, which shrinks
 their mean displacement towards the start with positive-part James-Stein and
 writes one winner file plus a JSON report. Displacements are measured in tuning
-coordinates `u` (below) in each optimizer's own step unit: perturbation widths
+coordinates `u` (below) in each optimizer's own step unit: units of `perturb_scale`,
 `(u(value) − u(start)) / perturb_scale` for sweeps (sidecar
 `optimizer: coordinate_sweep`) and for SPSA runs that step in widths
 (`optimizer: spsa_widths`), and range units `u(value) − u(start)` for older
 SPSA runs (sidecar without `optimizer`). James-Stein shrinks the whole
 displacement vector by one factor, so its unit decides how much each
-parameter counts: in widths, every coordinate's noise is about the same. For a linear parameter these are
+parameter counts: in units of `perturb_scale`, every coordinate's noise is about
+the same. A perturbation width is `--perturb` (0.03 by default) of these units. For a linear parameter these are
 `(value − start) / ((max − min) × perturb_scale)` and
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded

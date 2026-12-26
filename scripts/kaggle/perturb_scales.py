@@ -23,6 +23,10 @@ parameter), clamped to [scale / --clamp, scale * --clamp] and to at most
 away, as rounding could undo a smaller one. A parameter whose curves never rise by --dead above their
 minimum anywhere in the sweep range is marked DEAD: it does not affect the
 objective at the current values of the others and is a freeze candidate.
+
+--delta, --dead and the printed rises are for a loss with --shift-scale 1. A
+change is about S times smaller in a sweep with --shift-scale S, so the losses
+of each sidecar are multiplied by its recorded S.
 """
 import argparse
 import collections
@@ -95,17 +99,21 @@ def main(argv=None):
     metas, modes = {}, collections.defaultdict(set)
     for path in args.sidecars:
         data = json.loads(path.read_text())
+        if 'history' not in data:  # such as sweep_winners_*_summary.json
+            print(f'{path}: not a sweep sidecar, skipped', file=sys.stderr)
+            continue
+        shift_scale = (data.get('config') or {}).get('shift_scale') or 1.0
         meta = {m['name']: m for m in data['parameter_metadata']}
         for entry in data['history']:
             if isinstance(entry['selected'], dict):  # a family of knots in older runs
                 continue
             name = entry['parameter']
-            result = curve_width(entry, meta[name], args.delta)
+            result = curve_width(entry, meta[name], args.delta / shift_scale)
             if result is None:
                 continue
             widths[name].append(result[0])
             crossed[name].append(result[1])
-            spans[name].append(result[3])
+            spans[name].append(result[3] * shift_scale)
             metas[name] = meta[name]
             modes[data['mode']].add(name)
 

@@ -7,10 +7,10 @@ tuning coordinates u = to_unit(value) (param_metadata.py; log(value) rescaled
 for log-scaled parameters), in the unit in which the optimizer's steps, and so
 its noise, are roughly equal across coordinates:
 
-  * coordinate sweeps (sidecar optimizer='coordinate_sweep') use perturbation
-    widths, (u(value) - u(start)) / perturb_scale, the sweep grid unit;
+  * coordinate sweeps (sidecar optimizer='coordinate_sweep') use units of
+    perturb_scale, (u(value) - u(start)) / perturb_scale;
   * SPSA runs that step in perturbation widths (sidecar optimizer='spsa_widths',
-    from December 2026) use perturbation widths too;
+    from December 2026) use these units too;
   * older SPSA runs (sidecar without an optimizer key) use range units,
     u(value) - u(start), the normalised theta they stepped in.
 
@@ -43,11 +43,13 @@ from pathlib import Path
 
 from skyscraper_native.param_metadata import (PARAM_METADATA, FROZEN_PARAMS, LINEAR, project_onto_constraints,
                             param_scale, to_unit, from_unit)
+from skyscraper_tools.tuning.spsa_run_metadata import run_identity
 from skyscraper_tools.tuning.winners_file import read_winners
 
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 SWEEP, SPSA, SPSA_WIDTHS = 'coordinate_sweep', 'spsa', 'spsa_widths'
-UNITS = {SWEEP: 'perturbation widths', SPSA_WIDTHS: 'perturbation widths', SPSA: 'range units'}
+# A perturbation width is --perturb (0.03 by default) of these units.
+UNITS = {SWEEP: 'perturb_scale units', SPSA_WIDTHS: 'perturb_scale units', SPSA: 'range units'}
 
 
 # Settings of the training loss, in a sidecar and in its config.
@@ -82,6 +84,7 @@ def load_run(path):
     if optimizer not in UNITS:
         raise ValueError(f'{path}: unknown optimizer {optimizer!r}')
     return dict(path=str(path), mode=str(mode), seed=metadata.get('seed'),
+                identity=run_identity(metadata),
                 optimizer=optimizer, objective=recorded_objective(metadata), start=start, values={n: values[n] for n in active},
                 scales=recorded_scales(metadata, active),
                 perturb_scales=recorded_perturb_scales(metadata, active), frozen=frozen)
@@ -138,7 +141,12 @@ def displaced(name, start, move, optimizer=SWEEP, scale=None, perturb_scale=None
 
 def cohorts(runs):
     groups = {}
+    seen = {}
     for run in runs:
+        identity = run.get('identity')
+        if identity is not None and identity in seen:
+            raise ValueError(f"{run['path']} is a copy of {seen[identity]}; pass each run once")
+        seen[identity] = run.get('path')
         groups.setdefault(run['mode'], []).append(run)
     for mode, members in groups.items():
         if any(sorted(run['start']) != sorted(members[0]['start']) for run in members):
@@ -246,8 +254,10 @@ def main(argv=None):
     parser.add_argument('--output', required=True, type=Path,
                         help='Aggregated winner file; a .json report is written beside it')
     args = parser.parse_args(argv)
-    runs = [load_run(path) for path in args.winners]
-    merged, report = aggregate(runs)
+    try:
+        merged, report = aggregate([load_run(path) for path in args.winners])
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'Error: {error}\n')
     text = 'JAMES-STEIN AGGREGATED WINNERS\n'
     text += ''.join(f'#define {n} {merged[n]:.17g}\n' for n in sorted(merged))
     args.output.parent.mkdir(parents=True, exist_ok=True)

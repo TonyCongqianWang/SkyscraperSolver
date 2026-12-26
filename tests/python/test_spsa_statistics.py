@@ -1,4 +1,6 @@
 """Exact sign probabilities, tie handling and family-wise correction."""
+import contextlib
+import io
 import math
 import json
 import tempfile
@@ -78,6 +80,29 @@ class SignTestTests(unittest.TestCase):
             test = report['parameters']['WEIGHT_S8']['sign_test']
             self.assertEqual(test['family_tests'], 4)
             self.assertFalse(test['significant'])
+
+    def test_sweeps_and_copies_are_skipped(self):
+        root = Path(__file__).resolve().parents[2]
+        (root / 'scratch').mkdir(exist_ok=True)
+        run = dict(size=8, complete=True, seed=1, created_at_utc='a', active_parameters=['WEIGHT_S8'],
+                   initial_parameters={'WEIGHT_S8': 1452.308})
+        with tempfile.TemporaryDirectory(dir=root / 'scratch') as temporary:
+            paths = []
+            for index, (title, change) in enumerate((
+                    ('SPSA WINNING PARAMETERS FOR SIZE 8 (Final)', {}),
+                    ('SPSA WINNING PARAMETERS FOR SIZE 8 (Final)', {}),  # a copy
+                    ('SPSA WINNING PARAMETERS FOR SIZE 8 (Final)', dict(seed=2)),
+                    ('SWEEP WINNING PARAMETERS (math8; Final)',
+                     dict(optimizer='coordinate_sweep', seed=3)))):
+                path = Path(temporary) / f'run_{index}.txt'
+                path.write_text(f'{title}\n#define WEIGHT_S8 1400\n')
+                path.with_suffix('.json').write_text(json.dumps({**run, **change}))
+                paths.append(str(path))
+            with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                [report] = analyze_files(paths)
+        self.assertEqual(report['files'], [paths[0], paths[2]])
+        self.assertRegex(stderr.getvalue(), r'run_1\.txt: a copy of .*run_0\.txt\n'
+                                            r'.*run_3\.txt: a coordinate sweep')
 
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):

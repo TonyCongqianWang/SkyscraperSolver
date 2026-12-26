@@ -107,14 +107,14 @@ def main(argv):
         candidates["deployed"] = json.loads(deployed_path.read_text())
     sizes = sorted({s["size"] for v in versions for s in validation[v]})
     # actual/predicted median ratio per puzzle size, one column per size present
-    print(f"{'model':14} {'on':>6} {'r2':>8} {'mae_ms':>7} {'rank':>6}  "
+    print(f"{'model':14} {'on':>6} {'r2':>8} {'mae_us':>8} {'rank':>6}  "
           + " ".join(f"{'s' + str(k):>5}" for k in sizes))
     for name, model in candidates.items():
         for v in versions:
             r = score(model, validation[v])
             ratios = " ".join(f"{r['ratio'][k]:5.3f}" if k in r["ratio"] else f"{'-':>5}"
                               for k in sizes)
-            print(f"{name:14} {'v' + v:>6} {r['r2']:8.4f} {r['mae_ms']:7.3f} {r['rank']:6.4f}  "
+            print(f"{name:14} {'v' + v:>6} {r['r2']:8.4f} {r['mae_ms'] * 1e3:8.3f} {r['rank']:6.4f}  "
                   f"{ratios}")
     # Coefficient spread weighted by share of predicted time on all validation rows.
     rows = [s for v in versions for s in validation[v]]

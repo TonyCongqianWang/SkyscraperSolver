@@ -115,6 +115,18 @@ class AggregateTests(unittest.TestCase):
             self.assertAlmostEqual(values[name], expected[name])
         self.assertEqual(report[0]['factor'], 1.0)
 
+    def test_copies_of_a_run_are_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [write_run(folder, i, 'm', [1, 0, 0, 0]) for i in range(2)]
+            for path in paths:
+                sidecar = Path(path).with_suffix('.json')
+                sidecar.write_text(json.dumps({**json.loads(sidecar.read_text()), 'seed': 1,
+                                               'created_at_utc': 'a'}))
+            with patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit) as stop:
+                agg.main([*map(str, paths), '--output', str(Path(folder) / 'out.txt')])
+            self.assertEqual(stop.exception.code, 1)
+            self.assertIn('is a copy of', stderr.getvalue())
+
     def test_incomplete_run_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = write_run(folder, 0, 'm', [0, 0, 0, 0], complete=False)

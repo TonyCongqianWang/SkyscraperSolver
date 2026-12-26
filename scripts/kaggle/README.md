@@ -20,6 +20,9 @@ also needs the `kaggle` package.
 | `sweep_report.py DIR/v<version>` | Val gains per seed (any PAR-k penalty), plus every parameter a sweep moved. |
 | `edge_report.py [--perturb F] GRID_MAX DIR/v<version>...` | Flag moves that chose the largest grid offset (`EDGE`) or landed on a bound or constraint (`BOUND`). Grid widths use each sweep's recorded `--perturb` unless `--perturb` is given. |
 | `cross_score.py DIR VERSION... [--deployed MODEL]` | Score each seed's work model on every seed's held-out rows. |
+| `perturb_scales.py SIDECAR.json...` | Propose each parameter's `perturb_scale` from the loss curves of sweeps, and flag parameters without effect (`DEAD`). |
+| `tail_check.py [--sizes 9] [--lvl3] --variant LABEL SPEC...` | Compare the predicted work of parameter variants on the same puzzles, with quantiles up to p99.99 and the maximum. |
+| `validation_summary.py REPORT.json` | Summarize per size how well a work model predicts the timings of a `benchmark_work_calibration` report. |
 | `average_models.py DIR OUTPUT VERSION... [--scale]` | Average the per-seed work models into one deployable model. Prints each seed's machine factor; `--scale` divides by it (two or more versions). |
 
 Push a directory with `kaggle kernels push -p OUT`.

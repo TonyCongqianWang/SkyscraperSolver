@@ -37,7 +37,8 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAU
                                  DEFAULT_WORK_WATCHDOG, TuningEvaluator, _available_cpus,
                                  database_identity, database_path, effective_work_budget,
                                  generator, open_database, refs_identity, sample_panel)
-from skyscraper_tools.tuning.spsa_run_metadata import build_run_metadata, save_run_metadata  # noqa: E402
+from skyscraper_tools.tuning.spsa_run_metadata import (build_run_metadata,  # noqa: E402
+    reserve_winners_path, save_run_metadata)
 
 COMPARISON_TRAIN_FRACTION = 0.10
 DEFAULT_COMPARISON_COUNT = DEFAULT_VALIDATION_COUNT
@@ -204,13 +205,7 @@ def build_loss_evaluator(evaluator, panel, group, objective=DEFAULT_OBJECTIVE,
 # --- Output Helpers ---
 
 def resolve_winners_filename(size):
-    os.makedirs(os.path.join(ROOT_DIR, "scratch"), exist_ok=True)
-    base_path = f"scratch/spsa_winners_s{size}"
-    ext = ".txt"
-    idx = 0
-    while os.path.exists(os.path.join(ROOT_DIR, f"{base_path}_{idx}{ext}")):
-        idx += 1
-    return os.path.join(ROOT_DIR, f"{base_path}_{idx}{ext}")
+    return str(reserve_winners_path(os.path.join(ROOT_DIR, "scratch"), f"spsa_winners_s{size}"))
 
 
 def save_winners(filename, theta_vals, label, size, active_names):
