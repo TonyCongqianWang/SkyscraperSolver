@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from skyscraper_reference.parser import split_row
+from skyscraper_api.types import split_row
 
 ROOT = Path(__file__).resolve().parents[3]
 # Directory holding the skyscraper_reference package, passed to the solver

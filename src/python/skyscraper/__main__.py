@@ -6,7 +6,8 @@
 Each puzzle prints "<status> <solution count>" and then one line of
 row-major values per returned solution. With -s 0 these are the last solution
 found and, after it, the domains of all solutions: "domains" and, per cell in
-row-major order, its values separated by commas. --stdin reads benchmark rows.
+row-major order, its values separated by commas. --stdin reads benchmark
+rows: the clues and optional givens, each in quotes.
 """
 
 import argparse

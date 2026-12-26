@@ -114,7 +114,7 @@ class FakeDistributionTests(unittest.TestCase):
         self.assertNotIn("fake_backends_mod", sys.modules)
         backend = skyscraper.get_backend("fake-good", count=3)
         self.assertIn("fake_backends_mod", sys.modules)
-        self.assertEqual(skyscraper.solve("0 0 0 0", backend=backend).solution_count, 3)
+        self.assertEqual(skyscraper.solve('"0 0 0 0"', backend=backend).solution_count, 3)
 
     def test_registered_but_unusable(self):
         with self.assertRaisesRegex(BackendUnavailableError, "fake_dependency_not_installed"):
@@ -141,11 +141,11 @@ class FakeDistributionTests(unittest.TestCase):
 
     def test_unknown_name(self):
         with self.assertRaises(BackendNotFoundError) as caught:
-            skyscraper.solve("0 0 0 0", backend="no-such-backend")
+            skyscraper.solve('"0 0 0 0"', backend="no-such-backend")
         self.assertIsInstance(caught.exception, LookupError)
 
     def test_batch_capability_and_result_checks(self):
-        puzzles = [Puzzle((0,) * 4), "0 0 0 0 0 0 0 0"]
+        puzzles = [Puzzle((0,) * 4), '"0 0 0 0 0 0 0 0"']
         before = sys.modules["fake_backends_mod"].Batch.calls if "fake_backends_mod" in sys.modules else 0
         results = skyscraper.solve_many(puzzles, backend="fake-batch", max_solutions=5)
         self.assertEqual([r.status for r in results], [Status.LIMIT] * 2)
@@ -165,7 +165,7 @@ class InjectionTests(unittest.TestCase):
 
         echo = Echo()
         self.assertIs(skyscraper.get_backend(echo), echo)
-        self.assertEqual(skyscraper.solve("0 0 0 0 0 0 0 0", backend=echo).solution_count, 2)
+        self.assertEqual(skyscraper.solve('"0 0 0 0 0 0 0 0"', backend=echo).solution_count, 2)
         with self.assertRaises(TypeError):
             skyscraper.get_backend(echo, variant="x")
         with self.assertRaises(TypeError):
@@ -181,7 +181,7 @@ class InjectionTests(unittest.TestCase):
                 return {"count": 1}
 
         with self.assertRaises(BackendError):
-            skyscraper.solve("0 0 0 0", backend=Wrong())
+            skyscraper.solve('"0 0 0 0"', backend=Wrong())
 
 
 def _run(args, extra_path=None):

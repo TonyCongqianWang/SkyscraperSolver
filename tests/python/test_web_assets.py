@@ -213,6 +213,20 @@ class StaticAssetsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "only the training bank"):
                 export_bank(write("multiplayer"), root / "private")
 
+            # An error or a wrong path must not cost the earlier export or the source.
+            before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+            private = root / "multiplayer.sqlite"
+            for source, destination, error in (
+                    (private, root / "site", ValueError), (root / "missing", root / "site", OSError),
+                    (private, root, ValueError), (private, private, ValueError),
+                    (root / "training.sqlite", private, OSError)):
+                with self.subTest(source=source, destination=destination), \
+                        self.assertRaises(error):
+                    export_bank(source, destination)
+            self.assertEqual(before, {path: path.read_bytes() for path in root.rglob("*")
+                                      if path.is_file()})
+            self.assertFalse((root / "private").exists())
+
     def test_solver_versions_are_registered_and_required(self):
         for channels in [("release",), ("prerelease",), ("release", "prerelease")]:
             with self.subTest(channels=channels), tempfile.TemporaryDirectory() as temp:
@@ -292,6 +306,18 @@ class StaticAssetsTests(unittest.TestCase):
             self.assertEqual(dist["min"], 10)
             self.assertEqual(dist["max"], 30)
             self.assertEqual(sum(dist["histogram"]), 2)
+
+            # A new export replaces all files. A failed one changes nothing.
+            (destination / "stale").touch()
+            export_curated(source, destination)
+            self.assertFalse((destination / "stale").exists())
+            before = sorted(root.rglob("*"))
+            with self.assertRaisesRegex(ValueError, "delete its source"):
+                export_curated(source, source)
+            (source / "size_9.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "Invalid curated bank"):
+                export_curated(source, destination)
+            self.assertEqual(sorted(root.rglob("*")), before)
             self.assertEqual(stats["details"]["all"]["easy"]["count"], 2)
             self.assertEqual(stats["details"]["7"]["extreme_plus"]["metrics"]["given_count"]["max"], 49)
 

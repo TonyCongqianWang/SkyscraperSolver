@@ -1,7 +1,8 @@
 import sys
 import argparse
+from skyscraper_api.types import split_row
 from skyscraper_reference.interrupts import interruptible
-from skyscraper_reference.parser import parse_puzzle_input, split_row, PuzzleParseError
+from skyscraper_reference.parser import parse_puzzle_input, PuzzleParseError
 from skyscraper_reference.renderer import render_grid_flat, render_ascii_frame, serialize_to_string
 
 # Persistent global registers to preserve Z3 incremental clause sharing for -s 1

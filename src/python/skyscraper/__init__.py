@@ -54,7 +54,7 @@ def _checked(result):
 
 
 def solve(puzzle, *, backend, max_solutions=1, return_solutions=True):
-    """Solve one puzzle (a Puzzle or a benchmark-row string)."""
+    """Solve one puzzle: a Puzzle or a benchmark row such as '"0 0 0 0"'."""
     options = SolveOptions(max_solutions, return_solutions)
     return _checked(get_backend(backend).solve(_puzzle(puzzle), options))
 

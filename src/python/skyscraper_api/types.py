@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from operator import index
-import shlex
+import re
 from types import MappingProxyType
 
 
@@ -46,6 +46,22 @@ def _parse_integers(text, name):
         return tuple(int(token) for token in text.split())
     except ValueError:
         raise PuzzleFormatError(f"{name} must be whitespace-separated integers") from None
+
+
+_ROW = re.compile(r"""("[^"]*"|'[^']*')(?:\s+("[^"]*"|'[^']*'))?""")
+
+
+def split_row(line):
+    """The clue text and, if there is one, the given text of a benchmark row.
+
+    Both must be in quotes. Without them, 16 clues and 16 givens of size 4 would
+    look like the 32 clues of size 8.
+    """
+    match = _ROW.fullmatch(line.strip())
+    if not match:
+        raise PuzzleFormatError("Expected the clues and optional givens, each in quotes, "
+                                "with a space between them")
+    return [text[1:-1] for text in match.groups() if text]
 
 
 @dataclass(frozen=True)
@@ -92,17 +108,8 @@ class Puzzle:
 
     @classmethod
     def from_line(cls, line):
-        """Parse a benchmark row: bare clue text, or quoted clue and given text."""
-        text = line.strip()
-        if text.startswith(('"', "'")):
-            try:
-                fields = shlex.split(text)
-            except ValueError as error:
-                raise PuzzleFormatError(f"Unbalanced quotes: {error}") from None
-            if not 1 <= len(fields) <= 2:
-                raise PuzzleFormatError("Expected quoted clues and optional quoted givens")
-            return cls.parse(*fields)
-        return cls.parse(text)
+        """Parse a benchmark row: the clues and optional givens, each in quotes."""
+        return cls.parse(*split_row(line))
 
     def clue_text(self):
         return " ".join(map(str, self.clues))
@@ -112,9 +119,8 @@ class Puzzle:
 
     def to_line(self):
         """Format as a benchmark row that from_line reads back."""
-        if any(self.givens):
-            return f'"{self.clue_text()}" "{self.givens_text()}"'
-        return self.clue_text()
+        clues = f'"{self.clue_text()}"'
+        return f'{clues} "{self.givens_text()}"' if any(self.givens) else clues
 
 
 @dataclass(frozen=True)
