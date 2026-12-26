@@ -217,7 +217,7 @@ def main():
         all_success = True
         # Regression: the old finite-limit accounting returned only 1 for -s 2,
         # although exhaustive enumeration correctly found 2 solutions.
-        regression_clues = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"
+        regression_clues = '"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"'
         print("\\nRunning finite-limit 4x4 regression...")
         for limit, expected in ((0, 2), (1, 1), (2, 2), (10, 2)):
             result = run_solver(candidate_path, f"-s {limit}", regression_clues)

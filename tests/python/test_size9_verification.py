@@ -30,11 +30,11 @@ def test_mixed_puzzle_arguments_are_preserved():
     process = Mock(returncode=0)
     process.communicate.return_value = ("Solutions found: 2\nNodes visited: 5\n", "")
     for line, args in [('"1 0 0 0" "1"', ["1 0 0 0", "1"]),
-                       ('"1 0 0 0"', ["1 0 0 0"]),
-                       ("1 0 0 0", ["1 0 0 0"])]:
+                       ('"1 0 0 0"', ["1 0 0 0"])]:
         with patch.object(verify.subprocess, "Popen", return_value=process) as popen:
             assert verify.run_solver("solver", "-s 0", line)["solutions"] == 2
         assert popen.call_args.args[0] == ["solver", "-s", "0", *args]
+    assert "each in quotes" in verify.run_solver("solver", "-s 0", "1 0 0 0")["error"]
 
 
 @pytest.mark.parametrize("name", [
