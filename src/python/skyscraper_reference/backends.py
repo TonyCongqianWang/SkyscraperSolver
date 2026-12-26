@@ -55,6 +55,10 @@ class Z3Backend:
         self._z3, self._core = z3, solver_core_z3
 
     def solve(self, puzzle, options=SolveOptions()):
+        with self._core.interruptible():
+            return self._solve(puzzle, options)
+
+    def _solve(self, puzzle, options):
         z3, limit = self._z3, options.max_solutions
         model_puzzle = _model_puzzle(puzzle)
         solver, cells = self._core.create_base_solver(model_puzzle, randomize=False)

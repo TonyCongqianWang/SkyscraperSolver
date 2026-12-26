@@ -56,6 +56,15 @@ def _incremental_z3_solutions(p, limit):
     finally:
         _Z3_SOLVER.pop()
 
+def _all_z3_solutions(p, limit):
+    from skyscraper_reference.solver_core_z3 import create_base_solver, interruptible
+
+    with interruptible():
+        if 0 < limit < 20:
+            yield from _incremental_z3_solutions(p, limit)
+        else:
+            yield from _z3_solutions(*create_base_solver(p, randomize=True), limit)
+
 def _cpsat_solutions(p, limit):
     from ortools.sat.python import cp_model
     from skyscraper_reference.solver_core_cpsat import create_base_solver, solve, SkyscraperSolutionPrinter
@@ -76,10 +85,7 @@ def find_solutions(p, backend, limit):
     """
     if backend == "cpsat":
         return _cpsat_solutions(p, limit)
-    if 0 < limit < 20:
-        return _incremental_z3_solutions(p, limit)
-    from skyscraper_reference.solver_core_z3 import create_base_solver
-    return _z3_solutions(*create_base_solver(p, randomize=True), limit)
+    return _all_z3_solutions(p, limit)
 
 def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
     found = 0

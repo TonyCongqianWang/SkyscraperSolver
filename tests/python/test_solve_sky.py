@@ -87,6 +87,26 @@ def test_z3_search_that_gives_up_has_no_count():
         list(solve_sky._z3_solutions(solver, [], 0))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires SIGINT")
+def test_interrupt_while_an_object_is_deleted():
+    # Python ignores exceptions there. Z3's own objects do this at any time.
+    z3 = pytest.importorskip("z3")
+    from skyscraper_reference.solver_core_z3 import check, interruptible
+
+    class Interrupting:
+        def __del__(self):
+            signal.raise_signal(signal.SIGINT)
+            time.sleep(0)
+
+    for search in (lambda: check(z3.Solver()), lambda: None):
+        with pytest.raises(KeyboardInterrupt), interruptible():
+            Interrupting()
+            search()
+        assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    with interruptible():
+        assert check(z3.Solver()) == z3.sat
+
+
 @pytest.mark.parametrize("limit, count", [("0", 2), ("1", 1), ("2", 2), ("3", 2), ("25", 2)])
 def test_limits(backend, limit, count):
     # The same sizes twice, as Z3 keeps its solver between puzzles.
