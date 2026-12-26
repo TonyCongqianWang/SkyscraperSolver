@@ -65,7 +65,21 @@ Run the solver with a space-separated list of clues:
 
 Grids up to 9×9 are supported. Clues are ordered top (left to right), bottom (left to right), left (top to bottom), and right (top to bottom). Use `0` for an unspecified clue. An optional second space-separated argument supplies pre-filled grid values, with `0` for empty cells.
 
-The optional `-s <n_solutions>` flag controls solution enumeration. By default, the solver stops after the first solution. A positive value searches for up to that many solutions. `-s 0` enumerates and counts **all** solutions, retaining only the most recently found solution grid and displaying it in the normal CLI. Below it, `Domains:` lists the values that each cell has in at least one solution, one row of the grid per line. These are the smallest domains that keep every solution; they are left out if there is none. A dot stands for an excluded value: `1.3.` is a cell of a size 4 grid that is 1 or 3. The argument must be a nonnegative decimal integer within the supported unsigned 64-bit range. The solutions are kept in memory until the search ends. Room for them is made as they are found, so a high limit alone costs nothing. If there is not enough memory, the CLI prints an error instead of a result. With `--stdin` it then goes on with the next puzzle, as after an invalid line, and neither changes the exit status. If the output cannot be written, for example because the disk is full, the CLI stops with an error and exit status 1.
+With `--stdin`, the solver reads one puzzle per line, with each argument in quotes. The results are framed by numbered markers:
+
+```
+--- INSTANCE 1 ---
+Max solutions: 1
+Solutions found: 1
+...
+--- END_OF_INSTANCE ---
+--- INSTANCE 2 ---
+--- END_OF_INSTANCE ---
+```
+
+The puzzles are numbered from 1. Empty lines are skipped, but invalid lines count. If a puzzle fails, there is nothing between its markers, the error on stderr names its number, such as `Error (2): Wrong puzzle constraints format.`, and the solver goes on with the next line. This does not change the exit status.
+
+The optional `-s <n_solutions>` flag controls solution enumeration. By default, the solver stops after the first solution. A positive value searches for up to that many solutions. `-s 0` enumerates and counts **all** solutions, retaining only the most recently found solution grid and displaying it in the normal CLI. Below it, `Domains:` lists the values that each cell has in at least one solution, one row of the grid per line. These are the smallest domains that keep every solution; they are left out if there is none. A dot stands for an excluded value: `1.3.` is a cell of a size 4 grid that is 1 or 3. The argument must be a nonnegative decimal integer within the supported unsigned 64-bit range. The solutions are kept in memory until the search ends. Room for them is made as they are found, so a high limit alone costs nothing. If there is not enough memory, the CLI prints an error instead of a result. If the output cannot be written, for example because the disk is full, the CLI stops with an error and exit status 1.
 
 ## Python cross-checking solver
 

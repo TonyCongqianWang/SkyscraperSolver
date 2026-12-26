@@ -26,10 +26,26 @@
 #include <string.h>
 #include <stdio.h>
 
+/*
+** Announces the next puzzle before anything can go wrong with it. Invalid lines
+** count too, so that puzzle n always belongs to the nth end marker.
+** Returns 0 if the output could not be written.
+*/
+static int	start_instance(void)
+{
+	(*error_instance())++;
+	fputs("--- INSTANCE ", stdout);
+	put_number(write_buffered, *error_instance());
+	print_message(write_buffered, " ---");
+	return (flush_buffered());
+}
+
 /* Returns 0 if the output could not be written. */
 static int	process_stdin_instance(t_solver_state *puzzle, int argc,
 		char **argv)
 {
+	if (!start_instance())
+		return (0);
 	reset_instance_state(puzzle);
 	work_reset(&puzzle->work);
 	cli_configure_instance(puzzle);

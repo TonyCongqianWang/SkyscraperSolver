@@ -90,6 +90,7 @@ SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/buffered_write.c \
 	src/c/cli/cli_instance_config.c \
 	src/c/cli/direct_write.c \
+	src/c/cli/print_error.c \
 	src/c/cli/print_grid.c \
 	src/c/cli/print_io.c \
 	src/c/cli/print_solver_summary.c \

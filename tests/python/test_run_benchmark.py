@@ -237,6 +237,14 @@ class RunTests(unittest.TestCase):
                 results.append([row[:2] + row[3:] for row in rows])
         self.assertEqual(results[0], results[-1])
 
+    def test_solver_output_leaves_out_the_number_of_the_solver(self):
+        path = self.plaintext("numbers.txt", ['"0 0 0 0"', '"0 0 0 0 0 0 0 0" "1 1 0 0"'])
+        status, _, _, text = self.run_benchmark("--plaintext-file", str(path),
+                                                "--solver-output", "-")
+        self.assertEqual(status, 1, text)
+        self.assertIn("\nError: Grid violates puzzle rules.\n", text)
+        self.assertNotIn("--- INSTANCE", text)
+
     def test_time_limit_cuts_a_running_instance(self):
         good = (ROOT / "puzzle_bank/ci/benchmarkSet7_python20.txt").read_text().splitlines()[0]
         endless = '"' + " ".join(["0"] * 36) + '"'   # every 9x9 Latin square

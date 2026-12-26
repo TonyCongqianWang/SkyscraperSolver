@@ -50,3 +50,14 @@ def test_cli_backend_selection(options, clues, count, automatic):
     assert f"Total Unique Solutions Found: {count}" in result.stdout
     assert ("Auto-selected backend: cpsat" in result.stdout) == automatic
     assert result.stdout.count("--- END_OF_INSTANCE ---") == 1
+
+
+def test_cli_stdin_numbers_the_puzzles():
+    result = subprocess.run(
+        [sys.executable, "-m", "skyscraper_reference.solve_sky", "-b", "cpsat", "--stdin"],
+        input=f'"{EMPTY_4}"\n\n"1 2 x"\n"{EMPTY_4}"\n', capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    markers = [line for line in result.stdout.splitlines() if "INSTANCE" in line]
+    assert markers == [marker for number in (1, 2, 3)
+                       for marker in (f"--- INSTANCE {number} ---", "--- END_OF_INSTANCE ---")]
+    assert result.stderr.startswith("Error (2): ")

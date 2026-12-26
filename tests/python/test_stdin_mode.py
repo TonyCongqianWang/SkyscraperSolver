@@ -20,6 +20,10 @@ SETS = ROOT / "puzzle_bank/ci"
 END = "--- END_OF_INSTANCE ---"
 
 
+def start(number):
+    return f"--- INSTANCE {number} ---\n"
+
+
 def first_lines(path, count):
     with open(path) as handle:
         return [line.strip() for line, _ in zip(handle, range(count))]
@@ -74,7 +78,7 @@ class StdinModeTests(unittest.TestCase):
             watchdog = threading.Timer(60, process.kill)
             watchdog.start()
             try:
-                for line in puzzles:
+                for number, line in enumerate(puzzles, 1):
                     process.stdin.write(line + "\n")
                     process.stdin.flush()
                     block = ""
@@ -83,10 +87,23 @@ class StdinModeTests(unittest.TestCase):
                         self.assertTrue(text, "no result before the next puzzle")
                         block += text
                     block = block.removesuffix(END + "\n")
-                    self.assertEqual(block, self.solve_alone(["-s", "2"], line))
+                    self.assertEqual(block, start(number) + self.solve_alone(["-s", "2"], line))
             finally:
                 watchdog.cancel()
                 process.stdin.close()
+
+    def test_errors_name_the_puzzle(self):
+        # Empty lines do not count, invalid ones do. In a merged stream each
+        # error stands between the markers of its puzzle.
+        result = subprocess.run([str(self.binary), "--stdin"],
+                                input='"0 0 0 0"\n\n"1 2 x"\n"0 0 0 0 0 0 0 0" "1 1 0 0"\n"0 0 0 0"\n',
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+        solved = self.solve_alone([], '"0 0 0 0"')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "".join(
+            f"{start(number)}{text}{END}\n" for number, text in enumerate((
+                solved, "Error (2): Wrong puzzle constraints format.\n",
+                "Error (3): Grid violates puzzle rules.\n", solved), 1)))
 
     def test_windows_line_endings(self):
         lines = first_lines(SETS / "stdin_mixed.txt", 3)
@@ -130,8 +147,10 @@ class StdinModeTests(unittest.TestCase):
         batch = subprocess.run([str(self.binary), "-s", "100000000", "--stdin"],
                                input=f'"{empty}"\n{line}\n', capture_output=True, text=True,
                                timeout=60, preexec_fn=limit_memory)
-        self.assertEqual((batch.returncode, batch.stderr), (0, alone.stderr))
-        self.assertEqual(batch.stdout, f"{END}\n{self.solve_alone(['-s', '100000000'], line)}{END}\n")
+        self.assertEqual((batch.returncode, batch.stderr),
+                         (0, alone.stderr.replace("Error:", "Error (1):")))
+        self.assertEqual(batch.stdout, f"{start(1)}{END}\n{start(2)}"
+                                       f"{self.solve_alone(['-s', '100000000'], line)}{END}\n")
 
     @unittest.skipUnless(Path("/dev/full").exists(), "Requires /dev/full")
     def test_output_that_cannot_be_written(self):
@@ -155,11 +174,9 @@ class StdinModeTests(unittest.TestCase):
                 blocks = result.stdout.split(END + "\n")
                 self.assertEqual(blocks[-1], "")
                 self.assertEqual(len(blocks) - 1, len(batch))
-                for line, block in zip(batch, blocks):
-                    if line == '"1 2 x"':
-                        continue
-                    self.assertEqual(block, self.solve_alone(options, line),
-                                     line)
+                for number, (line, block) in enumerate(zip(batch, blocks), 1):
+                    # Nothing for the malformed line.
+                    self.assertEqual(block, start(number) + self.solve_alone(options, line), line)
 
 
 if __name__ == "__main__":

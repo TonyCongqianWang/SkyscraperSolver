@@ -65,6 +65,8 @@
 - The CLI accepts `--stdin` lines with Windows line endings, says so if `-s` is
   invalid, and exits with status 1 if its output cannot
   be written. Before, it blamed the clues or reported success.
+- With `--stdin`, the CLI prints `--- INSTANCE <n> ---` before each puzzle, and
+  errors name that number, such as `Error (2): ...`. Invalid lines count too.
 - A high `-s` or `max_solutions` no longer reserves memory for all these solutions
   in the CLI and the native backend. Room is made as they are found, and running
   out of memory is reported as an error. `Solver.solve` does the same with

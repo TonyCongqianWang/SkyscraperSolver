@@ -138,15 +138,18 @@ def main():
     f = open(args.output, "w", encoding="utf-8") if args.output else sys.stdout
 
     if args.stdin:
+        instance = 0
         for line_no, line in enumerate(sys.stdin, 1):
             line = line.strip()
             if not line: continue
+            instance += 1
+            print(f"--- INSTANCE {instance} ---", file=f, flush=True)
             try:
                 parsed_args = shlex.split(line)
                 p = parse_puzzle_input(parsed_args)
                 solve_and_output(p, args, puzzle_id=f"[Line {line_no}]", f=f)
             except Exception as e:
-                print(f"Error processing line {line_no}: {e}", file=sys.stderr)
+                print(f"Error ({instance}): line {line_no}: {e}", file=sys.stderr)
                 print("--- END_OF_INSTANCE ---", file=f)
                 if f == sys.stdout: sys.stdout.flush()
     elif args.input:

@@ -10,7 +10,6 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#include <unistd.h>
 #include "print_io.h"
 
 void	put_char(t_write_text write_text, const char ch)
@@ -40,17 +39,6 @@ void	print_value(t_write_text write_text, const char *descr,
 	put_char(write_text, ' ');
 	put_number(write_text, value);
 	put_char(write_text, '\n');
-}
-
-void	print_error(const char *str)
-{
-	(void)(write(2, "Error: ", 7) + 1);
-	while (*str)
-	{
-		(void)(write(2, str, 1) + 1);
-		str++;
-	}
-	(void)(write(2, "\n", 1) + 1);
 }
 
 void	put_number(t_write_text write_text, unsigned long long nbr)
