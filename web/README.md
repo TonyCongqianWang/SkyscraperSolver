@@ -88,17 +88,16 @@ Each puzzle includes source metadata, size, difficulty, and a version-tagged `pu
 JavaScript module, not a dynamic HTTP JSON endpoint.
 
 Download the newest public banks (v3 included once it is released) and generate the
-static site with the commands below. They need an authenticated `gh`.
+static site with the commands below. They need an authenticated `gh` and Emscripten.
 
 ```sh
+bash scripts/build_wasm.sh . public/assets/solver/solver.js
 bash web/prepare_puzzle_banks.sh  # BANK_TAG=... selects another data release
 export PYTHONPATH=src/python  # or: pip install -e .
 python3 web/build_site.py --output public --bank-root scratch/pages-banks
 ```
 
-Compile Emscripten output into `public/assets/solver/solver.js` first
-(`bash scripts/build_wasm.sh . public/assets/solver/solver.js`). Without a
-staged `versions.json`, local builds and PR previews receive a single
+Without a staged `versions.json`, local builds and PR previews receive a single
 “Development build” option. Production stages its version manifest and each
 selected build before generating the site. The top-level `solver.js` and
 `solver.wasm` remain copies of the default build for existing API consumers.

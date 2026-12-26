@@ -13,6 +13,12 @@ puzzle_bank/archive/legacy_benchmark_sets/*rand*.txt
 puzzle_bank/archive/legacy_benchmark_sets/*subset*.txt
 scratch/
 
+# Built locally: the website, the browser solver and the Python package
+/public/
+/web/solver.js
+/web/solver.wasm
+/build/
+
 # Files of the archived bank v1, which are in the data releases
 /puzzle_bank/unique/v1/minimal/size_*.json
 /puzzle_bank/curated/v1/size_*.json

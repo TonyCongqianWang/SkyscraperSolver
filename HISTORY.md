@@ -28,6 +28,9 @@
   contradiction at once (a lookahead). It also keeps the path it gives up, so
   that nothing refuted there is searched again. Normal puzzles take the same
   time; the largest searches get much smaller.
+- The CLI prints the grid after the counts, and no longer prints `Pruning runs`.
+  With `--stdin` it prints the same as for a single puzzle: also the limit, the
+  number of solutions and the grid. In v1.0.0 it was only the number of nodes.
 - The CLI's `--stdin` mode buffers its output and flushes it after each puzzle
   instead of making one system call per character. A size 9 puzzle takes about
   25 µs instead of 200 to 300 µs there, although the solver itself is not
@@ -35,7 +38,7 @@
   A single puzzle on the command line is still written directly.
 - Time limits are wall-clock time and live outside the solver. The runner's
   `row_timeout` replaces `cpu_seconds` and works for every variant; the tools'
-  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 8.
+  `--row-timeout` replaces `--cpu-timeout`. The native ABI is now version 9.
 - Removed the CLI's `SOLVER_CPU_TIMEOUT`, `SOLVER_WORK_TIMEOUT` and
   `SOLVER_MAIN_NODE_LIMIT` variables, its SEARCH_STATUS line and the
   `WORK_TIMEOUT` build.
@@ -62,12 +65,17 @@
   databases, and its new generator replaces the old one. `puzzles.js` takes
   `version: "v3"`; the default is still v1. The website serves the v3 shards as
   `.json.gz`, which `puzzles.js` unpacks.
+- `--stdin` can only be combined with one `-s`, in either order. Other arguments
+  are an error instead of being ignored. A line that is longer than 4095 bytes or
+  has a NUL byte is an error and counts as one puzzle. An unknown option such as
+  `--help` prints the usage instead of blaming the clues.
 - The CLI accepts `--stdin` lines with Windows line endings, says so if `-s` is
   invalid, and exits with status 1 if its output cannot
   be written. Before, it blamed the clues or reported success.
 - The Python reference solver no longer reports an interrupted search as a final
   count or as unsatisfiable. It rejects values out of range, and its exit
-  status shows errors.
+  status shows errors. It no longer takes a file name instead of a puzzle; use
+  `--stdin < FILE`. There, clues and givens each need quotes, as in the CLI.
 - With `--stdin`, the CLI prints `--- INSTANCE <n> ---` before each puzzle, and
   errors name that number, such as `Error (2): ...`. Invalid lines count too. The
   exit status is 1 at the end if any puzzle failed, instead of 0. A missing closing
@@ -76,12 +84,20 @@
   in the CLI and the native backend. Room is made as they are found, and running
   out of memory is reported as an error. `Solver.solve` does the same with
   `grow=True`.
+- Two tuning runs that start at the same time no longer write to the same winners
+  file. `analyze_spsa_runs` and `aggregate_runs` do not count copies of a run.
 - `make DEBUG=1` builds `skyscraper_solver_debug` in its own directory, so it no
   longer replaces the normal solver. `CFLAGS` on the command line no longer
   drops the flags of the debug and instrumented builds.
 - The puzzle banks are release assets instead of files in the repository. The
   website keeps the banks v1 and v2 as archives. They were rated with an earlier
   solver.
+- The files in `benchmark_sets/` moved to `puzzle_bank/ci/` and
+  `puzzle_bank/archive/legacy_benchmark_sets/`, and `puzzle_bank/puzzle_bank{4..9}.txt`
+  to `puzzle_bank/archive/legacy_puzzle_bank/`.
+- `run_benchmark` is a new program that times the solver on the puzzle databases.
+  The previous one is `skyscraper_tools.benchmarking.legacy.run_benchmark`.
+- The Python packages need Python 3.11 or newer.
 - Tuning reads the puzzle databases in `puzzle_bank/tuning_data/`. The generators
   and the files of the older text datasets, `examples/` and
   `compile_ref_binaries.py` are gone.
