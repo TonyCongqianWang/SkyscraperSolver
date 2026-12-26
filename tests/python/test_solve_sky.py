@@ -10,7 +10,7 @@ import pytest
 EMPTY_4 = " ".join("0" * 16)
 EMPTY_7 = " ".join("0" * 28)
 TWO_SOLUTIONS = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"
-NO_SOLUTION = "1 1 0 0 0 0 0 0"
+NO_SOLUTION = " ".join(["1", "1", *"0" * 14])
 COMMAND = [sys.executable, "-m", "skyscraper_reference.solve_sky"]
 MODULES = {"z3": "z3", "cpsat": "ortools.sat.python.cp_model"}
 
@@ -91,7 +91,8 @@ def test_z3_search_that_gives_up_has_no_count():
 def test_interrupt_while_an_object_is_deleted():
     # Python ignores exceptions there. Z3's own objects do this at any time.
     z3 = pytest.importorskip("z3")
-    from skyscraper_reference.solver_core_z3 import check, interruptible
+    from skyscraper_reference.interrupts import interruptible
+    from skyscraper_reference.solver_core_z3 import check
 
     class Interrupting:
         def __del__(self):
@@ -107,13 +108,81 @@ def test_interrupt_while_an_object_is_deleted():
         assert check(z3.Solver()) == z3.sat
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires SIGINT")
+def test_interrupt_is_neither_replaced_nor_kept():
+    from skyscraper_reference.interrupts import interruptible, raise_if_interrupted
+
+    # A library that is being imported turns the interrupt into an ImportError.
+    with pytest.raises(KeyboardInterrupt), interruptible():
+        signal.raise_signal(signal.SIGINT)
+        time.sleep(0)
+        raise ImportError("initialization failed")
+    raise_if_interrupted()
+    with pytest.raises(KeyboardInterrupt), interruptible():
+        signal.raise_signal(signal.SIGINT)
+        with interruptible():
+            pass
+        raise_if_interrupted()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires SIGINT")
+def test_interrupt_between_searches(backend):
+    with subprocess.Popen([*COMMAND, "-b", backend, "--stdin"], text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as process:
+        watchdog = threading.Timer(60, process.kill)
+        watchdog.start()
+        try:
+            process.stdin.write(f'"{EMPTY_4}"\n')
+            process.stdin.flush()
+            while process.stdout.readline() not in ("", "--- END_OF_INSTANCE ---\n"):
+                pass
+            process.send_signal(signal.SIGINT)
+            output, errors = process.communicate()
+        finally:
+            watchdog.cancel()
+    assert (process.returncode, output) == (130, "")
+    assert errors == "Interrupted: the search is not complete.\n"
+
+
+def test_errors_of_the_cpsat_callback_are_raised():
+    pytest.importorskip(MODULES["cpsat"])
+    from skyscraper_reference import solver_core_cpsat as core
+    from skyscraper_reference.parser import parse_puzzle_input
+
+    class Failing(core.SkyscraperSolutionPrinter):
+        def on_solution_callback(self):
+            raise MemoryError("callback")
+
+    solver, model, grid = core.create_base_solver(parse_puzzle_input([EMPTY_4]))
+    with pytest.raises(MemoryError, match="callback"):
+        core.solve(solver, model, Failing(grid))
+
+
+def test_failed_puzzle_does_not_affect_the_next(monkeypatch):
+    z3 = pytest.importorskip("z3")
+    from skyscraper_reference import solve_sky
+    from skyscraper_reference.parser import parse_puzzle_input
+
+    def count(clues):
+        return len(list(solve_sky.find_solutions(parse_puzzle_input([clues]), "z3", 5)))
+
+    assert count(TWO_SOLUTIONS) == 2
+    with monkeypatch.context() as patch:
+        patch.setattr(z3.Solver, "add", lambda *_: (_ for _ in ()).throw(z3.Z3Exception("out of memory")))
+        with pytest.raises(z3.Z3Exception):
+            count(NO_SOLUTION)
+    assert count(NO_SOLUTION) == 0
+    assert count(TWO_SOLUTIONS) == 2
+
+
 @pytest.mark.parametrize("limit, count", [("0", 2), ("1", 1), ("2", 2), ("3", 2), ("25", 2)])
 def test_limits(backend, limit, count):
-    # The same sizes twice, as Z3 keeps its solver between puzzles.
+    # One size, as Z3 keeps its solver until the size changes.
     result = solve(backend, "-s", limit, "--stdin",
-                   input=f'"{TWO_SOLUTIONS}"\n"{NO_SOLUTION}"\n"{TWO_SOLUTIONS}"\n')
+                   input=f'"{TWO_SOLUTIONS}"\n"{TWO_SOLUTIONS}"\n"{NO_SOLUTION}"\n"{TWO_SOLUTIONS}"\n')
     assert result.returncode == 0, result.stderr
-    assert result.stdout.count(f"Total Unique Solutions Found: {count}\n") == 2
+    assert result.stdout.count(f"Total Unique Solutions Found: {count}\n") == 3
     assert result.stdout.count("UNSATISFIABLE") == 1
 
 
@@ -124,11 +193,11 @@ def test_quotes(backend):
     assert (result.returncode, result.stderr) == (0, "")
     assert result.stdout.count(f'"{EMPTY_4}" "') == 2
     # These clues and givens would otherwise be read as the clues of size 8.
-    for row in (EMPTY_4, f"{EMPTY_4} {givens}"):
+    for row in (EMPTY_4, f"{EMPTY_4} {givens}", f'"{EMPTY_4}""{givens}"', f'"{EMPTY_4}" {givens}'):
         result = solve(backend, "--stdin", input=f"{row}\n")
         assert result.returncode == 1
         assert result.stdout == "--- INSTANCE 1 ---\n--- END_OF_INSTANCE ---\n"
-        assert "must each be in quotes" in result.stderr
+        assert "each in quotes" in result.stderr
 
 
 @pytest.mark.parametrize("arguments, message", [
@@ -154,4 +223,4 @@ def test_invalid_puzzles(backend, arguments, message):
 def test_unbalanced_quotes(backend):
     result = solve(backend, "--stdin", input=f'"{EMPTY_4}\n')
     assert result.returncode == 1
-    assert "Unbalanced quotes" in result.stderr
+    assert "each in quotes" in result.stderr

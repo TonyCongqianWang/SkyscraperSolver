@@ -1,7 +1,9 @@
 import os
-import shlex
+import re
 from typing import List
 from skyscraper_reference.models import Puzzle
+
+_ROW = re.compile(r"""("[^"]*"|'[^']*')(?:\s+("[^"]*"|'[^']*'))?""")
 
 class PuzzleParseError(ValueError):
     """Custom exception raised for puzzle parsing errors."""
@@ -13,12 +15,11 @@ def split_row(row: str) -> List[str]:
     Without quotes, 16 clues and 16 givens of size 4 would look like the 32
     clues of size 8.
     """
-    if not row.startswith(('"', "'")):
-        raise PuzzleParseError("The clues and the givens must each be in quotes.")
-    try:
-        return shlex.split(row)
-    except ValueError as e:
-        raise PuzzleParseError(f"Unbalanced quotes: {e}")
+    match = _ROW.fullmatch(row)
+    if not match:
+        raise PuzzleParseError("Expected the clues and optional givens, each in quotes, "
+                               "with a space between them.")
+    return [text[1:-1] for text in match.groups() if text]
 
 def parse_puzzle_input(input_args: List[str]) -> Puzzle:
     """Parses raw text, cli arguments, or file paths into a structured Puzzle instance."""

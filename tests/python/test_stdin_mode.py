@@ -4,6 +4,7 @@ stdin mode reuses one solver state for every instance and does not clear
 the order cache slots between them, so each instance's output must equal
 a fresh process solving the same puzzle alone.
 """
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -93,10 +94,10 @@ class StdinModeTests(unittest.TestCase):
                 process.stdin.close()
 
     def test_errors_name_the_puzzle(self):
-        # Empty lines do not count, invalid ones do. In a merged stream each
+        # Blank lines do not count, invalid ones do. In a merged stream each
         # error stands between the markers of its puzzle.
         result = subprocess.run([str(self.binary), "--stdin"],
-                                input='"0 0 0 0"\n\n"1 2 x"\n"0 0 0 0 0 0 0 0" "1 1 0 0"\n"0 0 0 0"\n',
+                                input='"0 0 0 0"\n\n \t\n"1 2 x"\n"0 0 0 0 0 0 0 0" "1 1 0 0"\n"0 0 0 0"\n',
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
         solved = self.solve_alone([], '"0 0 0 0"')
         self.assertEqual(result.returncode, 1)
@@ -104,6 +105,17 @@ class StdinModeTests(unittest.TestCase):
             f"{start(number)}{text}{END}\n" for number, text in enumerate((
                 solved, "Error (2): Wrong puzzle constraints format.\n",
                 "Error (3): Grid violates puzzle rules.\n", solved), 1)))
+
+    @unittest.skipIf(sys.platform == "win32", "A directory cannot be opened")
+    def test_input_that_cannot_be_read(self):
+        directory = os.open(ROOT, os.O_RDONLY)
+        try:
+            result = subprocess.run([str(self.binary), "--stdin"], stdin=directory,
+                                    capture_output=True, text=True, timeout=60)
+        finally:
+            os.close(directory)
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (1, "", "Error: The input could not be read.\n"))
 
     def test_windows_line_endings(self):
         lines = first_lines(SETS / "stdin_mixed.txt", 3)

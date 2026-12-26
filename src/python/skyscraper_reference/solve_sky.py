@@ -1,5 +1,6 @@
 import sys
 import argparse
+from skyscraper_reference.interrupts import interruptible
 from skyscraper_reference.parser import parse_puzzle_input, split_row, PuzzleParseError
 from skyscraper_reference.renderer import render_grid_flat, render_ascii_frame, serialize_to_string
 
@@ -39,9 +40,10 @@ def _incremental_z3_solutions(p, limit):
     global _Z3_SOLVER, _Z3_VARS, _Z3_LITERALS, _Z3_CURRENT_N
     from skyscraper_reference.solver_core_z3 import create_base_solver_with_assumptions, add_puzzle_clues_to_assumptions
 
-    if _Z3_CURRENT_N != p.n:
+    kept = _Z3_CURRENT_N == p.n
+    _Z3_CURRENT_N = None  # An exception can leave the solver incomplete.
+    if not kept:
         _Z3_SOLVER, _Z3_VARS, _Z3_LITERALS = create_base_solver_with_assumptions(p)
-        _Z3_CURRENT_N = p.n
     else:
         # Add any missing value-specific constraints dynamically to the shared workspace
         add_puzzle_clues_to_assumptions(_Z3_SOLVER, _Z3_VARS, p, _Z3_LITERALS)
@@ -51,19 +53,9 @@ def _incremental_z3_solutions(p, limit):
     assumptions += [_Z3_LITERALS[("grid", r, c, val)] == True for r, c, val in p.get_active_grid_given()]
 
     _Z3_SOLVER.push()
-    try:
-        yield from _z3_solutions(_Z3_SOLVER, _Z3_VARS, limit, *assumptions)
-    finally:
-        _Z3_SOLVER.pop()
-
-def _all_z3_solutions(p, limit):
-    from skyscraper_reference.solver_core_z3 import create_base_solver, interruptible
-
-    with interruptible():
-        if 0 < limit < 20:
-            yield from _incremental_z3_solutions(p, limit)
-        else:
-            yield from _z3_solutions(*create_base_solver(p, randomize=True), limit)
+    yield from _z3_solutions(_Z3_SOLVER, _Z3_VARS, limit, *assumptions)
+    _Z3_SOLVER.pop()
+    _Z3_CURRENT_N = p.n
 
 def _cpsat_solutions(p, limit):
     from ortools.sat.python import cp_model
@@ -83,9 +75,14 @@ def find_solutions(p, backend, limit):
     It only ends normally if the search is complete or the limit is reached.
     Otherwise it raises SearchError, or KeyboardInterrupt after Ctrl-C.
     """
-    if backend == "cpsat":
-        return _cpsat_solutions(p, limit)
-    return _all_z3_solutions(p, limit)
+    with interruptible():
+        if backend == "cpsat":
+            yield from _cpsat_solutions(p, limit)
+        elif 0 < limit < 20:
+            yield from _incremental_z3_solutions(p, limit)
+        else:
+            from skyscraper_reference.solver_core_z3 import create_base_solver
+            yield from _z3_solutions(*create_base_solver(p, randomize=True), limit)
 
 def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
     found = 0

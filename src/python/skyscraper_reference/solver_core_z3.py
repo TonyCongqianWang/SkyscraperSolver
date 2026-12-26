@@ -1,37 +1,8 @@
 import random
-import signal
-import threading
-from contextlib import contextmanager
 from typing import List, Tuple, Dict, Any
 from z3 import Solver, Int, And, Distinct, If, Or, Not, Bool, Implies, unknown
+from skyscraper_reference.interrupts import raise_if_interrupted
 from skyscraper_reference.models import Puzzle
-
-_interrupted = False
-
-def _remember_interrupt(*_):
-    global _interrupted
-    _interrupted = True
-
-@contextmanager
-def interruptible():
-    """Raises KeyboardInterrupt for a Ctrl-C at the next check() or the end.
-
-    Python's own handler raises it at once. That is lost if it happens while a Z3
-    object is deleted, as Python ignores exceptions there.
-    """
-    global _interrupted
-    _interrupted = False
-    if (threading.current_thread() is not threading.main_thread()
-            or signal.getsignal(signal.SIGINT) is not signal.default_int_handler):
-        yield
-        return
-    signal.signal(signal.SIGINT, _remember_interrupt)
-    try:
-        yield
-    finally:
-        signal.signal(signal.SIGINT, signal.default_int_handler)
-    if _interrupted:
-        raise KeyboardInterrupt
 
 
 def check(solver, *assumptions):
@@ -39,8 +10,7 @@ def check(solver, *assumptions):
 
     Z3 handles the signal itself during the check and only returns unknown.
     """
-    if _interrupted:
-        raise KeyboardInterrupt
+    raise_if_interrupted()
     outcome = solver.check(*assumptions)
     if outcome == unknown and solver.reason_unknown() in ("canceled", "interrupted",
                                                           "interrupted from keyboard"):

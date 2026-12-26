@@ -9,6 +9,7 @@ models are unchanged and independent of the native solver.
 
 from skyscraper_api import BackendUnavailableError, SolveOptions, SolveResult, Status
 
+from .interrupts import interruptible
 from .models import Puzzle as ModelPuzzle
 
 _INSTALL_HINT = "install the reference extra: pip install -e '.[reference]'"
@@ -48,14 +49,15 @@ class Z3Backend:
 
     def __init__(self):
         try:
-            import z3
-            from . import solver_core_z3
+            with interruptible():
+                import z3
+                from . import solver_core_z3
         except ImportError as error:
             raise BackendUnavailableError(f"z3 is not installed ({error}); {_INSTALL_HINT}") from error
         self._z3, self._core = z3, solver_core_z3
 
     def solve(self, puzzle, options=SolveOptions()):
-        with self._core.interruptible():
+        with interruptible():
             return self._solve(puzzle, options)
 
     def _solve(self, puzzle, options):
@@ -93,14 +95,19 @@ class CpSatBackend:
 
     def __init__(self):
         try:
-            from ortools.sat.python import cp_model
-            from . import solver_core_cpsat
+            with interruptible():
+                from ortools.sat.python import cp_model
+                from . import solver_core_cpsat
         except ImportError as error:
             raise BackendUnavailableError(
                 f"OR-Tools is not installed ({error}); {_INSTALL_HINT}") from error
         self._cp_model, self._core = cp_model, solver_core_cpsat
 
     def solve(self, puzzle, options=SolveOptions()):
+        with interruptible():
+            return self._solve(puzzle, options)
+
+    def _solve(self, puzzle, options):
         cp_model, limit = self._cp_model, options.max_solutions
         solver, model, cells = self._core.create_base_solver(_model_puzzle(puzzle),
                                                              randomize=False)

@@ -90,13 +90,18 @@ static int	read_and_strip_line(char *line, int size)
 	size_t	len;
 
 	if (!fgets(line, size, stdin))
+	{
+		*error_instance() = 0;
+		if (ferror(stdin))
+			print_error("The input could not be read.");
 		return (0);
+	}
 	len = strlen(line);
 	if (len > 0 && line[len - 1] == '\n')
 		line[--len] = '\0';
 	if (len > 0 && line[len - 1] == '\r')
 		line[--len] = '\0';
-	if (len == 0)
+	if (strspn(line, " \t") == len)
 		return (-1);
 	return (1);
 }
@@ -126,5 +131,5 @@ int	run_stdin_mode(int argc, char **argv)
 			return (1);
 		}
 	}
-	return (failed);
+	return (failed || ferror(stdin));
 }

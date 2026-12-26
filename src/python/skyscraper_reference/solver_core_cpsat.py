@@ -1,5 +1,7 @@
+import threading
 from typing import Tuple, List, Dict
 from ortools.sat.python import cp_model
+from skyscraper_reference.interrupts import raise_if_interrupted
 from skyscraper_reference.models import Puzzle
 
 
@@ -24,14 +26,33 @@ class SkyscraperSolutionPrinter(cp_model.CpSolverSolutionCallback):
 def solve(solver, model, callback):
     """solver.Solve() that raises KeyboardInterrupt after Ctrl-C.
 
-    CP-SAT handles the signal itself and only returns the status of a search
-    that was stopped. The solvers here have no time limit, so nothing else stops
-    them, apart from callback.limit_reached.
+    CP-SAT's own handling of the signal can miss it, and leaves Python without a
+    handler. So it is turned off, and the search runs in a thread, while this one
+    waits for the signal.
     """
-    outcome = solver.Solve(model, callback)
-    if outcome in (cp_model.FEASIBLE, cp_model.UNKNOWN) and not callback.limit_reached:
-        raise KeyboardInterrupt
-    return outcome
+    solver.parameters.catch_sigint_signal = False
+    outcomes, errors = [], []
+
+    def search():
+        try:
+            outcomes.append(solver.Solve(model, callback))
+        except BaseException as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=search, name="cp-sat", daemon=True)
+    try:
+        thread.start()
+        while thread.is_alive():
+            thread.join(0.1)
+            raise_if_interrupted()
+    except BaseException:
+        while thread.is_alive():  # StopSearch() does nothing before the search has started
+            solver.StopSearch()
+            thread.join(0.05)
+        raise
+    if errors:
+        raise errors[0]
+    return outcomes[0]
 
 
 def _build_integer_grid(model: cp_model.CpModel, puzzle: Puzzle) -> List[List[cp_model.IntVar]]:
