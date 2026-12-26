@@ -68,13 +68,10 @@
 - The Python reference solver no longer reports an interrupted search as a final
   count or as unsatisfiable. It rejects values out of range, and its exit
   status shows errors.
-- `Puzzle.from_line`, `skyscraper.solve` with a string and `python -m skyscraper
-  --stdin` require quotes around the clues and the givens, as the CLI does, and
-  `Puzzle.to_line` always writes them. Without quotes, a size 4 puzzle with
-  givens was read as size 8.
 - With `--stdin`, the CLI prints `--- INSTANCE <n> ---` before each puzzle, and
   errors name that number, such as `Error (2): ...`. Invalid lines count too. The
-  exit status is 1 at the end if any puzzle failed, instead of 0.
+  exit status is 1 at the end if any puzzle failed, instead of 0. A missing closing
+  quote is an error.
 - A high `-s` or `max_solutions` no longer reserves memory for all these solutions
   in the CLI and the native backend. Room is made as they are found, and running
   out of memory is reported as an error. `Solver.solve` does the same with

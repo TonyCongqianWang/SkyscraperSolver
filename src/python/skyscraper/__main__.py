@@ -47,7 +47,13 @@ def main(argv=None, out=sys.stdout):
         parser.error("give clue text and optional given text, or --stdin")
     try:
         if args.stdin:
-            puzzles = [Puzzle.from_line(line) for line in sys.stdin if line.strip()]
+            puzzles = []
+            for number, line in enumerate(sys.stdin, 1):
+                if line.strip():
+                    try:
+                        puzzles.append(Puzzle.from_line(line))
+                    except PuzzleFormatError as error:
+                        raise PuzzleFormatError(f"line {number}: {error}") from None
         else:
             puzzles = [Puzzle.parse(*args.puzzle)]
         backend = get_backend(args.backend)

@@ -220,6 +220,14 @@ def test_invalid_puzzles(backend, arguments, message):
     assert batch.stderr.startswith("Error (1): line 1: ") and message in batch.stderr
 
 
+def test_rows_do_not_open_files(backend, tmp_path):
+    path = tmp_path / "puzzle.txt"
+    path.write_text(f"{EMPTY_4} {EMPTY_4}\n")
+    for result in (solve(backend, str(path)), solve(backend, "--stdin", input=f'"{path}"\n')):
+        assert result.returncode == 1
+        assert "Invalid integer format in clues" in result.stderr
+
+
 def test_unbalanced_quotes(backend):
     result = solve(backend, "--stdin", input=f'"{EMPTY_4}\n')
     assert result.returncode == 1

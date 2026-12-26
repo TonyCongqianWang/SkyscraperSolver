@@ -48,7 +48,7 @@ def _parse_integers(text, name):
         raise PuzzleFormatError(f"{name} must be whitespace-separated integers") from None
 
 
-_ROW = re.compile(r"""("[^"]*"|'[^']*')(?:\s+("[^"]*"|'[^']*'))?""")
+_ROW = re.compile(r"""("[^"]*"|'[^']*')(?:[^\S\r\n]+("[^"]*"|'[^']*'))?""")
 
 
 def split_row(line):

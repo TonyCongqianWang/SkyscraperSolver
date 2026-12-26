@@ -81,7 +81,12 @@ class _Export:
         return self
 
     def __exit__(self, *_):
-        shutil.rmtree(self.temporary)
+        # Ctrl-C or an error can end finish() at any point. If the old export cannot
+        # be moved back, this raises, and the temporary directory stays.
+        old = self.temporary / "old"
+        if old.exists() and not self.destination.exists():
+            old.rename(self.destination)
+        shutil.rmtree(self.temporary, ignore_errors=True)
 
     def add(self, size, level, puzzles, *, quota=0, source_bank, policy):
         key, count = str(size), len(puzzles)
@@ -111,15 +116,9 @@ class _Export:
         for name, payload in (("metadata", self.metadata), ("statistics", self.statistics)):
             (self.folder / f"{name}.json").write_text(
                 json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
-        old = self.temporary / "old"
         if self.destination.exists():
-            self.destination.rename(old)
-        try:
-            self.folder.rename(self.destination)
-        except OSError:
-            if old.exists():
-                old.rename(self.destination)
-            raise
+            self.destination.rename(self.temporary / "old")
+        self.folder.rename(self.destination)
         return self.metadata, self.statistics
 
 

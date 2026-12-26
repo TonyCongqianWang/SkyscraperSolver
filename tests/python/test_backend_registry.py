@@ -153,6 +153,8 @@ class FakeDistributionTests(unittest.TestCase):
         self.assertEqual(len(skyscraper.solve_many(puzzles, backend="fake-good")), 2)
         with self.assertRaisesRegex(BackendError, "number of results"):
             skyscraper.solve_many(puzzles, backend="fake-short")
+        with self.assertRaisesRegex(TypeError, "list of puzzles"):
+            skyscraper.solve_many('"0 0 0 0"', backend="fake-good")
 
 
 class InjectionTests(unittest.TestCase):
@@ -184,12 +186,12 @@ class InjectionTests(unittest.TestCase):
             skyscraper.solve('"0 0 0 0"', backend=Wrong())
 
 
-def _run(args, extra_path=None):
+def _run(args, extra_path=None, input=None):
     paths = [str(ROOT / "src" / "python"), *([str(extra_path)] if extra_path else []),
              *filter(None, [os.environ.get("PYTHONPATH")])]
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(paths))
     return subprocess.run([sys.executable, *args], capture_output=True, text=True,
-                          env=env, cwd=ROOT, timeout=60)
+                          env=env, cwd=ROOT, timeout=60, input=input)
 
 
 class RepositoryRegistrationTests(unittest.TestCase):
@@ -235,6 +237,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(lines["fake-good"][1], "usable")
         self.assertEqual(lines["fake-missing"][1], "unusable")
         self.assertIn("fake_dependency_not_installed", lines["fake-missing"][3])
+
+    def test_stdin(self):
+        command = ["-m", "skyscraper", "-b", "fake-good", "--stdin"]
+        result = _run(command, self.path, input='"0 0 0 0"\n\n"0 0 0 0" "1"\n')
+        self.assertEqual((result.returncode, result.stdout), (0, "complete 1\n" * 2), result.stderr)
+        result = _run(command, self.path, input='"0 0 0 0"\n\n0 0 0 0\n')
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("Error: line 3: Expected the clues and optional givens, each in quotes",
+                      result.stderr)
 
     def test_solve(self):
         result = _run(["-m", "skyscraper", "-b", "fake-good", "0 0 0 0"], self.path)

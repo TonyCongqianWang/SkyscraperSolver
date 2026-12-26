@@ -206,8 +206,10 @@ class RunTests(unittest.TestCase):
         db = ["--db", str(self.dir / "s8.sqlite")]
         empty = self.plaintext("empty.txt", [""])
         existing = self.plaintext("existing.txt", ["x"])
+        bare = self.plaintext("bare.txt", ['"0 0 0 0"', "0 0 0 0"])
         for argv, message in ((["--size", "4", *db], "no input holds size [4]"),
                               (["--plaintext-file", str(empty)], "no puzzles to run"),
+                              (["--plaintext-file", str(bare)], "bare.txt:2: Expected the clues"),
                               (["-o", str(existing), *db], "already exists")):
             with self.subTest(argv=argv):
                 status, stderr = self.run_status(*argv)

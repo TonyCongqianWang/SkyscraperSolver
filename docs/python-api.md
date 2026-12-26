@@ -34,7 +34,8 @@ counts = [r.solution_count for r in
   - `Puzzle.from_line` reads a benchmark row, `"<clues>"` or
     `"<clues>" "<givens>"`, and `to_line` writes one. The quotes are required:
     without them, 16 clues and 16 givens of size 4 look like the 32 clues of
-    size 8. A string given to `solve` or `solve_many` is such a row.
+    size 8. A string given to `solve`, or in the list for `solve_many`, is
+    such a row.
   - The contract does not cap the size; the native backend takes sizes 1 to 9.
 - **Options.** `SolveOptions(max_solutions=1, return_solutions=True)`.
   - A positive `max_solutions` stops after that many solutions and returns

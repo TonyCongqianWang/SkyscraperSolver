@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from skyscraper_tools.puzzle_bank.export_api_metadata import export_bank, export_curated
 from skyscraper_tools.puzzle_bank.levels import LEVELS as V3_LEVELS, RATING
@@ -215,17 +216,40 @@ class StaticAssetsTests(unittest.TestCase):
 
             # An error or a wrong path must not cost the earlier export or the source.
             before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
-            private = root / "multiplayer.sqlite"
+            private, training = root / "multiplayer.sqlite", root / "training.sqlite"
             for source, destination, error in (
                     (private, root / "site", ValueError), (root / "missing", root / "site", OSError),
-                    (private, root, ValueError), (private, private, ValueError),
-                    (root / "training.sqlite", private, OSError)):
+                    (training, root, ValueError), (training, training, ValueError),
+                    (training, private, OSError)):
                 with self.subTest(source=source, destination=destination), \
                         self.assertRaises(error):
                     export_bank(source, destination)
             self.assertEqual(before, {path: path.read_bytes() for path in root.rglob("*")
                                       if path.is_file()})
             self.assertFalse((root / "private").exists())
+            with self.assertRaisesRegex(ValueError, "delete its source"):
+                export_bank(training, root)
+
+            # The two renames of the swap, and Ctrl-C right after the first.
+            rename = Path.rename
+            for error in (OSError, KeyboardInterrupt):
+                for failing, after in ((1, False), (1, True), (2, False)):
+                    calls = []
+
+                    def interrupted(path, target):
+                        calls.append(path)
+                        if len(calls) == failing and not after:
+                            raise error
+                        rename(path, target)
+                        if len(calls) == failing:
+                            raise error
+
+                    with self.subTest(error=error, failing=failing, after=after), \
+                            mock.patch.object(Path, "rename", interrupted), \
+                            self.assertRaises(error):
+                        export_bank(training, root / "site")
+                    self.assertEqual(before, {path: path.read_bytes() for path in root.rglob("*")
+                                              if path.is_file()})
 
     def test_solver_versions_are_registered_and_required(self):
         for channels in [("release",), ("prerelease",), ("release", "prerelease")]:

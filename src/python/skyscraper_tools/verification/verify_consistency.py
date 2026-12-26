@@ -7,13 +7,14 @@ import argparse
 import os
 import hashlib
 
+from skyscraper_api.types import split_row
 from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
 
 def run_solver(binary, options, clues):
-    # Legacy sets contain one bare clue sequence; mixed sets quote the edge
-    # sequence and given-cell sequence separately, as accepted by both CLIs.
-    puzzle_args = shlex.split(clues) if clues.startswith(('"', "'")) else [clues]
-    cmd = [binary] + shlex.split(options) + puzzle_args
+    try:
+        cmd = [binary] + shlex.split(options) + split_row(clues)
+    except ValueError as e:
+        return {"error": f"Invalid puzzle: {e}"}
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         stdout, stderr = proc.communicate()

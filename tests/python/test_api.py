@@ -35,7 +35,8 @@ class PuzzleTests(unittest.TestCase):
                 Puzzle(clues, givens)
         # Size 4 with givens would look like the 32 clues of size 8 without quotes.
         for text in ['"0 0 x 0"', '"0 0 0"', '"0 0 0 0" "1" "2"', '"0 0 0 0', "0 0 0 0",
-                     " ".join("0" * 32), '"0 0 0 0""1"', '"0 0 0 0" 1', '""', ""]:
+                     " ".join("0" * 32), '"0 0 0 0""1"', '"0 0 0 0" 1', '""', "",
+                     '"0 0 0 0"\n"0"', '"0 0 0 0"\r\n"0"']:
             with self.subTest(text=text), self.assertRaises(PuzzleFormatError):
                 Puzzle.from_line(text)
         self.assertTrue(issubclass(PuzzleFormatError, ValueError))
