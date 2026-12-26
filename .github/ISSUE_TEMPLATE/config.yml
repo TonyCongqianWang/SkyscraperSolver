@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/TonyCongqianWang/SkyscraperSolver/discussions
+    about: Please ask questions and suggest changes in the discussions.

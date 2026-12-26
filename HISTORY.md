@@ -2,6 +2,7 @@
 
 ### v2.0.0
 
+- The project is now licensed under the GNU GPL, version 3 or later.
 - Enumerating all solutions (`-s 0`) also returns the smallest domains that keep
   every solution: the values each cell has in at least one of them. The CLI
   prints them below the last solution. The native Python interface and the runner
