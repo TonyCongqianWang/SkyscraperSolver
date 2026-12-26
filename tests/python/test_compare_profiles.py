@@ -88,3 +88,17 @@ class SignatureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProfileMainTests(unittest.TestCase):
+    def test_tiny_nodes_use_rows_from_run(self):
+        with tempfile.TemporaryDirectory() as work_dir, \
+                mock.patch.object(compare_profiles, "workloads",
+                                  return_value={"representative": (7, [PUZZLE])}), \
+                mock.patch.object(compare_profiles, "run",
+                                  return_value=(0.1, [(1, 12, 3, 5), (1, 9, 2, 4)])), \
+                mock.patch.object(compare_profiles, "measure", return_value={}), \
+                mock.patch.object(compare_profiles, "report") as report:
+            compare_profiles.main(["--no-build", "--profiles", "baseline",
+                                   "--parallel", "1", "--work-dir", work_dir])
+            self.assertEqual(report.call_args.args[-1], 21)
