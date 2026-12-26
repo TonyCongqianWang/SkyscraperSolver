@@ -161,7 +161,10 @@ def read_puzzle_file(path):
     with open(path) as handle:
         for number, text in enumerate(handle, start=1):
             if text.strip():
-                puzzle = Puzzle.from_line(text)
+                try:
+                    puzzle = Puzzle.from_line(text)
+                except ValueError as error:
+                    raise ValueError(f"{path}:{number}: {error}") from None
                 by_size.setdefault(puzzle.size, []).append((number, puzzle))
     return by_size
 

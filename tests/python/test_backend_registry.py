@@ -114,7 +114,7 @@ class FakeDistributionTests(unittest.TestCase):
         self.assertNotIn("fake_backends_mod", sys.modules)
         backend = skyscraper.get_backend("fake-good", count=3)
         self.assertIn("fake_backends_mod", sys.modules)
-        self.assertEqual(skyscraper.solve("0 0 0 0", backend=backend).solution_count, 3)
+        self.assertEqual(skyscraper.solve('"0 0 0 0"', backend=backend).solution_count, 3)
 
     def test_registered_but_unusable(self):
         with self.assertRaisesRegex(BackendUnavailableError, "fake_dependency_not_installed"):
@@ -141,11 +141,11 @@ class FakeDistributionTests(unittest.TestCase):
 
     def test_unknown_name(self):
         with self.assertRaises(BackendNotFoundError) as caught:
-            skyscraper.solve("0 0 0 0", backend="no-such-backend")
+            skyscraper.solve('"0 0 0 0"', backend="no-such-backend")
         self.assertIsInstance(caught.exception, LookupError)
 
     def test_batch_capability_and_result_checks(self):
-        puzzles = [Puzzle((0,) * 4), "0 0 0 0 0 0 0 0"]
+        puzzles = [Puzzle((0,) * 4), '"0 0 0 0 0 0 0 0"']
         before = sys.modules["fake_backends_mod"].Batch.calls if "fake_backends_mod" in sys.modules else 0
         results = skyscraper.solve_many(puzzles, backend="fake-batch", max_solutions=5)
         self.assertEqual([r.status for r in results], [Status.LIMIT] * 2)
@@ -153,6 +153,8 @@ class FakeDistributionTests(unittest.TestCase):
         self.assertEqual(len(skyscraper.solve_many(puzzles, backend="fake-good")), 2)
         with self.assertRaisesRegex(BackendError, "number of results"):
             skyscraper.solve_many(puzzles, backend="fake-short")
+        with self.assertRaisesRegex(TypeError, "list of puzzles"):
+            skyscraper.solve_many('"0 0 0 0"', backend="fake-good")
 
 
 class InjectionTests(unittest.TestCase):
@@ -165,7 +167,7 @@ class InjectionTests(unittest.TestCase):
 
         echo = Echo()
         self.assertIs(skyscraper.get_backend(echo), echo)
-        self.assertEqual(skyscraper.solve("0 0 0 0 0 0 0 0", backend=echo).solution_count, 2)
+        self.assertEqual(skyscraper.solve('"0 0 0 0 0 0 0 0"', backend=echo).solution_count, 2)
         with self.assertRaises(TypeError):
             skyscraper.get_backend(echo, variant="x")
         with self.assertRaises(TypeError):
@@ -181,15 +183,15 @@ class InjectionTests(unittest.TestCase):
                 return {"count": 1}
 
         with self.assertRaises(BackendError):
-            skyscraper.solve("0 0 0 0", backend=Wrong())
+            skyscraper.solve('"0 0 0 0"', backend=Wrong())
 
 
-def _run(args, extra_path=None):
+def _run(args, extra_path=None, input=None):
     paths = [str(ROOT / "src" / "python"), *([str(extra_path)] if extra_path else []),
              *filter(None, [os.environ.get("PYTHONPATH")])]
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(paths))
     return subprocess.run([sys.executable, *args], capture_output=True, text=True,
-                          env=env, cwd=ROOT, timeout=60)
+                          env=env, cwd=ROOT, timeout=60, input=input)
 
 
 class RepositoryRegistrationTests(unittest.TestCase):
@@ -235,6 +237,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(lines["fake-good"][1], "usable")
         self.assertEqual(lines["fake-missing"][1], "unusable")
         self.assertIn("fake_dependency_not_installed", lines["fake-missing"][3])
+
+    def test_stdin(self):
+        command = ["-m", "skyscraper", "-b", "fake-good", "--stdin"]
+        result = _run(command, self.path, input='"0 0 0 0"\n\n"0 0 0 0" "1"\n')
+        self.assertEqual((result.returncode, result.stdout), (0, "complete 1\n" * 2), result.stderr)
+        result = _run(command, self.path, input='"0 0 0 0"\n\n0 0 0 0\n')
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("Error: line 3: Expected the clues and optional givens, each in quotes",
+                      result.stderr)
 
     def test_solve(self):
         result = _run(["-m", "skyscraper", "-b", "fake-good", "0 0 0 0"], self.path)

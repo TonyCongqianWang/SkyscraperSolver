@@ -22,7 +22,7 @@ assert result.unique and skyscraper.check_solution(puzzle, result.solutions[0])
 
 z3 = skyscraper.get_backend("z3")  # build once, reuse
 counts = [r.solution_count for r in
-          skyscraper.solve_many(["0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"], backend=z3, max_solutions=0)]
+          skyscraper.solve_many(['"0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"'], backend=z3, max_solutions=0)]
 ```
 
 - **Puzzles.** A `Puzzle` holds `clues` (4 × size, in CLI order: top, bottom,
@@ -31,8 +31,11 @@ counts = [r.solution_count for r in
   - The constructor rejects malformed input with `PuzzleFormatError`, a
     `ValueError`: wrong lengths, non-integers, or values outside 0 to size.
   - `Puzzle.parse(clues, givens="")` reads whitespace-separated text.
-  - `Puzzle.from_line` reads a benchmark row (bare clue text, or quoted clue
-    and given text), and `to_line` writes one.
+  - `Puzzle.from_line` reads a benchmark row, `"<clues>"` or
+    `"<clues>" "<givens>"`, and `to_line` writes one. The quotes are required:
+    without them, 16 clues and 16 givens of size 4 look like the 32 clues of
+    size 8. A string given to `solve`, or in the list for `solve_many`, is
+    such a row.
   - The contract does not cap the size; the native backend takes sizes 1 to 9.
 - **Options.** `SolveOptions(max_solutions=1, return_solutions=True)`.
   - A positive `max_solutions` stops after that many solutions and returns

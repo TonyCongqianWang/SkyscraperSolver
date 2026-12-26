@@ -54,7 +54,7 @@ def _checked(result):
 
 
 def solve(puzzle, *, backend, max_solutions=1, return_solutions=True):
-    """Solve one puzzle (a Puzzle or a benchmark-row string)."""
+    """Solve one puzzle: a Puzzle or a benchmark row such as '"0 0 0 0"'."""
     options = SolveOptions(max_solutions, return_solutions)
     return _checked(get_backend(backend).solve(_puzzle(puzzle), options))
 
@@ -62,6 +62,8 @@ def solve(puzzle, *, backend, max_solutions=1, return_solutions=True):
 def solve_many(puzzles, *, backend, max_solutions=1, return_solutions=True):
     """Solve puzzles in order, in one batch when the backend supports it."""
     options = SolveOptions(max_solutions, return_solutions)
+    if isinstance(puzzles, str):
+        raise TypeError("puzzles must be a list of puzzles or benchmark rows, not one string")
     items = [_puzzle(p) for p in puzzles]
     instance = get_backend(backend)
     if isinstance(instance, BatchBackend):

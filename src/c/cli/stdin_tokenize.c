@@ -14,17 +14,17 @@
 
 #include <string.h>
 
+/* Returns -1 if the closing quote is missing. */
 static int	tokenize_quoted(char **p, char **argv, int argc)
 {
 	(*p)++;
 	argv[argc] = *p;
 	while (**p && **p != '"')
 		(*p)++;
-	if (**p == '"')
-	{
-		**p = '\0';
-		(*p)++;
-	}
+	if (!**p)
+		return (-1);
+	**p = '\0';
+	(*p)++;
 	return (argc + 1);
 }
 
@@ -41,6 +41,10 @@ static int	tokenize_word(char **p, char **argv, int argc)
 	return (argc + 1);
 }
 
+/*
+** Returns the number of arguments, or -1 if a closing quote is missing: the
+** clues and givens of size 4 could then be read as the clues of size 8.
+*/
 int	tokenize_line(char *line, char **argv, int max_args)
 {
 	int		argc;
@@ -48,7 +52,7 @@ int	tokenize_line(char *line, char **argv, int max_args)
 
 	argc = 0;
 	p = line;
-	while (*p && argc < max_args)
+	while (argc >= 0 && *p && argc < max_args)
 	{
 		while (*p == ' ')
 			p++;

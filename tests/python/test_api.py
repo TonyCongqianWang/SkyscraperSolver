@@ -19,12 +19,12 @@ class PuzzleTests(unittest.TestCase):
         self.assertEqual(hash(puzzle), hash(Puzzle(puzzle.clues, puzzle.givens)))
 
     def test_benchmark_rows_round_trip(self):
-        bare = Puzzle.from_line(" 0 0 0 0 \n")
-        self.assertEqual((bare.size, bare.to_line()), (1, "0 0 0 0"))
+        clues = Puzzle.from_line(' "0 0 0 0" \n')
+        self.assertEqual((clues.size, clues.to_line()), (1, '"0 0 0 0"'))
         quoted = Puzzle.from_line('"0 0 0 0 0 0 0 0" "1 0 0 2"')
         self.assertEqual(quoted.givens, (1, 0, 0, 2))
         self.assertEqual(Puzzle.from_line(quoted.to_line()), quoted)
-        self.assertEqual(Puzzle.from_line('"0 0 0 0"'), bare)
+        self.assertEqual(Puzzle.from_line("'0 0 0 0'"), clues)
 
     def test_rejects_malformed_puzzles(self):
         for clues, givens in [((), None), ((0, 0, 0), None), ((0,) * 8, (0, 0, 0)),
@@ -33,7 +33,10 @@ class PuzzleTests(unittest.TestCase):
                               ((True, 0, 0, 0), None), ((0.0, 0, 0, 0), None)]:
             with self.subTest(clues=clues, givens=givens), self.assertRaises(PuzzleFormatError):
                 Puzzle(clues, givens)
-        for text in ["0 0 x 0", "0 0 0", '"0 0 0 0" "1" "2"', '"0 0 0 0']:
+        # Size 4 with givens would look like the 32 clues of size 8 without quotes.
+        for text in ['"0 0 x 0"', '"0 0 0"', '"0 0 0 0" "1" "2"', '"0 0 0 0', "0 0 0 0",
+                     " ".join("0" * 32), '"0 0 0 0""1"', '"0 0 0 0" 1', '""', "",
+                     '"0 0 0 0"\n"0"', '"0 0 0 0"\r\n"0"']:
             with self.subTest(text=text), self.assertRaises(PuzzleFormatError):
                 Puzzle.from_line(text)
         self.assertTrue(issubclass(PuzzleFormatError, ValueError))

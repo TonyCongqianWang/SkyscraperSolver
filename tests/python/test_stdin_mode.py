@@ -14,6 +14,7 @@ import tempfile
 import threading
 import unittest
 
+from skyscraper_api import Puzzle
 from native_build import link_harness, source_path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -105,6 +106,29 @@ class StdinModeTests(unittest.TestCase):
             f"{start(number)}{text}{END}\n" for number, text in enumerate((
                 solved, "Error (2): Wrong puzzle constraints format.\n",
                 "Error (3): Grid violates puzzle rules.\n", solved), 1)))
+
+    def test_missing_closing_quote(self):
+        # These clues and givens of size 4 must not be read as the clues of size 8.
+        clues, givens = " ".join("0" * 16), " ".join("1" + "0" * 15)
+        rows = [f'"{clues} {givens}', f'"{clues}', f'"{clues}" "{givens}', f'"{clues}" "{givens}"']
+        for options in ([], ["-s", "2"]):
+            with self.subTest(options=options):
+                result = subprocess.run([str(self.binary), *options, "--stdin"], input="\n".join(rows),
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr, "".join(
+                    f"Error ({number}): A closing quote is missing.\n" for number in (1, 2, 3)))
+                self.assertEqual(result.stdout, "".join(f"{start(n)}{END}\n" for n in (1, 2, 3))
+                                 + start(4) + self.solve_alone(options, rows[3]) + END + "\n")
+
+    def test_rows_of_the_python_frontend(self):
+        puzzles = [Puzzle((0,) * 4 * size, givens) for size in (1, 4, 9)
+                   for givens in (None, (1,) + (0,) * (size * size - 1))]
+        result = subprocess.run([str(self.binary), "--stdin"],
+                                input="".join(puzzle.to_line() + "\n" for puzzle in puzzles),
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(result.stdout.count("Solutions found: 1\n"), len(puzzles))
 
     @unittest.skipIf(sys.platform == "win32", "A directory cannot be opened")
     def test_input_that_cannot_be_read(self):

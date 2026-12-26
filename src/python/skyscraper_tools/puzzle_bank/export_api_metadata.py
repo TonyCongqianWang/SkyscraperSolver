@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import tempfile
 
 from .levels import LEVELS as V3_LEVELS
 from .release_assets import V1_LEVELS
@@ -50,14 +51,19 @@ def details(rows, metrics=METRICS):
 
 
 class _Export:
-    """Writes the shards of one bank, then its metadata and statistics."""
+    """Writes the shards of one bank, then its metadata and statistics.
 
-    def __init__(self, destination, version, levels, metrics, *, compress=False):
+    A context manager. The files are written next to the destination, and only
+    finish() replaces an earlier export, so an error leaves that as it was.
+    """
+
+    def __init__(self, source, destination, version, levels, metrics, *, compress=False):
         self.compress = compress
-        self.destination = Path(destination)
-        if self.destination.exists():
-            shutil.rmtree(self.destination)
-        self.destination.mkdir(parents=True)
+        source, self.destination = Path(source).resolve(), Path(destination).resolve()
+        if self.destination in (source, *source.parents):
+            raise ValueError(f"The export to {self.destination} would delete its source {source}")
+        if self.destination.exists() and not self.destination.is_dir():
+            raise NotADirectoryError(f"{self.destination} is not a directory")
         self.version, self.levels, self.metrics = version, levels, metrics
         self.metadata = {"schema_version": 1, "curated_version": version,
                          "difficulties": list(levels), "sizes": {}}
@@ -65,6 +71,22 @@ class _Export:
                            "sizes": {}, "details": {"all": {}}}
         # Only the metrics are kept, not the puzzles.
         self.values = {level: [] for level in levels}
+
+    def __enter__(self):
+        self.destination.parent.mkdir(parents=True, exist_ok=True)
+        self.temporary = Path(tempfile.mkdtemp(prefix=f".{self.destination.name}-",
+                                               dir=self.destination.parent))
+        self.folder = self.temporary / "new"
+        self.folder.mkdir()
+        return self
+
+    def __exit__(self, *_):
+        # Ctrl-C or an error can end finish() at any point. If the old export cannot
+        # be moved back, this raises, and the temporary directory stays.
+        old = self.temporary / "old"
+        if old.exists() and not self.destination.exists():
+            old.rename(self.destination)
+        shutil.rmtree(self.temporary, ignore_errors=True)
 
     def add(self, size, level, puzzles, *, quota=0, source_bank, policy):
         key, count = str(size), len(puzzles)
@@ -75,7 +97,7 @@ class _Export:
                                   for row in puzzles)
         if not count:
             return
-        folder = self.destination / key
+        folder = self.folder / key
         folder.mkdir(exist_ok=True)
         shard = {
             "schema_version": 1, "curated_version": self.version,
@@ -92,38 +114,41 @@ class _Export:
         for level, rows in self.values.items():
             self.statistics["details"]["all"][level] = details(rows, self.metrics)
         for name, payload in (("metadata", self.metadata), ("statistics", self.statistics)):
-            (self.destination / f"{name}.json").write_text(
+            (self.folder / f"{name}.json").write_text(
                 json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+        if self.destination.exists():
+            self.destination.rename(self.temporary / "old")
+        self.folder.rename(self.destination)
         return self.metadata, self.statistics
 
 
 def export_curated(source, destination, *, version="v1", levels=V1_LEVELS):
     """Export an archived JSON bank. Returns its metadata and statistics."""
     source = Path(source)
-    export = _Export(destination, version, levels, METRICS)
-    report_path = source / "statistics.json"
-    report = json.loads(report_path.read_text()) if report_path.is_file() else {}
-    for size in range(4, 10):
-        source_file = source / f"size_{size}.json"
-        bank = json.loads(source_file.read_text(encoding="utf-8"))
-        if bank.get("schema_version") != 1 or bank.get("size") != size:
-            raise ValueError(f"Invalid curated bank schema or size: {source_file}")
-        allowed_versions = ("v1", "v2") if version == "v1" else (version,)
-        if bank.get("curated_version") not in allowed_versions:
-            raise ValueError(f"Incorrect curated version: {source_file}")
-        groups = bank.get("difficulties")
-        if not isinstance(groups, dict) or set(groups) != set(levels):
-            raise ValueError(f"Incorrect difficulty buckets: {source_file}")
-        for level in levels:
-            puzzles = groups[level]
-            if not isinstance(puzzles, list):
-                raise ValueError(f"Invalid {size}/{level} bucket")
-            reported = report.get("sizes", {}).get(str(size), {}).get(level, {})
-            if reported and reported.get("selected") != len(puzzles):
-                raise ValueError(f"Count mismatch: {size}/{level}")
-            export.add(size, level, puzzles, quota=bank.get("quotas", {}).get(level, 0),
-                       source_bank="unique/v1/minimal", policy=bank.get("difficulty_policy"))
-    return export.finish()
+    with _Export(source, destination, version, levels, METRICS) as export:
+        report_path = source / "statistics.json"
+        report = json.loads(report_path.read_text()) if report_path.is_file() else {}
+        for size in range(4, 10):
+            source_file = source / f"size_{size}.json"
+            bank = json.loads(source_file.read_text(encoding="utf-8"))
+            if bank.get("schema_version") != 1 or bank.get("size") != size:
+                raise ValueError(f"Invalid curated bank schema or size: {source_file}")
+            allowed_versions = ("v1", "v2") if version == "v1" else (version,)
+            if bank.get("curated_version") not in allowed_versions:
+                raise ValueError(f"Incorrect curated version: {source_file}")
+            groups = bank.get("difficulties")
+            if not isinstance(groups, dict) or set(groups) != set(levels):
+                raise ValueError(f"Incorrect difficulty buckets: {source_file}")
+            for level in levels:
+                puzzles = groups[level]
+                if not isinstance(puzzles, list):
+                    raise ValueError(f"Invalid {size}/{level} bucket")
+                reported = report.get("sizes", {}).get(str(size), {}).get(level, {})
+                if reported and reported.get("selected") != len(puzzles):
+                    raise ValueError(f"Count mismatch: {size}/{level}")
+                export.add(size, level, puzzles, quota=bank.get("quotas", {}).get(level, 0),
+                           source_bank="unique/v1/minimal", policy=bank.get("difficulty_policy"))
+        return export.finish()
 
 
 # The values that each byte holds, by the bits per value.
@@ -144,37 +169,37 @@ def export_bank(path, destination):
     path = Path(path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"puzzle bank {path} does not exist")
-    export = _Export(destination, "v3", V3_LEVELS, V3_METRICS, compress=True)
-    connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
-    try:
-        meta = {key: json.loads(value) for key, value in
-                connection.execute("SELECT key, value FROM meta")}
-        if (meta.get("format") != "skyscraper_puzzle_bank" or meta.get("format_version") != 1
-                or tuple(meta["levels"]) != V3_LEVELS):
-            raise ValueError(f"{path} is not a v3 puzzle bank")
-        if meta["split"] != "training":
-            raise ValueError("only the training bank is public")
-        bits = meta["bits_per_value"]
-        for size in range(4, 10):
-            edges, cells = 4 * size, size * size
-            levels = [[] for _ in V3_LEVELS]
-            for number, index, square, clues, mask, level, points, nodes, checks, checked in \
-                    connection.execute(
-                        "SELECT id, mask_index, square, clues, mask, level, points, nodes, "
-                        "clue_checks, cells_checked FROM squares JOIN puzzles ON square_id = id "
-                        "WHERE size = ? ORDER BY id, mask_index", (size,)):
-                solution = _unpack(square, bits, cells)
-                shown = _unpack(mask, 1, edges + cells)
-                levels[level].append({
-                    "id": f"{number}-{index}",
-                    "clues": [v * s for v, s in zip(_unpack(clues, bits, edges), shown)],
-                    "givens": [v * s for v, s in zip(solution, shown[edges:])],
-                    "canonical_solution": solution, "points": points,
-                    "nodes_visited": nodes, "clue_checks": checks, "cells_checked": checked,
-                    "clue_count": sum(shown[:edges]), "given_count": sum(shown[edges:]),
-                })
-            for level, puzzles in zip(V3_LEVELS, levels):
-                export.add(size, level, puzzles, source_bank="v3", policy=meta["rating"])
-    finally:
-        connection.close()
-    return export.finish()
+    with _Export(path, destination, "v3", V3_LEVELS, V3_METRICS, compress=True) as export:
+        connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
+        try:
+            meta = {key: json.loads(value) for key, value in
+                    connection.execute("SELECT key, value FROM meta")}
+            if (meta.get("format") != "skyscraper_puzzle_bank" or meta.get("format_version") != 1
+                    or tuple(meta["levels"]) != V3_LEVELS):
+                raise ValueError(f"{path} is not a v3 puzzle bank")
+            if meta["split"] != "training":
+                raise ValueError("only the training bank is public")
+            bits = meta["bits_per_value"]
+            for size in range(4, 10):
+                edges, cells = 4 * size, size * size
+                levels = [[] for _ in V3_LEVELS]
+                for number, index, square, clues, mask, level, points, nodes, checks, checked in \
+                        connection.execute(
+                            "SELECT id, mask_index, square, clues, mask, level, points, nodes, "
+                            "clue_checks, cells_checked FROM squares JOIN puzzles ON square_id = id "
+                            "WHERE size = ? ORDER BY id, mask_index", (size,)):
+                    solution = _unpack(square, bits, cells)
+                    shown = _unpack(mask, 1, edges + cells)
+                    levels[level].append({
+                        "id": f"{number}-{index}",
+                        "clues": [v * s for v, s in zip(_unpack(clues, bits, edges), shown)],
+                        "givens": [v * s for v, s in zip(solution, shown[edges:])],
+                        "canonical_solution": solution, "points": points,
+                        "nodes_visited": nodes, "clue_checks": checks, "cells_checked": checked,
+                        "clue_count": sum(shown[:edges]), "given_count": sum(shown[edges:]),
+                    })
+                for level, puzzles in zip(V3_LEVELS, levels):
+                    export.add(size, level, puzzles, source_bank="v3", policy=meta["rating"])
+        finally:
+            connection.close()
+        return export.finish()

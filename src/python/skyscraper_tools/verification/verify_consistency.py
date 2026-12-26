@@ -7,13 +7,14 @@ import argparse
 import os
 import hashlib
 
+from skyscraper_api.types import split_row
 from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
 
 def run_solver(binary, options, clues):
-    # Legacy sets contain one bare clue sequence; mixed sets quote the edge
-    # sequence and given-cell sequence separately, as accepted by both CLIs.
-    puzzle_args = shlex.split(clues) if clues.startswith(('"', "'")) else [clues]
-    cmd = [binary] + shlex.split(options) + puzzle_args
+    try:
+        cmd = [binary] + shlex.split(options) + split_row(clues)
+    except ValueError as e:
+        return {"error": f"Invalid puzzle: {e}"}
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         stdout, stderr = proc.communicate()
@@ -216,7 +217,7 @@ def main():
         all_success = True
         # Regression: the old finite-limit accounting returned only 1 for -s 2,
         # although exhaustive enumeration correctly found 2 solutions.
-        regression_clues = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"
+        regression_clues = '"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"'
         print("\\nRunning finite-limit 4x4 regression...")
         for limit, expected in ((0, 2), (1, 1), (2, 2), (10, 2)):
             result = run_solver(candidate_path, f"-s {limit}", regression_clues)

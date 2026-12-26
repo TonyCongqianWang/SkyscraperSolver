@@ -52,25 +52,28 @@ static int	process_stdin_instance(t_solver_state *puzzle, int argc,
 	reset_instance_state(puzzle);
 	work_reset(&puzzle->work);
 	cli_configure_instance(puzzle);
-	if (init_puzzle_from_argv(puzzle, argc, argv) == 0)
+	if (argc < 0)
+		print_error("A closing quote is missing.");
+	if (argc < 0 || init_puzzle_from_argv(puzzle, argc, argv) != 0)
+		*failed = 1;
+	else
 	{
 		solve_puzzle(puzzle);
 		print_solver_result(write_buffered, puzzle);
 		if (puzzle->run.is_out_of_memory)
 			*failed = 1;
 	}
-	else
-		*failed = 1;
 	print_message(write_buffered, "--- END_OF_INSTANCE ---");
 	free_solution_storage(puzzle);
 	return (flush_buffered());
 }
 
+/* Returns the number of arguments, or -1 if the line is invalid. */
 static int	build_fake_argv(char **fake_argv, char *prog,
 		char *max_solutions, char *line)
 {
 	int	fake_argc;
-	int	max_cli;
+	int	tokens;
 
 	memset(fake_argv, 0, (MAX_CLI_ARGS + 1) * sizeof(*fake_argv));
 	fake_argc = 0;
@@ -80,9 +83,11 @@ static int	build_fake_argv(char **fake_argv, char *prog,
 		fake_argv[fake_argc++] = "-s";
 		fake_argv[fake_argc++] = max_solutions;
 	}
-	max_cli = (MAX_CLI_ARGS + 1) - fake_argc;
-	fake_argc += tokenize_line(line, &fake_argv[fake_argc], max_cli);
-	return (fake_argc);
+	tokens = tokenize_line(line, &fake_argv[fake_argc],
+			(MAX_CLI_ARGS + 1) - fake_argc);
+	if (tokens < 0)
+		return (-1);
+	return (fake_argc + tokens);
 }
 
 static int	read_and_strip_line(char *line, int size)
