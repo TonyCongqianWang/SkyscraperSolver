@@ -35,9 +35,13 @@ class KaggleModelTests(unittest.TestCase):
 
     def test_tied_predictions_are_incorrect_in_either_order(self):
         rows = [{"identity": "puzzle", "block": "pair", "size": 7,
-                 "runtime_median_seconds": t, "counters": {"assignment": 0}}
+                 "runtime_median_seconds": t,
+                 "counters": {"assignment": 0, "solution_copy": t}}
                 for t in (1.0, 2.0)]
         for order in (rows, rows[::-1]):
             self.assertEqual(cross_score.score(model(1, None), order)["rank"], 0.0)
         rows[1]["counters"]["assignment"] = 1
         self.assertEqual(cross_score.score(model(1, None), rows)["rank"], 1.0)
+        # Identical searches differ only by noise and do not count.
+        same = [{**rows[0], "identity": "same", "runtime_median_seconds": t} for t in (1.0, 2.0)]
+        self.assertEqual(cross_score.score(model(1, None), rows + same)["rank"], 1.0)

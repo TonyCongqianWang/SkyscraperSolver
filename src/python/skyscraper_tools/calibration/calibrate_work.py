@@ -1150,6 +1150,11 @@ def split(rows, validation_fraction, seed):
             [r for r in rows if in_holdout(r)])
 
 
+# Clear pairs needed to select by their ranking. An absolute number: only a few
+# percent of the pairs are clear, however many puzzles are measured.
+MIN_CLEAR_PAIRS = 20
+
+
 def choose_regularization(train, correlation_threshold,
                           dependency_tolerance, ridge_grid, contrast_grid,
                           seed=72, noise_z=2.0, min_delta_seconds=DEFAULT_MIN_DELTA_SECONDS,
@@ -1182,9 +1187,7 @@ def choose_regularization(train, correlation_threshold,
             model["collinearity"] = analysis
             metrics = diagnostics(
                 inner_val, model, noise_z, min_delta_seconds)
-            clear_pairs = metrics.get("clear_ranking_pairs", 0)
-            all_pairs = metrics.get("ranking_pairs", 0)
-            enough_clear = clear_pairs >= max(20, all_pairs // 10)
+            enough_clear = metrics.get("clear_ranking_pairs", 0) >= MIN_CLEAR_PAIRS
             # Compare robust rankings if measurable; otherwise compare
             # centered errors rather than global R2 between puzzles.
             score = ((metrics["clear_ranking_accuracy"] or 0.0)

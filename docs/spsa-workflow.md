@@ -706,8 +706,8 @@ parameter counts: in widths, every coordinate's noise is about the same. For a l
 `(value − start) / ((max − min) × perturb_scale)` and
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
-were linear, and sidecars without a `perturb_scale` get the current value. A mode that mixes these optimizers, or runs with different scales
-or perturb scales, is rejected. Frozen
+were linear, and sidecars without a `perturb_scale` get the current value. A mode that mixes these optimizers, or runs with different objectives,
+scales or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
 Without `--no-compare`, the sweep runs the post-tuning comparison of each

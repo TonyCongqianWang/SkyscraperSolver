@@ -73,7 +73,8 @@ Each `[[parameter]]` entry has:
   them. They are also the tuning range.
 - `scale`: tuning coordinates, `"linear"` (default) or `"log"`.
 - `perturb`: the perturbation scale, a fraction of the range in tuning
-  coordinates.
+  coordinates, times `--perturb`. Integers with a small range need more than 1,
+  so that a step is about one unit.
 - `frozen`: tuning policy only. A frozen parameter is left out of every tune
   mode and sweep, but any value within `[min, max]` stays valid to set.
 - `group`: the sizes the parameter acts on: `"7"` (sizes up to 7), `"8"`, `"9"`

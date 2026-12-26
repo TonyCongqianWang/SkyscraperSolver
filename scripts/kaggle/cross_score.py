@@ -63,13 +63,14 @@ def score(model, samples):
         by_size.setdefault(s["size"], []).append(a / p if p > 0 else float("inf"))
     pairs = {}
     for s, a, p in zip(samples, actual, pred):
-        pairs.setdefault((s["identity"], s["block"]), []).append((a, p))
+        pairs.setdefault((s["identity"], s["block"]), []).append((s, a, p))
     agree = total = 0
     for rows in pairs.values():
         if len(rows) != 2:
             continue
-        (a1, p1), (a2, p2) = rows
-        if abs(a1 - a2) < 0.1 * max(a1, a2):  # skip near ties
+        (s1, a1, p1), (s2, a2, p2) = rows
+        # Skip near ties and, as work_ranking.py, identical searches.
+        if abs(a1 - a2) < 0.1 * max(a1, a2) or s1["counters"] == s2["counters"]:
             continue
         total += 1
         # As in work_ranking.py, a tied prediction has no correct direction.

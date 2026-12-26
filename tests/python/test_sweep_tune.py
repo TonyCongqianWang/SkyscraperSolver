@@ -336,6 +336,37 @@ class SweepTests(unittest.TestCase):
         self.assertIn(f'math8: 1 runs; score {score:.4g}\n', output['sweep'])
         self.assertTrue(output['edge'].startswith('math8_0.json'), output['edge'])
 
+    def test_kaggle_scripts_handle_integer_steps(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'scratch') as folder, \
+                patch.object(sys, 'path', [str(ROOT / 'scripts' / 'kaggle'), *sys.path]):
+            import edge_report
+            import perturb_scales
+            import tail_check
+            # 4 widths of 1.02 units from 2: 6.08, rounded to 6.
+            path = Path(folder) / 'sweep_winners_math8_0.json'
+            for final, flagged in ((6, True), (5, False)):
+                path.write_text(json.dumps(dict(config={'perturb': 0.03},
+                                                initial_parameters={'N': 2},
+                                                final_parameters={'N': final})))
+                with self.subTest(final=final), redirect_stdout(io.StringIO()) as output, \
+                        patch.object(edge_report, 'ROWS', {'N': ('N', 0, 20, 2, int, 1.7)}):
+                    self.assertEqual(edge_report.main(['4', folder]), 0)
+                    self.assertEqual('!EDGE' in output.getvalue(), flagged)
+            with patch.object(tail_check, 'KINDS', {'N': int}), \
+                    self.assertRaisesRegex(SystemExit, 'error: N needs a whole number'):
+                tail_check.parse_spec('N=3.5')
+            # The loss rises within one unit, but a smaller step would be rounded away.
+            meta = dict(name='N', type='int', min=2, max=10, scale='linear', perturb_scale=4.2)
+            trials = [dict(value=v, score=abs(v - 3)) for v in (2, 3, 4)]
+            path = Path(folder) / 'curve.json'
+            path.write_text(json.dumps(dict(
+                mode='math8', parameter_metadata=[meta],
+                history=[dict(parameter='N', selected=3, score=0, trials=trials)])))
+            report = Path(folder) / 'report.json'
+            with redirect_stdout(io.StringIO()):
+                perturb_scales.main([str(path), '--json', str(report)])
+            self.assertAlmostEqual(json.loads(report.read_text())['N']['proposed'], 1 / (0.03 * 8))
+
     def test_wrapper_dispatch_help_and_misplaced_sweep_do_not_compile(self):
         result = subprocess.run(['bash', 'setup_and_tune.sh', '--sweep', '--help'], cwd=ROOT,
                                 text=True, capture_output=True)

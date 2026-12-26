@@ -44,7 +44,10 @@ def parse_spec(spec):
     unknown = sorted(set(values) - KINDS.keys())
     if unknown:
         raise SystemExit(f'error: unknown parameters {unknown}')
-    return {name: winner_value(name, KINDS[name], value) for name, value in values.items()}
+    try:
+        return {name: winner_value(name, KINDS[name], value) for name, value in values.items()}
+    except ValueError as error:
+        raise SystemExit(f'error: {error}') from None
 
 
 def load_clue_file(path):
