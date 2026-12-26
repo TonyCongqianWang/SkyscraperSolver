@@ -47,6 +47,25 @@ class LibraryTimingTests(unittest.TestCase):
             self.timing(drift=True, rounds=2)
 
 
+class CliProfileTests(unittest.TestCase):
+    def test_main_compares_cli_profiles(self):
+        rows = [(1, 5, 20, 70)]
+        results = {name: {"wall": {"representative": [1.0, 1.0]}, "nodes": {"representative": 5},
+                          "signature": {"representative": "x"},
+                          "static": dict(text=1, file_bytes=2, functions=3, clones=0,
+                                         default_param_reads=0)}
+                   for name in ("baseline", "x86-64-v3")}
+        with tempfile.TemporaryDirectory() as work_dir, \
+                mock.patch.object(compare_profiles, "workloads",
+                                  return_value={"representative": (2, [PUZZLE])}), \
+                mock.patch.object(compare_profiles, "run", return_value=(1.0, rows)), \
+                mock.patch.object(compare_profiles, "measure", return_value=results), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            compare_profiles.main(["--no-build", "--parallel", "1", "--rounds", "1",
+                                   "--work-dir", work_dir])
+        self.assertIn("| x86-64-v3 | 1.000 (+0.0%) |", stdout.getvalue())
+
+
 class LibraryBuildNameTests(unittest.TestCase):
     def rejected(self, *specs):
         argv = ["--library-only", "--no-build"]

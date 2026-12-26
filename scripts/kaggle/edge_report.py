@@ -8,12 +8,12 @@ sweep's --perturb; without it each winner's sidecar supplies its own
 (config.perturb), and a sidecar without one is an error.
 """
 import argparse
-import glob
 import json
+import math
 import sys
-from pathlib import Path
 
-from skyscraper_native.param_metadata import PARAM_METADATA, to_unit
+from skyscraper_native.param_metadata import PARAM_METADATA, offset_value, to_unit
+from sweep_report import sweep_winners
 
 ROWS = {row[0]: row for row in PARAM_METADATA}
 
@@ -40,8 +40,8 @@ def main(argv=None):
         parser.error('--perturb must be positive')
     flagged = {}
     for directory in args.directories:
-        for path in sorted(glob.glob(f'{directory}/*sweep_winners_*.json')):
-            data = json.loads(Path(path).read_text())
+        for path in sweep_winners(directory):
+            data = json.loads(path.read_text())
             try:
                 perturb = run_perturb(data, args.perturb, path)
             except ValueError as error:
@@ -54,17 +54,20 @@ def main(argv=None):
                     continue
                 row = ROWS[name]
                 low, high, scale = row[1], row[2], row[5]
-                moved = (to_unit(name, end[name]) - to_unit(name, start[name])) / (scale * perturb)
+                moved = (to_unit(row, end[name]) - to_unit(row, start[name])) / (scale * perturb)
                 tag = ''
                 if min(abs(end[name] - low), abs(end[name] - high)) <= 1e-9 * max(1, abs(end[name])):
                     tag = 'BOUND'
-                elif abs(abs(moved) - args.grid_max) < 0.01 * args.grid_max:
+                elif (abs(abs(moved) - args.grid_max) < 0.01 * args.grid_max
+                      # An integer was rounded from the edge to its value.
+                      or row[4] is int and end[name] == offset_value(
+                          row, start[name], math.copysign(args.grid_max * scale * perturb, moved))):
                     tag = 'EDGE'
                 if tag:
                     flagged.setdefault(tag, {}).setdefault(name, 0)
                     flagged[tag][name] += 1
                 cells.append(f'{name}:{moved:+.3g}{"!" + tag if tag else ""}')
-            print(Path(path).name.split('winners_')[1], ' '.join(cells))
+            print(path.name.split('winners_')[1], ' '.join(cells))
     for tag, names in flagged.items():
         print(f'\n{tag}:', ', '.join(f'{k}×{v}' for k, v in sorted(names.items())))
     return 0

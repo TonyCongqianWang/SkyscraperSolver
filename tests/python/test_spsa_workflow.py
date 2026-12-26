@@ -29,7 +29,7 @@ from skyscraper_tools.tuning.spsa_run_metadata import build_run_metadata, clue_i
 import skyscraper_tools.tuning.spsa_tune as tuning
 from skyscraper_tools.tuning.tuning_objective import TIME_NODES
 from skyscraper_tools.tuning.tuning_work_runtime import Evaluation
-from sample_parameters import setUpModule, tearDownModule  # noqa: E402,F401
+from sample_parameters import REGISTRY, setUpModule, tearDownModule  # noqa: E402,F401
 
 
 class FakeEvaluator:
@@ -76,7 +76,7 @@ class WorkflowTests(unittest.TestCase):
     def test_training_and_validation_use_identical_shifts_for_every_mode(self):
         theta = tuning.project_constraints(tuning.get_default_theta())
         for size in (5, 6, 7, 8, 9):
-            for max_solutions in (0, 1, 2):
+            for max_solutions in (1, 2):
                 with self.subTest(size=size, max_solutions=max_solutions):
                     group = min(9, max(7, size))
                     loss = tuning.build_loss_evaluator(
@@ -371,6 +371,25 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'bad_line.txt:2'):
             comparison.load_winners(bad)
 
+    def test_integer_winners_must_be_whole_numbers(self):
+        # Rounding here and truncating in apply_winners used two different sets.
+        from skyscraper_tools.parameters import RegistryError
+        from skyscraper_tools.tuning.apply_winners import apply
+        name = next(row[0] for row in comparison.PARAMETERS.values()
+                    if row[4] is int and row[0] not in comparison.FROZEN_PARAMS)
+        default = comparison.PARAMETERS[name][3]
+        text = REGISTRY.read_text()
+        path = self.winner('whole.txt', {name: f'{default}.0'})
+        self.assertEqual(comparison.load_winners(path), {name: default})
+        self.assertEqual(apply(text, {name: f'{default}.0'})[1], [(name, default, str(default))])
+        for bad in (f'{default}.9', 'nan', 'inf'):
+            path = self.winner('bad.txt', {name: bad})
+            with self.subTest(value=bad):
+                with self.assertRaisesRegex(ValueError, name):
+                    comparison.load_winners(path)
+                with self.assertRaisesRegex(RegistryError, name):
+                    apply(text, {name: bad})
+
     def test_apply_winners_uses_the_same_parser(self):
         import skyscraper_tools.tuning.apply_winners as apply_winners
         path = self.directory / 'apply.txt'
@@ -396,6 +415,61 @@ class WorkflowTests(unittest.TestCase):
                                       '--max-solutions', '0'])
         self.assertEqual((args.database, args.size, args.split, args.max_solutions),
                          (Path('x.sqlite'), None, 'benchmark', 0))
+
+    @staticmethod
+    def fetch_module():
+        kaggle = types.ModuleType('kaggle')
+        kaggle.api = Mock()
+        requests = types.ModuleType('requests')
+        requests.RequestException = type('RequestException', (Exception,), {})
+        spec = importlib.util.spec_from_file_location('fetch_test', TUNING / 'fetch_kaggle_runs.py')
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {'kaggle': kaggle, 'requests': requests}):
+            spec.loader.exec_module(module)
+        return module
+
+    def test_fetch_retries_and_reports_unreadable_versions(self):
+        # Skipping a version whose request fails would silently change the sample.
+        module = self.fetch_module()
+        source = json.dumps({'cells': [{'source': 'sh setup_and_tune.sh --size 9'}]})
+        attempts = {}
+
+        def select(failures, count):
+            """main() with versions 1 to 10; failures: {version: failed attempts}."""
+            attempts.clear()
+
+            def get_kernel(request):
+                version = int(request.version_label[1:])
+                attempts[version] = attempts.get(version, 0) + 1
+                if attempts[version] <= failures.get(version, 0):
+                    raise module.requests.RequestException('429')
+                return types.SimpleNamespace(metadata=None, blob=types.SimpleNamespace(source=source))
+
+            get_kernel.__annotations__['request'] = types.SimpleNamespace
+            client = types.SimpleNamespace(
+                kernels=types.SimpleNamespace(kernels_api_client=types.SimpleNamespace(
+                    get_kernel=get_kernel)))
+            module.api.build_kaggle_client.return_value.__enter__ = lambda _: client
+            module.api.build_kaggle_client.return_value.__exit__ = lambda *_: False
+            listed = []
+            with patch.object(module, 'get_latest_version_number', return_value=10), \
+                 patch.object(module.time, 'sleep'), \
+                 patch.object(module, 'list_version_output_files',
+                              side_effect=lambda _o, _s, version: listed.append(version) or []), \
+                 patch.object(sys, 'argv', ['fetch', '--kernel', 'a/b', '--size', '9',
+                                            '--count', str(count), '--workers', '1']), \
+                 patch('sys.stderr', io.StringIO()) as stderr, redirect_stdout(io.StringIO()):
+                try:
+                    module.main()
+                except SystemExit as stop:
+                    self.assertEqual(stop.code, 1)
+            return listed, stderr.getvalue()
+
+        self.assertEqual(select({9: 2}, 3), ([8, 9, 10], ''))
+        listed, stderr = select({9: 99, 5: 99}, 3)
+        self.assertEqual((listed, attempts[9]), ([], 5))
+        self.assertIn('cannot read v9 (RequestException: 429)', stderr)
+        self.assertNotIn('v5', stderr)  # Older than the selected runs.
 
     def test_fetch_preserves_multiple_winners_and_metadata_without_collisions(self):
         api = Mock()

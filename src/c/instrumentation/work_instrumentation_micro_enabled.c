@@ -32,7 +32,7 @@ void	work_micro_begin(t_work_state *work, t_work_counter counter)
 		return ;
 	m = &work->micro;
 	m->calls[counter]++;
-	if (m->calls[counter] % 64 != 0 || m->active[counter])
+	if (m->calls[counter] % MICRO_PERIOD != 0 || m->active[counter])
 		return ;
 	volume = work_micro_volume(counter);
 	if (volume != WORK_COUNT)

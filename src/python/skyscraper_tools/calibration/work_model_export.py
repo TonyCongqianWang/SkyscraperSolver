@@ -86,7 +86,7 @@ def make_compact_model(report, source_file=None, created_at=None):
     score_keys = (
         "samples", "mae_seconds", "r2", "ranking_accuracy",
         "clear_ranking_accuracy", "clear_ranking_coverage",
-        "clear_ranking_pairs", "macro_clear_ranking_accuracy",
+        "clear_ranking_pairs", "identical_search_pairs", "macro_clear_ranking_accuracy",
         "within_puzzle_mae_seconds", "within_puzzle_r2",
     )
     score = {name: validation[name] for name in score_keys

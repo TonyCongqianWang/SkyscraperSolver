@@ -1,9 +1,9 @@
 """Single source of truth for the SPSA and sweep training objective.
 
 The primary objective solves every puzzle with max_solutions=2: find a
-solution and prove that it is unique (the CLI's -s 2). max_solutions=0 (full
-enumeration) and 1 (first solution) stay selectable with --max-solutions; the
-CLI-era mixing of -s 1 and -s 0 panels is gone.
+solution and prove that it is unique (the CLI's -s 2). --max-solutions 1 stops
+at the first solution. Enumeration (0) cannot be tuned: most of the masked
+puzzles have far too many solutions.
 
 For each puzzle size the loss is the mean of log((x + shift) / (reference +
 shift)) over the panel, for the time measure x (predicted work seconds or
@@ -21,7 +21,7 @@ tuner trades rare blowups for small typical gains; at scale 30 it does not
 """
 import math
 
-from skyscraper_tools.tuning.spsa_metrics import (get_sgm_shifts, mean_log_shifted, shifted_geo_mean, size_group,
+from skyscraper_tools.tuning.spsa_metrics import (get_sgm_shifts, mean_log_shifted, shifted_geo_mean,
                           time_measure)
 
 WORK = "work"
@@ -31,6 +31,7 @@ OBJECTIVE_TIME_MEASURE = {WORK: "work", TIME_NODES: "elapsed"}
 
 DEFAULT_MAX_SOLUTIONS = 2
 MAX_SOLUTIONS_CHOICES = (0, 1, 2)
+TUNING_MAX_SOLUTIONS = (1, 2)
 
 # SPSA puzzles per iteration, split over the perturbation directions. With
 # the mean-like loss (SPSA_SHIFT_SCALE) a size 9 direction must see enough
@@ -58,7 +59,7 @@ GROUP_SIZES = {7: (5, 6, 7), 8: (8,), 9: (9,)}
 # per-puzzle loss of the panel and size 7 no longer drowns out sizes 5 and 6.
 SIZE_WEIGHTS = {7: {5: 1 / 7, 6: 2 / 7, 7: 4 / 7}, 8: {8: 1.0}, 9: {9: 1.0}}
 
-# (size, max_solutions): {"work": s, "elapsed": s, "nodes": n}. For -s 2 these are
+# (size, max_solutions): {"work": s, "elapsed": s, "nodes": n}. These are
 # the shifted geometric means of the defaults on the measured format 3 train sample
 # (with the spsa_metrics shifts), so the loss of the defaults is about zero.
 REFERENCES = {
@@ -67,18 +68,12 @@ REFERENCES = {
     (7, 2): {"work": 7.9e-06, "elapsed": 5.3e-06, "nodes": 8.9},
     (8, 2): {"work": 1.2e-05, "elapsed": 8.1e-06, "nodes": 15.0},
     (9, 2): {"work": 1.8e-05, "elapsed": 1.2e-05, "nodes": 24.0},
+    (5, 1): {"work": 2.4e-06, "elapsed": 1.3e-06, "nodes": 1.7},
+    (6, 1): {"work": 4.3e-06, "elapsed": 2.5e-06, "nodes": 4.2},
+    (7, 1): {"work": 7.3e-06, "elapsed": 3.7e-06, "nodes": 8.5},
+    (8, 1): {"work": 1.2e-05, "elapsed": 6.2e-06, "nodes": 15.0},
+    (9, 1): {"work": 1.7e-05, "elapsed": 1.2e-05, "nodes": 23.0},
 }
-_LEGACY_REFERENCES = {  # group: (single -s 1, enumeration -s 0) as (seconds, nodes)
-    7: ((0.005, 350.0), (0.01, 2000.0)),
-    8: ((0.1, 5000.0), (1.0, 50000.0)),
-    9: ((0.1, 20000.0), (0.1, 20000.0)),
-}
-for _size in (5, 6, 7, 8, 9):
-    for _max_solutions, (_seconds, _nodes) in (
-            (1, _LEGACY_REFERENCES[size_group(_size)][0]),
-            (0, _LEGACY_REFERENCES[size_group(_size)][1])):
-        REFERENCES[(_size, _max_solutions)] = {
-            "work": _seconds, "elapsed": _seconds, "nodes": _nodes}
 
 # Multiplier of the spsa_metrics shifts in the training loss, for the sweep
 # and for SPSA (with the larger SPSA batches above).

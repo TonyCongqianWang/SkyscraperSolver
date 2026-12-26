@@ -451,7 +451,7 @@ def main(argv=None):
         _control_path = args.work_dir / f"{NAME}_{CONTROL}"
         shutil.copy2(binary(profiles[0]), _control_path)
         profiles.insert(1, CONTROL)
-    tiny_nodes = sum(row[1] for row in run(binary(profiles[0]), args.work_dir / "tiny.txt", 2)[2])
+    tiny_nodes = sum(row[1] for row in run(binary(profiles[0]), args.work_dir / "tiny.txt", 2)[1])
     results = measure(profiles, args.work_dir, loads, args.rounds, args.parallel, args.cachegrind)
     if args.output:
         args.output.write_text(json.dumps({"profiles": results, "tiny_nodes": tiny_nodes,

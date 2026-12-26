@@ -362,6 +362,19 @@ class FrozenTests(unittest.TestCase):
         start = next(row[3] for row in meta.PARAM_METADATA if row[0] == tuned)
         self.assertEqual(entries[tuned]['tuning_default'], start)
 
+    def test_apply_winners_generates_only_from_the_default_registry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            registry = Path(folder) / 'parameters.toml'
+            shutil.copy(REGISTRY, registry)
+            winners = Path(folder) / 'winners.txt'
+            winners.write_text('#define RATIO_S9 0.6\n')
+            result = subprocess.run([sys.executable, '-m', 'skyscraper_tools.tuning.apply_winners',
+                                     str(winners), '--registry', str(registry)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('--registry needs --no-generate', result.stderr)
+            self.assertEqual(registry.read_bytes(), REGISTRY.read_bytes())
+
     def test_apply_winners_updates_tuning_start(self):
         from skyscraper_tools.tuning.apply_winners import apply
         text = REGISTRY.read_text()

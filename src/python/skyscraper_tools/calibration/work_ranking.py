@@ -28,13 +28,16 @@ def same_search(a, b):
 
 def ranking_diagnostics(rows, predict, noise_z=2.0,
                         min_delta_seconds=DEFAULT_MIN_DELTA_SECONDS):
-    """Aggregate comparisons in O(puzzles * configurations**2)."""
+    """Aggregate comparisons in O(puzzles * configurations**2).
+
+    Pairs with the same search are only counted: there is nothing to rank.
+    """
     groups = {}
     for row in rows:
         identity = row.get("identity", (row.get("dataset"), row.get("line")))
         key = (row.get("size"), identity, row.get("max_solutions"))
         groups.setdefault(key, []).append(row)
-    pairs = confident = correct = confident_correct = 0
+    pairs = confident = correct = confident_correct = identical = 0
     per_puzzle = []
     within_errors = []
     within_actual = []
@@ -57,6 +60,9 @@ def ranking_diagnostics(rows, predict, noise_z=2.0,
                 b = group[j]
                 if a["configuration"] == b["configuration"]:
                     continue
+                if same_search(a, b):
+                    identical += 1
+                    continue
                 measured = actuals[i] - actuals[j]
                 expected = estimates[i] - estimates[j]
                 if measured == 0:
@@ -70,7 +76,7 @@ def ranking_diagnostics(rows, predict, noise_z=2.0,
                     min_delta_seconds,
                     noise_z * math.hypot(
                         timing_standard_error(a), timing_standard_error(b)))
-                if abs(measured) <= threshold or same_search(a, b):
+                if abs(measured) <= threshold:
                     excluded_noise += 1
                     continue
                 confident += 1
@@ -101,6 +107,7 @@ def ranking_diagnostics(rows, predict, noise_z=2.0,
         "clear_ranking_accuracy":
             confident_correct / confident if confident else None,
         "noise_excluded_pairs": excluded_noise,
+        "identical_search_pairs": identical,
         "clear_ranking_coverage": confident / pairs if pairs else None,
         "macro_clear_ranking_accuracy":
             statistics.mean(valid_clear) if valid_clear else None,

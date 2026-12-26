@@ -15,7 +15,7 @@ import tomllib
 
 from skyscraper_tools.parameters import REGISTRY, RegistryError, set_value, validate
 from skyscraper_tools.parameters.generate import write
-from skyscraper_tools.tuning.winners_file import read_winners
+from skyscraper_tools.tuning.winners_file import read_winners, winner_value
 
 
 def parse_winners(winners_path):
@@ -30,7 +30,7 @@ def parse_winners(winners_path):
         sys.exit(1)
 
 
-def format_value(kind, raw):
+def format_value(name, kind, raw):
     """The registry literal of a winner: an integer, or 15 significant digits.
 
     A double keeps a decimal point (16.0, not 16), so the registry, and the
@@ -38,8 +38,8 @@ def format_value(kind, raw):
     double.
     """
     if kind == "int":
-        return str(int(float(raw)))
-    text = f"{float(raw):.15g}"
+        return str(winner_value(name, int, raw))
+    text = f"{winner_value(name, float, raw):.15g}"
     return text if any(c in text for c in ".eEn") else f"{text}.0"
 
 
@@ -47,7 +47,8 @@ def apply(text, winners, update_tune=True):
     """Return the registry text with winners applied, and the changes made.
 
     Raises RegistryError, before changing anything, if a winner names a
-    parameter the registry does not define (a typo must not drop a winner).
+    parameter the registry does not define (a typo must not drop a winner) or
+    has a value that does not fit its type.
     """
     entries = {entry["name"]: entry for entry in validate(tomllib.loads(text))["parameter"]}
     unknown = sorted(name for name in winners if name not in entries)
@@ -56,11 +57,14 @@ def apply(text, winners, update_tune=True):
     changes = []
     for name, raw in winners.items():
         entry = entries[name]
-        value = format_value(entry["type"], raw)
+        try:
+            value = format_value(name, entry["type"], raw)
+        except ValueError as error:
+            raise RegistryError(str(error)) from None
         start = entry.get("tuning_default", entry["default"])
         text = set_value(text, name, "default", value)
         # tuning_default only records a starting point that differs.
-        keep = None if update_tune else format_value(entry["type"], start)
+        keep = None if update_tune else format_value(name, entry["type"], start)
         text = set_value(text, name, "tuning_default", None if keep == value else keep)
         changes.append((name, entry["default"], value))
     text = _exact_where_constrained(text, winners, changes, entries)
@@ -108,10 +112,15 @@ def main(argv=None):
     parser.add_argument("--no-update-tune", action="store_true",
                         help="Keep the tuning starting points (tuning_default); change only the compiled defaults.")
     parser.add_argument("--registry", type=os.path.abspath, default=str(REGISTRY),
-                        help="registry to update (default: config/parameters.toml)")
+                        help="registry to update (default: config/parameters.toml); another one "
+                             "needs --no-generate, as the code is generated from the default")
     parser.add_argument("--no-generate", action="store_true",
                         help="Update the registry only; run `make generate` later.")
     args = parser.parse_args(argv)
+
+    if not args.no_generate and not os.path.samefile(args.registry, REGISTRY):
+        parser.error("--registry needs --no-generate: the code is generated from "
+                     "config/parameters.toml")
 
     winners = parse_winners(args.winners_file)
     if not winners:

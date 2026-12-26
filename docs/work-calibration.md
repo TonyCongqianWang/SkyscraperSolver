@@ -103,7 +103,9 @@ is perturbed; other-size and frozen parameters
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
 log-scaled parameters move multiplicatively, see
 `docs/spsa-workflow.md`) and scaled by each parameter's
-perturbation scale. Its marginal scale is about `4 * c` (`--perturb`,
+perturbation scale. The integers `CHECK_WAIT_CLUE` and `SEARCH_RESTART_LEVELS`
+have large scales, so most configurations change them, also to extreme values
+(the committed model was fitted before that). Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
 individual changes from collapsing as the number of active parameters
 grows. Linked constraints are projected with the SPSA rule, moving only the
@@ -399,7 +401,12 @@ compare configurations of the same puzzle only when their measured
 runtime difference exceeds the maximum of 2 microseconds and twice
 the estimated combined standard error of the native timing medians, and
 their work counters are not all equal: then the search was the same, and
-the difference is noise.
+the difference is noise. Such pairs are only counted (`identical_search_pairs`).
+With fewer than 20 clear pairs, the penalties are selected by the within-puzzle
+error instead. Models from before December 26, 2026, the committed one included,
+counted identical searches as ranking pairs too, wrong and excluded as noise, so
+their `ranking_accuracy` and `clear_ranking_coverage` are lower and cannot be
+compared with those of newer models.
 Absolute R² alone does not measure ranking ability. The primary fit
 is pooled; size-specific fits are diagnostics.
 

@@ -143,6 +143,18 @@ class AggregateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'mixes optimizers'):
                 agg.aggregate(runs)
 
+    def test_mode_mixing_objectives_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [write_run(folder, i, 'm', [0, 0, 0, 0]) for i in range(2)]
+            sidecar = paths[1].with_suffix('.json')
+            metadata = json.loads(sidecar.read_text())
+            for name, extra in (('shift_scale', {'config': {'shift_scale': 1.0}}),
+                                ('work_model_sha256', {'work_model_sha256': 'other'})):
+                sidecar.write_text(json.dumps({**metadata, **extra}))
+                with self.subTest(name=name), \
+                        self.assertRaisesRegex(ValueError, rf'different objectives \({name}\)'):
+                    agg.aggregate([agg.load_run(path) for path in paths])
+
     def test_width_stepping_spsa_moves_in_perturbation_widths(self):
         name = NAMES[0]
         start = agg.PARAMETERS[name][3]

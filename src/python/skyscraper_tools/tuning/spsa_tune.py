@@ -29,7 +29,7 @@ from skyscraper_native.param_metadata import (PARAM_METADATA, get_active_param_n
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts  # noqa: E402
 from skyscraper_tools.tuning.tuning_objective import (WORK, TIME_NODES, DEFAULT_OBJECTIVE, DEFAULT_MAX_SOLUTIONS,  # noqa: E402
                               DEFAULT_BATCH_SIZES, DEFAULT_DIRECTIONS, DEFAULT_VALIDATION_COUNT,
-                              GROUPS, GROUP_SIZES, MAX_SOLUTIONS_CHOICES,
+                              GROUPS, GROUP_SIZES, TUNING_MAX_SOLUTIONS,
                               OBJECTIVE_TIME_MEASURE, SIZE_WEIGHTS, VALIDATION_SUBSET_SEED,
                               get_references,
                               group_losses, spsa_components, SPSA_SHIFT_SCALE)
@@ -676,6 +676,13 @@ def positive_float(text):
     return value
 
 
+def nonnegative_float(text):
+    value = float(text)
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError('must be non-negative and finite')
+    return value
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Run SPSA tuning for a solver size group "
                                                  "on the Python interface.")
@@ -684,16 +691,14 @@ def parse_args(argv=None):
                         dest="objective", help="Tune with elapsed native time (setup + solve, pinned workers) "
                                                "+ search nodes (native_tunable) instead of predicted work")
     parser.set_defaults(objective=DEFAULT_OBJECTIVE)
-    parser.add_argument("--max-solutions", type=int, choices=MAX_SOLUTIONS_CHOICES,
+    parser.add_argument("--max-solutions", type=int, choices=TUNING_MAX_SOLUTIONS,
                         default=DEFAULT_MAX_SOLUTIONS,
                         help="Solutions to search for per puzzle: 2 finds one and proves uniqueness "
-                             "(default), 1 stops at the first, 0 enumerates all")
-    parser.add_argument("--shift-scale", type=float, default=SPSA_SHIFT_SCALE,
+                             "(default), 1 stops at the first")
+    parser.add_argument("--shift-scale", type=positive_float, default=SPSA_SHIFT_SCALE,
                         help="Multiplier of the SGM shifts in the training loss; larger values "
                              "weigh outliers like an arithmetic mean (default: "
                              f"{SPSA_SHIFT_SCALE:g}; see docs/spsa-workflow.md)")
-    parser.add_argument("--enumeration-only", action="store_const", const=0, dest="max_solutions",
-                        help="Deprecated alias of --max-solutions 0")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
                         help="Directory with le7/s8/s9.sqlite (default: puzzle_bank/tuning_data)")
     parser.add_argument("--database", type=Path, default=None,
@@ -718,24 +723,24 @@ def parse_args(argv=None):
     parser.add_argument("--iterations", type=int, default=1000, help="Number of SPSA tuning iterations")
     parser.add_argument("--log", default=None, help="Optional file path to log terminal outputs")
     parser.add_argument("--no-compare", action="store_true", help="Deactivate calling the compare solvers routine at the end of SPSA automatically")
-    parser.add_argument("--lr", type=float, default=DEFAULT_LR,
+    parser.add_argument("--lr", type=positive_float, default=DEFAULT_LR,
                         help="SPSA initial learning rate (a), in perturbation widths "
                              f"(perturb x perturb_scale) per unit of normalized gradient (default: {DEFAULT_LR:g})")
-    parser.add_argument("--alpha", type=float, default=0.0, help="SPSA learning rate decay exponent (alpha)")
-    parser.add_argument("--perturb", type=float, default=0.03, help="SPSA initial perturbation step size (c)")
-    parser.add_argument("--gamma", type=float, default=0.0, help="SPSA perturbation decay exponent (gamma)")
+    parser.add_argument("--alpha", type=nonnegative_float, default=0.0, help="SPSA learning rate decay exponent (alpha)")
+    parser.add_argument("--perturb", type=positive_float, default=0.03, help="SPSA initial perturbation step size (c)")
+    parser.add_argument("--gamma", type=nonnegative_float, default=0.0, help="SPSA perturbation decay exponent (gamma)")
     parser.add_argument("--batch-size", type=int, default=None,
                         help="Puzzles per iteration (default: " +
                              ", ".join(f"{size}: {n}" for size, n in DEFAULT_BATCH_SIZES.items()) + ")")
     parser.add_argument("--directions", type=int, default=DEFAULT_DIRECTIONS,
                         help=f"Perturbation pairs per iteration (1 uses a single direction; default: {DEFAULT_DIRECTIONS})")
-    parser.add_argument("--trust-radius", type=float, default=DEFAULT_TRUST_RADIUS,
+    parser.add_argument("--trust-radius", type=nonnegative_float, default=DEFAULT_TRUST_RADIUS,
                         help="Largest distance of a parameter from the run's start, in its perturbation "
                              f"widths; 0 disables it (default: {DEFAULT_TRUST_RADIUS:g})")
-    parser.add_argument("--spike-ratio", type=float, default=DEFAULT_SPIKE_RATIO,
+    parser.add_argument("--spike-ratio", type=positive_float, default=DEFAULT_SPIKE_RATIO,
                         help="A probe pair whose loss difference exceeds this multiple of the running "
                              f"median is a blowup spike (default: {DEFAULT_SPIKE_RATIO:g})")
-    parser.add_argument("--step-cap", type=float, default=DEFAULT_STEP_CAP,
+    parser.add_argument("--step-cap", type=nonnegative_float, default=DEFAULT_STEP_CAP,
                         help="Largest step of a parameter per iteration, in its own perturbation "
                              f"widths (perturb x perturb_scale); 0 disables the cap (default: {DEFAULT_STEP_CAP:g})")
     parser.add_argument("--max-workers", type=int, default=4, help="Interface runner worker processes")
@@ -767,10 +772,6 @@ def parse_args(argv=None):
                      f'({budget:g}s per puzzle)')
     if args.main_node_limit is not None and args.main_node_limit < 0:
         parser.error('main node limit must be non-negative')
-    if not args.shift_scale > 0:
-        parser.error('--shift-scale must be positive')
-    if not args.step_cap >= 0:
-        parser.error('--step-cap must be non-negative')
     if args.max_workers < 1 or args.iterations < 1 or args.directions < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('workers, iterations and batch size must be positive')
     batch_size = args.batch_size if args.batch_size is not None else DEFAULT_BATCH_SIZES[args.size]

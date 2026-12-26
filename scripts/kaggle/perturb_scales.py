@@ -19,7 +19,8 @@ so under a quadratic fit the loss rise of a probe is about
 delta * (c * perturb_scale / D)^2 (column 'rise'). The proposed scale puts
 the probe at --probe-fraction of D (rise delta * fraction^2 for every
 parameter), clamped to [scale / --clamp, scale * --clamp] and to at most
---max-scale. A parameter whose curves never rise by --dead above their
+--max-scale. For an integer it is at least the scale whose probe is one unit
+away, as rounding could undo a smaller one. A parameter whose curves never rise by --dead above their
 minimum anywhere in the sweep range is marked DEAD: it does not affect the
 objective at the current values of the others and is a freeze candidate.
 """
@@ -120,6 +121,8 @@ def main(argv=None):
         for n in names:
             new = args.probe_fraction * D[n] / args.perturb
             new = min(args.max_scale, ps[n] * args.clamp, max(ps[n] / args.clamp, new))
+            if metas[n].get('type') == 'int':
+                new = max(new, 1 / (args.perturb * (metas[n]['max'] - metas[n]['min'])))
             rise = args.delta * (args.perturb * ps[n] / D[n]) ** 2
             dead = max(spans[n]) < args.dead
             rows.append((dead, new / ps[n], n, new, rise))

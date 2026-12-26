@@ -325,6 +325,11 @@ class IndependentMicroVerificationTests(unittest.TestCase):
         self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 21)
         self.assertEqual(report["coverage"]["expected_counters"], 8)
         self.assertEqual(report["coverage"]["not_benchmarked"], [])
+        # The solver counts size cells per selection and size - 1 in a clue check.
+        volumes = {name: [r["volume"] / r["calls"] for r in report["raw_measurements"]
+                          if r.get("section") == name] for name in report["sections"]}
+        self.assertEqual(volumes["selection_call"], list(range(3, 10)))
+        self.assertEqual(volumes["constraint_check_call"], list(range(2, 9)))
         # Assignments are timed as the difference to a copy loop, which noise
         # can bring to zero; the raw timing is kept instead of failing.
         self.assertTrue(all(r["seconds"] > 0 for r in report["raw_measurements"]

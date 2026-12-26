@@ -136,11 +136,34 @@ class CalibrationModelTests(unittest.TestCase):
             })
         result = ranking_diagnostics(
             rows, lambda row: row["counters"]["setup_cell"] / 1000)
-        self.assertEqual(result["ranking_pairs"], 6)
+        # "clear" and "same search" did the same work: nothing to rank.
+        self.assertEqual(result["identical_search_pairs"], 1)
+        self.assertEqual(result["ranking_pairs"], 5)
+        self.assertEqual(result["ranking_accuracy"], 1.0)
         self.assertEqual(result["clear_ranking_pairs"], 4)
-        self.assertEqual(result["noise_excluded_pairs"], 2)
+        self.assertEqual(result["noise_excluded_pairs"], 1)
         self.assertEqual(result["clear_ranking_accuracy"], 1.0)
         self.assertIsNotNone(result["within_puzzle_r2"])
+
+    def test_few_clear_pairs_are_enough_for_ranking_based_selection(self):
+        rows = []
+        for index in range(9600):
+            for variant in (0, 1):
+                counts = {name: 0 for name in calibration.COUNTER_NAMES}
+                # Most changed searches differ by less than a clear difference.
+                counts["assignment"] = 10 + index % 7 + variant * (
+                    40 if index % 60 == 0 else index % 2)
+                seconds = counts["assignment"] * 1e-6
+                rows.append(dict(
+                    dataset="fixture", line=index, identity=str(index), size=7,
+                    max_solutions=2, configuration=str(variant), counters=counts,
+                    runtime_median_seconds=seconds + variant * 1e-9,
+                    native_times_seconds=[seconds, seconds]))
+        chosen = calibration.choose_regularization(rows, 0.999, 1e-6, (0.0,), (0.0,))
+        metrics = chosen["candidates"][0]["inner_validation"]
+        self.assertGreater(metrics["identical_search_pairs"], 100)
+        self.assertLess(metrics["clear_ranking_pairs"], metrics["ranking_pairs"] / 10)
+        self.assertEqual(chosen["reason"], "clear_ranking_accuracy")
 
     def test_hyperparameter_selection_uses_only_inner_training(self):
         rows = []

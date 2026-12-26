@@ -17,6 +17,7 @@ line is one of:
 Any other line, a value that is not a number and a name set twice are
 errors, so a typo cannot drop a winner silently. Standard library only.
 """
+import math
 import re
 from pathlib import Path
 
@@ -76,6 +77,22 @@ def parse_winners_text(text, source='<winners>'):
                              f'(first on line {lines[name]})')
         values[name], lines[name] = value, number
     return values
+
+
+def winner_value(name, kind, raw):
+    """A winner as its parameter's type (int or float).
+
+    An integer parameter needs a whole number (4 or 4.0): apply_winners.py and
+    the comparison must never round the same file to different values.
+    """
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError(f'value of {name} is not finite: {raw}')
+    if kind is int:
+        if not value.is_integer():
+            raise ValueError(f'{name} needs a whole number, got {raw}')
+        return int(value)
+    return value
 
 
 def read_winners(path):

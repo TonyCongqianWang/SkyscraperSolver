@@ -24,7 +24,9 @@
 #                   outside [min, max]; also the tuning range
 #   scale           tuning coordinates, "linear" (default) or "log"
 #   perturb         SPSA/sweep perturbation, a fraction of the range in
-#                   tuning coordinates
+#                   tuning coordinates, times --perturb (0.03). For an "int"
+#                   0.03 * perturb * (max - min) should be about 1: below 0.5,
+#                   SPSA's probes are rounded back to the value itself
 #   frozen          true: excluded from SPSA and every sweep (tuning
 #                   policy only; the value stays valid to set)
 #   group           sizes the parameter acts on: "7" (sizes up to 7), "8",
@@ -92,7 +94,7 @@ type = "int"
 default = 3
 min = 2
 max = 10
-perturb = 0.1
+perturb = 4.2
 group = "all"
 
 [[parameter]]
@@ -113,5 +115,5 @@ type = "int"
 default = 2
 min = 0
 max = 20
-perturb = 0.1
+perturb = 1.7
 group = "all"

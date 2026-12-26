@@ -92,9 +92,9 @@ status LIMIT after the second solution, which is a normal, scored result.
 On this unfiltered data the `-s 2` objective therefore mostly measures
 *disproving* uniqueness, i.e. finding a second solution, since most puzzles of
 size ≥ 7 have several solutions; disproving uniqueness is an intended task in
-its own right. `--max-solutions 0` (full
-enumeration) and `--max-solutions 1` stay available; `--enumeration-only` is
-an alias for `--max-solutions 0`. The CLI-era mixing of single-solution and
+its own right. `--max-solutions 1` stops at the first solution. Full
+enumeration (0) cannot be tuned: with a budget of 0.1 s, 110 of 300 size 8 and
+263 of 300 size 9 puzzles time out. The CLI-era mixing of single-solution and
 enumeration panels (and their mode weights) is gone.
 
 Two objectives share the loss code in `tuning_objective.py`:
@@ -157,14 +157,15 @@ before this was corrected), and the shift and reference tables call it
 `elapsed` (`cpu` is still read as an alias).
 
 Shifts and references are keyed by (size, max_solutions) in `spsa_metrics.py`
-and `tuning_objective.py`. For `max_solutions=2` they come from one
-measurement of the defaults on train-split samples of the masked format 3
+and `tuning_objective.py`. They come from one
+measurement per limit of the defaults on train-split samples of the masked format 3
 databases (10,000 puzzles each of sizes 5 and 6, 20,000 each of sizes 7
 and 8, 15,000 of size 9, the script's default counts; sampling seed 1 +
 size, four workers, `nice`, a 20 s CPU watchdog and a 10 s budget that no
 solve reached; about 30 seconds in all on a four-core Intel Xeon @ 2.10GHz
 virtual machine) by
-`python -m skyscraper_tools.tuning.measure_objective_shifts --max-workers 4`.
+`python -m skyscraper_tools.tuning.measure_objective_shifts --max-workers 4`
+(with `--max-solutions 1` for that limit).
 Each puzzle ran once on `work_tunable` for predicted work and once on
 `native_tunable` for elapsed native time (`setup_ns + solve_ns`) and nodes.
 The shift is the 75th percentile (p75) of the size and the reference the
@@ -303,9 +304,21 @@ Predicted work and nodes were identical in a repeat run. Local elapsed times
 drift between runs on a shared machine: in a run just before, the size 9
 elapsed p75 was 17 µs rather than 13 µs, so the elapsed column is only
 indicative.
-`max_solutions` 0 and 1 keep the CLI-era group values (le7 0.002 s / 100 nodes
-for 1 and 0.005 s / 1,000 for 0; s8 0.2 s / 10,000 and 2 s / 100,000; s9
-1 s / 120,000) until they are measured on the databases.
+
+The same measurement for `--max-solutions 1`. The budgets below fit it too, as a
+search for one solution never takes longer than one for two:
+
+| Size | Work p75 / SGM / max (s) | Elapsed p75 / SGM / max (s) | Nodes p75 / SGM / max |
+|---|---:|---:|---:|
+| 5 | 2.65e-06 / 2.42e-06 / 6.55e-06 | 1.51e-06 / 1.3e-06 / 0.000354 | 2 / 1.67 / 11 |
+| 6 | 4.81e-06 / 4.33e-06 / 2.02e-05 | 2.89e-06 / 2.48e-06 / 0.000297 | 6 / 4.19 / 19 |
+| 7 | 8.01e-06 / 7.34e-06 / 4.52e-05 | 3.98e-06 / 3.67e-06 / 0.000189 | 12 / 8.46 / 35 |
+| 8 | 1.23e-05 / 1.15e-05 / 0.000244 | 7.04e-06 / 6.22e-06 / 0.000452 | 19 / 14.7 / 176 |
+| 9 | 1.75e-05 / 1.69e-05 / 0.000634 | 1.26e-05 / 1.24e-05 / 0.000536 | 29 / 23.4 / 498 |
+
+The performance comparison also takes `--max-solutions 0`. Its shifts for that
+are the CLI-era values (le7 0.005 s / 1,000 nodes, s8 2 s / 100,000, s9
+1 s / 120,000).
 
 ## Budgets, timeouts and failures
 
@@ -558,7 +571,8 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 
 Fetch winners with the existing `fetch_kaggle_runs.py` commands. Adjacent JSON
 metadata is downloaded automatically, and multiple winners in a version receive
-distinct names even with an index-only destination template. Transient network,
+distinct names even with an index-only destination template. A version that
+stays unreadable stops the selection, as skipping it would change the sample. Transient network,
 rate-limit and server errors are retried with bounded backoff; downloads replace
 the destination only after success.
 
@@ -569,7 +583,7 @@ python3 -m pytest tests/python
 ```
 
 Analysis uses recorded initial values and groups by size, mode, defaults,
-datasets, sources, the objective (objective, max_solutions, budgets, penalty)
+datasets, sources, the objective (objective, max_solutions, shift scale, work model, budgets, penalty)
 and optimizer settings; seeds may differ within a cohort. Keys missing from
 CLI-era sidecars read as empty, so those runs still group together.
 Legacy downloads can use a sibling historical `param_metadata.py` snapshot
@@ -637,7 +651,9 @@ factor of `(max / min) ^ (--perturb × perturb_scale)`) and `--perturb` defaults
 0.03. Override the default grid with `--sweep-grid=...` and a comma-separated
 list of offsets. Zero is included automatically. Candidate order is randomized.
 Bounds, integer rounding and pair constraints
-can merge candidates; the script evaluates each distinct value once. Pair
+can merge candidates; the script evaluates each distinct value once. The
+`perturb` of the integers in `config/parameters.toml` makes one default width
+one unit; a much smaller `--perturb` leaves them no other value. Pair
 constraints limit the selected coordinate's interval without moving another
 parameter. Ties retain the current value.
 
@@ -690,8 +706,8 @@ parameter counts: in widths, every coordinate's noise is about the same. For a l
 `(value − start) / ((max − min) × perturb_scale)` and
 `(value − start) / (max − min)`. Each run is read with the `scale` and
 `perturb_scale` its sidecar records; sidecars from before scales were recorded
-were linear, and sidecars without a `perturb_scale` get the current value. A mode that mixes these optimizers, or runs with different scales
-or perturb scales, is rejected. Frozen
+were linear, and sidecars without a `perturb_scale` get the current value. A mode that mixes these optimizers, or runs with different objectives,
+scales or perturb scales, is rejected. Frozen
 parameters are dropped from the runs and listed in the report.
 
 Without `--no-compare`, the sweep runs the post-tuning comparison of each

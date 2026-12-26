@@ -33,7 +33,7 @@ Cohorts with fewer than three parameters or two runs fall back to the plain
 mean (c = 1) and are labelled as such.
 
 Runs are grouped by mode. The runs of one mode must share their optimizer,
-parameter set and start values; disjoint modes are merged into one winner file
+objective, parameter set and start values; disjoint modes are merged into one winner file
 that apply_winners.py accepts.
 """
 import argparse
@@ -48,6 +48,12 @@ from skyscraper_tools.tuning.winners_file import read_winners
 PARAMETERS = {row[0]: row for row in PARAM_METADATA}
 SWEEP, SPSA, SPSA_WIDTHS = 'coordinate_sweep', 'spsa', 'spsa_widths'
 UNITS = {SWEEP: 'perturbation widths', SPSA_WIDTHS: 'perturbation widths', SPSA: 'range units'}
+
+
+# Settings of the training loss, in a sidecar and in its config.
+OBJECTIVE_KEYS = ('objective_mode', 'max_solutions', 'work_model_sha256', 'sgm_shifts', 'objective')
+OBJECTIVE_CONFIG = ('shift_scale', 'work_timeout', 'row_timeout', 'main_node_limit',
+                    'timeout_penalty')
 
 
 def parse_winner_values(path):
@@ -76,9 +82,16 @@ def load_run(path):
     if optimizer not in UNITS:
         raise ValueError(f'{path}: unknown optimizer {optimizer!r}')
     return dict(path=str(path), mode=str(mode), seed=metadata.get('seed'),
-                optimizer=optimizer, start=start, values={n: values[n] for n in active},
+                optimizer=optimizer, objective=recorded_objective(metadata), start=start, values={n: values[n] for n in active},
                 scales=recorded_scales(metadata, active),
                 perturb_scales=recorded_perturb_scales(metadata, active), frozen=frozen)
+
+
+def recorded_objective(metadata):
+    """The settings that define a run's training loss; None if not recorded."""
+    config = metadata.get('config') or {}
+    return {**{key: metadata.get(key) for key in OBJECTIVE_KEYS},
+            **{key: config.get(key) for key in OBJECTIVE_CONFIG}}
 
 
 def recorded_scales(metadata, names):
@@ -136,6 +149,12 @@ def cohorts(runs):
         if any(run['optimizer'] != members[0]['optimizer'] for run in members):
             raise ValueError(f'{mode}: mixes optimizers (SPSA in range units or widths, '
                              'coordinate sweeps), whose displacement units differ; '
+                             'aggregate them separately')
+        differing = sorted(key for key in members[0]['objective']
+                           if any(run['objective'][key] != members[0]['objective'][key]
+                                  for run in members))
+        if differing:
+            raise ValueError(f"{mode}: runs tuned with different objectives ({', '.join(differing)}); "
                              'aggregate them separately')
         if any(run['scales'] != members[0]['scales'] for run in members):
             raise ValueError(f'{mode}: runs tuned with different parameter scales; '

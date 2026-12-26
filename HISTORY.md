@@ -98,6 +98,10 @@
   can be combined. SPSA's `--tune-mode` is gone.
 - The shifts and reference times of the tuning objective are measured again. The
   old ones, from a solver 20 to 250 times slower, hid every difference.
+- SPSA and the sweep no longer accept `--max-solutions 0` (nor its alias
+  `--enumeration-only`): most puzzles would time out. Steps for the integer
+  parameters are now large enough to change them. `apply_winners` rejects
+  fractions for these instead of cutting them off.
 - Work calibration samples 6000 size 9 puzzles and doubles the count for every
   smaller size, so `calibrate_work --sizes 7 8 9` now draws 24,000, 12,000 and
   6000 puzzles instead of 6000 each. The default `--sizes` is now `5 6 7 8 9`

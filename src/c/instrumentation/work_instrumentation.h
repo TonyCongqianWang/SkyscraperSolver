@@ -20,7 +20,7 @@
 **   CONSTRAINT_CHECK_CALL  clues checked against their side of a line, and
 **                          _CELL the cells of these sides
 **   SELECTION_CALL         branches chosen, each in a new node, and _CELL
-**                          the cells of their grids
+**                          the size of their puzzles
 **   ASSIGNMENT             cells placed
 **   DOMAIN_INVALIDATION    digits removed from cells, except by a placement
 **   SOLUTION_COPY          solutions stored
@@ -40,9 +40,12 @@ typedef enum e_work_counter
 
 /*
 ** Sampled wall-clock timing of selected operations (WORK_MICRO_TIMING
-** builds): every 64th call of an operation is timed; volumes record the
-** paired counter's growth over the timed calls.
+** builds): every MICRO_PERIOD-th call of an operation in a solve is timed;
+** most solves make fewer than 64 selections. Volumes record the paired
+** counter's growth over the timed calls.
 */
+# define MICRO_PERIOD 8
+
 typedef struct s_work_micro
 {
 	unsigned long long	starts[WORK_COUNT];
