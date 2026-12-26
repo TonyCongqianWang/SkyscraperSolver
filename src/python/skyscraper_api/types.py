@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 from operator import index
 import re
-from types import MappingProxyType
 
 
 class PuzzleFormatError(ValueError):
@@ -163,6 +162,19 @@ class SolveOptions:
         return self.max_solutions == 0
 
 
+class _Details(dict):
+    """A read-only dictionary that can be pickled, copied and passed to asdict."""
+
+    def _read_only(self, *args, **kwargs):
+        raise TypeError("the details of a result are read-only")
+
+    __setitem__ = __delitem__ = __ior__ = _read_only
+    clear = pop = popitem = setdefault = update = _read_only
+
+    def __reduce__(self):
+        return _Details, (dict(self),)
+
+
 @dataclass(frozen=True)
 class SolveResult:
     """The outcome of one puzzle.
@@ -191,7 +203,7 @@ class SolveResult:
             raise TypeError("solution_count must be an integer")
         object.__setattr__(self, "solution_count", index(self.solution_count))
         object.__setattr__(self, "solutions", tuple(tuple(grid) for grid in self.solutions))
-        object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
+        object.__setattr__(self, "details", _Details(self.details))
         if self.domains is not None:
             object.__setattr__(self, "domains", tuple(tuple(cell) for cell in self.domains))
         if self.solution_count < 0 or len(self.solutions) > self.solution_count:

@@ -1,5 +1,10 @@
 """The native solver behind the skyscraper_api contract (skyscraper_native.backend)."""
+import contextlib
+import io
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -8,7 +13,7 @@ from skyscraper_api import (BackendUnavailableError, BatchBackend, Puzzle, Solve
                             Status, check_solution)
 from skyscraper_native import Solver
 from skyscraper_native.backend import NativeBackend
-from skyscraper_native.build import build
+from skyscraper_native.build import build, main as build_main
 from native_helpers import LIBRARIES, resizer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -92,6 +97,53 @@ class NativeBackendTests(unittest.TestCase):
                 NativeBackend(library_dir=empty)
             with self.assertRaisesRegex(FileNotFoundError, "pip install -e"):
                 build(empty)
+
+        with mock.patch("skyscraper_native.components.COMPONENTS_FILE", Path("none")), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                self.assertRaises(SystemExit) as stop:
+            build_main([])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("pip install -e", stderr.getvalue())
+
+    def test_build_without_the_compiler(self):
+        with tempfile.TemporaryDirectory() as empty, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                self.assertRaises(SystemExit) as stop:
+            build_main(["--cc", "no-such-compiler", "--output", empty])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertRegex(stderr.getvalue(), "^Error: .*no-such-compiler")
+
+    @unittest.skipIf(sys.platform == "win32", "Requires SIGINT")
+    def test_ctrl_c_stops_a_search(self):
+        code = """
+import signal, sys, time
+from skyscraper_api import Puzzle, SolveOptions
+from skyscraper_native.backend import NativeBackend
+backend = NativeBackend(library_dir=sys.argv[1])
+endless, short = Puzzle((0,) * 36), Puzzle((0,) * 8)
+for puzzles, limit in (([endless], 0), ([endless] * 3, 0), ([short, endless], 2 ** 40)):
+    signal.setitimer(signal.ITIMER_REAL, 0.5)
+    signal.signal(signal.SIGALRM, lambda *_: signal.raise_signal(signal.SIGINT))
+    start = time.monotonic()
+    try:
+        backend.solve_many(puzzles, SolveOptions(limit, return_solutions=False))
+    except KeyboardInterrupt:
+        assert time.monotonic() - start < 10
+    else:
+        raise AssertionError("not interrupted")
+    assert backend.solve(short, SolveOptions(0)).solution_count == 2
+"""
+        result = subprocess.run([sys.executable, "-c", code, str(LIBRARIES)], capture_output=True,
+                                text=True, timeout=60,
+                                env={**os.environ, "PYTHONPATH": str(ROOT / "src/python")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_large_searches_give_the_same_result(self):
+        puzzles = benchmark("9_minimal20")[0]
+        for options in (SolveOptions(0), SolveOptions(3), SolveOptions(5000)):
+            expected = self.backend.solve_many(puzzles, options)
+            with mock.patch("skyscraper_native.backend.QUICK_NODES", 1):
+                self.assertEqual([self.backend.solve(p, options) for p in puzzles], expected)
 
     def test_matches_the_solver(self):
         puzzles, _ = benchmark("9_minimal20")

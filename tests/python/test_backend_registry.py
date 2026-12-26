@@ -43,6 +43,14 @@ class Batch(Good):
         Batch.calls += 1
         return [SolveResult(Status.LIMIT, options.max_solutions) for _ in puzzles]
 
+class Failed(Good):
+    def solve(self, puzzle, options=SolveOptions()):
+        return SolveResult(Status.ERROR, 0, (), self.name, {"reason": "it broke"})
+
+class NoMemory(Good):
+    def solve(self, puzzle, options=SolveOptions()):
+        raise MemoryError
+
 class Short(Good):
     def solve_many(self, puzzles, options=SolveOptions()):
         return []
@@ -59,6 +67,8 @@ fake-good = fake_backends_mod:Good
 fake-batch = fake_backends_mod:Batch
 fake-none = fake_backends_mod:NoSolution
 fake-short = fake_backends_mod:Short
+fake-failed = fake_backends_mod:Failed
+fake-memory = fake_backends_mod:NoMemory
 fake-missing = fake_missing_mod:Backend
 fake-unavailable = fake_backends_mod:Unavailable
 fake-object = fake_backends_mod:not_a_backend
@@ -261,6 +271,31 @@ class CommandLineTests(unittest.TestCase):
         result = _run(["-m", "skyscraper", "-b", "fake-good", "0 0 0"], self.path)
         self.assertEqual(result.returncode, 1)
         self.assertIn("multiple of 4", result.stderr)
+
+    def test_failures(self):
+        result = _run(["-m", "skyscraper", "-b", "fake-failed", "0 0 0 0"], self.path)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("error", result.stdout)
+        result = _run(["-m", "skyscraper", "-b", "fake-memory", "0 0 0 0"], self.path)
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertRegex(result.stderr, "^Error: .*memory")
+        self.assertNotIn("Traceback", result.stderr)
+
+    @unittest.skipUnless(Path("/dev/full").exists(), "Requires /dev/full")
+    def test_output_that_cannot_be_written(self):
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "src/python"), str(self.path)]))
+        env.pop("PYTHONUNBUFFERED", None)  # it hides errors at the exit
+        command = [sys.executable, "-m", "skyscraper", "-b", "fake-good", "0 0 0 0"]
+        read, write = os.pipe()
+        os.close(read)  # as after | head
+        for output, message in ((os.open("/dev/full", os.O_WRONLY), "No space left"), (write, "")):
+            with self.subTest(message=message):
+                result = subprocess.run(command, stdout=output, stderr=subprocess.PIPE, text=True,
+                                        env=env, cwd=ROOT, timeout=60)
+                os.close(output)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stderr.count("\n"), 1 if message else 0, result.stderr)
 
 
 if __name__ == "__main__":

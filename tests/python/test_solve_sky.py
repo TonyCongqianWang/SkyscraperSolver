@@ -232,3 +232,24 @@ def test_unbalanced_quotes(backend):
     result = solve(backend, "--stdin", input=f'"{EMPTY_4}\n')
     assert result.returncode == 1
     assert "each in quotes" in result.stderr
+
+
+@pytest.mark.parametrize("print_format", ["all", "grid", "string"])
+def test_count_without_a_limit(backend, print_format):
+    result = solve(backend, "-s", "0", "-p", print_format, TWO_SOLUTIONS)
+    assert result.returncode == 0, result.stderr
+    assert "Total Unique Solutions Found: 2\n" in result.stdout
+
+
+def test_invalid_options(backend, tmp_path):
+    for arguments, message in ((["-s", "-1", EMPTY_4], "-s must not be negative"),
+                               (["-o", str(tmp_path / "none" / "out.txt"), EMPTY_4], "Error: ")):
+        result = solve(backend, *arguments)
+        assert result.returncode and message in result.stderr
+        assert "Traceback" not in result.stderr
+
+
+def test_generator_needs_a_size():
+    result = subprocess.run([sys.executable, "-m", "skyscraper_reference.generate_sky",
+                             "--size", "0"], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 2 and "--size must be at least 1" in result.stderr

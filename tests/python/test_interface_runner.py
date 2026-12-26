@@ -102,6 +102,37 @@ def test_close_ends_a_local_run():
     assert_stopped(runner)
 
 
+def test_the_watcher_ends_after_a_close_during_a_batch():
+    # It sees the close while the batch still runs, and must be woken again after it.
+    runner = InterfaceRunner("native_fixed", workers=0)
+    state = runner._local.state
+    before = {t for t in threading.enumerate() if t.name == "runner-cancel-watch"}
+    finish = threading.Event()
+    solve_batch = state.solver.solve_batch
+
+    def slow(*args, **options):
+        started.set()
+        result = solve_batch(*args, **options)
+        assert finish.wait(30)
+        return result
+
+    started = threading.Event()
+    state.solver.solve_batch = slow
+    thread = threading.Thread(daemon=True, target=lambda: runner.run(CLUES_7[:1]))
+    thread.start()
+    assert started.wait(30)
+    runner.close()
+    time.sleep(0.2)
+    finish.set()
+    thread.join(30)
+    assert not thread.is_alive()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and len(alive := [t for t in before if t.is_alive()]) \
+            and any(t._target.__self__ is state for t in alive if t._target):
+        time.sleep(0.01)
+    assert not any(t._target.__self__ is state for t in before if t.is_alive() and t._target)
+
+
 def test_close_publishes_the_stop_before_the_watcher_may_end():
     runner = InterfaceRunner("native_fixed", workers=0)
     state = runner._local.state
@@ -414,7 +445,7 @@ def test_keyboard_interrupt_cancels_and_terminates(workers, fault):
             # its end, so wait for it (briefly) rather than racing it: a solve
             # still running would not end within the timeout.
             for thread in threading.enumerate():
-                if thread.name == "runner-local":
+                if thread.name == "solver-call":
                     thread.join(5)
                     assert not thread.is_alive()
             assert runner.run(CLUES_7).complete.all()

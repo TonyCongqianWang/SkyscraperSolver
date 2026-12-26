@@ -1,4 +1,8 @@
 """The dependency-free skyscraper_api contract types."""
+import copy
+import dataclasses
+import json
+import pickle
 import unittest
 
 from skyscraper_api import (Backend, BatchBackend, Puzzle, PuzzleFormatError,
@@ -68,6 +72,16 @@ class OptionsAndResultTests(unittest.TestCase):
                          ((1, 2), (1,)))
         with self.assertRaises(TypeError):
             result.details["nodes"] = 4
+        for change in (lambda d: d.update(nodes=4), lambda d: d.pop("nodes"), lambda d: d.clear(),
+                       lambda d: d.setdefault("x", 1), lambda d: d.__delitem__("nodes")):
+            with self.assertRaises(TypeError):
+                change(result.details)
+        for copied in (pickle.loads(pickle.dumps(result)), copy.deepcopy(result),
+                       SolveResult(**dataclasses.asdict(result))):
+            self.assertEqual(copied, result)
+            with self.assertRaises(TypeError):
+                copied.details["nodes"] = 4
+        self.assertEqual(json.dumps(result.details), '{"nodes": 3}')
         with self.assertRaises(ValueError):
             SolveResult(Status.COMPLETE, 0, [UNIQUE_SOLUTION])
         with self.assertRaises(ValueError):

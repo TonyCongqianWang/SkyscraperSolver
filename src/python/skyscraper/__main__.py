@@ -11,6 +11,7 @@ rows: the clues and optional givens, each in quotes.
 """
 
 import argparse
+import os
 import sys
 
 from . import (BackendError, Puzzle, PuzzleFormatError, Status, describe_backends,
@@ -28,7 +29,7 @@ def _list_backends(out):
     return 0
 
 
-def main(argv=None, out=sys.stdout):
+def _run(argv, out):
     parser = argparse.ArgumentParser(prog="python -m skyscraper", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("puzzle", nargs="*", metavar="TEXT",
@@ -75,6 +76,21 @@ def main(argv=None, out=sys.stdout):
             failed = True
             print(f"Error: {result.details.get('reason', 'the backend failed')}", file=sys.stderr)
     return int(failed)
+
+
+def main(argv=None, out=None):
+    out = sys.stdout if out is None else out
+    try:
+        status = _run(argv, out)
+        out.flush()
+        return status
+    except OSError as error:
+        # The reader may be gone (| head) or the disk full.
+        if not isinstance(error, BrokenPipeError):
+            print(f"Error: {error}", file=sys.stderr)
+        if out is sys.stdout:  # Python would fail again when it flushes at the end
+            os.dup2(os.open(os.devnull, os.O_WRONLY), out.fileno())
+        return 1
 
 
 if __name__ == "__main__":

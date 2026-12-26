@@ -104,7 +104,7 @@ def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
     if found == 0:
         buffer.append(f"{prefix}UNSATISFIABLE (No Solution Found)")
 
-    if args.print_format == "all" and found > 0:
+    if found > 0 and (args.print_format == "all" or args.num_solutions == 0):
         print(f"Total Unique Solutions Found: {found}\n", file=f)
 
     for solution in buffer:
@@ -152,6 +152,8 @@ def main():
     parser.add_argument("-o", "--output", type=str, default=None, help="Output destination file path.")
     parser.add_argument("--stdin", action="store_true", help="Read puzzles sequentially from stdin.")
     args = parser.parse_args()
+    if args.num_solutions < 0:
+        parser.error("-s must not be negative")
 
     if args.backend is None:
         args.backend = "z3" if args.num_solutions == 1 else "cpsat"
@@ -162,7 +164,11 @@ def main():
         sys.exit(1)
 
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
+        try:
+            f = open(args.output, "w", encoding="utf-8")
+        except OSError as e:
+            sys.exit(f"Error: {e}")
+        with f:
             sys.exit(run(args, f))
     sys.exit(run(args, sys.stdout))
 

@@ -42,8 +42,8 @@ memoryviews, mmap, and optional NumPy `uint8` arrays are accepted. Writable inpu
 can be passed directly. Read-only inputs, including read-only mappings, are
 copied once per input buffer before entering C.
 
-Each row contains native unsigned 64-bit counts for solutions, nodes, main
-nodes, and stored grids. The statuses are `COMPLETE` (exhausted),
+Each row contains native unsigned 64-bit counts for solutions, nodes, clue
+checks, cells checked, and stored grids. The statuses are `COMPLETE` (exhausted),
 `LIMIT` (requested count reached), `CANCELLED` (partial search after a stop
 request), `TIMEOUT` (partial search after a budget expired, see below),
 `INVALID` (out-of-range clues or givens, duplicate givens, or inconsistent full
@@ -242,7 +242,11 @@ budget.
 `backend.py` adapts `Solver` to the `skyscraper_api` contract and is
 registered as the `native` backend of the `skyscraper` frontend (see
 [docs/python-api.md](../../../docs/python-api.md)). `NativeBackend(variant=
-"native_fixed", library_dir=None)` runs one batch per puzzle size and maps
-the native statuses one to one. `UNPROCESSED`, which cannot occur without a
-cancellation token, maps to `error`. Everything above stays available
+"native_fixed", library_dir=None)` runs batches of puzzles of one size. Above
+`max_solutions=1024` it solves the puzzles one by one, as the memory grows with
+the solutions found. The native statuses are mapped one to one, except that
+`OUT_OF_MEMORY` and `UNPROCESSED` (which does not occur) become `error`. In the
+main thread, Ctrl-C stops a search and raises `KeyboardInterrupt`. `Solver` itself
+does not react to it before a call returns, as Python handles signals only between
+calls; solve in another thread and request a stop there. Everything above stays available
 through `NativeBackend(...).solver` or `Solver` itself.
