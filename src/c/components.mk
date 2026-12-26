@@ -97,6 +97,8 @@ SKY_CLI_FRONTEND_SRCS = \
 	src/c/cli/print_work.c \
 	src/c/cli/solution_storage_owned.c \
 	src/c/cli/stdin_mode.c \
+	src/c/cli/stdin_options.c \
+	src/c/cli/stdin_read.c \
 	src/c/cli/stdin_tokenize.c \
 	src/c/cli/string_interface.c
 

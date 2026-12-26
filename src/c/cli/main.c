@@ -20,7 +20,7 @@
 #include "solution_storage_owned.h"
 #include "argument_parsing.h"
 #include "stdin_mode.h"
-#include "stdin_tokenize.h"
+#include "stdin_options.h"
 #include "cli_instance_config.h"
 
 static int	run_single_puzzle(int argc, char **argv)
@@ -49,7 +49,13 @@ static int	run_single_puzzle(int argc, char **argv)
 
 int	main(int argc, char **argv)
 {
+	char	*max_solutions;
+
 	if (has_stdin_flag(argc, argv))
-		return (run_stdin_mode(argc, argv));
+	{
+		if (!find_max_solutions_arg(argc, argv, &max_solutions))
+			return (-1);
+		return (run_stdin_mode(max_solutions));
+	}
 	return (run_single_puzzle(argc, argv));
 }

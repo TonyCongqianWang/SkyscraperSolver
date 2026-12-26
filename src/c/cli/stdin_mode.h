@@ -13,6 +13,6 @@
 #ifndef STDIN_MODE_H
 # define STDIN_MODE_H
 
-int	run_stdin_mode(int argc, char **argv);
+int	run_stdin_mode(char *max_solutions);
 
 #endif
