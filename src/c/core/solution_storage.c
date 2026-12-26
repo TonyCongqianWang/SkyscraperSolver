@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 #include "solution_storage.h"
+#include "solution_growth.h"
 #include "bit_ops.h"
 #include "candidate_rows.h"
 #include "placement.h"
@@ -38,6 +39,9 @@ int	bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 	puzzle->run.max_solutions = max_sols;
 	puzzle->run.solutions = storage;
 	puzzle->run.solutions_owned = 0;
+	puzzle->run.is_out_of_memory = 0;
+	puzzle->run.storage_capacity = max_sols;
+	puzzle->run.resize = NULL;
 	return (1);
 }
 
@@ -77,6 +81,10 @@ void	store_solution(t_solver_state *puzzle)
 	t_solution	*solution;
 	int			digit;
 
+	if (puzzle->run.max_solutions > 1
+		&& puzzle->run.solutions_found == puzzle->run.storage_capacity
+		&& !grow_solution_storage(puzzle))
+		return ;
 	solution = puzzle->run.solutions;
 	if (puzzle->run.max_solutions > 1)
 		solution += puzzle->run.solutions_found;

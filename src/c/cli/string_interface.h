@@ -17,8 +17,7 @@
 /* Reads the value of -s; no value (NULL) means one solution. */
 int		parse_max_solution(char *str, t_sol_count *result);
 /*
-** Returns 1, 0 if the clues are wrong, or -1 if the storage for max_solutions
-** solutions cannot be allocated.
+** Returns 1, 0 if the clues are wrong, or -1 if there is not enough memory.
 */
 int		init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
 			t_sol_count max_solutions);

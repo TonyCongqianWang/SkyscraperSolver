@@ -51,6 +51,7 @@ SKY_CORE_SRCS = \
 	src/c/core/rule_checking.c \
 	src/c/core/singles.c \
 	src/c/core/size_tables.c \
+	src/c/core/solution_growth.c \
 	src/c/core/solution_storage.c \
 	src/c/core/spot_tables.c \
 	src/c/core/restarts.c \

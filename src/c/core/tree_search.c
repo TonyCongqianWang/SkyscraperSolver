@@ -83,7 +83,8 @@ static inline int
 	t_candidate	choice;
 
 	if (!settle_node(puzzle, is_open))
-		return (!solution_limit_reached(puzzle) && go_up(puzzle));
+		return (!solution_limit_reached(puzzle)
+			&& !puzzle->run.is_out_of_memory && go_up(puzzle));
 	if (search_timeout_check(&puzzle->timeout, puzzle->run.nodes_visited,
 			&puzzle->stop))
 		return (0);

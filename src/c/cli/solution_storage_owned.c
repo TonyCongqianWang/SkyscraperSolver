@@ -12,9 +12,12 @@
 
 #include "solution_storage_owned.h"
 #include "puzzle_init.h"
+#include "solution_growth.h"
 #include "solution_storage.h"
 #include <stdlib.h>
 #include <string.h>
+
+#define FIRST_CAPACITY 1024
 
 int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 {
@@ -27,27 +30,29 @@ int	init_puzzle(t_solver_state *puzzle, int size, t_sol_count max_sols)
 	return (init_puzzle_bound(puzzle, size));
 }
 
-/* Allocates the storage for callers that supply none, such as the CLI. */
+/*
+** Allocates the storage for callers that supply none, such as the CLI. It
+** grows with the solutions found, so a high limit costs nothing.
+*/
 int	init_solution_storage(t_solver_state *puzzle, t_sol_count max_sols)
 {
 	t_solution	*storage;
+	t_sol_count	capacity;
 	size_t		bytes;
 
 	puzzle->run.solutions = NULL;
 	puzzle->run.solutions_owned = 0;
-	bytes = solution_storage_size(max_sols);
-	if (!bytes)
-		return (0);
+	capacity = max_sols;
+	if (capacity > FIRST_CAPACITY)
+		capacity = FIRST_CAPACITY;
+	bytes = solution_storage_size(capacity);
 	if (max_sols <= 1)
 		storage = &puzzle->run.single_solution;
 	else
 		storage = malloc(bytes);
-	if (!bind_solution_storage(puzzle, max_sols, storage, bytes))
-	{
-		if (storage != &puzzle->run.single_solution)
-			free(storage);
+	if (!bind_solution_storage(puzzle, capacity, storage, bytes))
 		return (0);
-	}
+	allow_solution_growth(puzzle, max_sols, realloc);
 	puzzle->run.solutions_owned = (storage != &puzzle->run.single_solution);
 	return (1);
 }

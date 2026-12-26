@@ -4,12 +4,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from skyscraper_api import (BackendError, BackendUnavailableError, BatchBackend, Puzzle,
-                            SolveOptions, Status, check_solution)
+from skyscraper_api import (BackendUnavailableError, BatchBackend, Puzzle, SolveOptions,
+                            Status, check_solution)
 from skyscraper_native import Solver
 from skyscraper_native.backend import NativeBackend
 from skyscraper_native.build import build
-from native_helpers import LIBRARIES
+from native_helpers import LIBRARIES, resizer
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -50,25 +50,40 @@ class NativeBackendTests(unittest.TestCase):
             self.assertEqual(two.solution_count, min(count, 2))
             self.assertTrue(all(check_solution(puzzle, grid) for grid in two.solutions))
 
-    def test_high_limits_and_split_batches(self):
-        few = benchmark("7_python20")[0][:4]
-        many = Puzzle((0,) * 16)  # 576 solutions
-        with mock.patch.multiple("skyscraper_native.backend", FIRST_LIMIT=4, LIMIT_FACTOR=5,
-                                 BATCH_BYTES=1000):
-            split = self.backend.solve_many([*few, many], SolveOptions(500))
-            huge = self.backend.solve(many, SolveOptions(10 ** 30))
-            count = self.backend.solve(many, SolveOptions(10 ** 18, return_solutions=False))
-        self.assertEqual(split, self.backend.solve_many([*few, many], SolveOptions(500)))
-        self.assertEqual((split[-1].status, len(split[-1].solutions)), (Status.LIMIT, 500))
-        self.assertEqual((huge.status, len(set(huge.solutions))), (Status.COMPLETE, 576))
-        self.assertEqual((count.status, count.solution_count, count.solutions),
-                         (Status.COMPLETE, 576, ()))
+    def test_split_batches(self):
+        puzzles = benchmark("7_python20")[0]
+        expected = self.backend.solve_many(puzzles, SolveOptions(3))
+        with mock.patch("skyscraper_native.backend.BATCH_BYTES", 500):  # 3 puzzles
+            self.assertEqual(self.backend.solve_many(puzzles, SolveOptions(3)), expected)
 
-    def test_too_many_solutions_for_the_memory(self):
-        with mock.patch("skyscraper_native.backend.FIRST_LIMIT", 10 ** 30):
-            for limit in (10 ** 15, 10 ** 19):
-                with self.subTest(limit=limit), self.assertRaisesRegex(BackendError, "memory"):
-                    self.backend.solve(Puzzle((0,) * 16), SolveOptions(limit))
+    def test_high_limits(self):
+        few = benchmark("7_python20")[0][:4]
+        many = Puzzle((0,) * 20)  # 161280 solutions
+        for limit in (10 ** 6, 10 ** 30):
+            with self.subTest(limit=limit):
+                *others, result = self.backend.solve_many([*few, many], SolveOptions(limit))
+                self.assertEqual((result.status, result.solution_count),
+                                 (Status.COMPLETE, 161280))
+                self.assertEqual(len(set(result.solutions)), 161280)
+                self.assertEqual(others, self.backend.solve_many(few, SolveOptions(1000)))
+        limited = self.backend.solve(many, SolveOptions(5000))
+        self.assertEqual((limited.status, limited.solutions),
+                         (Status.LIMIT, result.solutions[:5000]))
+        count = self.backend.solve(many, SolveOptions(10 ** 18, return_solutions=False))
+        self.assertEqual((count.status, count.solution_count, count.solutions),
+                         (Status.COMPLETE, 161280, ()))
+
+    def test_out_of_memory_is_an_error_of_the_puzzle(self):
+        few, many = benchmark("7_python20")[0][0], Puzzle((0,) * 20)
+        with mock.patch("skyscraper_native.solver._RAW_REALLOC", resizer(0)[1]):
+            failed, solved = self.backend.solve_many([many, few], SolveOptions(10 ** 6))
+        self.assertEqual((failed.status, failed.solution_count, failed.solutions),
+                         (Status.ERROR, 1024, ()))
+        self.assertIn("memory", failed.details["reason"])
+        self.assertEqual(solved, self.backend.solve(few, SolveOptions(10 ** 6)))
+        with mock.patch("skyscraper_native.solver._raw_malloc", return_value=None):
+            result = self.backend.solve(many, SolveOptions(10 ** 6))
+        self.assertEqual((result.status, result.solutions), (Status.ERROR, ()))
 
     def test_an_installation_without_the_sources(self):
         with tempfile.TemporaryDirectory() as empty, \

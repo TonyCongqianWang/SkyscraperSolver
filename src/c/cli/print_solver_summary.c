@@ -32,13 +32,19 @@ static void	print_solver_summary(t_write_text write_text,
 
 /*
 ** Shared per-puzzle result: same summary, work counters and solution grids.
-** Without a limit the domains of all solutions follow the last grid.
+** Without a limit the domains of all solutions follow the last grid. A search
+** that ran out of memory only prints an error, as its count is not final.
 */
 void	print_solver_result(t_write_text write_text, t_solver_state *puzzle)
 {
 	t_sol_count	solution_idx;
 	int			append_nl;
 
+	if (puzzle->run.is_out_of_memory)
+	{
+		print_error("Not enough memory to store the solutions.");
+		return ;
+	}
 	print_solver_summary(write_text, puzzle);
 	if (!puzzle->run.solutions)
 		return ;

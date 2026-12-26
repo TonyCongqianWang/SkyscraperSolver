@@ -24,7 +24,10 @@ size_t	solution_storage_size(t_sol_count max_sols);
 int		bind_solution_storage(t_solver_state *puzzle, t_sol_count max_sols,
 			t_solution *storage, size_t bytes);
 int		solution_limit_reached(const t_solver_state *puzzle);
-/* Stores the solved current node; the limit must not be reached. */
+/*
+** Stores the solved current node; the limit must not be reached. If there is no
+** room for it, it is not counted and is_out_of_memory is set.
+*/
 void	store_solution(t_solver_state *puzzle);
 
 /*

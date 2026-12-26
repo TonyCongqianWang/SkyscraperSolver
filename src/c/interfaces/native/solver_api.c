@@ -1,6 +1,7 @@
 #include "skyscraper/solver_api.h"
 #include "puzzle_init.h"
 #include "puzzle_solver.h"
+#include "solution_growth.h"
 #include "solution_storage.h"
 #include "rule_checking.h"
 #include "search_timeout.h"
@@ -10,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 
-#define SKY_ABI_VERSION 8
+#define SKY_ABI_VERSION 9
 #define SKY_STRING(x) #x
 #define SKY_XSTRING(x) SKY_STRING(x)
 #ifndef SKY_VARIANT
@@ -187,7 +188,9 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
         || b->size < 1 || b->size > MAX_SIZE || b->timing > 1)
         return 0;
     cells = b->size * b->size;
-    scratch = sky_scratch_size(b->max_solutions);
+    if (b->resize && (b->count != 1 || b->grids.data))
+        return 0;
+    scratch = sky_scratch_size(b->resize ? 1 : b->max_solutions);
     if (!scratch)
         return 0;
     slots = scratch / sizeof(t_solution);
@@ -223,6 +226,18 @@ static int valid_batch(const sky_batch *b, size_t *processed, size_t *grid_strid
         && disjoint(buffers, sizeof(buffers) / sizeof(*buffers));
 }
 
+static int bind_scratch(t_solver_state *p, const sky_batch *b)
+{
+    uint64_t capacity = b->max_solutions;
+    if (b->resize && capacity > b->scratch.bytes / sizeof(t_solution))
+        capacity = b->scratch.bytes / sizeof(t_solution);
+    if (!bind_solution_storage(p, capacity, b->scratch.data, b->scratch.bytes))
+        return 0;
+    if (b->resize)
+        allow_solution_growth(p, b->max_solutions, b->resize);
+    return 1;
+}
+
 static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
 {
     uint8_t clues[4 * MAX_SIZE], given_row[MAX_CELL_COUNT];
@@ -242,8 +257,7 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
                 return 0;
     reset_instance_state(p);
     work_reset(&p->work);
-    if (!bind_solution_storage(p, b->max_solutions, b->scratch.data,
-            b->scratch.bytes) || !init_puzzle_bound(p, (int)n))
+    if (!bind_scratch(p, b) || !init_puzzle_bound(p, (int)n))
         return 0;
     for (i = 0; i < 4 * n; ++i)
         set_puzzle_clue(p, (int)i, clues[i]);
@@ -290,6 +304,8 @@ static int row_budget(const sky_batch *b, size_t row, t_search_budget *budget)
  * a stop arriving after the search finished leaves the status alone. */
 static uint32_t row_status(const t_solver_state *p)
 {
+    if (p->run.is_out_of_memory)
+        return SKY_OUT_OF_MEMORY;
     if (p->timeout.cancelled
         || (p->timeout.tripped && search_stop_requested(&p->stop)))
         return SKY_CANCELLED;
@@ -308,7 +324,20 @@ static void copy_domains(const t_solver_state *p, const sky_batch *b, size_t row
         domains[i] = (uint16_t)get_solution_digits(p, i / size, i % size);
 }
 
-static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
+/* Hand a scratch that could grow back to the caller, with packed solutions. */
+static void return_scratch(const t_solver_state *p, sky_batch *b, uint64_t stored)
+{
+    size_t cells = p->run.squared_size;
+    uint8_t *packed = (uint8_t *)p->run.solutions;
+    uint64_t i;
+    for (i = 1; i < stored; ++i)
+        memmove(packed + i * cells, p->run.solutions[i].values, cells);
+    b->scratch.data = p->run.solutions;
+    if (p->run.storage_capacity > b->scratch.bytes / sizeof(t_solution))
+        b->scratch.bytes = p->run.storage_capacity * sizeof(t_solution);
+}
+
+static void solve_row(sky_batch *b, size_t row, size_t grid_stride)
 {
     t_solver_state *p = b->workspace.data;
     sky_result *r = (sky_result *)b->results.data + row;
@@ -352,11 +381,13 @@ static void solve_row(const sky_batch *b, size_t row, size_t grid_stride)
                 p->run.squared_size);
     if (b->domains.data)
         copy_domains(p, b, row);
+    if (b->resize)
+        return_scratch(p, b, r->stored);
     snapshot(p, b, row);
     p->run.solutions = NULL;
 }
 
-int sky_solve_batch(const sky_batch *b, size_t *processed)
+int sky_solve_batch(sky_batch *b, size_t *processed)
 {
     size_t row, grid_stride;
     t_solver_state *puzzle;

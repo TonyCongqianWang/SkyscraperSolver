@@ -89,8 +89,9 @@ This repository's distribution (`pyproject.toml`) registers:
 | `cpsat` | `skyscraper_reference.backends:CpSatBackend` | `ortools` (`.[reference]`) |
 
 The native backend needs an editable install (`-e`), as a normal one does not
-include the C sources. It keeps the solutions in memory and raises `BackendError`
-if they do not fit; a high `max_solutions` alone costs nothing.
+include the C sources. It keeps the solutions in memory, and a high `max_solutions` alone
+costs nothing. If they do not fit, the result of that puzzle has the status
+`error`, a `reason` in `details` and no solutions.
 
 Entry points come from installed distribution metadata, so resolving names
 needs `pip install -e .`. Putting `src/python` on `PYTHONPATH` makes the

@@ -44,7 +44,7 @@ static int	run_single_puzzle(int argc, char **argv)
 		print_error(WRITE_ERROR);
 		return (1);
 	}
-	return (0);
+	return (puzzle.run.is_out_of_memory);
 }
 
 int	main(int argc, char **argv)

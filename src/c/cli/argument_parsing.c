@@ -86,7 +86,7 @@ static int	parse_clue_argument(t_solver_state *puzzle, char *constr,
 	if (result == 0)
 		print_error("Wrong puzzle constraints format.");
 	if (result < 0)
-		print_error("Not enough memory for the number of solutions (-s).");
+		print_error("Not enough memory.");
 	return (result == 1);
 }
 

@@ -63,8 +63,12 @@
   `version: "v3"`; the default is still v1. The website serves the v3 shards as
   `.json.gz`, which `puzzles.js` unpacks.
 - The CLI accepts `--stdin` lines with Windows line endings, says so if `-s` is
-  invalid or needs too much memory, and exits with status 1 if its output cannot
+  invalid, and exits with status 1 if its output cannot
   be written. Before, it blamed the clues or reported success.
+- A high `-s` or `max_solutions` no longer reserves memory for all these solutions
+  in the CLI and the native backend. Room is made as they are found, and running
+  out of memory is reported as an error. `Solver.solve` does the same with
+  `grow=True`.
 - `make DEBUG=1` builds `skyscraper_solver_debug` in its own directory, so it no
   longer replaces the normal solver. `CFLAGS` on the command line no longer
   drops the flags of the debug and instrumented builds.

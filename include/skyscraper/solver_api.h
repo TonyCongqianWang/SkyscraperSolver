@@ -14,12 +14,15 @@
  * libraries only). Consumers: the Python bindings (ctypes) and the WASM
  * adapter. No variables are exported.
  *
- * ABI v8. All buffers are caller-owned, aligned and nonoverlapping.
+ * ABI v9. All buffers are caller-owned, aligned and nonoverlapping.
  * Lengths are bytes. A null optional buffer must have zero length.
- * Status precedence: ERROR > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
+ * Status precedence: ERROR > OUT_OF_MEMORY > CANCELLED > TIMEOUT > LIMIT > COMPLETE. */
 enum sky_status {
     SKY_UNPROCESSED = 0, SKY_COMPLETE = 1, SKY_LIMIT = 2,
-    SKY_CANCELLED = 3, SKY_INVALID = 4, SKY_ERROR = 5, SKY_TIMEOUT = 6
+    SKY_CANCELLED = 3, SKY_INVALID = 4, SKY_ERROR = 5, SKY_TIMEOUT = 6,
+    /* The storage for the solutions could not grow. Those found before are
+     * counted and stored. */
+    SKY_OUT_OF_MEMORY = 7
 };
 enum sky_capability { SKY_TUNABLE = 1, SKY_WORK = 2, SKY_MICRO = 4 };
 /* The size of the search, deterministic and counted in every variant:
@@ -42,6 +45,9 @@ typedef struct {
     uint64_t main_node_limit;
     double work_seconds;
 } sky_budget;
+/* Like realloc: returns the block with its new size, maybe elsewhere, or NULL if
+ * there is no memory, and then leaves the old block as it is. */
+typedef void *(*sky_resize)(void *block, size_t bytes);
 typedef struct {
     size_t count;
     uint32_t size, timing;
@@ -53,6 +59,12 @@ typedef struct {
      * value v there. If the row is COMPLETE, these are the smallest domains
      * that keep all solutions. All zero without a solution. */
     sky_buffer domains;
+    /* Optional, only for a single row without grids. The scratch may then be
+     * a block of any size from sky_scratch_size(1) that resize can enlarge
+     * whenever it is full. After the call scratch is the block to free, also if
+     * the call failed. It starts with the stored solutions, size * size bytes
+     * each. */
+    sky_resize resize;
 } sky_batch;
 
 SKY_API uint32_t sky_abi_version(void);
@@ -89,7 +101,7 @@ SKY_API void sky_clear_stop(void *workspace);
  * row each and are cleared before the next row and when the call returns.
  * *processed counts the finished rows and is updated as each one ends, so
  * another thread may read it to follow the progress. */
-SKY_API int sky_solve_batch(const sky_batch *batch, size_t *processed);
+SKY_API int sky_solve_batch(sky_batch *batch, size_t *processed);
 
 SKY_API size_t sky_parameter_count(void);
 SKY_API const char *sky_parameter_name(size_t index);

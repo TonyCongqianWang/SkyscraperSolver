@@ -48,7 +48,7 @@ nodes, and stored grids. The statuses are `COMPLETE` (exhausted),
 request), `TIMEOUT` (partial search after a budget expired, see below),
 `INVALID` (out-of-range clues or givens, duplicate givens, or inconsistent full
 given lines), `ERROR` (solver or clock failure), and `UNPROCESSED`. When
-several apply, the precedence is `ERROR`, `CANCELLED`, `TIMEOUT`, `LIMIT`,
+several apply, the precedence is `ERROR`, `OUT_OF_MEMORY`, `CANCELLED`, `TIMEOUT`, `LIMIT`,
 then `COMPLETE`.
 A valid instance can have zero solutions. A finite-limit result only establishes
 uniqueness if the search exhausted with one solution. When `timing=True`, setup
@@ -64,6 +64,14 @@ behavior. `grids=True` copies stored grids to a packed output of shape
 `(count, max(1, max_solutions), size ** 2)`. Use `solution_grids(row)` to read
 only the `stored` slots. `solve` includes grid output by default. Batch calls
 default to counts only. Invalid and unprocessed rows have zero stored slots.
+
+By default the memory for `max_solutions` grids per row is reserved first. For a
+single puzzle, `grow=True` makes room as solutions are found: first for 1024, and
+eight times as many whenever it is full. The search goes on where it was. If
+there is not enough memory for that, the solver tries four and two times as many.
+Then the row stops with `OUT_OF_MEMORY`; the solutions found before are counted
+and stored. If not even the start or the copy for the result fits, `solve` raises
+`MemoryError`.
 
 With `max_solutions=0`, `domains=True` returns the values that each cell has in
 the solutions found, as a native `uint16` view of `size ** 2` masks per row.
@@ -201,7 +209,8 @@ stable while C runs and use disjoint buffers.
 `src/c/interfaces/native/solver_api.c` (shared with the WASM adapter) and
 `src/c/interfaces/python/parameters.c` (runtime parameters). A caller supplies workspace, scratch, input,
 and output memory and may reuse it across calls. Native code borrows it for the
-duration of each call and performs no heap allocation. Use the reported sizes
+duration of each call and performs no heap allocation, except through the
+optional `resize` function, which works like `realloc` and enlarges the scratch. Use the reported sizes
 and alignments, and pass the batch descriptor and processed count in separate
 storage. The optional `budgets` buffer holds one `sky_budget` per row. Initialize the workspace once with `sky_workspace_init` before using
 it. Pass that workspace to `sky_request_stop` or `sky_clear_stop` to control its

@@ -8,6 +8,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -98,13 +99,39 @@ class StdinModeTests(unittest.TestCase):
     def test_errors_name_the_solution_limit(self):
         clues = "4 3 2 1 1 2 2 2 4 3 2 1 1 2 2 2"
         for limit, message in (("abc", "(-s) must be"), ("-1", "(-s) must be"), ("", "(-s) must be"),
-                               ("18446744073709551616", "(-s) must be"),
-                               ("18446744073709551615", "Not enough memory")):
+                               ("18446744073709551616", "(-s) must be")):
             with self.subTest(limit=limit):
                 result = subprocess.run([str(self.binary), "-s", limit, clues],
                                         capture_output=True, text=True, timeout=60)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
+
+    def test_high_limits_only_need_memory_for_the_solutions(self):
+        result = subprocess.run([str(self.binary), "-s", "18446744073709551615", " ".join("0" * 20)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        summary, *grids = result.stdout.split("Cells checked: ")[1].split("\n", 1)[1].split("\n\n")
+        self.assertIn("Solutions found: 161280", result.stdout)
+        self.assertEqual(len({summary, *grids}), 161280)
+
+    @unittest.skipUnless(sys.platform == "linux", "Requires RLIMIT_AS")
+    def test_too_many_solutions_for_the_memory(self):
+        def limit_memory():
+            resource.setrlimit(resource.RLIMIT_AS, (64 << 20, 64 << 20))
+
+        import resource
+        empty = " ".join("0" * 36)
+        line = first_lines(SETS / "benchmarkSet9_minimal20.txt", 1)[0]
+        alone = subprocess.run([str(self.binary), "-s", "100000000", empty], capture_output=True,
+                               text=True, timeout=60, preexec_fn=limit_memory)
+        self.assertEqual((alone.returncode, alone.stdout), (1, ""))
+        self.assertIn("Not enough memory", alone.stderr)
+        # The next puzzle is solved as usual.
+        batch = subprocess.run([str(self.binary), "-s", "100000000", "--stdin"],
+                               input=f'"{empty}"\n{line}\n', capture_output=True, text=True,
+                               timeout=60, preexec_fn=limit_memory)
+        self.assertEqual((batch.returncode, batch.stderr), (0, alone.stderr))
+        self.assertEqual(batch.stdout, f"{END}\n{self.solve_alone(['-s', '100000000'], line)}{END}\n")
 
     @unittest.skipUnless(Path("/dev/full").exists(), "Requires /dev/full")
     def test_output_that_cannot_be_written(self):
