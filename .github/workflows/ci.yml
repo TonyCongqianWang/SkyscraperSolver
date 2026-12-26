@@ -70,6 +70,10 @@ jobs:
               - 'puzzle_bank/tuning_data_manifest.json'
               - 'puzzle_bank/tuning_data_generator_relocation.json'
               - 'calibration/**'
+              - 'scripts/kaggle/**'
+              - 'setup_and_tune.sh'
+              - 'scripts/setup_and_tune.sh'
+              - 'docs/spsa-workflow.md'
               - '.github/workflows/ci.yml'
             python_interface:
               - 'src/c/**'
@@ -93,6 +97,7 @@ jobs:
               - 'tests/python/test_python_solver_verification.py'
               - 'tests/python/test_solve_sky.py'
               - 'puzzle_bank/ci/**'
+              - '.github/workflows/ci.yml'
             wasm:
               - 'src/c/**'
               - 'include/**'
@@ -166,11 +171,32 @@ jobs:
         run: |
           make
           make test
+      # Neither build may change an output, and the sanitizers stop at the first
+      # address error or undefined behaviour.
+      - name: Compare with the sanitizer and x86-64-v3 builds
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          make -j4 debug
+          make -j4 PROFILE=x86-64-v3
+          compare() {
+            ./skyscraper_solver --stdin -s "$1" < "puzzle_bank/ci/$2.txt" > expected.txt
+            for solver in skyscraper_solver_debug skyscraper_solver_x86-64-v3; do
+              "./$solver" --stdin -s "$1" < "puzzle_bank/ci/$2.txt" > actual.txt
+              cmp expected.txt actual.txt
+              echo "$solver -s $1 $2: same output"
+            done
+          }
+          compare 2 stdin_mixed
+          for set in benchmarkSet7_easy500 benchmarkSet8_easy50 benchmarkSet9_minimal20; do
+            compare 2 "$set"
+            compare 0 "$set"
+          done
 
   python-solver-verification:
     name: Verify Python solver (${{ matrix.backend }})
     needs: changes
-    if: needs.changes.outputs.python_solver == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.python_solver == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     strategy:
@@ -319,7 +345,7 @@ jobs:
           node --check web/worker.js
           node web/test_puzzles.cjs
           node web/test_demo_theme.cjs
-          node --test web/test_release_versions.cjs web/test_worker.cjs
+          node --test web/test_release_versions.cjs web/test_worker.cjs web/test_curated.cjs
 
   ci-gate:
     if: always()
