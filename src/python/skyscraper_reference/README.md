@@ -15,14 +15,14 @@ scripts/python_solver.sh -b z3 -s 0 "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"
 scripts/python_solver.sh -b cpsat -s 0 --stdin < puzzle_bank/ci/benchmarkSet7_python20.txt
 ```
 
-A row for `--stdin` holds bare clues, or clues and optional givens in quotes.
+A row for `--stdin` holds the clues and optional givens, each in quotes.
 The solver only prints a count or `UNSATISFIABLE` if it is certain:
 
 | Case | Exit status |
 | --- | --- |
 | The search is complete, or `-s N` solutions are found | 0 |
 | Invalid puzzle, or the search gave up: an error on stderr. `--stdin` goes on with the next row. | 1 |
-| Ctrl-C: no result for this puzzle, and `--stdin` stops | 130 |
+| Ctrl-C: a message on stderr and no result for this puzzle; `--stdin` stops | 130 |
 
 ## Verification
 

@@ -40,9 +40,12 @@ static int	start_instance(void)
 	return (flush_buffered());
 }
 
-/* Returns 0 if the output could not be written. */
+/*
+** Sets failed if there is no result for this puzzle.
+** Returns 0 if the output could not be written.
+*/
 static int	process_stdin_instance(t_solver_state *puzzle, int argc,
-		char **argv)
+		char **argv, int *failed)
 {
 	if (!start_instance())
 		return (0);
@@ -53,7 +56,11 @@ static int	process_stdin_instance(t_solver_state *puzzle, int argc,
 	{
 		solve_puzzle(puzzle);
 		print_solver_result(write_buffered, puzzle);
+		if (puzzle->run.is_out_of_memory)
+			*failed = 1;
 	}
+	else
+		*failed = 1;
 	print_message(write_buffered, "--- END_OF_INSTANCE ---");
 	free_solution_storage(puzzle);
 	return (flush_buffered());
@@ -65,6 +72,7 @@ static int	build_fake_argv(char **fake_argv, char *prog,
 	int	fake_argc;
 	int	max_cli;
 
+	memset(fake_argv, 0, (MAX_CLI_ARGS + 1) * sizeof(*fake_argv));
 	fake_argc = 0;
 	fake_argv[fake_argc++] = prog;
 	if (max_solutions)
@@ -93,15 +101,16 @@ static int	read_and_strip_line(char *line, int size)
 	return (1);
 }
 
+/* Solves every line, and returns 1 if any of them failed. */
 int	run_stdin_mode(int argc, char **argv)
 {
 	static t_solver_state	puzzle;
-	char					*max_solutions;
 	char					line[4096];
 	char					*fake_argv[MAX_CLI_ARGS + 1];
 	int						ret;
+	int						failed;
 
-	max_solutions = find_max_solutions_arg(argc, argv);
+	failed = 0;
 	while (1)
 	{
 		ret = read_and_strip_line(line, sizeof(line));
@@ -109,14 +118,13 @@ int	run_stdin_mode(int argc, char **argv)
 			break ;
 		if (ret == -1)
 			continue ;
-		memset(fake_argv, 0, sizeof(fake_argv));
-		ret = build_fake_argv(fake_argv, argv[0], max_solutions,
-				line);
-		if (!process_stdin_instance(&puzzle, ret, fake_argv))
+		ret = build_fake_argv(fake_argv, argv[0],
+				find_max_solutions_arg(argc, argv), line);
+		if (!process_stdin_instance(&puzzle, ret, fake_argv, &failed))
 		{
 			print_error(WRITE_ERROR);
 			return (1);
 		}
 	}
-	return (0);
+	return (failed);
 }

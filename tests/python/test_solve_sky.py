@@ -35,7 +35,7 @@ def test_interrupted_search_has_no_result(backend):
         watchdog = threading.Timer(60, process.kill)
         watchdog.start()
         try:
-            process.stdin.write(f"{EMPTY_7}\n{TWO_SOLUTIONS}\n")
+            process.stdin.write(f'"{EMPTY_7}"\n"{TWO_SOLUTIONS}"\n')
             process.stdin.flush()
             assert process.stdout.readline() == "--- INSTANCE 1 ---\n"
             time.sleep(3)
@@ -91,18 +91,24 @@ def test_z3_search_that_gives_up_has_no_count():
 def test_limits(backend, limit, count):
     # The same sizes twice, as Z3 keeps its solver between puzzles.
     result = solve(backend, "-s", limit, "--stdin",
-                   input=f"{TWO_SOLUTIONS}\n{NO_SOLUTION}\n{TWO_SOLUTIONS}\n")
+                   input=f'"{TWO_SOLUTIONS}"\n"{NO_SOLUTION}"\n"{TWO_SOLUTIONS}"\n')
     assert result.returncode == 0, result.stderr
     assert result.stdout.count(f"Total Unique Solutions Found: {count}\n") == 2
     assert result.stdout.count("UNSATISFIABLE") == 1
 
 
-def test_rows_with_and_without_quotes(backend):
+def test_quotes(backend):
     givens = " ".join(["1", *"0" * 15])
     result = solve(backend, "--stdin", "-p", "string",
-                   input=f"{EMPTY_4}\n'{EMPTY_4}'\n\"{EMPTY_4}\" \"{givens}\"\n")
+                   input=f"'{EMPTY_4}'\n\"{EMPTY_4}\" \"{givens}\"\n")
     assert (result.returncode, result.stderr) == (0, "")
-    assert result.stdout.count(f'"{EMPTY_4}" "') == 3
+    assert result.stdout.count(f'"{EMPTY_4}" "') == 2
+    # These clues and givens would otherwise be read as the clues of size 8.
+    for row in (EMPTY_4, f"{EMPTY_4} {givens}"):
+        result = solve(backend, "--stdin", input=f"{row}\n")
+        assert result.returncode == 1
+        assert result.stdout == "--- INSTANCE 1 ---\n--- END_OF_INSTANCE ---\n"
+        assert "must each be in quotes" in result.stderr
 
 
 @pytest.mark.parametrize("arguments, message", [
@@ -118,7 +124,7 @@ def test_invalid_puzzles(backend, arguments, message):
     assert alone.stderr.startswith("Error: ") and message in alone.stderr
     # The other rows are still solved, but the exit status shows the error.
     row = " ".join(f'"{argument}"' for argument in arguments)
-    batch = solve(backend, "--stdin", input=f"{row}\n{TWO_SOLUTIONS}\n")
+    batch = solve(backend, "--stdin", input=f'{row}\n"{TWO_SOLUTIONS}"\n')
     assert batch.returncode == 1
     assert batch.stdout.startswith("--- INSTANCE 1 ---\n--- END_OF_INSTANCE ---\n--- INSTANCE 2 ---\n")
     assert "Total Unique Solutions Found: 1\n" in batch.stdout

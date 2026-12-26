@@ -8,9 +8,13 @@ class PuzzleParseError(ValueError):
     pass
 
 def split_row(row: str) -> List[str]:
-    """The arguments of a benchmark row: bare clues, or quoted clues and givens."""
+    """The arguments of a benchmark row: the clues and optional givens, in quotes.
+
+    Without quotes, 16 clues and 16 givens of size 4 would look like the 32
+    clues of size 8.
+    """
     if not row.startswith(('"', "'")):
-        return [row]
+        raise PuzzleParseError("The clues and the givens must each be in quotes.")
     try:
         return shlex.split(row)
     except ValueError as e:

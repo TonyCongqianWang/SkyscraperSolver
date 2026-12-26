@@ -203,7 +203,8 @@ assert len(grids) == 81 * row.stored and sorted(grids[-9:]) == list(range(1, 10)
                   '"0 0 0 0 0 0 0 0"']
         result = subprocess.run([str(self.cli), "--stdin", "-s", "2"],
                                 input="\n".join(inputs) + "\n", capture_output=True,
-                                text=True, check=True, timeout=15)
+                                text=True, timeout=15)
+        self.assertEqual(result.returncode, 1, result.stderr)
         outputs = result.stdout.split("--- END_OF_INSTANCE ---\n")
         s = self.solver("work_tunable")
         for i, clues, givens in ((0, bytes(4), None), (2, self.clues, self.givens),

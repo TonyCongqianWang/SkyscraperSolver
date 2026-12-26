@@ -99,7 +99,7 @@ class StdinModeTests(unittest.TestCase):
                                 input='"0 0 0 0"\n\n"1 2 x"\n"0 0 0 0 0 0 0 0" "1 1 0 0"\n"0 0 0 0"\n',
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
         solved = self.solve_alone([], '"0 0 0 0"')
-        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "".join(
             f"{start(number)}{text}{END}\n" for number, text in enumerate((
                 solved, "Error (2): Wrong puzzle constraints format.\n",
@@ -110,7 +110,7 @@ class StdinModeTests(unittest.TestCase):
         outputs = [subprocess.run([str(self.binary), "--stdin"], input=text.encode(),
                                   capture_output=True, timeout=60)
                    for text in ("\n".join(lines) + "\n", "\r\n".join(lines) + "\r\n\r\n")]
-        self.assertEqual(outputs[1].stderr, b"")
+        self.assertEqual((outputs[1].returncode, outputs[1].stderr), (0, b""))
         self.assertEqual(outputs[0].stdout, outputs[1].stdout)
 
     def test_errors_name_the_solution_limit(self):
@@ -148,7 +148,7 @@ class StdinModeTests(unittest.TestCase):
                                input=f'"{empty}"\n{line}\n', capture_output=True, text=True,
                                timeout=60, preexec_fn=limit_memory)
         self.assertEqual((batch.returncode, batch.stderr),
-                         (0, alone.stderr.replace("Error:", "Error (1):")))
+                         (1, alone.stderr.replace("Error:", "Error (1):")))
         self.assertEqual(batch.stdout, f"{start(1)}{END}\n{start(2)}"
                                        f"{self.solve_alone(['-s', '100000000'], line)}{END}\n")
 
@@ -170,7 +170,8 @@ class StdinModeTests(unittest.TestCase):
                     [str(self.binary), *options, "--stdin"],
                     input="\n".join(batch) + "\n", capture_output=True,
                     text=True, timeout=120)
-                self.assertEqual(result.returncode, 0, result.stderr)
+                # The malformed line failed.
+                self.assertEqual(result.returncode, 1, result.stderr)
                 blocks = result.stdout.split(END + "\n")
                 self.assertEqual(blocks[-1], "")
                 self.assertEqual(len(blocks) - 1, len(batch))
