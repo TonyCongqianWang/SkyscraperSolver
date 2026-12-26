@@ -91,6 +91,7 @@ jobs:
               - 'tests/python/test_z3_backend.py'
               - 'tests/python/test_cpsat_backend.py'
               - 'tests/python/test_python_solver_verification.py'
+              - 'tests/python/test_solve_sky.py'
               - 'puzzle_bank/ci/**'
             wasm:
               - 'src/c/**'
@@ -188,7 +189,7 @@ jobs:
       - name: Install solver dependencies
         run: python -m pip install -r src/python/skyscraper_reference/requirements.txt pytest
       - name: Run backend regression tests
-        run: python -m pytest tests/python/test_${{ matrix.backend }}_backend.py tests/python/test_python_solver_verification.py -q
+        run: python -m pytest tests/python/test_${{ matrix.backend }}_backend.py tests/python/test_solve_sky.py tests/python/test_python_solver_verification.py -q
       - name: Run the skyscraper_api backend tests
         run: python -m pytest tests/python/test_reference_backends.py -q -k "${{ matrix.backend }} or missing_dependency"
       - name: Verify exhaustive counts for sizes 7, 8 and 9

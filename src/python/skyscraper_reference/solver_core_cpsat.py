@@ -10,13 +10,28 @@ class SkyscraperSolutionPrinter(cp_model.CpSolverSolutionCallback):
         self._grid_vars = grid_vars
         self._limit = limit
         self.solutions = []
+        self.limit_reached = False
 
     def on_solution_callback(self):
         n = len(self._grid_vars)
         sol = [[self.Value(self._grid_vars[r][c]) for c in range(n)] for r in range(n)]
         self.solutions.append(sol)
         if self._limit > 0 and len(self.solutions) >= self._limit:
+            self.limit_reached = True
             self.StopSearch()
+
+
+def solve(solver, model, callback):
+    """solver.Solve() that raises KeyboardInterrupt after Ctrl-C.
+
+    CP-SAT handles the signal itself and only returns the status of a search
+    that was stopped. The solvers here have no time limit, so nothing else stops
+    them, apart from callback.limit_reached.
+    """
+    outcome = solver.Solve(model, callback)
+    if outcome in (cp_model.FEASIBLE, cp_model.UNKNOWN) and not callback.limit_reached:
+        raise KeyboardInterrupt
+    return outcome
 
 
 def _build_integer_grid(model: cp_model.CpModel, puzzle: Puzzle) -> List[List[cp_model.IntVar]]:

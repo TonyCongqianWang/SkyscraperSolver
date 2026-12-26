@@ -1,7 +1,6 @@
 import sys
 import argparse
-import shlex
-from skyscraper_reference.parser import parse_puzzle_input, PuzzleParseError
+from skyscraper_reference.parser import parse_puzzle_input, split_row, PuzzleParseError
 from skyscraper_reference.renderer import render_grid_flat, render_ascii_frame, serialize_to_string
 
 # Persistent global registers to preserve Z3 incremental clause sharing for -s 1
@@ -10,103 +9,93 @@ _Z3_VARS = None
 _Z3_LITERALS = None
 _Z3_CURRENT_N = None
 
-def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
+END_MARKER = "--- END_OF_INSTANCE ---"
+
+class SearchError(Exception):
+    """The search ended without a proof that there are no more solutions."""
+
+def _z3_solutions(solver, grid_vars, limit, *assumptions):
+    """Yields each solution and blocks it, until the limit or unsat ends the search."""
+    from z3 import sat, unsat, Or
+    from skyscraper_reference.solver_core_z3 import check
+
+    while True:
+        outcome = check(solver, *assumptions)
+        if outcome == unsat:
+            return
+        if outcome != sat:
+            raise SearchError(f"Z3 gave up: {solver.reason_unknown()}")
+        model = solver.model()
+        sol = [[model[cell].as_long() for cell in row] for row in grid_vars]
+        yield sol
+        limit -= 1
+        if limit == 0:
+            return
+        solver.add(Or([cell != value for row, values in zip(grid_vars, sol)
+                       for cell, value in zip(row, values)]))
+
+def _incremental_z3_solutions(p, limit):
+    """Keeps the solver between puzzles. For few solutions."""
     global _Z3_SOLVER, _Z3_VARS, _Z3_LITERALS, _Z3_CURRENT_N
+    from skyscraper_reference.solver_core_z3 import create_base_solver_with_assumptions, add_puzzle_clues_to_assumptions
+
+    if _Z3_CURRENT_N != p.n:
+        _Z3_SOLVER, _Z3_VARS, _Z3_LITERALS = create_base_solver_with_assumptions(p)
+        _Z3_CURRENT_N = p.n
+    else:
+        # Add any missing value-specific constraints dynamically to the shared workspace
+        add_puzzle_clues_to_assumptions(_Z3_SOLVER, _Z3_VARS, p, _Z3_LITERALS)
+
+    # Map inputs to the exact value-specific literal flags
+    assumptions = [_Z3_LITERALS[("edge", d, idx, val)] == True for d, idx, val in p.get_active_clues()]
+    assumptions += [_Z3_LITERALS[("grid", r, c, val)] == True for r, c, val in p.get_active_grid_given()]
+
+    _Z3_SOLVER.push()
+    try:
+        yield from _z3_solutions(_Z3_SOLVER, _Z3_VARS, limit, *assumptions)
+    finally:
+        _Z3_SOLVER.pop()
+
+def _cpsat_solutions(p, limit):
+    from ortools.sat.python import cp_model
+    from skyscraper_reference.solver_core_cpsat import create_base_solver, solve, SkyscraperSolutionPrinter
+
+    solver, model, grid_vars = create_base_solver(p, randomize=True)
+    solution_printer = SkyscraperSolutionPrinter(grid_vars, limit=limit)
+    solver.parameters.enumerate_all_solutions = True
+    outcome = solve(solver, model, solution_printer)
+    if not solution_printer.limit_reached and outcome not in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
+        raise SearchError(f"CP-SAT gave up: {solver.StatusName(outcome)}")
+    return solution_printer.solutions
+
+def find_solutions(p, backend, limit):
+    """Iterates over up to limit solutions, or all if limit is 0.
+
+    It only ends normally if the search is complete or the limit is reached.
+    Otherwise it raises SearchError, or KeyboardInterrupt after Ctrl-C.
+    """
+    if backend == "cpsat":
+        return _cpsat_solutions(p, limit)
+    if 0 < limit < 20:
+        return _incremental_z3_solutions(p, limit)
+    from skyscraper_reference.solver_core_z3 import create_base_solver
+    return _z3_solutions(*create_base_solver(p, randomize=True), limit)
+
+def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
     found = 0
     buffer = []
     prefix = f"{puzzle_id} " if puzzle_id else ""
 
-    # --- Z3 BACKEND ---
-    if args.backend == "z3":
-        from z3 import sat, Or
-
-        if 0 < args.num_solutions < 20:
-            # --- STRATEGY A: Dynamic Incremental Core (Batch Solution Enumeration Track) ---
-            from skyscraper_reference.solver_core_z3 import create_base_solver_with_assumptions, add_puzzle_clues_to_assumptions
-
-            if _Z3_CURRENT_N != p.n:
-                _Z3_CURRENT_N = p.n
-                _Z3_SOLVER, _Z3_VARS, _Z3_LITERALS = create_base_solver_with_assumptions(p)
-            else:
-                # Add any missing value-specific constraints dynamically to the shared workspace
-                add_puzzle_clues_to_assumptions(_Z3_SOLVER, _Z3_VARS, p, _Z3_LITERALS)
-
-            # Map inputs to the exact value-specific literal flags
-            instance_assumptions = []
-            for d, idx, val in p.get_active_clues():
-                instance_assumptions.append(_Z3_LITERALS[("edge", d, idx, val)] == True)
-            for r, c, val in p.get_active_grid_given():
-                instance_assumptions.append(_Z3_LITERALS[("grid", r, c, val)] == True)
-
-            _Z3_SOLVER.push()
-
-            # Continuous check loop under active assumptions
-            while True:
-                if _Z3_SOLVER.check(*instance_assumptions) != sat:
-                    break
-
-                found += 1
-                m = _Z3_SOLVER.model()
-                sol = [[m[_Z3_VARS[r][c]].as_long() for c in range(p.n)] for r in range(p.n)]
-
-                if args.print_format == "grid":
-                    buffer.append(f"{prefix}{render_grid_flat(sol)}\n\n")
-                elif args.print_format == "string":
-                    buffer.append(f"{prefix}{serialize_to_string(p, sol)}\n\n")
-                elif args.print_format == "all":
-                    buffer.append(f"--- Solution #{found} {prefix}---\n\n{render_ascii_frame(p.n, sol, p.clues)}\n{serialize_to_string(p, sol)}\n\n")
-
-                # Block the exact grid combination from being found again in this sub-frame
-                _Z3_SOLVER.add(Or([_Z3_VARS[r][c] != sol[r][c] for r in range(p.n) for c in range(p.n)]))
-
-                # Halt if we hit the user-specified threshold
-                if found >= args.num_solutions:
-                    break
-
-            _Z3_SOLVER.pop()
-
-        else:
-            # --- STRATEGY B: Standalone Sandbox Core (Pure Independent -s 0 Exploration Track) ---
-            from skyscraper_reference.solver_core_z3 import create_base_solver
-            solver, grid_vars = create_base_solver(p, randomize=True)
-
-            while True:
-                if solver.check() != sat:
-                    break
-                found += 1
-                m = solver.model()
-                sol = [[m[grid_vars[r][c]].as_long() for c in range(p.n)] for r in range(p.n)]
-
-                if args.num_solutions != 0:
-                    if args.print_format == "grid":
-                        buffer.append(f"{prefix}{render_grid_flat(sol)}\n\n")
-                    elif args.print_format == "string":
-                        buffer.append(f"{prefix}{serialize_to_string(p, sol)}\n\n")
-                    elif args.print_format == "all":
-                        buffer.append(f"--- Solution #{found} {prefix}---\n\n{render_ascii_frame(p.n, sol, p.clues)}\n{serialize_to_string(p, sol)}\n\n")
-
-                solver.add(Or([grid_vars[r][c] != sol[r][c] for r in range(p.n) for c in range(p.n)]))
-                if args.num_solutions > 0 and found >= args.num_solutions:
-                    break
-
-    # --- CP-SAT BACKEND (Using native callback arrays) ---
-    elif args.backend == "cpsat":
-        from skyscraper_reference.solver_core_cpsat import create_base_solver, SkyscraperSolutionPrinter
-
-        solver, model, grid_vars = create_base_solver(p, randomize=True)
-        solution_printer = SkyscraperSolutionPrinter(grid_vars, limit=args.num_solutions)
-        solver.parameters.enumerate_all_solutions = True
-        solver.Solve(model, solution_printer)
-
-        for sol in solution_printer.solutions:
-            found += 1
-            if args.num_solutions != 0:
-                if args.print_format == "grid":
-                    buffer.append(f"{prefix}{render_grid_flat(sol)}\n\n")
-                elif args.print_format == "string":
-                    buffer.append(f"{prefix}{serialize_to_string(p, sol)}\n\n")
-                elif args.print_format == "all":
-                    buffer.append(f"--- Solution #{found} {prefix}---\n\n{render_ascii_frame(p.n, sol, p.clues)}\n{serialize_to_string(p, sol)}\n\n")
+    for sol in find_solutions(p, args.backend, args.num_solutions):
+        found += 1
+        if args.num_solutions == 0:
+            continue
+        if args.print_format == "grid":
+            buffer.append(f"{prefix}{render_grid_flat(sol)}\n\n")
+        elif args.print_format == "string":
+            buffer.append(f"{prefix}{serialize_to_string(p, sol)}\n\n")
+        elif args.print_format == "all":
+            buffer.append(f"--- Solution #{found} {prefix}---\n\n{render_ascii_frame(p.n, sol, p.clues)}\n{serialize_to_string(p, sol)}\n\n")
 
     if found == 0:
         buffer.append(f"{prefix}UNSATISFIABLE (No Solution Found)")
@@ -117,9 +106,38 @@ def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
     for solution in buffer:
         print(solution, file=f)
 
-    print("--- END_OF_INSTANCE ---", file=f)
-    if f == sys.stdout:
-        sys.stdout.flush()
+    print(END_MARKER, file=f, flush=True)
+
+def solve_stdin(args, f):
+    """Solves one puzzle per line. Returns 1 if any of them failed."""
+    failed = 0
+    instance = 0
+    for line_no, line in enumerate(sys.stdin, 1):
+        line = line.strip()
+        if not line: continue
+        instance += 1
+        print(f"--- INSTANCE {instance} ---", file=f, flush=True)
+        try:
+            p = parse_puzzle_input(split_row(line))
+            solve_and_output(p, args, puzzle_id=f"[Line {line_no}]", f=f)
+        except Exception as e:
+            failed = 1
+            print(f"Error ({instance}): line {line_no}: {e}", file=sys.stderr)
+            print(END_MARKER, file=f, flush=True)
+    return failed
+
+def run(args, f):
+    try:
+        if args.stdin:
+            return solve_stdin(args, f)
+        solve_and_output(parse_puzzle_input(args.input), args, f=f)
+    except (PuzzleParseError, SearchError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Interrupted: the search is not complete.", file=sys.stderr)
+        return 130
+    return 0
 
 def main():
     parser = argparse.ArgumentParser(description="Skyscraper Puzzle Solver Engine.")
@@ -135,36 +153,14 @@ def main():
         args.backend = "z3" if args.num_solutions == 1 else "cpsat"
         print(f"Auto-selected backend: {args.backend}", file=sys.stdout)
 
-    f = open(args.output, "w", encoding="utf-8") if args.output else sys.stdout
-
-    if args.stdin:
-        instance = 0
-        for line_no, line in enumerate(sys.stdin, 1):
-            line = line.strip()
-            if not line: continue
-            instance += 1
-            print(f"--- INSTANCE {instance} ---", file=f, flush=True)
-            try:
-                parsed_args = shlex.split(line)
-                p = parse_puzzle_input(parsed_args)
-                solve_and_output(p, args, puzzle_id=f"[Line {line_no}]", f=f)
-            except Exception as e:
-                print(f"Error ({instance}): line {line_no}: {e}", file=sys.stderr)
-                print("--- END_OF_INSTANCE ---", file=f)
-                if f == sys.stdout: sys.stdout.flush()
-    elif args.input:
-        try:
-            p = parse_puzzle_input(args.input)
-            solve_and_output(p, args, f=f)
-        except PuzzleParseError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
-    else:
+    if not args.stdin and not args.input:
         parser.print_help()
         sys.exit(1)
 
     if args.output:
-        f.close()
+        with open(args.output, "w", encoding="utf-8") as f:
+            sys.exit(run(args, f))
+    sys.exit(run(args, sys.stdout))
 
 if __name__ == "__main__":
     main()

@@ -1,7 +1,19 @@
 import random
 from typing import List, Tuple, Dict, Any
-from z3 import Solver, Int, And, Distinct, If, Or, Not, Bool, Implies
+from z3 import Solver, Int, And, Distinct, If, Or, Not, Bool, Implies, unknown
 from skyscraper_reference.models import Puzzle
+
+def check(solver, *assumptions):
+    """solver.check() that raises KeyboardInterrupt after Ctrl-C.
+
+    Z3 handles the signal itself and only returns unknown.
+    """
+    outcome = solver.check(*assumptions)
+    if outcome == unknown and solver.reason_unknown() in ("canceled", "interrupted",
+                                                          "interrupted from keyboard"):
+        raise KeyboardInterrupt
+    return outcome
+
 
 def _build_core_model(n: int, randomize: bool = False) -> Tuple[Solver, List[List[Int]], List[List[List[Bool]]]]:
     """Helper: Initializes the core Latin Square and Pigeonhole structures."""

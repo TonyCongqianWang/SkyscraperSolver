@@ -63,7 +63,7 @@ GROUPS = {
         "test_puzzle_data_solver", "test_python_solver_verification",
         "test_run_benchmark",
         "test_reference_backends",
-        "test_size9_verification", "test_web_assets", "test_z3_backend",
+        "test_size9_verification", "test_solve_sky", "test_web_assets", "test_z3_backend",
     ),
 }
 MODULE_GROUP = {module: group for group, modules in GROUPS.items()

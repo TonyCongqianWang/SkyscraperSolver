@@ -2,7 +2,8 @@
 
 Registered as "z3" and "cpsat". Each solve builds a fresh, unrandomized
 model from solver_core_z3 or solver_core_cpsat and enumerates solutions by
-blocking (Z3) or with a solution callback (CP-SAT), as solve_sky does. The
+blocking (Z3) or with a solution callback (CP-SAT), as solve_sky does. Ctrl-C
+during a search raises KeyboardInterrupt, as in any other Python code. The
 models are unchanged and independent of the native solver.
 """
 
@@ -59,7 +60,7 @@ class Z3Backend:
         solver, cells = self._core.create_base_solver(model_puzzle, randomize=False)
         count, solutions, domains = 0, [], _Domains(puzzle, options)
         while True:
-            outcome = solver.check()
+            outcome = self._core.check(solver)
             if outcome == z3.unsat:
                 return SolveResult(Status.COMPLETE, count, solutions, self.name,
                                    domains=domains.get())
@@ -105,6 +106,7 @@ class CpSatBackend:
             def __init__(self):
                 super().__init__()
                 self.count, self.solutions = 0, []
+                self.limit_reached = False
 
             def on_solution_callback(self):
                 self.count += 1
@@ -116,12 +118,13 @@ class CpSatBackend:
                     elif options.keeps_last_solution:
                         self.solutions = [flat]
                 if limit and self.count >= limit:
+                    self.limit_reached = True
                     self.StopSearch()
 
         collector = Collector()
         solver.parameters.enumerate_all_solutions = True
-        outcome = solver.Solve(model, collector)
-        if limit and collector.count >= limit:
+        outcome = self._core.solve(solver, model, collector)
+        if collector.limit_reached:
             status = Status.LIMIT
         elif outcome in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
             status = Status.COMPLETE
