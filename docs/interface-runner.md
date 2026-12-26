@@ -148,6 +148,8 @@ chunk); 16- and 64-row chunks took 121 and 122 ms, within 5% of ideal.
   `run` returns early with `cancelled=True`. The workers stay usable. It
   uses the interface's `Cancellation` tokens, so the native search stops at
   its next checkpoint.
+- `close()` also ends a run that is active in another thread. With `workers=0`
+  that run returns as after `cancel()`.
 - Ctrl-C (`KeyboardInterrupt`) in the parent stops the searches the same
   way, gives the workers two seconds to exit, terminates any that remain,
   and re-raises. The runner is closed afterwards. Workers ignore SIGINT

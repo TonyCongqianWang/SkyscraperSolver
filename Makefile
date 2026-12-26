@@ -37,13 +37,18 @@ else
 endif
 TOOLS_PYTHONPATH = $(CURDIR)/src/python$(if $(PYTHONPATH),$(PATH_SEP)$(PYTHONPATH))
 
+# Variants have their own object directory and binary. Their flags are passed
+# separately (VARIANT_FLAGS), so a CFLAGS given on the command line cannot drop
+# them.
+VARIANT_FLAGS =
+
 ifeq ($(INSTRUMENT),1)
 	OBJ_DIR = obj_instrumented
 	BINARY = $(NAME)_work
 	ifeq ($(OS),Windows_NT)
 		BINARY = $(NAME)_work.exe
 	endif
-	CFLAGS += -DWORK_INSTRUMENTED
+	VARIANT_FLAGS += -DWORK_INSTRUMENTED
 endif
 
 ifeq ($(MICRO_TIMING),1)
@@ -55,7 +60,14 @@ endif
 	ifeq ($(OS),Windows_NT)
 		BINARY = $(NAME)_work_micro.exe
 	endif
-	CFLAGS += -DWORK_MICRO_TIMING
+	VARIANT_FLAGS += -DWORK_MICRO_TIMING
+endif
+
+# Sanitizers, also for the variants above (skyscraper_solver_work_debug).
+ifeq ($(DEBUG),1)
+	OBJ_DIR := $(OBJ_DIR)_debug
+	BINARY := $(patsubst %.exe,%,$(BINARY))_debug$(suffix $(BINARY))
+	VARIANT_FLAGS += -fsanitize=address,undefined -g
 endif
 
 # Opt-in compiler profiles (docs/performance.md). `make PROFILE=x86-64-v3`
@@ -82,18 +94,14 @@ endif
 	PROFILE_FLAGS = $(PROFILE_CFLAGS_$(PROFILE))
 endif
 
-ifeq ($(DEBUG),1)
-	CFLAGS += -fsanitize=address,undefined -g
-endif
-
 all: $(BINARY)
 
 $(BINARY): $(OBJS)
-	$(CC) $(CFLAGS) $(PROFILE_FLAGS) $(OBJS) -o $(BINARY)
+	$(CC) $(CFLAGS) $(VARIANT_FLAGS) $(PROFILE_FLAGS) $(OBJS) -o $(BINARY)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@$(MKDIR_CMD)
-	$(CC) $(CFLAGS) $(PROFILE_FLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS) $(VARIANT_FLAGS) $(PROFILE_FLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
 
 clean:
 	$(CLEAN_CMD)
@@ -111,7 +119,7 @@ ifeq ($(NO_WARN),1)
 endif
 
 
-debug: fclean
+debug:
 	$(MAKE) DEBUG=1 all
 
 instrumented:

@@ -25,9 +25,10 @@ class Status(IntEnum):
     INVALID = 4
     ERROR = 5
     TIMEOUT = 6
+    OUT_OF_MEMORY = 7
 
 
-ABI_VERSION = 8
+ABI_VERSION = 9
 WORK_MODEL_FORMAT = ("skyscraper-work-model", 1, "pooled", "v4")
 _UINT64_MAX = 2**64 - 1
 _INTEGER_FORMATS = frozenset("bBhHiIlLqQnN")
@@ -51,7 +52,45 @@ class _Batch(C.Structure):
     ] + [(name, _Buffer) for name in (
         "workspace", "scratch", "clues", "givens", "results", "grids", "work", "micro",
         "budgets", "domains",
-    )]
+    )] + [("resize", C.c_void_p)]
+
+
+# The solver calls PyMem_RawRealloc itself while it runs. It needs no GIL, and no
+# Python code runs during the search.
+_raw_malloc = C.pythonapi.PyMem_RawMalloc
+_raw_malloc.argtypes, _raw_malloc.restype = [C.c_size_t], C.c_void_p
+_raw_free = C.pythonapi.PyMem_RawFree
+_raw_free.argtypes, _raw_free.restype = [C.c_void_p], None
+_RAW_REALLOC = C.cast(C.pythonapi.PyMem_RawRealloc, C.c_void_p).value
+# Room for solutions that a search with grow=True starts with.
+FIRST_CAPACITY = 1024
+
+
+class _GrowingStorage:
+    """The scratch of a batch with resize. The block is freed with this object.
+
+    The address is only kept in the batch, where the solver updates it, so it is
+    right even if an exception arrives as soon as the solver returns.
+    """
+
+    def __init__(self, batch, size):
+        self._batch = batch
+        batch.scratch, batch.resize = _Buffer(), _RAW_REALLOC
+        batch.scratch.data = _raw_malloc(size)
+        if not batch.scratch.data:
+            raise MemoryError("Not enough memory for the solutions")
+        batch.scratch.bytes = size
+
+    def __del__(self):
+        _raw_free(self._batch.scratch.data)
+
+    def view(self, length):
+        """The first bytes, without a copy, which may not fit in memory either."""
+        if not length:
+            return memoryview(bytearray())
+        array = (C.c_ubyte * length).from_address(self._batch.scratch.data)
+        array._storage = self  # the view keeps the array and so the block
+        return memoryview(array).cast("B")
 
 
 class Budget(C.Structure):
@@ -601,7 +640,7 @@ class Solver:
                     grids=False, timing=False, work=False, micro=False,
                     workspace=None, out=None, cancellation=None,
                     main_node_limit=None, work_seconds=None, progress=None,
-                    domains=False):
+                    domains=False, grow=False):
         """Solve a batch of same-size puzzles.
 
         main_node_limit and work_seconds are optional, deterministic per-row
@@ -616,6 +655,11 @@ class Solver:
         domains needs max_solutions=0. It returns the values that each cell
         has in the solutions found (BatchResult.solution_domains). For a
         COMPLETE row these are the smallest domains that keep all solutions.
+
+        By default memory for max_solutions solutions per row is reserved first.
+        With grow=True, for a single puzzle only, it grows with the solutions
+        found, so a high limit costs nothing. If there is not enough memory, the
+        row stops with Status.OUT_OF_MEMORY and keeps the solutions found before.
 
         The batch runs on workspace, or on this Solver's own workspace, with
         this Solver's parameters and work model. Batches on different
@@ -637,7 +681,11 @@ class Solver:
             if givens.shape not in ((count * cells,), (count, cells)):
                 raise ValueError("Givens must have shape (count, size ** 2)")
         limit = _integer(max_solutions, 0, 2**64 - 1, "max_solutions")
-        scratch_size = lib.dll.sky_scratch_size(limit)
+        out = OutputBuffers() if out is None else out
+        if grow and (count != 1 or out.grids is not None):
+            raise ValueError("grow needs a single puzzle and no buffer for grids")
+        capacity = min(limit, FIRST_CAPACITY) if grow else limit
+        scratch_size = lib.dll.sky_scratch_size(capacity)
         if not scratch_size:
             raise OverflowError("Solution scratch size overflows size_t")
         if domains and limit:
@@ -653,9 +701,8 @@ class Solver:
         budgets = _budgets(count, main_node_limit, work_seconds)
         slots = max(1, limit)
         clues, givens = _readable(clues), _readable(givens)
-        out = OutputBuffers() if out is None else out
         results = _output(out.results, count * C.sizeof(Row), C.alignment(Row))
-        grid_bytes = _output(out.grids, count * slots * cells, 1) if grids else None
+        grid_bytes = _output(out.grids, count * slots * cells, 1) if grids and not grow else None
         work_width = len(lib.work_names)
         alignment = C.alignment(C.c_uint64)
         work_bytes = _output(out.work, count * work_width * 8, alignment) if work else None
@@ -665,12 +712,13 @@ class Solver:
         config = self._config
         if work_seconds is not None and config[2] is None:
             raise ValueError("work_seconds needs a work model; call set_work_model first")
+        reserved = 0 if grow else scratch_size  # in the workspace
         if workspace is None:
             with self._lock:
-                if self._workspace is None or self._workspace._scratch.nbytes < scratch_size:
-                    self._workspace = Workspace(lib, limit)
+                if self._workspace is None or self._workspace._scratch.nbytes < reserved:
+                    self._workspace = Workspace(lib, 1 if grow else limit)
                 workspace = self._workspace
-        if workspace._library is not lib or workspace._scratch.nbytes < scratch_size:
+        if workspace._library is not lib or workspace._scratch.nbytes < reserved:
             raise ValueError("Workspace has the wrong library or insufficient scratch")
         with workspace._lock:
             workspace._configure(config)
@@ -678,6 +726,8 @@ class Solver:
                 workspace._workspace, workspace._scratch, clues, givens,
                 results, grid_bytes, work_bytes, micro_bytes, budgets, domain_bytes,
             )))
+            if grow:
+                storage = _GrowingStorage(batch, scratch_size)
             identity = object()
             with self._lock:
                 self._running[workspace] = identity
@@ -689,6 +739,9 @@ class Solver:
                 with self._lock:
                     del self._running[workspace]
         rows = (Row * count).from_buffer(results) if count else (Row * 0)()
+        if grow and grids:
+            slots = rows[0].stored
+            grid_bytes = storage.view(slots * cells)
         return BatchResult(rows, processed, size, slots, grid_bytes,
                            None if work_bytes is None else work_bytes.cast("Q"),
                            None if micro_bytes is None else micro_bytes.cast("Q"),

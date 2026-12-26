@@ -13,6 +13,7 @@
 #include "work_instrumentation.h"
 #include "print_io.h"
 #include "direct_write.h"
+#include "buffered_write.h"
 #include "puzzle_structs.h"
 #include "puzzle_solver.h"
 #include "solution_storage.h"
@@ -38,7 +39,12 @@ static int	run_single_puzzle(int argc, char **argv)
 	solve_puzzle(&puzzle);
 	print_solver_result(write_directly, &puzzle);
 	free_solution_storage(&puzzle);
-	return (0);
+	if (direct_write_failed() || !flush_buffered())
+	{
+		print_error(WRITE_ERROR);
+		return (1);
+	}
+	return (puzzle.run.is_out_of_memory);
 }
 
 int	main(int argc, char **argv)

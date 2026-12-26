@@ -1,6 +1,7 @@
 """Helpers shared by the native interface tests (test_interface, test_budgets,
 test_interface_runner), kept out of the test modules so that no test module
 imports another."""
+import ctypes
 import os
 from pathlib import Path
 import re
@@ -8,6 +9,7 @@ import shlex
 
 from skyscraper_native import components
 from skyscraper_native.build import HERE, ROOT
+from skyscraper_native.solver import _RAW_REALLOC
 
 SCRATCH = ROOT / "scratch"
 LIBRARIES = Path(os.environ.get("SKY_TEST_LIBRARIES", HERE / "build"))
@@ -55,3 +57,21 @@ def cli_sources():
 
 def cli_include_flags():
     return components.include_flags("CLI")
+
+
+_RESIZE = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t)
+_KEPT = []  # the callbacks, for as long as their addresses may be used
+
+
+def resizer(largest):
+    """The address of a resize function for the solver that fails above `largest`
+    bytes, and the list of the sizes asked for."""
+    sizes = []
+
+    @_RESIZE
+    def resize(block, size):
+        sizes.append(size)
+        return _RESIZE(_RAW_REALLOC)(block, size) if size <= largest else None
+
+    _KEPT.append(resize)
+    return sizes, ctypes.cast(resize, ctypes.c_void_p).value

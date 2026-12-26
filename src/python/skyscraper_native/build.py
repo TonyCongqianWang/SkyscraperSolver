@@ -15,6 +15,8 @@ from tempfile import TemporaryDirectory
 
 from . import components
 
+BUILD_COMMAND = "python -m skyscraper_native.build"
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 # SKY_MUTABLE_PARAMETERS gives a variant a replaceable configuration
@@ -30,6 +32,14 @@ SUFFIX = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
 # No fused multiply-add in the work model's sum, so that it equals
 # predict_rows in the Python tools bit for bit on every machine.
 WORK_MODEL_FLAGS = ("-ffp-contract=off",)
+
+
+def build_advice():
+    """How to get the libraries: the build command, or why it cannot work here."""
+    if components.COMPONENTS_FILE.is_file():
+        return f"run `{BUILD_COMMAND}`"
+    return ("this installation has no C sources to build them from; install a checkout of the "
+            f"repository with `pip install -e .` and run `{BUILD_COMMAND}` there")
 
 
 def _sources():
@@ -67,6 +77,8 @@ def _string_define(name, value):
 def build(output=HERE / "build", *, cc="gcc", cflags=(), extra_cflags=(), extra_sources=(),
           extra_ldflags=(), commit=None):
     """Build every variant. cc and cflags are argument strings or sequences."""
+    if not components.COMPONENTS_FILE.is_file():
+        raise FileNotFoundError(f"Cannot build the solver libraries: {build_advice()}")
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     compiler = shlex.split(cc) if isinstance(cc, str) else list(cc)
@@ -108,6 +120,8 @@ def main(argv=None):
     parser.add_argument("--cflags", default="", help="extra compiler flags, shell-quoted")
     parser.add_argument("--output", type=Path, default=HERE / "build")
     args = parser.parse_args(argv)
+    if not components.COMPONENTS_FILE.is_file():
+        parser.exit(1, f"Error: Cannot build the solver libraries: {build_advice()}\n")
     build(args.output, cc=args.cc, cflags=args.cflags)
 
 

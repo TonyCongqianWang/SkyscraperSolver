@@ -14,8 +14,13 @@
 # define STRING_INTERFACE_H
 # include "puzzle_structs.h"
 
+/* Reads the value of -s; no value (NULL) means one solution. */
+int		parse_max_solution(char *str, t_sol_count *result);
+/*
+** Returns 1, 0 if the clues are wrong, or -1 if there is not enough memory.
+*/
 int		init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
-			char *max_sol);
+			t_sol_count max_solutions);
 int		set_puzzle_grid_to_str_vals(t_solver_state *puzzle, char *str);
 
 #endif

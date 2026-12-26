@@ -12,6 +12,7 @@ import numpy as np
 from native_build import link_harness, source_path
 from tuning_data import SKIP_REASON, libraries_built, make_databases
 from skyscraper_tools.benchmarking import run_benchmark as rb
+from skyscraper_tools.benchmarking.durations import parse_duration
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -27,6 +28,16 @@ class PuzzleLineTests(unittest.TestCase):
         self.assertEqual(rb.SPLIT_ALIASES[rb.parse_args(["--split", "training"]).split], "train")
         self.assertEqual(rb.SPLIT_ALIASES[rb.parse_args(["--split", "validation"]).split], "val")
         self.assertEqual(rb.parse_args([]).split, "benchmark")
+
+    def test_durations(self):
+        for text, seconds in (("1h30m", 5400), ("1.5h", 5400), ("1m30s", 90), ("10m", 600),
+                              ("01:30:00", 5400), ("2:05", 125), ("2.5", 2.5), ("90S", 90),
+                              ("10 m", 600), ("1h 30m", 5400), ("1e3s", 1000), ("-5m", -300)):
+            with self.subTest(text=text):
+                self.assertEqual(parse_duration(text), seconds)
+        for text in ("", "h", "30m1h", "1h30", "soon"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                parse_duration(text)
 
     def test_exclusive_options(self):
         for argv in (["--limit", "3", "--sample", "3"], ["--all-sols", "-s", "3"]):
@@ -225,6 +236,14 @@ class RunTests(unittest.TestCase):
                 self.assertTrue(all(row[4:] == ["", "", ""] for row in rows if row[0] == "4"))
                 results.append([row[:2] + row[3:] for row in rows])
         self.assertEqual(results[0], results[-1])
+
+    def test_solver_output_leaves_out_the_number_of_the_solver(self):
+        path = self.plaintext("numbers.txt", ['"0 0 0 0"', '"0 0 0 0 0 0 0 0" "1 1 0 0"'])
+        status, _, _, text = self.run_benchmark("--plaintext-file", str(path),
+                                                "--solver-output", "-")
+        self.assertEqual(status, 1, text)
+        self.assertIn("\nError: Grid violates puzzle rules.\n", text)
+        self.assertNotIn("--- INSTANCE", text)
 
     def test_time_limit_cuts_a_running_instance(self):
         good = (ROOT / "puzzle_bank/ci/benchmarkSet7_python20.txt").read_text().splitlines()[0]

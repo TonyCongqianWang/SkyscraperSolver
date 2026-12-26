@@ -51,14 +51,14 @@ class RobustnessTests(unittest.TestCase):
 
     def test_invalid_solution_limits(self):
         for invalid in ("", "-1", "+1", "2oops", "1.5",
-                        "18446744073709551616", "18446744073709551615"):
+                        "18446744073709551616"):
             with self.subTest(limit=invalid):
                 result = self.solve("-s", invalid, CLUES_4)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Error:", result.stderr)
 
     def test_positive_and_unlimited_counts(self):
-        for count, wanted in ((1, 1), (2, 2), (0, 2)):
+        for count, wanted in ((1, 1), (2, 2), (0, 2), (2**64 - 1, 2)):
             with self.subTest(limit=count):
                 result = self.solve("-s", str(count), CLUES_4)
                 self.assertEqual(result.returncode, 0, result.stderr)

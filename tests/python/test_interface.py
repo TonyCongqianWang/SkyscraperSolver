@@ -1,4 +1,5 @@
 import ctypes as C
+import gc
 import mmap
 import os
 from pathlib import Path
@@ -10,14 +11,16 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from skyscraper_native import Cancellation, OutputBuffers, Solver, Status
 from skyscraper_native import components
+from skyscraper_native import solver as solver_module
 from skyscraper_native.build import ROOT, SUFFIX, VARIANTS, build
-from skyscraper_native.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
+from skyscraper_native.solver import _RAW_REALLOC, Row, _aligned_buffer, _Batch, _Buffer, _pointer
 from native_helpers import (
     CHANGE, LIBRARIES, SCRATCH, cli_include_flags, cli_sources, line_arguments,
-    read_cli, signature)
+    read_cli, resizer, signature)
 
 
 class InterfaceTests(unittest.TestCase):
@@ -53,6 +56,104 @@ class InterfaceTests(unittest.TestCase):
         if changes:
             env.update({name: str(value) for name, value in changes.items()})
         return read_cli(subprocess.check_output(args, text=True, env=env, timeout=15))
+
+    def test_growing_storage(self):
+        s, clues = self.solver(), bytes(20)  # 161280 solutions
+        for limit in (1, 2, 1024, 1025, 8192, 8193, 100000, 2**64 - 1):
+            stored = min(limit, 161280)
+            result = s.solve(clues, max_solutions=limit, grow=True)
+            fixed = s.solve(clues, max_solutions=min(limit, 170000))
+            with self.subTest(limit=limit):
+                self.assertEqual(result.rows[0].stored, stored)
+                self.assertEqual(signature(result.rows[0]), signature(fixed.rows[0]))
+                self.assertEqual(result.rows[0].status, fixed.rows[0].status)
+                self.assertEqual(result.solution_grids(0), fixed.solution_grids(0))
+        self.assertIsNone(s.solve(clues, max_solutions=5000, grids=False, grow=True).grids)
+        last = s.solve(clues, max_solutions=0, grow=True, domains=True)
+        self.assertEqual((last.rows[0].solutions_found, last.rows[0].stored), (161280, 1))
+        self.assertEqual(last.solution_grids(0), s.solve(clues, max_solutions=0).solution_grids(0))
+        for wrong in ({"clues": bytes(40), "size": 5}, {"clues": b"", "size": 5},
+                      {"clues": clues, "size": 5, "out": OutputBuffers(grids=bytearray(9))}):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "grow"):
+                s.solve_batch(grow=True, grids=True, **wrong)
+
+    def test_storage_that_cannot_grow(self):
+        s, clues, room = self.solver(), bytes(20), 81 * 1024
+        everything = bytes(s.solve(clues, max_solutions=170000).solution_grids(0))
+        # Room for this many times the first 1024 solutions, and the attempts.
+        for times, stored, attempts in ((0, 1024, [8, 4, 2]), (3, 2048, [8, 4, 2, 16, 8, 4]),
+                                        (8, 8192, [8, 64, 32, 16])):
+            sizes, address = resizer(times * room)
+            with self.subTest(times=times), \
+                    mock.patch("skyscraper_native.solver._RAW_REALLOC", address):
+                result = s.solve(clues, max_solutions=2**64 - 1, grow=True)
+                self.assertEqual([size / room for size in sizes], attempts)
+                self.assertEqual(result.rows[0].status, Status.OUT_OF_MEMORY)
+                self.assertEqual((result.rows[0].solutions_found, result.rows[0].stored),
+                                 (stored, stored))
+                self.assertEqual(result.solution_grids(0), everything[:stored * 25])
+                # What fits is not affected, and neither is the next search.
+                fits = s.solve(clues, max_solutions=stored, grow=True)
+                self.assertEqual(fits.rows[0].status, Status.LIMIT)
+        self.assertEqual(s.solve(clues, max_solutions=170000, grow=True).rows[0].status,
+                         Status.COMPLETE)
+
+    @unittest.skipUnless(sys.platform == "linux", "Requires RLIMIT_AS")
+    def test_real_memory_limit_keeps_the_solutions(self):
+        code = """
+import re, resource
+from skyscraper_native import Solver, Status
+solver = Solver("native_fixed", library_dir=%r)
+solver.solve(bytes(36))
+used = int(re.search(r"VmSize:\\s+(\\d+)", open("/proc/self/status").read())[1]) << 10
+resource.setrlimit(resource.RLIMIT_AS, (used + (50 << 20),) * 2)
+result = solver.solve(bytes(36), max_solutions=10**12, grow=True)
+row, grids = result.rows[0], result.solution_grids(0)
+assert row.status == Status.OUT_OF_MEMORY and row.stored == row.solutions_found > 100000
+assert len(grids) == 81 * row.stored and sorted(grids[-9:]) == list(range(1, 10))
+""" % str(LIBRARIES)
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "src/python")}
+        result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                                text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_growing_storage_is_freed(self):
+        s, freed, blocks = self.solver(), [], []
+        malloc, free = solver_module._raw_malloc, solver_module._raw_free
+
+        def record(block):
+            freed.append(block)
+            free(block)
+
+        def allocate(size):
+            blocks.append(malloc(size))
+            return blocks[-1]
+
+        token = Cancellation()
+        token.request_stop()
+        used = Cancellation()
+        used._bind(lambda: None)
+        with mock.patch.multiple(solver_module, _raw_malloc=allocate, _raw_free=record):
+            s.solve(bytes(8), max_solutions=5000, grow=True)
+            s.solve(bytes(8), max_solutions=5000, grow=True, cancellation=token)
+            with self.assertRaises(ValueError):  # a token that was used before
+                s.solve(bytes(8), max_solutions=5000, grow=True, cancellation=used)
+            gc.collect()
+            self.assertEqual((len(blocks), freed), (3, blocks))
+            # The block lives as long as any view of the solutions.
+            result = s.solve(bytes(20), max_solutions=5000, grow=True)
+            expected = bytes(result.solution_grids(0))
+            last = result.solution_grids(0)[-25:]
+            del result
+            gc.collect()
+            self.assertEqual((len(blocks), len(freed)), (4, 3))
+            self.assertEqual(last, expected[-25:])
+            del last
+            gc.collect()
+            self.assertEqual(len(freed), 4)
+        with mock.patch.object(solver_module, "_raw_malloc", return_value=None), \
+                self.assertRaises(MemoryError):
+            s.solve(bytes(8), max_solutions=5000, grow=True)
 
     def test_batch_and_standalone_parity(self):
         cases = [
@@ -206,11 +307,12 @@ class InterfaceTests(unittest.TestCase):
         dll = s._library.dll
         ws = s.make_workspace(2)
         results = _aligned_buffer(C.sizeof(Row), C.alignment(Row))
-        clues = memoryview(bytearray(8))
+        clues, grids = memoryview(bytearray(8)), memoryview(bytearray(8))
         processed = C.c_size_t(42)
         run = dll.sky_solve_batch
         args = _Batch(1, 2, 0, 2, _pointer(ws._workspace), _pointer(ws._scratch),
-                      _pointer(clues), _Buffer(), _pointer(results), _Buffer(), _Buffer(), _Buffer())
+                      _pointer(clues), _Buffer(), _pointer(results), _pointer(grids), _Buffer(),
+                      _Buffer())
         bad = [
             ("scratch", _Buffer(args.scratch.data, args.scratch.bytes - 1)),
             ("workspace", _Buffer(args.workspace.data + 1, args.workspace.bytes)),
@@ -221,6 +323,7 @@ class InterfaceTests(unittest.TestCase):
             ("size", 10),
             ("timing", 2),
             ("domains", _pointer(_aligned_buffer(8, 2))),  # has a limit
+            ("resize", _RAW_REALLOC),  # has grids
         ]
         for field, value in bad:
             with self.subTest(field=field, value=value):

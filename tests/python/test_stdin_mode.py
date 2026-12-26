@@ -8,6 +8,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -17,6 +18,10 @@ from native_build import link_harness, source_path
 ROOT = Path(__file__).resolve().parents[2]
 SETS = ROOT / "puzzle_bank/ci"
 END = "--- END_OF_INSTANCE ---"
+
+
+def start(number):
+    return f"--- INSTANCE {number} ---\n"
 
 
 def first_lines(path, count):
@@ -73,7 +78,7 @@ class StdinModeTests(unittest.TestCase):
             watchdog = threading.Timer(60, process.kill)
             watchdog.start()
             try:
-                for line in puzzles:
+                for number, line in enumerate(puzzles, 1):
                     process.stdin.write(line + "\n")
                     process.stdin.flush()
                     block = ""
@@ -82,10 +87,80 @@ class StdinModeTests(unittest.TestCase):
                         self.assertTrue(text, "no result before the next puzzle")
                         block += text
                     block = block.removesuffix(END + "\n")
-                    self.assertEqual(block, self.solve_alone(["-s", "2"], line))
+                    self.assertEqual(block, start(number) + self.solve_alone(["-s", "2"], line))
             finally:
                 watchdog.cancel()
                 process.stdin.close()
+
+    def test_errors_name_the_puzzle(self):
+        # Empty lines do not count, invalid ones do. In a merged stream each
+        # error stands between the markers of its puzzle.
+        result = subprocess.run([str(self.binary), "--stdin"],
+                                input='"0 0 0 0"\n\n"1 2 x"\n"0 0 0 0 0 0 0 0" "1 1 0 0"\n"0 0 0 0"\n',
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+        solved = self.solve_alone([], '"0 0 0 0"')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "".join(
+            f"{start(number)}{text}{END}\n" for number, text in enumerate((
+                solved, "Error (2): Wrong puzzle constraints format.\n",
+                "Error (3): Grid violates puzzle rules.\n", solved), 1)))
+
+    def test_windows_line_endings(self):
+        lines = first_lines(SETS / "stdin_mixed.txt", 3)
+        outputs = [subprocess.run([str(self.binary), "--stdin"], input=text.encode(),
+                                  capture_output=True, timeout=60)
+                   for text in ("\n".join(lines) + "\n", "\r\n".join(lines) + "\r\n\r\n")]
+        self.assertEqual(outputs[1].stderr, b"")
+        self.assertEqual(outputs[0].stdout, outputs[1].stdout)
+
+    def test_errors_name_the_solution_limit(self):
+        clues = "4 3 2 1 1 2 2 2 4 3 2 1 1 2 2 2"
+        for limit, message in (("abc", "(-s) must be"), ("-1", "(-s) must be"), ("", "(-s) must be"),
+                               ("18446744073709551616", "(-s) must be")):
+            with self.subTest(limit=limit):
+                result = subprocess.run([str(self.binary), "-s", limit, clues],
+                                        capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
+    def test_high_limits_only_need_memory_for_the_solutions(self):
+        result = subprocess.run([str(self.binary), "-s", "18446744073709551615", " ".join("0" * 20)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        summary, *grids = result.stdout.split("Cells checked: ")[1].split("\n", 1)[1].split("\n\n")
+        self.assertIn("Solutions found: 161280", result.stdout)
+        self.assertEqual(len({summary, *grids}), 161280)
+
+    @unittest.skipUnless(sys.platform == "linux", "Requires RLIMIT_AS")
+    def test_too_many_solutions_for_the_memory(self):
+        def limit_memory():
+            resource.setrlimit(resource.RLIMIT_AS, (64 << 20, 64 << 20))
+
+        import resource
+        empty = " ".join("0" * 36)
+        line = first_lines(SETS / "benchmarkSet9_minimal20.txt", 1)[0]
+        alone = subprocess.run([str(self.binary), "-s", "100000000", empty], capture_output=True,
+                               text=True, timeout=60, preexec_fn=limit_memory)
+        self.assertEqual((alone.returncode, alone.stdout), (1, ""))
+        self.assertIn("Not enough memory", alone.stderr)
+        # The next puzzle is solved as usual.
+        batch = subprocess.run([str(self.binary), "-s", "100000000", "--stdin"],
+                               input=f'"{empty}"\n{line}\n', capture_output=True, text=True,
+                               timeout=60, preexec_fn=limit_memory)
+        self.assertEqual((batch.returncode, batch.stderr),
+                         (0, alone.stderr.replace("Error:", "Error (1):")))
+        self.assertEqual(batch.stdout, f"{start(1)}{END}\n{start(2)}"
+                                       f"{self.solve_alone(['-s', '100000000'], line)}{END}\n")
+
+    @unittest.skipUnless(Path("/dev/full").exists(), "Requires /dev/full")
+    def test_output_that_cannot_be_written(self):
+        line = first_lines(SETS / "stdin_mixed.txt", 1)[0]
+        for arguments, text in ((shlex.split(line), ""), (["--stdin"], line + "\n")):
+            with self.subTest(arguments=arguments), open("/dev/full", "w") as full:
+                result = subprocess.run([str(self.binary), *arguments], input=text, stdout=full,
+                                        stderr=subprocess.PIPE, text=True, timeout=60)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("could not be written", result.stderr)
 
     def check_batch(self, puzzles, option_sets):
         batch = puzzles + puzzles[::-1]
@@ -99,11 +174,9 @@ class StdinModeTests(unittest.TestCase):
                 blocks = result.stdout.split(END + "\n")
                 self.assertEqual(blocks[-1], "")
                 self.assertEqual(len(blocks) - 1, len(batch))
-                for line, block in zip(batch, blocks):
-                    if line == '"1 2 x"':
-                        continue
-                    self.assertEqual(block, self.solve_alone(options, line),
-                                     line)
+                for number, (line, block) in enumerate(zip(batch, blocks), 1):
+                    # Nothing for the malformed line.
+                    self.assertEqual(block, start(number) + self.solve_alone(options, line), line)
 
 
 if __name__ == "__main__":

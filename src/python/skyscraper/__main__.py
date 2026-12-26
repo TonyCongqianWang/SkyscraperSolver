@@ -12,7 +12,7 @@ row-major order, its values separated by commas. --stdin reads benchmark rows.
 import argparse
 import sys
 
-from . import (BackendError, Puzzle, PuzzleFormatError, describe_backends,
+from . import (BackendError, Puzzle, PuzzleFormatError, Status, describe_backends,
                get_backend, solve_many)
 
 
@@ -54,13 +54,20 @@ def main(argv=None, out=sys.stdout):
     except (BackendError, PuzzleFormatError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+    except MemoryError:
+        print("Error: not enough memory", file=sys.stderr)
+        return 1
+    failed = False
     for result in results:
         print(f"{result.status.value} {result.solution_count}", file=out)
         for grid in result.solutions:
             print(" ".join(map(str, grid)), file=out)
         if result.domains is not None and result.solution_count:
             print("domains", *(",".join(map(str, cell)) for cell in result.domains), file=out)
-    return 0
+        if result.status is Status.ERROR:
+            failed = True
+            print(f"Error: {result.details.get('reason', 'the backend failed')}", file=sys.stderr)
+    return int(failed)
 
 
 if __name__ == "__main__":

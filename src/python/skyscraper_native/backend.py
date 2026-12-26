@@ -10,7 +10,7 @@ from pathlib import Path
 from skyscraper_api import (BackendUnavailableError, SolveOptions, SolveResult,
                             Status as ApiStatus)
 
-from .build import HERE, SUFFIX
+from .build import HERE, SUFFIX, build_advice
 from .solver import Solver, Status
 
 _STATUS = {
@@ -18,6 +18,13 @@ _STATUS = {
     Status.CANCELLED: ApiStatus.CANCELLED, Status.INVALID: ApiStatus.INVALID,
     Status.ERROR: ApiStatus.ERROR, Status.TIMEOUT: ApiStatus.TIMEOUT,
 }
+
+
+# Up to this limit the puzzles of a size are solved as batches, with room for all
+# solutions of BATCH_BYTES at most. Beyond it the room grows with the solutions.
+BATCH_LIMIT = 1024
+BATCH_BYTES = 64 << 20
+_NO_MEMORY = "not enough memory for the solutions"
 
 
 @lru_cache(maxsize=None)
@@ -29,7 +36,7 @@ def _values(mask):
 class NativeBackend:
     """Solve with a built native library variant (default native_fixed).
 
-    solve_many runs one native batch per puzzle size. The underlying Solver
+    solve_many solves the puzzles of a size together. The underlying Solver
     is available as the solver attribute.
     """
 
@@ -42,7 +49,7 @@ class NativeBackend:
         except FileNotFoundError as error:
             raise BackendUnavailableError(
                 f"The {variant} library is not built ({directory / (variant + SUFFIX)}); "
-                f"run `python -m skyscraper_native.build`") from error
+                f"{build_advice()}") from error
         except (OSError, RuntimeError) as error:
             raise BackendUnavailableError(
                 f"The {variant} library cannot be loaded: {error}") from error
@@ -63,22 +70,42 @@ class NativeBackend:
         results = [None] * len(puzzles)
         for size in sorted({p.size for p in puzzles}):
             rows = [i for i, p in enumerate(puzzles) if p.size == size]
-            for i, result in zip(rows, self._batch([puzzles[i] for i in rows], size, options)):
-                results[i] = result
+            step = 1
+            if options.max_solutions <= BATCH_LIMIT:
+                step = BATCH_BYTES // (size * size * max(options.max_solutions, 1))
+            for start in range(0, len(rows), step):
+                part = rows[start:start + step]
+                for i, result in zip(part, self._batch([puzzles[i] for i in part], size,
+                                                       options)):
+                    results[i] = result
         return results
 
     def _batch(self, puzzles, size, options):
+        grow = options.max_solutions > BATCH_LIMIT
+        try:
+            return list(self._solve(puzzles, size, options, grow))
+        except MemoryError:
+            if not grow:
+                raise
+            return [SolveResult(ApiStatus.ERROR, 0, (), self.name, {"reason": _NO_MEMORY})]
+
+    def _solve(self, puzzles, size, options, grow):
         clues = bytearray(b"".join(bytes(p.clues) for p in puzzles))
         givens = bytearray(b"".join(bytes(p.givens) for p in puzzles))
         # Without a limit the solver stores only the last solution.
         keep = options.return_solutions
         batch = self.solver.solve_batch(clues, size=size, givens=givens,
-                                        max_solutions=options.max_solutions, grids=keep,
+                                        max_solutions=min(options.max_solutions, 2**64 - 1),
+                                        grids=keep, grow=grow,
                                         domains=options.keeps_domains)
         cells = size * size
         for index, row in enumerate(batch.rows):
             solutions = ()
-            if keep:
+            details = {"nodes": row.nodes, "clue_checks": row.clue_checks,
+                       "cells_checked": row.cells_checked}
+            if row.status == Status.OUT_OF_MEMORY:
+                details["reason"] = _NO_MEMORY
+            elif keep:
                 packed = bytes(batch.solution_grids(index))
                 solutions = tuple(tuple(packed[k:k + cells])
                                   for k in range(0, len(packed), cells))
@@ -87,5 +114,4 @@ class NativeBackend:
                 domains = tuple(map(_values, batch.solution_domains(index)))
             yield SolveResult(
                 _STATUS.get(Status(row.status), ApiStatus.ERROR), row.solutions_found,
-                solutions, self.name, {"nodes": row.nodes, "clue_checks": row.clue_checks,
-                                       "cells_checked": row.cells_checked}, domains)
+                solutions, self.name, details, domains)

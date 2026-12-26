@@ -2,6 +2,7 @@
 #include "solution_storage_owned.h"
 #include "puzzle_solver.h"
 #include "search_timeout.h"
+#include "solution_growth.h"
 #include "solution_storage.h"
 #include "params_config.h"
 #include "params_table.h"
@@ -20,10 +21,27 @@ static void test_exact_width_types(void)
     assert(sizeof(t_node_count) * CHAR_BIT == 64);
 }
 
+static void *unwanted_resize(void *block, size_t bytes)
+{
+    (void)block;
+    (void)bytes;
+    assert(0);
+    return NULL;
+}
+
 static void test_storage_overflow(void)
 {
-    assert(!init_solution_storage(&g_puzzle, MAX_SOL_COUNT));
+    /* The largest limit starts with little storage. */
+    assert(init_solution_storage(&g_puzzle, MAX_SOL_COUNT));
+    assert(g_puzzle.run.storage_capacity < 10000);
+    free_solution_storage(&g_puzzle);
     assert(g_puzzle.run.solutions == NULL);
+    /* A size that overflows is never asked for. */
+    assert(solution_storage_size(MAX_SOL_COUNT) == 0);
+    g_puzzle.run.storage_capacity = MAX_SOL_COUNT / sizeof(t_solution);
+    allow_solution_growth(&g_puzzle, MAX_SOL_COUNT, unwanted_resize);
+    assert(!grow_solution_storage(&g_puzzle));
+    assert(g_puzzle.run.is_out_of_memory);
     assert(init_solution_storage(&g_puzzle, 0));
     assert(g_puzzle.run.solutions == &g_puzzle.run.single_solution);
 }

@@ -42,7 +42,7 @@ int	main(void)
 	check_initialized(puzzle, 4);
 	free_solution_storage(puzzle);
 	memset(puzzle, 0xa5, sizeof(*puzzle));
-	assert(init_puzzle_from_constr_str(puzzle, clues, NULL));
+	assert(init_puzzle_from_constr_str(puzzle, clues, 1) == 1);
 	assert(puzzle->run.clues[0][0] == 1 && puzzle->run.clues[0][1] == 0);
 	assert(puzzle->run.clues[3][1] == 2);
 	init_root_domain(puzzle);

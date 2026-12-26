@@ -12,6 +12,7 @@
 
 #ifndef PUZZLE_STRUCTS_H
 # define PUZZLE_STRUCTS_H
+# include <stddef.h>
 # include "types.h"
 # include "search_stop.h"
 # include "search_timeout.h"
@@ -98,6 +99,9 @@ typedef struct s_solution
 	t_u8	values[MAX_CELL_COUNT];
 }		t_solution;
 
+/* Like realloc: returns NULL and keeps the block if there is no memory. */
+typedef void	*(*t_resize)(void *block, size_t bytes);
+
 /* Candidates by row, as the layers of the rows have them. */
 typedef struct s_candidate_rows
 {
@@ -122,6 +126,8 @@ typedef struct s_probe
 ** its last; line_scores[line] is the part of its score that
 ** does not depend on the node (node_selection.h). clue_checks counts the clues
 ** checked against their side of a line, cells_checked the cells of these sides.
+** solutions has room for storage_capacity solutions. If that is less than
+** max_solutions, resize makes more room (solution_growth.h).
 ** solution_rows are the candidates of all solutions found, without a limit only.
 */
 typedef struct s_puzzle_run
@@ -146,6 +152,9 @@ typedef struct s_puzzle_run
 	int					is_probing;
 	t_solution			*solutions;
 	int					solutions_owned;
+	int					is_out_of_memory;
+	t_sol_count			storage_capacity;
+	t_resize			resize;
 	t_candidate_rows	solution_rows;
 	t_node_state		*cur_node;
 	t_solution			single_solution;

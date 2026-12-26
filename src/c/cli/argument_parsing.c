@@ -22,6 +22,8 @@ skyscraper_solver [-s <max_num_solutions>] <constrait_vals> [<grid_vals>]"
 
 static int	has_set_max_solution_flag(int argc, char **argv);
 static int	is_correct_argument_count(int argc, char **argv);
+static int	parse_clue_argument(t_solver_state *puzzle, char *constr,
+				char *max_solutions);
 static int	parse_grid_argument(t_solver_state *puzzle, char *grid);
 
 int	init_puzzle_from_argv(t_solver_state *puzzle, int argc, char **argv)
@@ -42,11 +44,8 @@ int	init_puzzle_from_argv(t_solver_state *puzzle, int argc, char **argv)
 	constr = argv[1 + 2 * set_max_solutions];
 	if (argc > 2 + 2 * set_max_solutions)
 		grid = argv[2 + 2 * set_max_solutions];
-	if (!init_puzzle_from_constr_str(puzzle, constr, max_solutions))
-	{
-		print_error("Wrong puzzle constraints format.");
+	if (!parse_clue_argument(puzzle, constr, max_solutions))
 		return (-2);
-	}
 	return (parse_grid_argument(puzzle, grid));
 }
 
@@ -69,6 +68,26 @@ static int	is_correct_argument_count(int argc, char **argv)
 		return (0);
 	}
 	return (1);
+}
+
+static int	parse_clue_argument(t_solver_state *puzzle, char *constr,
+				char *max_solutions)
+{
+	t_sol_count	limit;
+	int			result;
+
+	if (!parse_max_solution(max_solutions, &limit))
+	{
+		print_error("The number of solutions (-s) must be a nonnegative "
+			"64-bit integer.");
+		return (0);
+	}
+	result = init_puzzle_from_constr_str(puzzle, constr, limit);
+	if (result == 0)
+		print_error("Wrong puzzle constraints format.");
+	if (result < 0)
+		print_error("Not enough memory.");
+	return (result == 1);
 }
 
 static int	parse_grid_argument(t_solver_state *puzzle, char *grid)

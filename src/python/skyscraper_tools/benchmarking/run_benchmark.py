@@ -49,6 +49,7 @@ with --all-sols, as the CLI prints them) after its ref and input line; FILE
 import argparse
 import ctypes
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -73,6 +74,9 @@ DEFAULT_DATABASES = {group: DATA_DIR / f"{group}.sqlite" for group in ("le7", "s
 SPLIT_ALIASES = {"benchmark": "benchmark", "train": "train", "training": "train",
                  "val": "val", "validation": "val"}
 END_MARKER = "--- END_OF_INSTANCE ---"
+# The solver numbers the puzzles of its process, which are not those of the run.
+START_MARKER = re.compile(r"--- INSTANCE \d+ ---\n")
+ERROR_NUMBER = re.compile(r"^Error \(\d+\):")
 PERCENTILES = (50, 90, 99, 99.9)
 NATIVE_VARIANT = "native_fixed"
 GRID_BYTES = 256 << 20   # cap on the grid buffer of one native batch (--solver-output)
@@ -291,7 +295,8 @@ class CliEngine:
                 text = self.process.stdout.readline()
                 if not text or END_MARKER in text:
                     break
-                out.append(text)
+                if not START_MARKER.fullmatch(text):
+                    out.append(ERROR_NUMBER.sub("Error:", text))
         except KeyboardInterrupt:
             self._kill()
             raise Stopped(running=True, interrupted=True) from None

@@ -7,6 +7,7 @@ venv/
 obj/
 obj_instrumented/
 obj_micro_timing/
+obj*_debug/
 *.log
 puzzle_bank/archive/legacy_benchmark_sets/*rand*.txt
 puzzle_bank/archive/legacy_benchmark_sets/*subset*.txt

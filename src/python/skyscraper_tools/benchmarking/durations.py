@@ -1,5 +1,6 @@
 """Duration parsing and formatting for the benchmark runners."""
 from datetime import datetime
+import re
 
 
 def format_time(seconds):
@@ -12,7 +13,7 @@ def format_time(seconds):
 def parse_duration(s):
     """Parse a duration string into total seconds (float).
 
-    Supported formats:  hh:mm:ss  |  mm:ss  |  Xs / Xm / Xh  |  plain number
+    Supported formats:  hh:mm:ss  |  mm:ss  |  Xs / Xm / Xh / 1h30m  |  plain number
     Returns None when s is None.
     """
     if s is None:
@@ -40,6 +41,13 @@ def parse_duration(s):
         except ValueError:
             pass
 
+    # combinations such as 1h30m
+    number = r'(\d+\.?\d*|\.\d+)\s*'
+    match = re.fullmatch(rf'(?:{number}h\s*)?(?:{number}m\s*)?(?:{number}s)?', s, re.IGNORECASE)
+    if s and match:
+        return sum(float(value) * seconds
+                   for value, seconds in zip(match.groups(), (3600, 60, 1)) if value)
+
     # plain number (seconds)
     try:
         return float(s)
@@ -48,5 +56,5 @@ def parse_duration(s):
 
     raise ValueError(
         f"Cannot parse duration: {s!r}. "
-        "Use hh:mm:ss, mm:ss, 10m, 90s, 2h, or a plain number of seconds."
+        "Use hh:mm:ss, mm:ss, 10m, 90s, 2h, 1h30m, or a plain number of seconds."
     )
