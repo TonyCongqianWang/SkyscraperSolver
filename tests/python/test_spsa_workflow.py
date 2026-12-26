@@ -316,6 +316,13 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'NOT_A_PARAMETER'):
             comparison.load_winners(bad)
 
+    def test_comparison_rejects_invalid_integer_winners(self):
+        for raw in ('3.9', 'nan', 'inf', '-inf', '3.0000000000000001'):
+            with self.subTest(raw=raw):
+                path = self.winner('w.txt', {'COUNT_A': raw})
+                with self.assertRaisesRegex(ValueError, 'COUNT_A'):
+                    comparison.load_winners(path)
+
     def test_winners_file_accepts_assignments_and_rejects_empty_files(self):
         path = self.directory / 'assign.txt'
         path.write_text('# selected\nWEIGHT_S8 = 1234.5\n')

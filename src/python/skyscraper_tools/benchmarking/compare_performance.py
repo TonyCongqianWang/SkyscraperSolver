@@ -41,7 +41,7 @@ from skyscraper_tools.tuning.tuning_work_runtime import (DEFAULT_DATA_DIR, DEFAU
                                  database_identity, database_path, load_model,
                                  model_coefficients, open_database, refs_identity,
                                  sample_panel)
-from skyscraper_tools.tuning.winners_file import read_winners  # noqa: E402
+from skyscraper_tools.tuning.winners_file import integer_winner, read_winners  # noqa: E402
 
 DEFAULT_COUNT = DEFAULT_VALIDATION_COUNT       # puzzles per comparison database (spread over its sizes)
 DEFAULT_SUBSET_SEED = VALIDATION_SUBSET_SEED   # fixed: every run compares on the same subset
@@ -60,18 +60,22 @@ def load_winners(path, log=print):
     still list them.
     """
     values = {}
-    for name, raw in read_winners(path).items():
+    winners = read_winners(path)
+    for name, raw in winners.items():
         if name not in PARAMETERS:
             raise ValueError(f'{path}: unknown parameter {name}')
+        if name in FROZEN_PARAMS:
+            continue
         kind = PARAMETERS[name][4]
-        value = float(raw)
-        values[name] = int(round(value)) if kind is int else value
-    if not values:
+        try:
+            values[name] = integer_winner(raw) if kind is int else float(raw)
+        except ValueError as error:
+            raise ValueError(f'{path}: {name}: {error}') from None
+    if not winners:
         raise ValueError(f'{path}: no parameters found')
-    frozen = sorted(set(values) & FROZEN_PARAMS)
+    frozen = sorted(set(winners) & FROZEN_PARAMS)
     if frozen:
         log(f'Warning: keeping frozen parameters at their defaults: {", ".join(frozen)}')
-        values = {name: value for name, value in values.items() if name not in FROZEN_PARAMS}
     return values
 
 

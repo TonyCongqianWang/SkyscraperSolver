@@ -17,13 +17,24 @@ line is one of:
 Any other line, a value that is not a number and a name set twice are
 errors, so a typo cannot drop a winner silently. Standard library only.
 """
+import math
 import re
+from decimal import Decimal
 from pathlib import Path
 
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 TITLES = ('SPSA WINNING PARAMETERS', 'SWEEP WINNING PARAMETERS',
           'JAMES-STEIN AGGREGATED WINNERS',
           'SPSA WINNING GENERALIZED HYPERPARAMETERS')
+
+
+def integer_winner(raw):
+    """Read an integer without silently rounding or truncating a winner."""
+    if math.isfinite(float(raw)):
+        value = Decimal(raw)
+        if value == value.to_integral_value():
+            return int(value)
+    raise ValueError(f'expected a finite integer, got {raw!r}')
 
 
 def _strip_comment(text):
