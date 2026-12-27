@@ -1,4 +1,5 @@
 """The reference CLI must only print a count that is certain."""
+import os
 import signal
 import subprocess
 import sys
@@ -254,3 +255,13 @@ def test_generator_needs_a_size():
     result = subprocess.run([sys.executable, "-m", "skyscraper_reference.generate_sky",
                              "--size", "0"], capture_output=True, text=True, timeout=60)
     assert result.returncode == 2 and "--size must be at least 1" in result.stderr
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="Requires /dev/full")
+def test_a_failed_write_is_one_line(backend):
+    with open("/dev/full", "w") as full:
+        for arguments in (["-o", "/dev/full"], []):
+            result = subprocess.run([*COMMAND, "-b", backend, *arguments, TWO_SOLUTIONS], stdout=full,
+                                    stderr=subprocess.PIPE, text=True, timeout=60)
+            assert result.returncode == 1
+            assert result.stderr == "Error: [Errno 28] No space left on device\n"

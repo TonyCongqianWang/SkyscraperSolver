@@ -138,6 +138,59 @@ for puzzles, limit in (([endless], 0), ([endless] * 3, 0), ([short, endless], 2 
                                 env={**os.environ, "PYTHONPATH": str(ROOT / "src/python")})
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    @unittest.skipIf(sys.platform == "win32", "Requires SIGINT")
+    def test_ctrl_c_at_any_moment(self):
+        """Ctrl-C at every line of the function, and once more in stop()."""
+        code = """
+import signal, sys, threading
+from skyscraper_native import interruptible
+
+CODES = {interruptible.run_interruptibly.__code__, interruptible._run.__code__}
+
+def attempt(position):
+    lines, state, stopped = [], [], threading.Event()
+    def function():
+        state.append("started")
+        assert stopped.wait(10)
+        state.append("ended")
+    def stop():
+        signal.raise_signal(signal.SIGINT)
+        stopped.set()
+    def trace(frame, event, arg):
+        if frame.f_code not in CODES:
+            return None
+        if event == "line":
+            lines.append(True)
+            if len(lines) == position:
+                signal.raise_signal(signal.SIGINT)
+        return trace
+    sys.settrace(trace)
+    try:
+        interruptible.run_interruptibly(function, stop)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError(f"not interrupted at line {position}")
+    finally:
+        sys.settrace(None)
+    assert state in ([], ["started", "ended"]), (position, state)
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    return state
+
+states = [attempt(position) for position in range(1, 40)]
+assert [] in states and ["started", "ended"] in states
+"""
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                                timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT / "src/python")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_an_interruptible_call_without_a_thread(self):
+        from skyscraper_native.interruptible import run_interruptibly
+        with mock.patch("threading.Thread.start", side_effect=RuntimeError("can't start")):
+            self.assertEqual(run_interruptibly(lambda: 3, None), 3)
+        with self.assertRaisesRegex(ValueError, "broken"):
+            run_interruptibly(mock.Mock(side_effect=ValueError("broken")), None)
+
     def test_large_searches_give_the_same_result(self):
         puzzles = benchmark("9_minimal20")[0]
         for options in (SolveOptions(0), SolveOptions(3), SolveOptions(5000)):

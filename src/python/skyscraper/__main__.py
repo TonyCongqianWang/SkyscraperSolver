@@ -82,8 +82,12 @@ def main(argv=None, out=None):
     out = sys.stdout if out is None else out
     try:
         status = _run(argv, out)
-        out.flush()
+        if out is not None:  # stdout is closed
+            out.flush()
         return status
+    except KeyboardInterrupt:
+        print("Interrupted: the search is not complete.", file=sys.stderr)
+        return 130
     except OSError as error:
         # The reader may be gone (| head) or the disk full.
         if not isinstance(error, BrokenPipeError):

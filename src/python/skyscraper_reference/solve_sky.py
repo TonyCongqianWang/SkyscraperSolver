@@ -1,3 +1,4 @@
+import os
 import sys
 import argparse
 from skyscraper_api.types import split_row
@@ -143,6 +144,20 @@ def run(args, f):
         return 130
     return 0
 
+def write_safely(args, f):
+    """run(), with one line for a failed write; a closed pipe (| head) is silent."""
+    try:
+        status = run(args, f)
+        if f is not None:  # stdout is closed
+            f.flush()
+        return status
+    except OSError as e:
+        if not isinstance(e, BrokenPipeError):
+            print(f"Error: {e}", file=sys.stderr)
+        # Python would fail again when it writes the rest at the end.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), f.fileno())
+        return 1
+
 def main():
     parser = argparse.ArgumentParser(description="Skyscraper Puzzle Solver Engine.")
     parser.add_argument("input", type=str, nargs="*", help="Input properties (optional if --stdin is used).")
@@ -169,8 +184,8 @@ def main():
         except OSError as e:
             sys.exit(f"Error: {e}")
         with f:
-            sys.exit(run(args, f))
-    sys.exit(run(args, sys.stdout))
+            sys.exit(write_safely(args, f))
+    sys.exit(write_safely(args, sys.stdout))
 
 if __name__ == "__main__":
     main()

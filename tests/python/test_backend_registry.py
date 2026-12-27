@@ -3,7 +3,9 @@
 Fake distributions (a .dist-info directory and a module on sys.path) stand in
 for third-party packages: the frontend finds them without any change.
 """
+import contextlib
 from importlib import invalidate_caches, metadata
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +13,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 import skyscraper
 from skyscraper import (BackendError, BackendNotFoundError, BackendUnavailableError,
@@ -296,6 +299,22 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(message, result.stderr)
                 self.assertEqual(result.stderr.count("\n"), 1 if message else 0, result.stderr)
+
+    @unittest.skipIf(sys.platform == "win32", "Requires a POSIX shell")
+    def test_closed_output(self):
+        result = subprocess.run(["sh", "-c", 'exec "$@" >&-', "sh", sys.executable, "-m", "skyscraper",
+                                 "-b", "fake-good", "0 0 0 0"], stderr=subprocess.PIPE, text=True,
+                                env=dict(os.environ, PYTHONPATH=os.pathsep.join(
+                                    [str(ROOT / "src/python"), str(self.path)])), timeout=60)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_ctrl_c_is_one_line(self):
+        from skyscraper import __main__ as cli
+        with mock.patch.object(cli, "solve_many", side_effect=KeyboardInterrupt), \
+                mock.patch.object(cli, "get_backend"), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(cli.main(["-b", "fake-good", "0 0 0 0"], io.StringIO()), 130)
+        self.assertEqual(stderr.getvalue(), "Interrupted: the search is not complete.\n")
 
 
 if __name__ == "__main__":
