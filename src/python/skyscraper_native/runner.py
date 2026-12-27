@@ -75,6 +75,7 @@ CHUNKS_PER_WORKER = 8
 # Chunks queued per worker, so a worker never waits for the parent.
 PIPELINE_DEPTH = 2
 STARTUP_TIMEOUT = 120.0
+WORKER_NAME = "interface-runner-"
 SHUTDOWN_GRACE = 2.0
 # How often a worker's watcher looks at a batch with row timeouts: a tenth of
 # the shortest one, within these bounds (seconds).
@@ -550,14 +551,22 @@ class _Sender:
         self.queue.put(None)
 
 
+def _forget_workers():
+    """In a fork: the workers belong to the parent. multiprocessing would
+    terminate every process in this inherited set when the fork exits."""
+    children = getattr(multiprocessing.process, "_children", set())
+    children.difference_update([p for p in children if p.name.startswith(WORKER_NAME)])
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_workers)
+
+
 def _shutdown(owner, processes, connections, senders, stop, grace=SHUTDOWN_GRACE):
     """Stop the workers: cancel their searches, ask them to exit, drain
     replies, then terminate whatever is left after the grace period. Does
     nothing in a fork of the process that owns them (its pid is `owner`)."""
     if os.getpid() != owner:
-        # The fork's own exit would otherwise terminate the workers: multiprocessing
-        # does that with every process in this set, which the fork inherited.
-        getattr(multiprocessing.process, "_children", set()).difference_update(processes)
         return
     stop.request(STOP_ALL)
     for sender in senders:
@@ -773,7 +782,7 @@ class InterfaceRunner:
                 for i in range(workers):
                     parent, child = context.Pipe()
                     process = context.Process(
-                        target=_worker_main, name=f"interface-runner-{variant}-{i}",
+                        target=_worker_main, name=f"{WORKER_NAME}{variant}-{i}",
                         args=(child, i, variant, str(self.library_dir), self.pinned_cpus[i],
                               self._stop), daemon=True)
                     self._connections.append(parent)

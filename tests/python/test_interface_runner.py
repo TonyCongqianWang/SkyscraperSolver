@@ -563,9 +563,12 @@ def test_no_puzzles(pools, workers):
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="Requires fork")
 @pytest.mark.parametrize("end", ["sys.exit()", "runner.close(); sys.exit()", "runner.close(); os._exit(0)"])
-def test_a_fork_does_not_stop_the_pool(end):
+@pytest.mark.parametrize("first", ["", "weakref.finalize(sys, print, end='')"])
+def test_a_fork_does_not_stop_the_pool(first, end):
+    # An earlier finalizer changes the order of the exit handlers.
     code = f"""
-import os, sys
+import os, sys, weakref
+{first}
 from skyscraper_native.runner import InterfaceRunner
 if __name__ == "__main__":
     runner = InterfaceRunner("native_fixed", workers=2)
