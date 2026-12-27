@@ -3,6 +3,7 @@
 Run: python3 -m pytest tests/python/test_spsa_workflow.py
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 import importlib.util
 import io
@@ -25,7 +26,8 @@ import skyscraper_tools.tuning.analyze_spsa_runs as analysis
 import skyscraper_tools.benchmarking.compare_performance as comparison
 from skyscraper_tools.benchmarking.comparison_statistics import summarize
 from skyscraper_tools.tuning.spsa_metrics import get_sgm_shifts, shifted_geo_mean, mean_log_shifted
-from skyscraper_tools.tuning.spsa_run_metadata import build_run_metadata, clue_identity, save_run_metadata
+from skyscraper_tools.tuning.spsa_run_metadata import (build_run_metadata, clue_identity,
+                                                       reserve_winners_path, save_run_metadata)
 import skyscraper_tools.tuning.spsa_tune as tuning
 from skyscraper_tools.tuning.tuning_objective import TIME_NODES
 from skyscraper_tools.tuning.tuning_work_runtime import Evaluation
@@ -497,6 +499,47 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sum(path.endswith('.json') for path in paths), 2)
         # The kernel came from KAGGLE_KERNEL.
         self.assertEqual(listed.call_args.args[:2], ('owner', 'test-kernel'))
+
+    def test_fetch_finds_every_size_of_a_notebook(self):
+        module = self.fetch_module()
+        source = json.dumps({'cells': [{'source': [
+            'bash setup_and_tune.sh \\\n', '  --size 8 --seed 1\n', 'python3 -m x.spsa_tune --size=9\n',
+            'python3 -m x.sweep_tune --mode math7 --mode math9 --seed 2']}]})
+        response = types.SimpleNamespace(metadata=None, blob=types.SimpleNamespace(source=source))
+        with patch.object(module, 'get_version', return_value=response):
+            _, ok, _, commands, sizes = module.inspect_version('a', 'b', 1)
+        self.assertEqual((ok, sizes), (True, {7, 8, 9}))
+        self.assertEqual(commands.count(';'), 2)
+        self.assertEqual(module.file_sizes('scratch/spsa_winners_s8_0.txt'), {8})
+        self.assertEqual(module.file_sizes('sweep_winners_math7+math9_10.txt'), {7, 9})
+        self.assertEqual(module.file_sizes('x_s1170_val.log'), set())
+        # Only the files of the size asked for are fetched; a failed download is an error.
+        files = [types.SimpleNamespace(file_name=f'{name}_0.txt', url=name)
+                 for name in ('spsa_winners_s8', 'spsa_winners_s9', 'sweep_winners_math7+math9')]
+        for failure, status in ((None, None), (OSError('broken'), 1)):
+            with self.subTest(status=status), \
+                 patch.object(module, 'get_latest_version_number', return_value=1), \
+                 patch.object(module, 'get_version', return_value=response), \
+                 patch.object(module, 'list_version_output_files', return_value=files), \
+                 patch.object(module, 'download_file', side_effect=failure) as downloaded, \
+                 patch.object(sys, 'argv', ['fetch', '--kernel', 'a/b', '--size', '9']), \
+                 patch('sys.stderr', io.StringIO()), redirect_stdout(io.StringIO()):
+                if status is None:
+                    module.main()
+                    self.assertEqual([call.args[0] for call in downloaded.call_args_list],
+                                     ['spsa_winners_s9', 'sweep_winners_math7+math9'])
+                else:
+                    with self.assertRaises(SystemExit) as stop:
+                        module.main()
+                    self.assertEqual(stop.exception.code, status)
+
+    def test_runs_that_start_together_get_different_files(self):
+        with ThreadPoolExecutor(8) as pool:
+            paths = list(pool.map(lambda _: reserve_winners_path(self.directory, 'run'), range(40)))
+        self.assertEqual(len(set(paths)), 40)
+        (self.directory / 'old_0.txt').touch()
+        (self.directory / 'old_1.json').touch()
+        self.assertEqual(reserve_winners_path(self.directory, 'old').name, 'old_2.txt')
 
     def test_fetch_needs_an_owner_and_slug_kernel(self):
         api = Mock()

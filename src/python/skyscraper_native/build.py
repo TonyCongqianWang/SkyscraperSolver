@@ -120,9 +120,10 @@ def main(argv=None):
     parser.add_argument("--cflags", default="", help="extra compiler flags, shell-quoted")
     parser.add_argument("--output", type=Path, default=HERE / "build")
     args = parser.parse_args(argv)
-    if not components.COMPONENTS_FILE.is_file():
-        parser.exit(1, f"Error: Cannot build the solver libraries: {build_advice()}\n")
-    build(args.output, cc=args.cc, cflags=args.cflags)
+    try:
+        build(args.output, cc=args.cc, cflags=args.cflags)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"Error: {error}\n")
 
 
 if __name__ == "__main__":

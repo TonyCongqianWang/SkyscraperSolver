@@ -8,6 +8,7 @@ import os
 import hashlib
 
 from skyscraper_api.types import split_row
+from skyscraper_tools.repository import ROOT
 from skyscraper_tools.solver_output import SEARCH_COUNTS, read_search_counts
 
 def run_solver(binary, options, clues):
@@ -170,7 +171,8 @@ def verify_file(benchmark_file, expected_file, candidate, reference, options, jo
 def main():
     parser = argparse.ArgumentParser(description="Verify solution count consistency between candidate and reference C solvers.")
     parser.add_argument("benchmark_file", nargs="?", default=None, help="Path to the benchmark set file. If omitted, runs default Size 7, 8 and 9 tests.")
-    parser.add_argument("-c", "--candidate", default="./skyscraper_solver", help="Path to the candidate solver binary.")
+    parser.add_argument("-c", "--candidate", default=str(ROOT / "skyscraper_solver"),
+                        help="Path to the candidate solver binary (default: the repository's).")
     parser.add_argument("-r", "--reference", default=None, help="Path to the reference solver binary (optional).")
     parser.add_argument("-e", "--expected", default=None, help="Path to the expected solution counts file.")
     parser.add_argument("-o", "--options", default="-s 0", help="Options for both solvers.")
@@ -218,7 +220,7 @@ def main():
         # Regression: the old finite-limit accounting returned only 1 for -s 2,
         # although exhaustive enumeration correctly found 2 solutions.
         regression_clues = '"1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0"'
-        print("\\nRunning finite-limit 4x4 regression...")
+        print("\nRunning finite-limit 4x4 regression...")
         for limit, expected in ((0, 2), (1, 1), (2, 2), (10, 2)):
             result = run_solver(candidate_path, f"-s {limit}", regression_clues)
             if "error" in result or result["solutions"] != expected:
@@ -230,7 +232,7 @@ def main():
             print(f"\n============================================================")
             print(f"Running Default Set: {b_file}")
             print(f"============================================================")
-            success = verify_file(b_file, e_file, candidate_path, reference_path, args.options, args.jobs, args.num_instances, 10 if "benchmarkSet8_" in b_file else args.limit_instances)
+            success = verify_file(ROOT / b_file, ROOT / e_file, candidate_path, reference_path, args.options, args.jobs, args.num_instances, 10 if "benchmarkSet8_" in b_file else args.limit_instances)
             if not success:
                 all_success = False
         

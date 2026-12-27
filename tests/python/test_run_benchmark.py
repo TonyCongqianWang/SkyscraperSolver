@@ -3,9 +3,12 @@ from pathlib import Path
 import contextlib
 import io
 import shutil
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -215,6 +218,55 @@ class RunTests(unittest.TestCase):
                 status, stderr = self.run_status(*argv)
                 self.assertEqual(status, 2)
                 self.assertIn(message, stderr)
+
+    def test_too_many_solutions_for_the_memory(self):
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            for limit in ("1000000000000000", str(2**64 - 1)):
+                self.assertEqual(rb.main(["-s", limit, "--limit", "1", "--size", "8",
+                                          "--db", str(self.dir / "s8.sqlite")]), 2)
+        self.assertEqual(stderr.getvalue().count("Error: not enough memory"), 2)
+
+    def test_a_solver_that_exits_is_shown_once(self):
+        path = self.plaintext("exits.txt", ['"0 0 0 0"', '"0 0 0 0 0 0 0 0"'])
+        start = rb.CliEngine._start
+        for delay in (0, 0.1):  # the solver exits before or after the first write
+
+            def slow_start(engine):
+                start(engine)
+                time.sleep(delay)
+
+            with self.subTest(delay=delay), \
+                    mock.patch.object(rb.CliEngine, "_start", slow_start):
+                _, stderr = self.run_status("--plaintext-file", str(path), "-f=--unknown")
+                self.assertEqual(stderr.count("Wrong arguments"), 1)
+
+    def test_the_legacy_benchmark(self):
+        # More errors than fit in a pipe that nobody reads.
+        wrong = self.plaintext("wrong.txt", [f'"0 0 0 {n}"' for n in range(10, 1510)])
+        givens = self.plaintext("givens.txt", ['"0 0 0 0" "1"'])
+        command = [sys.executable, "-m", "skyscraper_tools.benchmarking.legacy.run_benchmark"]
+        result = subprocess.run([*command, str(givens), "-c", str(self.binary)],
+                                capture_output=True, text=True, cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("clues only", result.stderr)
+        result = subprocess.run([*command, str(wrong), "-c", str(self.binary),
+                                 "--print-time-period", "0"],
+                                capture_output=True, text=True, cwd=ROOT, timeout=60)
+        self.assertGreater(len(result.stderr), 1 << 16)
+        unquoted = self.plaintext("unquoted.txt", ["0 0 0 0"])
+        letters = self.plaintext("letters.txt", ['"a b c d"'])
+        for path, binary, message in ((unquoted, self.binary, "Error: "),
+                                      (letters, self.binary, "Error: "),
+                                      (ROOT / "missing.txt", self.binary, "not found"),
+                                      (wrong, "/bin/false", "[CRITICAL]")):
+            with self.subTest(message=message):
+                result = subprocess.run([*command, str(path), "-c", str(binary),
+                                         "--print-time-period", "0"],
+                                        capture_output=True, text=True, cwd=ROOT, timeout=60)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
 
     def test_failed_instances_are_listed_and_kept_out_of_the_statistics(self):
         good = (ROOT / "puzzle_bank/ci/benchmarkSet7_python20.txt").read_text().splitlines()[0]

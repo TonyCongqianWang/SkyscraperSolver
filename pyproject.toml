@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ name = "skyscraper-solver"
 version = "0.0.0"
 description = "Skyscraper puzzle solver: native bindings, reference solvers and tooling"
 readme = "README.MD"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 # The packages need no third-party dependency to import; skyscraper_api and
 # the skyscraper frontend use only the standard library. NumPy is needed by

@@ -322,6 +322,8 @@ class SweepTests(unittest.TestCase):
                 sweep.main(['--mode', 'math8', '--nodes-time', '--seed', '3', '--s8-panel', '2',
                             '--data-dir', self.data.name, '--no-compare'])
             path.with_name(path.stem + '_val_instances_summary.json').write_text('[{}]')
+            # A sweep that stopped before its first result.
+            path.with_name('sweep_winners_math9_0.json').write_text('{"complete": false}')
             score = json.loads(path.with_suffix('.json').read_text())['results']['8']['score']
             scripts = ROOT / 'scripts' / 'kaggle'
             output = {}
@@ -330,9 +332,11 @@ class SweepTests(unittest.TestCase):
                 import sweep_report
                 for name, run in (('sweep', lambda: sweep_report.main([folder])),
                                   ('edge', lambda: edge_report.main(['4', folder]))):
-                    with redirect_stdout(io.StringIO()) as stdout:
+                    with redirect_stdout(io.StringIO()) as stdout, \
+                            redirect_stderr(io.StringIO()) as stderr:
                         self.assertEqual(run(), 0)
                     output[name] = stdout.getvalue()
+                    self.assertIn('no result, skipped', stderr.getvalue())
         self.assertIn(f'math8: 1 runs; score {score:.4g}\n', output['sweep'])
         self.assertTrue(output['edge'].startswith('math8_0.json'), output['edge'])
 

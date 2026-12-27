@@ -4,6 +4,7 @@ A thin adapter over Solver: tuning, budgets, work counters, workspaces,
 cancellation and the process runner stay on Solver and runner directly.
 """
 
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -11,7 +12,8 @@ from skyscraper_api import (BackendUnavailableError, SolveOptions, SolveResult,
                             Status as ApiStatus)
 
 from .build import HERE, SUFFIX, build_advice
-from .solver import Solver, Status
+from .interruptible import run_interruptibly
+from .solver import Cancellation, Solver, Status
 
 _STATUS = {
     Status.COMPLETE: ApiStatus.COMPLETE, Status.LIMIT: ApiStatus.LIMIT,
@@ -24,6 +26,9 @@ _STATUS = {
 # solutions of BATCH_BYTES at most. Beyond it the room grows with the solutions.
 BATCH_LIMIT = 1024
 BATCH_BYTES = 64 << 20
+# A single puzzle gets this many guesses, about 10 ms, before a helper thread solves
+# it, which costs more than most puzzles take.
+QUICK_NODES = 10_000
 _NO_MEMORY = "not enough memory for the solutions"
 
 
@@ -89,15 +94,28 @@ class NativeBackend:
                 raise
             return [SolveResult(ApiStatus.ERROR, 0, (), self.name, {"reason": _NO_MEMORY})]
 
+    def _solve_batch(self, clues, *, size, **options):
+        """Solver.solve_batch, which Ctrl-C can stop."""
+        if threading.current_thread() is not threading.main_thread():
+            return self.solver.solve_batch(clues, size=size, **options)
+        if len(clues) == 4 * size:
+            batch = self.solver.solve_batch(clues, size=size, main_node_limit=QUICK_NODES,
+                                            **options)
+            if batch.rows[0].status != Status.TIMEOUT:
+                return batch
+        token = Cancellation()
+        return run_interruptibly(
+            lambda: self.solver.solve_batch(clues, size=size, cancellation=token, **options),
+            token.request_stop)
+
     def _solve(self, puzzles, size, options, grow):
         clues = bytearray(b"".join(bytes(p.clues) for p in puzzles))
         givens = bytearray(b"".join(bytes(p.givens) for p in puzzles))
         # Without a limit the solver stores only the last solution.
         keep = options.return_solutions
-        batch = self.solver.solve_batch(clues, size=size, givens=givens,
-                                        max_solutions=min(options.max_solutions, 2**64 - 1),
-                                        grids=keep, grow=grow,
-                                        domains=options.keeps_domains)
+        batch = self._solve_batch(clues, size=size, givens=givens,
+                                  max_solutions=min(options.max_solutions, 2**64 - 1),
+                                  grids=keep, grow=grow, domains=options.keeps_domains)
         cells = size * size
         for index, row in enumerate(batch.rows):
             solutions = ()

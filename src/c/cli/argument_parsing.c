@@ -17,9 +17,6 @@
 #include "solution_storage.h"
 #include "print_io.h"
 
-#define USAGE_STR "Wrong argument count. Expected use: \
-skyscraper_solver [-s <max_num_solutions>] <constrait_vals> [<grid_vals>]"
-
 static int	has_set_max_solution_flag(int argc, char **argv);
 static int	is_correct_argument_count(int argc, char **argv);
 static int	parse_clue_argument(t_solver_state *puzzle, char *constr,
@@ -55,16 +52,23 @@ static int	has_set_max_solution_flag(int argc, char **argv)
 		&& argv[1][1] == 's' && argv[1][2] == '\0');
 }
 
+/* An argument such as --help is not a puzzle, but may be a negative clue. */
 static int	is_correct_argument_count(int argc, char **argv)
 {
-	int		set_max_solutions;
+	int		first;
 
-	set_max_solutions = has_set_max_solution_flag(argc, argv);
+	first = 1 + 2 * has_set_max_solution_flag(argc, argv);
 	if (argc > MAX_CLI_ARGS
-		|| argc < 2 + 2 * set_max_solutions
-		|| argc > 3 + 2 * set_max_solutions)
+		|| argc < first + 1
+		|| argc > first + 2
+		|| (argv[first][0] == '-'
+		&& (argv[first][1] < '0' || argv[first][1] > '9')))
 	{
-		print_error(USAGE_STR);
+		if (*error_instance())
+			print_error("Expected the clues and optional givens, "
+				"each in quotes.");
+		else
+			print_error(USAGE_ERROR);
 		return (0);
 	}
 	return (1);
@@ -78,8 +82,7 @@ static int	parse_clue_argument(t_solver_state *puzzle, char *constr,
 
 	if (!parse_max_solution(max_solutions, &limit))
 	{
-		print_error("The number of solutions (-s) must be a nonnegative "
-			"64-bit integer.");
+		print_error(MAX_SOLUTIONS_ERROR);
 		return (0);
 	}
 	result = init_puzzle_from_constr_str(puzzle, constr, limit);

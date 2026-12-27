@@ -15,6 +15,11 @@
 # include "puzzle_structs.h"
 
 # define MAX_CLI_ARGS 5
+# define USAGE_ERROR "Wrong arguments. Usage:\n\
+  skyscraper_solver [-s <max_solutions>] \"<clues>\" [\"<givens>\"]\n\
+  skyscraper_solver [-s <max_solutions>] --stdin"
+# define MAX_SOLUTIONS_ERROR "The number of solutions (-s) must be a \
+nonnegative 64-bit integer."
 
 int	init_puzzle_from_argv(t_solver_state *puzzle, int argc, char **argv);
 

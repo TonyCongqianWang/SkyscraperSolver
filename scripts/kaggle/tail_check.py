@@ -110,7 +110,8 @@ def main(argv=None):
                          work_watchdog=args.work_watchdog) as evaluator:
         for name, batch in sets:
             print(f'\n## {name} ({batch.clues.shape[0]} puzzles)', flush=True)
-            print('| variant | SGM work | p50 | p99 | p99.9 | p99.99 | max | total | '
+            print('| variant | SGM work (µs) | p50 (µs) | p99 (µs) | p99.9 (µs) | '
+                  'p99.99 (µs) | max (µs) | total (s) | '
                   'nodes SGM | nodes max | >big | timeouts |', flush=True)
             print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|', flush=True)
             base = None
@@ -125,8 +126,9 @@ def main(argv=None):
                 rel = '' if base is None else f' ({100 * (s["sgm"] / base["sgm"] - 1):+.1f}%)'
                 trel = '' if base is None else f' ({100 * (s["total"] / base["total"] - 1):+.1f}%)'
                 base = base or s
-                print(f'| {label} | {s["sgm"]:.6f}{rel} | {s["p50"]:.5f} | {s["p99"]:.5f} | '
-                      f'{s["p999"]:.4f} | {s["p9999"]:.4f} | {s["max"]:.4f} | {s["total"]:.4g}{trel} | '
+                print(f'| {label} | {s["sgm"] * 1e6:.3f}{rel} | {s["p50"] * 1e6:.2f} | '
+                      f'{s["p99"] * 1e6:.2f} | {s["p999"] * 1e6:.1f} | {s["p9999"] * 1e6:.1f} | '
+                      f'{s["max"] * 1e6:.1f} | {s["total"]:.4g}{trel} | '
                       f'{s["nodes_sgm"]:.1f} | {s["nodes_max"]} | {s["big"]} | {s["timeouts"]} |',
                       flush=True)
     if args.json:

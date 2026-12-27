@@ -1,4 +1,6 @@
 """The reference CLI must only print a count that is certain."""
+import contextlib
+import os
 import signal
 import subprocess
 import sys
@@ -232,3 +234,62 @@ def test_unbalanced_quotes(backend):
     result = solve(backend, "--stdin", input=f'"{EMPTY_4}\n')
     assert result.returncode == 1
     assert "each in quotes" in result.stderr
+
+
+@pytest.mark.parametrize("print_format", ["all", "grid", "string"])
+def test_count_without_a_limit(backend, print_format):
+    result = solve(backend, "-s", "0", "-p", print_format, TWO_SOLUTIONS)
+    assert result.returncode == 0, result.stderr
+    assert "Total Unique Solutions Found: 2\n" in result.stdout
+
+
+def test_invalid_options(backend, tmp_path):
+    for arguments, message in ((["-s", "-1", EMPTY_4], "-s must not be negative"),
+                               (["-o", str(tmp_path / "none" / "out.txt"), EMPTY_4], "Error: ")):
+        result = solve(backend, *arguments)
+        assert result.returncode and message in result.stderr
+        assert "Traceback" not in result.stderr
+
+
+def test_generator_needs_a_size():
+    pytest.importorskip("z3")
+    result = subprocess.run([sys.executable, "-m", "skyscraper_reference.generate_sky",
+                             "--size", "0"], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 2 and "--size must be at least 1" in result.stderr
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="Requires /dev/full")
+def test_a_failed_write_is_one_line(backend):
+    with open("/dev/full", "w") as full:
+        for arguments in (["-o", "/dev/full"], []):
+            result = subprocess.run([*COMMAND, "-b", backend, *arguments, TWO_SOLUTIONS], stdout=full,
+                                    stderr=subprocess.PIPE, text=True, timeout=60)
+            assert result.returncode == 1
+            assert result.stderr == "Error: [Errno 28] No space left on device\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires POSIX pipes")
+def test_a_closed_pipe_is_silent(backend):
+    process = subprocess.Popen([*COMMAND, "-b", backend, "--stdin"], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    process.stdin.write(f'"{EMPTY_4}"\n')
+    process.stdin.flush()
+    assert process.stdout.readline() == "--- INSTANCE 1 ---\n"
+    process.stdout.close()  # as | head -1
+    for write in (lambda: process.stdin.write(f'"{EMPTY_4}"\n'), process.stdin.close):
+        with contextlib.suppress(BrokenPipeError):  # the solver may have ended
+            write()
+    assert process.stderr.read() == ""
+    process.stderr.close()
+    assert process.wait(60) == 1
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="Requires /dev/full")
+def test_the_output_file_does_not_need_stdout(tmp_path):
+    pytest.importorskip("z3")
+    output = tmp_path / "out.txt"
+    with open("/dev/full", "w") as full:
+        result = subprocess.run([*COMMAND, "-o", str(output), EMPTY_4], stdout=full,
+                                stderr=subprocess.PIPE, text=True, timeout=60)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Total Unique Solutions Found: 1" in output.read_text()

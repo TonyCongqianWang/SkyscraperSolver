@@ -149,6 +149,42 @@ class StdinModeTests(unittest.TestCase):
         self.assertEqual((outputs[1].returncode, outputs[1].stderr), (0, b""))
         self.assertEqual(outputs[0].stdout, outputs[1].stdout)
 
+    def run_cli(self, *arguments, text=""):
+        return subprocess.run([str(self.binary), *arguments], input=text, capture_output=True,
+                              text=True, timeout=60)
+
+    def test_options(self):
+        line = '"0 0 0 0 0 0 0 0"\n'
+        both = self.run_cli("--stdin", "-s", "0", text=line)
+        self.assertIn("Solutions found: 2", both.stdout)
+        self.assertEqual(self.run_cli("-s", "0", "--stdin", text=line).stdout, both.stdout)
+        for arguments in (["--stdin", "-s"], ["-s", "--stdin"], ["--stdin", "-S", "0"],
+                          ["--stdin", "-s=0"], ["--stdin", "-s", "0", "-s", "1"],
+                          ["--stdin", "0 0 0 0"], ["--stdin", "--stdin"], ["-s", "0", "x", "--stdin"],
+                          ["--stdin", "-s", "x"], ["--stdin", "-s", ""], ["--help"], ["-s", "0", "--help"],
+                          ["0 0 0 0", "-s", "--stdin"], []):
+            with self.subTest(arguments=arguments):
+                result = self.run_cli(*arguments, text=line)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                if "x" not in arguments and "" not in arguments:
+                    self.assertIn("Usage:", result.stderr)
+                self.assertRegex(result.stderr, r"^Error: (Wrong arguments\. Usage:\n|"
+                                                r"The number of solutions \(-s\))")
+
+    def test_lines_that_cannot_be_a_puzzle(self):
+        good = '"0 0 0 0 0 0 0 0"'
+        solved = self.solve_alone([], good)
+        most = good + " " * (4095 - len(good))
+        for bad in (good + "\0", "\0" + good, "\0", "\0" * 5000, most + " ", "x" * 20000):
+            with self.subTest(start=bad[:20], length=len(bad)):
+                result = self.run_cli("--stdin", text=f"{bad}\n{most}\n{bad}")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, f"{start(1)}{END}\n{start(2)}{solved}{END}\n"
+                                                f"{start(3)}{END}\n")
+                self.assertEqual(result.stderr, "".join(
+                    f"Error ({n}): The line is too long or has a NUL byte.\n" for n in (1, 3)))
+
     def test_errors_name_the_solution_limit(self):
         clues = "4 3 2 1 1 2 2 2 4 3 2 1 1 2 2 2"
         for limit, message in (("abc", "(-s) must be"), ("-1", "(-s) must be"), ("", "(-s) must be"),

@@ -42,9 +42,17 @@ def comparison_lines(log):
 
 def sweep_winners(directory):
     """The winners sidecars of a version directory, without the comparison
-    summaries that a sweep without --log writes beside them."""
-    return [path for path in sorted(Path(directory).glob("*sweep_winners_*.json"))
-            if not path.name.endswith("_summary.json")]
+    summaries that a sweep without --log writes beside them, and without
+    sweeps that stopped before they had a result."""
+    found = []
+    for path in sorted(Path(directory).glob("*sweep_winners_*.json")):
+        if path.name.endswith("_summary.json"):
+            continue
+        if "final_parameters" in json.loads(path.read_text()):
+            found.append(path)
+        else:
+            print(f"{path}: the sweep has no result, skipped", file=sys.stderr)
+    return found
 
 
 def final_score(run):

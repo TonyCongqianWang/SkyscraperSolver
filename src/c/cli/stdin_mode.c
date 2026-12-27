@@ -13,6 +13,7 @@
 #include "work_instrumentation.h"
 #include "stdin_mode.h"
 #include "stdin_tokenize.h"
+#include "stdin_read.h"
 #include "print_io.h"
 #include "buffered_write.h"
 #include "puzzle_structs.h"
@@ -52,8 +53,10 @@ static int	process_stdin_instance(t_solver_state *puzzle, int argc,
 	reset_instance_state(puzzle);
 	work_reset(&puzzle->work);
 	cli_configure_instance(puzzle);
-	if (argc < 0)
+	if (argc == -1)
 		print_error("A closing quote is missing.");
+	if (argc == -2)
+		print_error("The line is too long or has a NUL byte.");
 	if (argc < 0 || init_puzzle_from_argv(puzzle, argc, argv) != 0)
 		*failed = 1;
 	else
@@ -68,16 +71,20 @@ static int	process_stdin_instance(t_solver_state *puzzle, int argc,
 	return (flush_buffered());
 }
 
-/* Returns the number of arguments, or -1 if the line is invalid. */
-static int	build_fake_argv(char **fake_argv, char *prog,
-		char *max_solutions, char *line)
+/*
+** Returns the number of arguments, -1 if a closing quote is missing, or -2 if
+** the line is invalid. The program name is left out, as nothing reads it.
+*/
+static int	build_fake_argv(char **fake_argv, char *max_solutions,
+		char *line, t_line status)
 {
 	int	fake_argc;
 	int	tokens;
 
 	memset(fake_argv, 0, (MAX_CLI_ARGS + 1) * sizeof(*fake_argv));
-	fake_argc = 0;
-	fake_argv[fake_argc++] = prog;
+	if (status == LINE_INVALID)
+		return (-2);
+	fake_argc = 1;
 	if (max_solutions)
 	{
 		fake_argv[fake_argc++] = "-s";
@@ -90,51 +97,36 @@ static int	build_fake_argv(char **fake_argv, char *prog,
 	return (fake_argc + tokens);
 }
 
-static int	read_and_strip_line(char *line, int size)
+/* Returns whether the end of the input was reached. */
+static int	is_input_read(void)
 {
-	size_t	len;
-
-	if (!fgets(line, size, stdin))
-	{
-		*error_instance() = 0;
-		if (ferror(stdin))
-			print_error("The input could not be read.");
-		return (0);
-	}
-	len = strlen(line);
-	if (len > 0 && line[len - 1] == '\n')
-		line[--len] = '\0';
-	if (len > 0 && line[len - 1] == '\r')
-		line[--len] = '\0';
-	if (strspn(line, " \t") == len)
-		return (-1);
-	return (1);
+	*error_instance() = 0;
+	if (ferror(stdin))
+		print_error("The input could not be read.");
+	return (!ferror(stdin));
 }
 
 /* Solves every line, and returns 1 if any of them failed. */
-int	run_stdin_mode(int argc, char **argv)
+int	run_stdin_mode(char *max_solutions)
 {
 	static t_solver_state	puzzle;
 	char					line[4096];
 	char					*fake_argv[MAX_CLI_ARGS + 1];
-	int						ret;
+	t_line					status;
 	int						failed;
 
 	failed = 0;
-	while (1)
+	status = read_line(line, sizeof(line));
+	while (status != LINE_END)
 	{
-		ret = read_and_strip_line(line, sizeof(line));
-		if (ret == 0)
-			break ;
-		if (ret == -1)
-			continue ;
-		ret = build_fake_argv(fake_argv, argv[0],
-				find_max_solutions_arg(argc, argv), line);
-		if (!process_stdin_instance(&puzzle, ret, fake_argv, &failed))
+		if (status != LINE_BLANK && !process_stdin_instance(&puzzle,
+				build_fake_argv(fake_argv, max_solutions, line, status),
+				fake_argv, &failed))
 		{
 			print_error(WRITE_ERROR);
 			return (1);
 		}
+		status = read_line(line, sizeof(line));
 	}
-	return (failed || ferror(stdin));
+	return (!is_input_read() || failed);
 }

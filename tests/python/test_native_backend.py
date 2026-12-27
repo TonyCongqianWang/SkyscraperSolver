@@ -1,5 +1,10 @@
 """The native solver behind the skyscraper_api contract (skyscraper_native.backend)."""
+import contextlib
+import io
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -8,7 +13,7 @@ from skyscraper_api import (BackendUnavailableError, BatchBackend, Puzzle, Solve
                             Status, check_solution)
 from skyscraper_native import Solver
 from skyscraper_native.backend import NativeBackend
-from skyscraper_native.build import build
+from skyscraper_native.build import build, main as build_main
 from native_helpers import LIBRARIES, resizer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -92,6 +97,113 @@ class NativeBackendTests(unittest.TestCase):
                 NativeBackend(library_dir=empty)
             with self.assertRaisesRegex(FileNotFoundError, "pip install -e"):
                 build(empty)
+
+        with mock.patch("skyscraper_native.components.COMPONENTS_FILE", Path("none")), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                self.assertRaises(SystemExit) as stop:
+            build_main([])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("pip install -e", stderr.getvalue())
+
+    def test_build_without_the_compiler(self):
+        with tempfile.TemporaryDirectory() as empty, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                self.assertRaises(SystemExit) as stop:
+            build_main(["--cc", "no-such-compiler", "--output", empty])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertRegex(stderr.getvalue(), "^Error: .*no-such-compiler")
+
+    @unittest.skipIf(sys.platform == "win32", "Requires SIGINT")
+    def test_ctrl_c_stops_a_search(self):
+        code = """
+import signal, sys, time
+from skyscraper_api import Puzzle, SolveOptions
+from skyscraper_native.backend import NativeBackend
+backend = NativeBackend(library_dir=sys.argv[1])
+endless, short = Puzzle((0,) * 36), Puzzle((0,) * 8)
+for puzzles, limit in (([endless], 0), ([endless] * 3, 0), ([short, endless], 2 ** 40)):
+    signal.setitimer(signal.ITIMER_REAL, 0.5)
+    signal.signal(signal.SIGALRM, lambda *_: signal.raise_signal(signal.SIGINT))
+    start = time.monotonic()
+    try:
+        backend.solve_many(puzzles, SolveOptions(limit, return_solutions=False))
+    except KeyboardInterrupt:
+        assert time.monotonic() - start < 10
+    else:
+        raise AssertionError("not interrupted")
+    assert backend.solve(short, SolveOptions(0)).solution_count == 2
+"""
+        result = subprocess.run([sys.executable, "-c", code, str(LIBRARIES)], capture_output=True,
+                                text=True, timeout=60,
+                                env={**os.environ, "PYTHONPATH": str(ROOT / "src/python")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipIf(sys.platform == "win32", "Requires SIGINT")
+    def test_ctrl_c_at_any_moment(self):
+        """Ctrl-C at every line of the function, and once more in stop()."""
+        code = """
+import signal, sys, threading
+from skyscraper_native import interruptible
+
+CODES = {interruptible.run_interruptibly.__code__, interruptible._run.__code__}
+
+def own_handler(*_):
+    raise KeyboardInterrupt
+
+def attempt(position, handler=signal.default_int_handler):
+    lines, state, stopped = [], [], threading.Event()
+    signal.signal(signal.SIGINT, handler)
+    def function():
+        state.append("started")
+        assert stopped.wait(10)
+        state.append("ended")
+    def stop():
+        if handler is not own_handler:
+            signal.raise_signal(signal.SIGINT)
+        stopped.set()
+    def trace(frame, event, arg):
+        if frame.f_code not in CODES:
+            return None
+        if event == "line":
+            lines.append(True)
+            if len(lines) == position:
+                signal.raise_signal(signal.SIGINT)
+        return trace
+    sys.settrace(trace)
+    try:
+        interruptible.run_interruptibly(function, stop)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError(f"not interrupted at line {position}")
+    finally:
+        sys.settrace(None)
+    assert state in ([], ["started", "ended"]), (position, state)
+    assert signal.getsignal(signal.SIGINT) is handler
+    return state
+
+interruptible._WAIT_SECONDS = 0.01
+for handler in (signal.default_int_handler, own_handler):
+    states = [attempt(position, handler) for position in range(1, 40)]
+    assert [] in states and ["started", "ended"] in states
+"""
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                                timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT / "src/python")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_an_interruptible_call_without_a_thread(self):
+        from skyscraper_native.interruptible import run_interruptibly
+        with mock.patch("threading.Thread.start", side_effect=RuntimeError("can't start")):
+            self.assertEqual(run_interruptibly(lambda: 3, None), 3)
+        with self.assertRaisesRegex(ValueError, "broken"):
+            run_interruptibly(mock.Mock(side_effect=ValueError("broken")), None)
+
+    def test_large_searches_give_the_same_result(self):
+        puzzles = benchmark("9_minimal20")[0]
+        for options in (SolveOptions(0), SolveOptions(3), SolveOptions(5000)):
+            expected = self.backend.solve_many(puzzles, options)
+            with mock.patch("skyscraper_native.backend.QUICK_NODES", 1):
+                self.assertEqual([self.backend.solve(p, options) for p in puzzles], expected)
 
     def test_matches_the_solver(self):
         puzzles, _ = benchmark("9_minimal20")

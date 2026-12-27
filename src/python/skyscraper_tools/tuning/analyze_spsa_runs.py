@@ -16,6 +16,7 @@ from skyscraper_tools.repository import ROOT
 ROOT_DIR = str(ROOT)
 
 from skyscraper_native.param_metadata import PARAM_METADATA
+from skyscraper_tools.tuning.spsa_run_metadata import run_identity
 from skyscraper_tools.tuning.winners_file import parse_winners_text
 from skyscraper_tools.tuning.spsa_statistics import TUNING_SCREEN_P, binomial_sign_test, adjust_direction_tests
 
@@ -52,6 +53,8 @@ def load_run_metadata(filepath):
     if os.path.exists(sidecar):
         with open(sidecar) as source:
             metadata = json.load(source)
+        if not isinstance(metadata, dict):
+            raise ValueError(f'{sidecar}: not the metadata of a run')
         return metadata, 'run metadata'
     # Historical downloads may include a static defaults snapshot. Never execute it.
     snapshot = os.path.join(os.path.dirname(filepath), 'param_metadata.py')
@@ -127,10 +130,17 @@ def parameter_statistics(values, baseline):
 
 def analyze_files(files, size_filter=None, alpha=0.05):
     cohorts = {}
+    seen = {}
     for filepath in files:
         size, mode, values = parse_run_file(filepath)
         metadata, provenance = load_run_metadata(filepath)
-        if metadata.get('size', size) != size:
+        if metadata.get('optimizer') == 'coordinate_sweep':
+            print(f'Warning: skipping {filepath}: a coordinate sweep, not an SPSA run',
+                  file=sys.stderr)
+            continue
+        if size is None:
+            size = metadata.get('size')
+        elif metadata.get('size', size) != size:
             raise ValueError(f'{filepath}: header size disagrees with metadata')
         mode = metadata.get('tune_mode', mode)
         if size_filter is not None and size != size_filter:
@@ -140,6 +150,10 @@ def analyze_files(files, size_filter=None, alpha=0.05):
             continue
         if metadata.get('complete') is False:
             print(f'Warning: skipping incomplete run {filepath}', file=sys.stderr)
+            continue
+        identity = run_identity(metadata)
+        if identity is not None and seen.setdefault(identity, filepath) != filepath:
+            print(f'Warning: skipping {filepath}: a copy of {seen[identity]}', file=sys.stderr)
             continue
         key = cohort_key(size, mode, metadata, provenance)
         cohorts.setdefault(key, []).append((filepath, values, metadata, provenance))
@@ -180,8 +194,11 @@ def main():
         parser.error('No run files found')
     if not math.isfinite(args.alpha) or not 0 < args.alpha < 1:
         parser.error('alpha must be finite and strictly between 0 and 1')
-    reports = analyze_files(files, args.size, args.alpha)
-    print(f'Found {len(files)} unique winner files; {len(reports)} compatible cohorts.')
+    try:
+        reports = analyze_files(files, args.size, args.alpha)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'Error: {error}\n')
+    print(f'Found {len(files)} winner files; {len(reports)} compatible cohorts.')
     print(f'Exact two-sided sign tests; Holm correction across all displayed parameter/cohort tests; alpha={args.alpha:g}.')
     print(f'Tuning screen: raw P SIGN <= {TUNING_SCREEN_P:g} per parameter (exploratory).')
     for report in reports:

@@ -1,3 +1,4 @@
+import os
 import sys
 import argparse
 from skyscraper_api.types import split_row
@@ -104,7 +105,7 @@ def solve_and_output(p, args, puzzle_id="", f=sys.stdout):
     if found == 0:
         buffer.append(f"{prefix}UNSATISFIABLE (No Solution Found)")
 
-    if args.print_format == "all" and found > 0:
+    if found > 0 and (args.print_format == "all" or args.num_solutions == 0):
         print(f"Total Unique Solutions Found: {found}\n", file=f)
 
     for solution in buffer:
@@ -124,6 +125,8 @@ def solve_stdin(args, f):
         try:
             p = parse_puzzle_input(split_row(line))
             solve_and_output(p, args, puzzle_id=f"[Line {line_no}]", f=f)
+        except OSError:  # of a write; see write_safely
+            raise
         except Exception as e:
             failed = 1
             print(f"Error ({instance}): line {line_no}: {e}", file=sys.stderr)
@@ -143,6 +146,29 @@ def run(args, f):
         return 130
     return 0
 
+def write_safely(args, f, auto_selected=False):
+    """run(), with one line for a failed write; a closed pipe (| head) is silent."""
+    try:
+        if auto_selected:
+            try:
+                print(f"Auto-selected backend: {args.backend}", flush=True)
+            except OSError:
+                if f is sys.stdout:
+                    raise
+                # The solutions go to a file, so go on without this line.
+                os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        status = run(args, f)
+        if f is not None:  # stdout is closed
+            f.flush()
+        return status
+    except OSError as e:
+        if not isinstance(e, BrokenPipeError):
+            print(f"Error: {e}", file=sys.stderr)
+        # Python would fail again when it writes the rest at the end.
+        for output in {f, sys.stdout} - {None}:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), output.fileno())
+        return 1
+
 def main():
     parser = argparse.ArgumentParser(description="Skyscraper Puzzle Solver Engine.")
     parser.add_argument("input", type=str, nargs="*", help="Input properties (optional if --stdin is used).")
@@ -152,19 +178,25 @@ def main():
     parser.add_argument("-o", "--output", type=str, default=None, help="Output destination file path.")
     parser.add_argument("--stdin", action="store_true", help="Read puzzles sequentially from stdin.")
     args = parser.parse_args()
+    if args.num_solutions < 0:
+        parser.error("-s must not be negative")
 
-    if args.backend is None:
+    auto_selected = args.backend is None
+    if auto_selected:
         args.backend = "z3" if args.num_solutions == 1 else "cpsat"
-        print(f"Auto-selected backend: {args.backend}", file=sys.stdout)
 
     if not args.stdin and not args.input:
         parser.print_help()
         sys.exit(1)
 
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            sys.exit(run(args, f))
-    sys.exit(run(args, sys.stdout))
+        try:
+            f = open(args.output, "w", encoding="utf-8")
+        except OSError as e:
+            sys.exit(f"Error: {e}")
+        with f:
+            sys.exit(write_safely(args, f, auto_selected))
+    sys.exit(write_safely(args, sys.stdout, auto_selected))
 
 if __name__ == "__main__":
     main()

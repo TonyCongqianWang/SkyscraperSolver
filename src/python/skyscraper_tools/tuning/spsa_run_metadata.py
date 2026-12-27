@@ -98,6 +98,31 @@ def build_run_metadata(args, datasets, parameters, active_names, workers,
     }
 
 
+def run_identity(metadata):
+    """What copies of one run share; None if the sidecar does not record it."""
+    created = metadata.get('created_at_utc')
+    return None if created is None else (metadata.get('seed'), created)
+
+
+def reserve_winners_path(folder, stem):
+    """The first unused folder/stem_<n>.txt. It is taken by creating its .json
+    sidecar at once, so that runs which start at the same time get different files."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    index = 0
+    while True:
+        path = folder / f'{stem}_{index}.txt'
+        index += 1
+        if path.exists():
+            continue
+        try:
+            with path.with_suffix('.json').open('x') as sidecar:
+                sidecar.write('{"complete": false}\n')
+        except FileExistsError:
+            continue
+        return path
+
+
 def save_run_metadata(winners_path, metadata, label):
     payload = dict(metadata, label=label, complete=label.startswith('Final'))
     path = Path(winners_path).with_suffix('.json')

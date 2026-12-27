@@ -52,6 +52,7 @@ import weakref
 import numpy as np
 
 from .build import HERE as _INTERFACE_DIR, ROOT, SUFFIX, VARIANTS
+from .interruptible import POLL_SECONDS, run_interruptibly
 from .solver import Cancellation, Solver, Status, _budget_values
 
 __all__ = ["InterfaceRunner", "RunResult", "WorkerError", "LibraryMissingError",
@@ -74,8 +75,8 @@ CHUNKS_PER_WORKER = 8
 # Chunks queued per worker, so a worker never waits for the parent.
 PIPELINE_DEPTH = 2
 STARTUP_TIMEOUT = 120.0
+WORKER_NAME = "interface-runner-"
 SHUTDOWN_GRACE = 2.0
-POLL_SECONDS = 0.2
 # How often a worker's watcher looks at a batch with row timeouts: a tenth of
 # the shortest one, within these bounds (seconds).
 MIN_TICK, MAX_TICK = 0.001, 0.05
@@ -550,9 +551,23 @@ class _Sender:
         self.queue.put(None)
 
 
-def _shutdown(processes, connections, senders, stop, grace=SHUTDOWN_GRACE):
+def _forget_workers():
+    """In a fork: the workers belong to the parent. multiprocessing would
+    terminate every process in this inherited set when the fork exits."""
+    children = getattr(multiprocessing.process, "_children", set())
+    children.difference_update([p for p in children if p.name.startswith(WORKER_NAME)])
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_workers)
+
+
+def _shutdown(owner, processes, connections, senders, stop, grace=SHUTDOWN_GRACE):
     """Stop the workers: cancel their searches, ask them to exit, drain
-    replies, then terminate whatever is left after the grace period."""
+    replies, then terminate whatever is left after the grace period. Does
+    nothing in a fork of the process that owns them (its pid is `owner`)."""
+    if os.getpid() != owner:
+        return
     stop.request(STOP_ALL)
     for sender in senders:
         sender.close()
@@ -621,7 +636,7 @@ def _uint8_rows(values, width, name, optional_rows=False):
     else:
         array = np.asarray(values)
         if array.dtype != np.uint8:
-            if array.dtype.kind not in "iu" or (array.size and (
+            if (array.size and array.dtype.kind not in "iu") or (array.size and (
                     array.min() < 0 or array.max() > 255)):
                 raise ValueError(f"{name} must hold integers between 0 and 255")
             array = array.astype(np.uint8)
@@ -761,13 +776,13 @@ class InterfaceRunner:
             # The finalizer holds the (growing) lists, so a failed start and a
             # runner that is never closed both stop their workers.
             self._finalizer = weakref.finalize(
-                self, _shutdown, self._processes, self._connections, self._senders,
+                self, _shutdown, os.getpid(), self._processes, self._connections, self._senders,
                 self._stop)
             try:
                 for i in range(workers):
                     parent, child = context.Pipe()
                     process = context.Process(
-                        target=_worker_main, name=f"interface-runner-{variant}-{i}",
+                        target=_worker_main, name=f"{WORKER_NAME}{variant}-{i}",
                         args=(child, i, variant, str(self.library_dir), self.pinned_cpus[i],
                               self._stop), daemon=True)
                     self._connections.append(parent)
@@ -1201,44 +1216,21 @@ class InterfaceRunner:
             result.domains[start:stop] = domains
 
     def _run_local(self, chunks, inputs, options, budgets, result):
-        # The solves run in a helper thread so that Ctrl-C reaches this
-        # thread while C code runs, and can stop the search through the token.
-        # The helper keeps its own run id, as the next run may start before
-        # it has seen the stop, and reports its end through an event: on
-        # Python 3.12, Ctrl-C during Thread.join can mark a running thread
-        # stopped (bpo-45274), after which join returns at once.
-        outcome = {}
+        # The helper thread keeps its own run id, as the next run may start
+        # before it has seen the stop.
         run_id = self._run_id
-        done = threading.Event()
 
         def solve_all():
-            try:
-                for number, chunk in enumerate(chunks):
-                    if self._stop.cancelled(run_id):
-                        break
-                    reply = self._local.state.handle(self._chunk_message(
-                        number, chunk, inputs, options, budgets, run_id))
-                    if reply[0] == "rejected":
-                        raise _Rejected(reply[2])
-                    self._store(result, chunk, reply, 0)
-            except BaseException as error:  # re-raised in the calling thread
-                outcome["error"] = error
-            finally:
-                done.set()
+            for number, chunk in enumerate(chunks):
+                if self._stop.cancelled(run_id):
+                    break
+                reply = self._local.state.handle(self._chunk_message(
+                    number, chunk, inputs, options, budgets, run_id))
+                if reply[0] == "rejected":
+                    raise _Rejected(reply[2])
+                self._store(result, chunk, reply, 0)
 
-        thread = threading.Thread(target=solve_all, name="runner-local", daemon=True)
-        try:
-            thread.start()
-            while not done.wait(POLL_SECONDS):
-                pass
-        except BaseException:
-            self._stop.request(run_id)
-            if thread.ident is not None:
-                while not done.wait(POLL_SECONDS):
-                    pass
-            raise
-        if "error" in outcome:
-            raise outcome["error"]
+        run_interruptibly(solve_all, lambda: self._stop.request(run_id))
 
     def _run_pool(self, chunks, inputs, options, budgets, result):
         # All sends go through the per-worker sender threads, so this thread
@@ -1365,7 +1357,7 @@ def self_check(variants=None, workers=2, library_dir=None, out=sys.stdout):
                     failures += not same or not got.complete.all()
                     print(f"  {name}: {got!r} {'ok' if same else 'MISMATCH'} "
                           f"({got.wall_seconds * 1e3:.1f} ms)", file=out)
-        except (FileNotFoundError, WorkerError, ValueError) as error:
+        except (OSError, RuntimeError, ValueError) as error:
             print(f"{variant}: FAILED: {error}", file=out)
             failures += 1
     return failures

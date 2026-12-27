@@ -65,31 +65,3 @@ int	tokenize_line(char *line, char **argv, int max_args)
 	}
 	return (argc);
 }
-
-int	has_stdin_flag(int argc, char **argv)
-{
-	int	i;
-
-	i = 1;
-	while (i < argc)
-	{
-		if (strcmp(argv[i], "--stdin") == 0)
-			return (1);
-		i++;
-	}
-	return (0);
-}
-
-char	*find_max_solutions_arg(int argc, char **argv)
-{
-	int	i;
-
-	i = 1;
-	while (i < argc - 1)
-	{
-		if (strcmp(argv[i], "-s") == 0)
-			return (argv[i + 1]);
-		i++;
-	}
-	return (NULL);
-}

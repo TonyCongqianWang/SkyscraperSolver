@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import shlex
+import subprocess
+import sys
 from unittest.mock import Mock, patch
 
 import pytest
@@ -21,9 +23,32 @@ def test_default_verification_includes_size9():
             verify.main()
         assert result.value.code == 0
     assert any(call.args[:2] == (
-        "puzzle_bank/ci/benchmarkSet9_minimal20.txt",
-        "puzzle_bank/ci/_num_solutions_benchmarkSet9_minimal20.txt")
+        ROOT / "puzzle_bank/ci/benchmarkSet9_minimal20.txt",
+        ROOT / "puzzle_bank/ci/_num_solutions_benchmarkSet9_minimal20.txt")
         for call in check.call_args_list)
+
+
+def test_enumeration_reports_failures(tmp_path):
+    puzzles = tmp_path / "puzzles.txt"
+    puzzles.write_text('"0 0 0 0"\n"0 0 0 0 0 0 0 0"\n')
+    for works, status in ((True, 0), (False, 1)):
+        solver = tmp_path / "solver"
+        solver.write_text(f"""#!{sys.executable}
+import sys
+if {not works} and sys.argv[-1] == "0 0 0 0":
+    sys.exit("Error: broken")
+print("Solutions found: 1\\nNodes visited: 1\\nClue checks: 0\\nCells checked: 0")
+""")
+        solver.chmod(0o755)
+        output = tmp_path / f"found_{status}.txt"
+        result = subprocess.run(
+            [sys.executable, "-m", "skyscraper_tools.verification.enumerate_sols", "--binary",
+             str(solver), "--benchmarks", str(puzzles), "--output", str(output), "--workers", "1",
+             "--timeout", "30", "--prescreen-timeout", "30"],
+            capture_output=True, text=True, timeout=60)
+        assert result.returncode == status, result.stderr
+        assert len(output.read_text().splitlines()) == 2 - status
+        assert ("failed on 1 of 2" in result.stderr) == (not works)
 
 
 def test_mixed_puzzle_arguments_are_preserved():

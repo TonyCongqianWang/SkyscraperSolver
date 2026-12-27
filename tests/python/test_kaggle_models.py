@@ -1,12 +1,17 @@
 """Regression tests for the offline Kaggle calibration reports."""
+import contextlib
+import io
+import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "scripts" / "kaggle"), *sys.path]):
     import average_models
     import cross_score
+    import perturb_scales
 
 
 def model(seed, accuracy):
@@ -20,6 +25,27 @@ def model(seed, accuracy):
 
 
 class KaggleModelTests(unittest.TestCase):
+    def test_perturb_scales_do_not_depend_on_the_shift_scale(self):
+        meta = {"name": "P", "min": 0.0, "max": 1.0, "perturb_scale": 1.0, "type": "float"}
+        reports = []
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            summary = Path(folder) / "sweep_winners_math9_0_summary.json"
+            summary.write_text("{}")
+            for scale in (1.0, 30.0):
+                path, output = Path(folder) / "sweep.json", Path(folder) / "out.json"
+                trials = [{"value": v, "score": 1 + (v - 0.5) ** 2 / ((1 + scale) / 2)}
+                          for v in (0.2, 0.35, 0.5, 0.65, 0.8)]
+                path.write_text(json.dumps({
+                    "mode": "math9", "parameter_metadata": [meta], "config": {"shift_scale": scale},
+                    "history": [{"parameter": "P", "selected": 0.5, "trials": trials}]}))
+                perturb_scales.main([str(path), str(summary), "--json", str(output)])
+                reports.append(json.loads(output.read_text())["P"])
+        self.assertFalse(reports[1]["dead"])
+        for key in ("width", "max_rise", "proposed", "rise"):
+            self.assertAlmostEqual(reports[0][key], reports[1][key])
+        self.assertIn("not a sweep sidecar", stderr.getvalue())
+
     def test_single_unperturbed_seed_has_no_ranking(self):
         seed = model(1, None)
         result = average_models.average({"1": seed}, {}, False)

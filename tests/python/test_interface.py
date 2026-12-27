@@ -77,6 +77,35 @@ class InterfaceTests(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "grow"):
                 s.solve_batch(grow=True, grids=True, **wrong)
 
+    def test_growing_storage_records_its_size(self):
+        created = []
+
+        class Storage(solver_module._GrowingStorage):
+            def __init__(self, batch, size):
+                super().__init__(batch, size)
+                created.append((batch, size))
+
+        with mock.patch.object(solver_module, "_GrowingStorage", Storage):
+            result = self.solver().solve(bytes(20), max_solutions=2000, grow=True)
+        [(batch, size)] = created
+        self.assertEqual(result.rows[0].stored, 2000)
+        self.assertGreaterEqual(batch.scratch.bytes, 2000 * 81)
+        self.assertGreater(batch.scratch.bytes, size)
+
+    def test_cli_prints_the_counters_between_the_counts_and_the_grid(self):
+        output = subprocess.check_output([str(self.cli), "0 0 0 0"], text=True, timeout=15)
+        self.assertRegex(output, r"(?s)^Max.*\nCells checked: \d+\nWORK_COUNTERS v4 .*\n1\n$")
+
+    def test_reused_counters_of_invalid_rows_are_cleared(self):
+        s = self.solver("work_timing_tunable")
+        out = OutputBuffers(work=bytearray(b"\xff" * 8 * 2 * len(s.work_names)),
+                            micro=bytearray(b"\xff" * 32 * 2 * len(s.work_names)))
+        result = s.solve_batch(bytes(8) + bytes([9] * 8), size=2, work=True, micro=True, out=out)
+        self.assertEqual(result.rows[1].status, Status.INVALID)
+        self.assertEqual(sum(result.work[len(s.work_names):]), 0)
+        self.assertEqual(sum(result.micro[4 * len(s.work_names):]), 0)
+        self.assertGreater(sum(result.work), 0)
+
     def test_storage_that_cannot_grow(self):
         s, clues, room = self.solver(), bytes(20), 81 * 1024
         everything = bytes(s.solve(clues, max_solutions=170000).solution_grids(0))

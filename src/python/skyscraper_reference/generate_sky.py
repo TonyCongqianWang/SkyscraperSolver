@@ -9,6 +9,8 @@ def main():
     parser.add_argument("-s", "--size", type=int, default=4, help="Grid size.")
     parser.add_argument("--allow-grid-clues", action="store_true", help="Allow internal cell clues.")
     args = parser.parse_args()
+    if args.size < 1:
+        parser.error("--size must be at least 1")
 
     n = args.size
     sol = generate_random_latin_square(n)

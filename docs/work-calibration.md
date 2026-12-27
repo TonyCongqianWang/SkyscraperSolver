@@ -561,8 +561,8 @@ subprocess, generated header or environment variable. The work objective
 sets the model with `InterfaceRunner.set_work_model` and gives every row a
 `work_seconds` budget of predicted seconds; the library checks it at
 main-node checkpoints. The default work (`--work-timeout`) and wall-clock
-(`--row-timeout`) limits are per size group: 0.05 s for le7, 0.1 s for s8
-and 1.0 s for s9. A row over budget reports
+(`--row-timeout`) limits are per size group: for le7, s8 and s9
+they are 0.0015, 0.004 and 0.1 s of work, and 0.02, 0.02 and 0.1 s of wall-clock time. A row over budget reports
 TIMEOUT and is charged the budget times `--timeout-penalty` (default 4,
 PAR-4), and is counted. A 10 s wall-clock watchdog (`--work-watchdog`)
 stops runaway rows of the work objective; a watchdog trip before the work

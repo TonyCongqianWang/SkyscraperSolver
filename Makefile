@@ -2,7 +2,11 @@ NAME = skyscraper_solver
 
 CC = gcc
 CFLAGS = -Wall -Wextra -Werror -O3 -flto
+ifeq ($(OS),Windows_NT)
 PYTHON ?= python
+else
+PYTHON ?= python3
+endif
 
 # Source membership of every build component (CLI, library, WASM, Python
 # adapter) is defined once, in src/c/components.mk.

@@ -699,6 +699,15 @@ def test_update_manifest_writes_its_own_version(tmp_path, database):
             gen.update_manifest(manifest, path, db.meta)
 
 
+def test_cli_reports_when_a_size_runs_out_of_squares(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(gen.GROUPS, "s8", (4,))  # only 576 squares of size 4 exist
+    output = tmp_path / "s8.sqlite"
+    assert cli(["generate", "--group", "s8", "--output", str(output), "--train", "600",
+                "--val", "0", "--benchmark", "0", "--masks", "1"]) == 1
+    assert capsys.readouterr().err == "FAILED: size 4: no new squares in five rounds\n"
+    assert not list(tmp_path.iterdir())
+
+
 def test_cli_rejects_a_bad_manifest_before_generating(tmp_path, capsys):
     manifest = tmp_path / "manifest.json"
     manifest.write_text("{not json")

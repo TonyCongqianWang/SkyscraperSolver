@@ -1,0 +1,23 @@
+name: Bug report
+description: The solver, a tool or the website does something wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: What did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      description: The puzzle, and the full command with its output or the address of the page.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      placeholder: v2.0.0, Ubuntu 24.04, gcc 13
