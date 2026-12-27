@@ -125,6 +125,8 @@ def solve_stdin(args, f):
         try:
             p = parse_puzzle_input(split_row(line))
             solve_and_output(p, args, puzzle_id=f"[Line {line_no}]", f=f)
+        except OSError:  # of a write; see write_safely
+            raise
         except Exception as e:
             failed = 1
             print(f"Error ({instance}): line {line_no}: {e}", file=sys.stderr)
@@ -144,9 +146,11 @@ def run(args, f):
         return 130
     return 0
 
-def write_safely(args, f):
+def write_safely(args, f, auto_selected=False):
     """run(), with one line for a failed write; a closed pipe (| head) is silent."""
     try:
+        if auto_selected:
+            print(f"Auto-selected backend: {args.backend}", flush=True)
         status = run(args, f)
         if f is not None:  # stdout is closed
             f.flush()
@@ -155,7 +159,8 @@ def write_safely(args, f):
         if not isinstance(e, BrokenPipeError):
             print(f"Error: {e}", file=sys.stderr)
         # Python would fail again when it writes the rest at the end.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), f.fileno())
+        for output in {f, sys.stdout} - {None}:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), output.fileno())
         return 1
 
 def main():
@@ -170,9 +175,9 @@ def main():
     if args.num_solutions < 0:
         parser.error("-s must not be negative")
 
-    if args.backend is None:
+    auto_selected = args.backend is None
+    if auto_selected:
         args.backend = "z3" if args.num_solutions == 1 else "cpsat"
-        print(f"Auto-selected backend: {args.backend}", file=sys.stdout)
 
     if not args.stdin and not args.input:
         parser.print_help()
@@ -184,8 +189,8 @@ def main():
         except OSError as e:
             sys.exit(f"Error: {e}")
         with f:
-            sys.exit(write_safely(args, f))
-    sys.exit(write_safely(args, sys.stdout))
+            sys.exit(write_safely(args, f, auto_selected))
+    sys.exit(write_safely(args, sys.stdout, auto_selected))
 
 if __name__ == "__main__":
     main()

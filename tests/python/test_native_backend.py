@@ -147,14 +147,19 @@ from skyscraper_native import interruptible
 
 CODES = {interruptible.run_interruptibly.__code__, interruptible._run.__code__}
 
-def attempt(position):
+def own_handler(*_):
+    raise KeyboardInterrupt
+
+def attempt(position, handler=signal.default_int_handler):
     lines, state, stopped = [], [], threading.Event()
+    signal.signal(signal.SIGINT, handler)
     def function():
         state.append("started")
         assert stopped.wait(10)
         state.append("ended")
     def stop():
-        signal.raise_signal(signal.SIGINT)
+        if handler is not own_handler:
+            signal.raise_signal(signal.SIGINT)
         stopped.set()
     def trace(frame, event, arg):
         if frame.f_code not in CODES:
@@ -174,11 +179,13 @@ def attempt(position):
     finally:
         sys.settrace(None)
     assert state in ([], ["started", "ended"]), (position, state)
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    assert signal.getsignal(signal.SIGINT) is handler
     return state
 
-states = [attempt(position) for position in range(1, 40)]
-assert [] in states and ["started", "ended"] in states
+interruptible._WAIT_SECONDS = 0.01
+for handler in (signal.default_int_handler, own_handler):
+    states = [attempt(position, handler) for position in range(1, 40)]
+    assert [] in states and ["started", "ended"] in states
 """
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                                 timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT / "src/python")})

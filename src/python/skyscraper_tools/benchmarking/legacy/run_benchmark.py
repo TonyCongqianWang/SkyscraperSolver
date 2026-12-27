@@ -32,6 +32,8 @@ def main(command_name, filename, output_file=None, options="",
     lines = [l.strip() for l in raw_lines if l.strip()]
     try:
         has_givens = any(len(split_row(line)) > 1 for line in lines)
+        if not has_givens:
+            lines = deduplicate_dataset(lines, include_symmetries)
     except ValueError as error:
         print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
@@ -39,7 +41,6 @@ def main(command_name, filename, output_file=None, options="",
         print("Error: this benchmark takes clues only. For puzzles with givens use "
               "skyscraper_tools.benchmarking.run_benchmark --plaintext-file.", file=sys.stderr)
         sys.exit(1)
-    lines = deduplicate_dataset(lines, include_symmetries)
 
     total = len(lines)
 

@@ -265,3 +265,18 @@ def test_a_failed_write_is_one_line(backend):
                                     stderr=subprocess.PIPE, text=True, timeout=60)
             assert result.returncode == 1
             assert result.stderr == "Error: [Errno 28] No space left on device\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires POSIX pipes")
+def test_a_closed_pipe_is_silent(backend):
+    process = subprocess.Popen([*COMMAND, "-b", backend, "--stdin"], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    process.stdin.write(f'"{EMPTY_4}"\n')
+    process.stdin.flush()
+    assert process.stdout.readline() == "--- INSTANCE 1 ---\n"
+    process.stdout.close()  # as | head -1
+    process.stdin.write(f'"{EMPTY_4}"\n')
+    process.stdin.close()
+    assert process.stderr.read() == ""
+    process.stderr.close()
+    assert process.wait(60) == 1

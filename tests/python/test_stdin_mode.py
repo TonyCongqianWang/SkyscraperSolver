@@ -167,6 +167,8 @@ class StdinModeTests(unittest.TestCase):
                 result = self.run_cli(*arguments, text=line)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
+                if "x" not in arguments and "" not in arguments:
+                    self.assertIn("Usage:", result.stderr)
                 self.assertRegex(result.stderr, r"^Error: (Wrong arguments\. Usage:\n|"
                                                 r"The number of solutions \(-s\))")
 

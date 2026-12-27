@@ -306,6 +306,7 @@ class CliEngine:
             raise Stopped(running=True, interrupted=True) from None
         except BrokenPipeError:
             self.killed = self.killed or deadline is not None and time.time() >= deadline
+            out.append(self.process.stdout.read())  # why it exited
             text = ""
         finally:
             if timer:
