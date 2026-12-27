@@ -12,17 +12,19 @@ The project is now licensed under the GNU GPL, version 3 or later.
   and [docs/line-support.md](docs/line-support.md).
 - Finding up to two solutions of random validation puzzles is about 55, 90, 200,
   400 and 860 times as fast as in v1.0.0 for sizes 5 to 9; at size 9 it takes
-  8.4 µs instead of 7.2 ms. Most of these puzzles have several solutions. For
-  the puzzles of bank v3, which have only one, it is about 45, 75, 120, 150 and
-  150 times as fast. These are mean times in the solver with the default builds,
+  8.4 µs instead of 7.2 ms. From size 6 on, most of these puzzles have several
+  solutions. For the puzzles of bank v3, which have only one, it is about 45, 75,
+  120, 150 and 150 times as fast. These are mean times in the solver with the default builds,
   without reading and printing.
 - Enumerating all solutions (`-s 0`) also returns the smallest domains that keep
   every solution: the values each cell has in at least one of them. The CLI
   prints them below the last solution.
 - A search that gets large without a solution starts again at the root. It keeps
   what it learned about the lines and the path it gives up, and first removes
-  candidates that lead to a contradiction at once (a lookahead). Normal puzzles
-  take the same time; the largest searches get much smaller.
+  candidates that lead to a contradiction at once (a lookahead). This makes the
+  largest searches much smaller and does not slow down normal puzzles.
+- If a puzzle has several solutions, they are found in a different order than in
+  v1.0.0, so the grid that is shown can differ.
 - Eight parameters are left. Five are for branching: the weight of line failures
   per size group (`SEL_FAILURE_WEIGHT_*`), of clues (`SEL_CLUE_WEIGHT`) and of
   the distance to the open clue (`SEL_DISTANCE_WEIGHT`). `CHECK_WAIT_CLUE` is the
@@ -49,8 +51,8 @@ The project is now licensed under the GNU GPL, version 3 or later.
   bytes or has a NUL byte is an error and counts as one puzzle.
 - With `--stdin`, the output is flushed after each puzzle instead of written with
   one system call per character.
-- An invalid `-s` and an unknown option such as `--help` are named as such; before,
-  the CLI blamed the clues. It exits with status 1 if its output cannot be written
+- An invalid `-s` has its own error message, and an unknown option such as `--help`
+  prints the usage. Before, the CLI blamed the clues. It exits with status 1 if its output cannot be written
   or the memory for the solutions runs out. A high `-s` no longer reserves memory
   for all these solutions.
 - `make PROFILE=x86-64-v3` builds a faster CLI for x86-64 CPUs from 2013 onwards.
@@ -90,8 +92,14 @@ The project is now licensed under the GNU GPL, version 3 or later.
 
 **Repository and tools**
 
-- The C sources moved to `src/c` and the Python packages to `src/python`. The
-  files in `benchmark_sets/` moved to `puzzle_bank/ci/` and `puzzle_bank/archive/legacy_benchmark_sets/`, and
+- The C sources moved to `src/c`, `python_scripts/` to
+  `src/python/skyscraper_tools`, and `python_solver/` to
+  `src/python/skyscraper_reference`. Start the tools as modules, such as
+  `python -m skyscraper_tools.tuning.spsa_tune`.
+- `python_solver.sh` moved to `scripts/`. `generate_spsa_datasets.sh` and
+  `generate_unique_banks.sh` are gone.
+- The files in `benchmark_sets/` moved to `puzzle_bank/ci/` and
+  `puzzle_bank/archive/legacy_benchmark_sets/`, and
   `puzzle_bank/puzzle_bank{4..9}.txt` to `puzzle_bank/archive/legacy_puzzle_bank/`.
 - Tuning reads the puzzle databases in `puzzle_bank/tuning_data/`. The generators
   and the files of the older text datasets, `examples/` and
@@ -103,7 +111,9 @@ The project is now licensed under the GNU GPL, version 3 or later.
   sweep, `sweep_tune`, is a second way to tune. See
   [docs/spsa-workflow.md](docs/spsa-workflow.md) and
   [docs/work-calibration.md](docs/work-calibration.md).
-- SPSA's `--tune-mode` and `--enumeration-only` are gone. `apply_winners` rejects
+- SPSA's `--tune-mode`, `--enumeration-only`, `--beta`, `--grad-clip`,
+  `--mom-clip` and `--no-stdin` are gone, and so are `--baseline`, `--tunable` and
+  `--no-use-stdin` of `compare_performance`. `apply_winners` rejects
   winners files that name removed parameters or fractions for integers.
 
 ### v1.0.0
