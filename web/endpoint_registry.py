@@ -88,7 +88,7 @@ class EndpointRegistry:
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)}</title><style>'
             'body{max-width:900px;margin:2em auto;padding:0 1em;background:#fff;'
-            'color:#111;font:15px/1.5 monospace}'
+            'color:#111;font:15px/1.5 monospace;overflow-wrap:anywhere}'
             'h1{font-size:1.5em;font-weight:normal}a{color:#00e}'
             'a:visited{color:#551a8b}hr{border:0;border-top:1px solid #999}'
             'pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}'
