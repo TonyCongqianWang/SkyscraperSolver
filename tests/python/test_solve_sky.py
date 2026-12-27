@@ -1,4 +1,5 @@
 """The reference CLI must only print a count that is certain."""
+import contextlib
 import os
 import signal
 import subprocess
@@ -275,8 +276,20 @@ def test_a_closed_pipe_is_silent(backend):
     process.stdin.flush()
     assert process.stdout.readline() == "--- INSTANCE 1 ---\n"
     process.stdout.close()  # as | head -1
-    process.stdin.write(f'"{EMPTY_4}"\n')
-    process.stdin.close()
+    for write in (lambda: process.stdin.write(f'"{EMPTY_4}"\n'), process.stdin.close):
+        with contextlib.suppress(BrokenPipeError):  # the solver may have ended
+            write()
     assert process.stderr.read() == ""
     process.stderr.close()
     assert process.wait(60) == 1
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="Requires /dev/full")
+def test_the_output_file_does_not_need_stdout(tmp_path):
+    pytest.importorskip("z3")
+    output = tmp_path / "out.txt"
+    with open("/dev/full", "w") as full:
+        result = subprocess.run([*COMMAND, "-o", str(output), EMPTY_4], stdout=full,
+                                stderr=subprocess.PIPE, text=True, timeout=60)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Total Unique Solutions Found: 1" in output.read_text()

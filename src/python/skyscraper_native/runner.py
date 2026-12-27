@@ -555,6 +555,9 @@ def _shutdown(owner, processes, connections, senders, stop, grace=SHUTDOWN_GRACE
     replies, then terminate whatever is left after the grace period. Does
     nothing in a fork of the process that owns them (its pid is `owner`)."""
     if os.getpid() != owner:
+        # The fork's own exit would otherwise terminate the workers: multiprocessing
+        # does that with every process in this set, which the fork inherited.
+        getattr(multiprocessing.process, "_children", set()).difference_update(processes)
         return
     stop.request(STOP_ALL)
     for sender in senders:

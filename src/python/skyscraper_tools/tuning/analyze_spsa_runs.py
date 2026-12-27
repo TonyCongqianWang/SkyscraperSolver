@@ -198,7 +198,7 @@ def main():
         reports = analyze_files(files, args.size, args.alpha)
     except (OSError, ValueError) as error:
         parser.exit(1, f'Error: {error}\n')
-    print(f'Found {len(files)} unique winner files; {len(reports)} compatible cohorts.')
+    print(f'Found {len(files)} winner files; {len(reports)} compatible cohorts.')
     print(f'Exact two-sided sign tests; Holm correction across all displayed parameter/cohort tests; alpha={args.alpha:g}.')
     print(f'Tuning screen: raw P SIGN <= {TUNING_SCREEN_P:g} per parameter (exploratory).')
     for report in reports:

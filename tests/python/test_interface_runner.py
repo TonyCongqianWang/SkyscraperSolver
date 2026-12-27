@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -561,15 +562,24 @@ def test_no_puzzles(pools, workers):
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="Requires fork")
-def test_a_fork_does_not_stop_the_pool():
-    with InterfaceRunner("native_fixed", workers=1) as runner:
-        child = os.fork()
-        if not child:
-            runner.close()  # as at the end of the child
-            os._exit(0)
-        assert os.waitpid(child, 0)[1] == 0
-        result = runner.run(bytes(16), size=4, max_solutions=1)
-        assert not result.cancelled and result.solutions_found[0] == 1
+@pytest.mark.parametrize("end", ["sys.exit()", "runner.close(); sys.exit()", "runner.close(); os._exit(0)"])
+def test_a_fork_does_not_stop_the_pool(end):
+    code = f"""
+import os, sys
+from skyscraper_native.runner import InterfaceRunner
+if __name__ == "__main__":
+    runner = InterfaceRunner("native_fixed", workers=2)
+    child = os.fork()
+    if not child:
+        {end}
+    assert os.waitpid(child, 0)[1] == 0
+    result = runner.run(bytes(32), size=4, max_solutions=1, chunk_size=1)
+    assert not result.cancelled and list(result.solutions_found) == [1, 1]
+    runner.close()
+"""
+    result = subprocess.run([sys.executable, "-W", "ignore", "-c", code], capture_output=True,
+                            text=True, timeout=60)
+    assert (result.returncode, result.stderr) == (0, "")
 
 
 def test_work_model_is_read_once_and_kept_consistent(tmp_path):

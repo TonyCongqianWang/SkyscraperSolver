@@ -150,7 +150,13 @@ def write_safely(args, f, auto_selected=False):
     """run(), with one line for a failed write; a closed pipe (| head) is silent."""
     try:
         if auto_selected:
-            print(f"Auto-selected backend: {args.backend}", flush=True)
+            try:
+                print(f"Auto-selected backend: {args.backend}", flush=True)
+            except OSError:
+                if f is sys.stdout:
+                    raise
+                # The solutions go to a file, so go on without this line.
+                os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         status = run(args, f)
         if f is not None:  # stdout is closed
             f.flush()
