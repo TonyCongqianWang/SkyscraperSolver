@@ -103,7 +103,7 @@ def command_sizes(line):
 def file_sizes(name):
     """The sizes in a winners file's name, such as spsa_winners_s8_0.txt or
     sweep_winners_math7+math8_0.txt."""
-    return {int(size) for size in re.findall(r"(?:_s|[_+]math)(\d+)", os.path.basename(name))}
+    return {int(size) for size in re.findall(r"(?:_s|[_+]math)([5-9])(?!\d)", os.path.basename(name))}
 
 
 def inspect_version(owner, slug, version_num):
@@ -122,9 +122,9 @@ def inspect_version(owner, slug, version_num):
                 src = cell.get("source", "")
                 if isinstance(src, list):
                     src = "".join(src)
-                for line in src.splitlines():
+                for line in src.replace("\\\n", " ").splitlines():
                     if any(tuner in line for tuner in ("setup_and_tune", "spsa_tune", "sweep_tune")):
-                        commands.append(line.strip())
+                        commands.append(" ".join(line.split()))
                         sizes |= command_sizes(line)
         except Exception:
             pass
@@ -188,6 +188,13 @@ def parse_version_spec(spec, latest_num):
     return [int(spec)]
 
 
+def positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Fetch historical outputs and inspect versions from Kaggle kernels as .txt files."
@@ -200,7 +207,7 @@ def main():
     parser.add_argument(
         "--list",
         dest="list_n",
-        type=int,
+        type=positive,
         metavar="N",
         help="List and inspect the last N versions",
     )
@@ -213,7 +220,7 @@ def main():
     )
     parser.add_argument(
         "--count",
-        type=int,
+        type=positive,
         default=None,
         help="Number of matching runs to download (e.g. 10, 15, 25)",
     )
@@ -233,7 +240,7 @@ def main():
     )
     parser.add_argument(
         "--workers",
-        type=int,
+        type=positive,
         default=8,
         help="Number of concurrent workers for metadata queries",
     )
@@ -276,7 +283,11 @@ def main():
     target_size = args.size
 
     if args.versions:
-        target_versions = parse_version_spec(args.versions, latest_v)
+        try:
+            target_versions = parse_version_spec(args.versions, latest_v)
+        except ValueError:
+            parser.error(f"--versions takes numbers such as 656..665, 665,664 or latest, "
+                         f"not {args.versions!r}")
     elif args.count is not None or args.size is not None:
         count = args.count if args.count is not None else 10
         print(f"Searching backwards from v{latest_v} for {count} runs" + (f" matching Size {args.size}" if args.size else "") + "...")

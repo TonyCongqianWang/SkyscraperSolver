@@ -428,6 +428,9 @@ class SharedParserTests(unittest.TestCase):
             aggregated = folder / 'out.txt'
             with redirect_stdout(io.StringIO()):
                 agg.main([*map(str, runs[:2]), '--output', str(aggregated)])
+            for load in (agg.load_run, analysis.load_run_metadata):  # not a run itself
+                with self.assertRaisesRegex(ValueError, 'not the metadata of a run'):
+                    load(str(aggregated))
             for path in (spsa_path, sweep_path, aggregated, *runs):
                 with self.subTest(path=path.name):
                     shared = {n: float(v) for n, v in read_winners(path).items()}

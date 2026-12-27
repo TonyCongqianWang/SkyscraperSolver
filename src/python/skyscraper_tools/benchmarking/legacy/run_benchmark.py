@@ -26,11 +26,16 @@ def main(command_name, filename, output_file=None, options="",
         with open(filename, 'r') as file:
             raw_lines = file.readlines()
     except FileNotFoundError:
-        print(f"File {filename} not found.")
-        return
+        print(f"File {filename} not found.", file=sys.stderr)
+        sys.exit(1)
 
     lines = [l.strip() for l in raw_lines if l.strip()]
-    if any(len(split_row(line)) > 1 for line in lines):
+    try:
+        has_givens = any(len(split_row(line)) > 1 for line in lines)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)
+    if has_givens:
         print("Error: this benchmark takes clues only. For puzzles with givens use "
               "skyscraper_tools.benchmarking.run_benchmark --plaintext-file.", file=sys.stderr)
         sys.exit(1)
@@ -39,8 +44,8 @@ def main(command_name, filename, output_file=None, options="",
     total = len(lines)
 
     if output_file and os.path.exists(output_file):
-        print(f"Error: Output file {output_file} already exists.")
-        return
+        print(f"Error: Output file {output_file} already exists.", file=sys.stderr)
+        sys.exit(1)
 
     # --print-time-period semantics:
     #   None  -> always print everything (default / current behaviour)
@@ -85,6 +90,7 @@ def main(command_name, filename, output_file=None, options="",
     time_limit_reached = False
 
     interactive_process = None
+    crashed = False
     if use_stdin:
         base_args = shlex.split(options)
         if "--stdin" not in base_args:
@@ -122,6 +128,7 @@ def main(command_name, filename, output_file=None, options="",
                 interactive_process.stdin.flush()
             except BrokenPipeError:
                 print("\n[CRITICAL] Solver crashed!", file=sys.stderr)
+                crashed = True
                 break
             # 2. Wait for the output or EOF
             out_lines = []
@@ -138,6 +145,7 @@ def main(command_name, filename, output_file=None, options="",
             # 3. Check if the process died while computing this specific instance
             if interactive_process.poll() is not None:
                 print("\n[CRITICAL] Solver died during execution!", file=sys.stderr)
+                crashed = True
                 break
         else:
             args = shlex.split(options) + shlex.split(line)
@@ -189,7 +197,10 @@ def main(command_name, filename, output_file=None, options="",
                 )
 
     if interactive_process:
-        interactive_process.stdin.close()
+        try:
+            interactive_process.stdin.close()
+        except BrokenPipeError:
+            pass
         interactive_process.terminate()
 
     total_end_dt = datetime.now().strftime("%H:%M:%S.%f")[:-3]
@@ -246,6 +257,8 @@ def main(command_name, filename, output_file=None, options="",
 
     if output_f:
         output_f.close()
+    if crashed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

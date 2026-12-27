@@ -69,6 +69,8 @@ def load_run(path):
     if not sidecar.is_file():
         raise ValueError(f'{path}: missing JSON sidecar {sidecar.name}')
     metadata = json.loads(sidecar.read_text())
+    if not isinstance(metadata, dict):
+        raise ValueError(f'{sidecar}: not the metadata of a run')
     if not metadata.get('complete'):
         raise ValueError(f'{path}: run is not marked complete')
     values = parse_winner_values(path)

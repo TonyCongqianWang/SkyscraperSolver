@@ -171,7 +171,8 @@ def verify_file(benchmark_file, expected_file, candidate, reference, options, jo
 def main():
     parser = argparse.ArgumentParser(description="Verify solution count consistency between candidate and reference C solvers.")
     parser.add_argument("benchmark_file", nargs="?", default=None, help="Path to the benchmark set file. If omitted, runs default Size 7, 8 and 9 tests.")
-    parser.add_argument("-c", "--candidate", default="./skyscraper_solver", help="Path to the candidate solver binary.")
+    parser.add_argument("-c", "--candidate", default=str(ROOT / "skyscraper_solver"),
+                        help="Path to the candidate solver binary (default: the repository's).")
     parser.add_argument("-r", "--reference", default=None, help="Path to the reference solver binary (optional).")
     parser.add_argument("-e", "--expected", default=None, help="Path to the expected solution counts file.")
     parser.add_argument("-o", "--options", default="-s 0", help="Options for both solvers.")

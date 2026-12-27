@@ -24,9 +24,12 @@ away, as rounding could undo a smaller one. A parameter whose curves never rise 
 minimum anywhere in the sweep range is marked DEAD: it does not affect the
 objective at the current values of the others and is a freeze candidate.
 
---delta, --dead and the printed rises are for a loss with --shift-scale 1. A
-change is about S times smaller in a sweep with --shift-scale S, so the losses
-of each sidecar are multiplied by its recorded S.
+--delta, --dead and the printed rises are for a loss with --shift-scale 1. The
+loss of a puzzle with time x is log(x + S * shift), so a relative change moves
+it (x + S * shift) / (x + shift) times less with --shift-scale S. That is
+(1 + S) / 2 for a typical x, which is close to the shift. The losses of each
+sidecar are multiplied by this factor for its recorded S. Changes that come
+from a few very slow puzzles shrink less, so their rise is overestimated.
 """
 import argparse
 import collections
@@ -103,17 +106,18 @@ def main(argv=None):
             print(f'{path}: not a sweep sidecar, skipped', file=sys.stderr)
             continue
         shift_scale = (data.get('config') or {}).get('shift_scale') or 1.0
+        factor = (1 + shift_scale) / 2
         meta = {m['name']: m for m in data['parameter_metadata']}
         for entry in data['history']:
             if isinstance(entry['selected'], dict):  # a family of knots in older runs
                 continue
             name = entry['parameter']
-            result = curve_width(entry, meta[name], args.delta / shift_scale)
+            result = curve_width(entry, meta[name], args.delta / factor)
             if result is None:
                 continue
             widths[name].append(result[0])
             crossed[name].append(result[1])
-            spans[name].append(result[3] * shift_scale)
+            spans[name].append(result[3] * factor)
             metas[name] = meta[name]
             modes[data['mode']].add(name)
 

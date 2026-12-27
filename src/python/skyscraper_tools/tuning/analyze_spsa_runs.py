@@ -53,6 +53,8 @@ def load_run_metadata(filepath):
     if os.path.exists(sidecar):
         with open(sidecar) as source:
             metadata = json.load(source)
+        if not isinstance(metadata, dict):
+            raise ValueError(f'{sidecar}: not the metadata of a run')
         return metadata, 'run metadata'
     # Historical downloads may include a static defaults snapshot. Never execute it.
     snapshot = os.path.join(os.path.dirname(filepath), 'param_metadata.py')

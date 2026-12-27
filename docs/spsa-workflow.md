@@ -77,7 +77,7 @@ sizes by weight; a size outside 5 to 9, or a request above the split's
 puzzles, is an error.
 The sweep draws one fixed panel per group at the start of the pass
 (`--s7-panel 16384`, `--s8-panel 8192`, `--s9-panel 16384`) and records the
-references (square id, mask index) of every panel in its sidecar. The draw
+size and a hash of every panel in its sidecar. The draw
 uses NumPy generators seeded from the run's `random.Random(--seed)`, so the
 same seed and database give the same puzzles. Symmetry augmentation is gone:
 the database already holds many masks of each Latin square.
@@ -204,7 +204,7 @@ known seeds as follows (×10⁻⁴; the total is the change in total work):
 | Wave S2 s9 strategy seed 1168 | 0 | −12 | −1.3 | −0.4 | −0.1 | −0.5% |
 
 Scale 30 is the smallest of these that rejects every seed with a blowup and
-keeps the clean ones. A typical gain then moves the loss about 30 times less
+keeps the clean ones. A typical gain then moves the loss about 15 times less
 than at scale 1. The sweep scores predicted work, which is deterministic, so
 it still ranks small gains, but a 1% gain is now worth about one 0.3 s
 outlier. A loss this close to the mean only sees outliers in its panel.
@@ -671,7 +671,7 @@ The fixed training panels hold `--s7-panel` (16,384) le7, `--s8-panel` (8,192)
 size-8 and `--s9-panel` (16,384) size-9 puzzles from the databases' `train`
 splits, drawn once per pass from the seed; the le7 panel is split 1:2:4 over
 sizes 5, 6 and 7. A math sweep loads only its own group. The sidecar records
-each panel's references (square id, mask index) and their hash.
+the size and a hash of each panel; the seed and database give the same puzzles.
 
 The evaluator is the SPSA one: the same objective (`work` by default,
 `--nodes-time`), `--max-solutions`, budgets, watchdog, node limit and timeout
@@ -752,9 +752,7 @@ the structure although tuning them gains nothing, for example because they sit
 at a bound. At the moment this is `SEARCH_RESTART_NODES`.
 
 Frozen parameters keep their defaults and are left out of SPSA and every sweep mode, of SPSA and sweep winner files
-and of the work-calibration perturbations. `get_active_param_names(...,
-include_frozen=True)` still gives the earlier membership, which
-`analyze_spsa_runs.py` uses for historical runs without metadata. Tuning a
+and of the work-calibration perturbations. Tuning a
 frozen parameter explicitly (`coordinate_sweep`, `candidate_values`, or an SPSA
 active set that contains one) raises an error, and `apply_winners.py` skips
 frozen parameters in older winner files with a warning. Frozen is tuning

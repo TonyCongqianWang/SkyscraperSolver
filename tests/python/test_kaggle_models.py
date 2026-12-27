@@ -34,7 +34,7 @@ class KaggleModelTests(unittest.TestCase):
             summary.write_text("{}")
             for scale in (1.0, 30.0):
                 path, output = Path(folder) / "sweep.json", Path(folder) / "out.json"
-                trials = [{"value": v, "score": 1 + (v - 0.5) ** 2 / scale}
+                trials = [{"value": v, "score": 1 + (v - 0.5) ** 2 / ((1 + scale) / 2)}
                           for v in (0.2, 0.35, 0.5, 0.65, 0.8)]
                 path.write_text(json.dumps({
                     "mode": "math9", "parameter_metadata": [meta], "config": {"shift_scale": scale},

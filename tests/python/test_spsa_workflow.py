@@ -503,7 +503,7 @@ class WorkflowTests(unittest.TestCase):
     def test_fetch_finds_every_size_of_a_notebook(self):
         module = self.fetch_module()
         source = json.dumps({'cells': [{'source': [
-            'bash setup_and_tune.sh --size 8 --seed 1\n', 'python3 -m x.spsa_tune --size=9\n',
+            'bash setup_and_tune.sh \\\n', '  --size 8 --seed 1\n', 'python3 -m x.spsa_tune --size=9\n',
             'python3 -m x.sweep_tune --mode math7 --mode math9 --seed 2']}]})
         response = types.SimpleNamespace(metadata=None, blob=types.SimpleNamespace(source=source))
         with patch.object(module, 'get_version', return_value=response):
@@ -512,6 +512,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(commands.count(';'), 2)
         self.assertEqual(module.file_sizes('scratch/spsa_winners_s8_0.txt'), {8})
         self.assertEqual(module.file_sizes('sweep_winners_math7+math9_10.txt'), {7, 9})
+        self.assertEqual(module.file_sizes('x_s1170_val.log'), set())
         # Only the files of the size asked for are fetched; a failed download is an error.
         files = [types.SimpleNamespace(file_name=f'{name}_0.txt', url=name)
                  for name in ('spsa_winners_s8', 'spsa_winners_s9', 'sweep_winners_math7+math9')]

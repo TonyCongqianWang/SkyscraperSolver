@@ -258,6 +258,7 @@ class CliEngine:
         self.description = " ".join([command] + self.options)
         self.process = None
         self.killed = False
+        self.reported = False  # the first exit during a puzzle was printed
         if use_stdin:
             self._start()
 
@@ -321,6 +322,10 @@ class CliEngine:
         code = self.process.returncode
         self._close_process()
         self._start()
+        if not self.reported:
+            self.reported = True
+            print(f"Error: the solver exited with status {code}\n{''.join(out)}".rstrip(),
+                  file=sys.stderr)
         return "".join(out) + f"Error: solver exited with status {code}\n", seconds, True
 
     def solve(self, chunk, deadline, tick):
@@ -699,7 +704,8 @@ def parse_args(argv=None):
                              "cli: the CLI binary (the default when -c, -f or --no-use-stdin "
                              "is given)")
     parser.add_argument("-f", "--options", default="",
-                        help="Extra CLI solver arguments (cli; not -s or --stdin)")
+                        help="Extra arguments for another solver binary given with -c "
+                             "(cli; not -s or --stdin). This CLI has no further options")
     parser.add_argument("-c", "--command", default=None,
                         help="CLI solver binary (cli; default: the repository's skyscraper_solver)")
     parser.add_argument("--no-use-stdin", action="store_false", dest="use_stdin",
@@ -756,7 +762,9 @@ def main(argv=None):
         return 2
     except (MemoryError, OverflowError):
         print("Error: not enough memory for this many solutions per puzzle; lower -s or use "
-              "--engine cli", file=sys.stderr)
+              "--engine cli"
+              + (" and a new output file" if args.output or args.solver_output else ""),
+              file=sys.stderr)
         return 2
 
 

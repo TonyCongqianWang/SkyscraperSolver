@@ -226,6 +226,11 @@ class RunTests(unittest.TestCase):
                                           "--db", str(self.dir / "s8.sqlite")]), 2)
         self.assertEqual(stderr.getvalue().count("Error: not enough memory"), 2)
 
+    def test_a_solver_that_exits_is_shown_once(self):
+        path = self.plaintext("exits.txt", ['"0 0 0 0"', '"0 0 0 0 0 0 0 0"'])
+        _, stderr = self.run_status("--plaintext-file", str(path), "-f=--unknown")
+        self.assertEqual(stderr.count("Wrong arguments"), 1)
+
     def test_the_legacy_benchmark(self):
         # More errors than fit in a pipe that nobody reads.
         wrong = self.plaintext("wrong.txt", [f'"0 0 0 {n}"' for n in range(10, 1510)])
@@ -239,6 +244,17 @@ class RunTests(unittest.TestCase):
                                  "--print-time-period", "0"],
                                 capture_output=True, text=True, cwd=ROOT, timeout=60)
         self.assertGreater(len(result.stderr), 1 << 16)
+        unquoted = self.plaintext("unquoted.txt", ["0 0 0 0"])
+        for path, binary, message in ((unquoted, self.binary, "Error: "),
+                                      (ROOT / "missing.txt", self.binary, "not found"),
+                                      (wrong, "/bin/false", "[CRITICAL]")):
+            with self.subTest(message=message):
+                result = subprocess.run([*command, str(path), "-c", str(binary),
+                                         "--print-time-period", "0"],
+                                        capture_output=True, text=True, cwd=ROOT, timeout=60)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
 
     def test_failed_instances_are_listed_and_kept_out_of_the_statistics(self):
         good = (ROOT / "puzzle_bank/ci/benchmarkSet7_python20.txt").read_text().splitlines()[0]
