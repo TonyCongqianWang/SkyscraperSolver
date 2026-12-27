@@ -554,6 +554,24 @@ def test_bad_inputs_are_rejected_and_keep_the_pool(workers):
         assert result.complete.all() and not result.cancelled
 
 
+@pytest.mark.parametrize("workers", [0, 1])
+def test_no_puzzles(pools, workers):
+    for clues in ([], b"", np.zeros((0, 16), np.uint8)):
+        assert len(pools[workers].run(clues, size=4).status) == 0
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="Requires fork")
+def test_a_fork_does_not_stop_the_pool():
+    with InterfaceRunner("native_fixed", workers=1) as runner:
+        child = os.fork()
+        if not child:
+            runner.close()  # as at the end of the child
+            os._exit(0)
+        assert os.waitpid(child, 0)[1] == 0
+        result = runner.run(bytes(16), size=4, max_solutions=1)
+        assert not result.cancelled and result.solutions_found[0] == 1
+
+
 def test_work_model_is_read_once_and_kept_consistent(tmp_path):
     sha = hashlib.sha256(MODEL.read_bytes()).hexdigest()
     data = json.loads(MODEL.read_text())

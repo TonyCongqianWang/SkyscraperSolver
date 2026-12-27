@@ -550,9 +550,12 @@ class _Sender:
         self.queue.put(None)
 
 
-def _shutdown(processes, connections, senders, stop, grace=SHUTDOWN_GRACE):
+def _shutdown(owner, processes, connections, senders, stop, grace=SHUTDOWN_GRACE):
     """Stop the workers: cancel their searches, ask them to exit, drain
-    replies, then terminate whatever is left after the grace period."""
+    replies, then terminate whatever is left after the grace period. Does
+    nothing in a fork of the process that owns them (its pid is `owner`)."""
+    if os.getpid() != owner:
+        return
     stop.request(STOP_ALL)
     for sender in senders:
         sender.close()
@@ -621,7 +624,7 @@ def _uint8_rows(values, width, name, optional_rows=False):
     else:
         array = np.asarray(values)
         if array.dtype != np.uint8:
-            if array.dtype.kind not in "iu" or (array.size and (
+            if (array.size and array.dtype.kind not in "iu") or (array.size and (
                     array.min() < 0 or array.max() > 255)):
                 raise ValueError(f"{name} must hold integers between 0 and 255")
             array = array.astype(np.uint8)
@@ -761,7 +764,7 @@ class InterfaceRunner:
             # The finalizer holds the (growing) lists, so a failed start and a
             # runner that is never closed both stop their workers.
             self._finalizer = weakref.finalize(
-                self, _shutdown, self._processes, self._connections, self._senders,
+                self, _shutdown, os.getpid(), self._processes, self._connections, self._senders,
                 self._stop)
             try:
                 for i in range(workers):
