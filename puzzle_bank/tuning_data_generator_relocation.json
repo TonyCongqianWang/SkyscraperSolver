@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "description": "The puzzle_data generator moved from python_scripts/puzzle_data/ to src/python/skyscraper_tools/puzzle_data/ in the repository restructure (#111). The hash names each source under the unchanged virtual prefix python_scripts/puzzle_data/, so the move alone kept generator_source_sha256. The edits below (repository root depth, module name in the CLI and in messages, comments) did change it. They do not change the generated data; the committed databases were not regenerated and their manifest entries are unchanged. Reverting these edits in the current sources reproduces the historical hash (tests/python/test_puzzle_data.py checks this). To reproduce a committed database byte for byte, check out its generator_commit and run its recorded command.",
+  "description": "The puzzle_data generator moved from python_scripts/puzzle_data/ to src/python/skyscraper_tools/puzzle_data/ in the repository restructure (#111). The hash names each source under the unchanged virtual prefix python_scripts/puzzle_data/, so the move alone kept generator_source_sha256. The edits below (repository root depth, module name in the CLI and in messages, comments, and later an error message of the CLI) did change it. They do not change the generated data; the committed databases were not regenerated and their manifest entries are unchanged. Reverting these edits in the current sources reproduces the historical hash (tests/python/test_puzzle_data.py checks this). To reproduce a committed database byte for byte, check out its generator_commit and run its recorded command.",
   "historical": {
     "generator_source_sha256": "b46b4e06d826fc9aac7137b4db80d879927506c0dfbd6bf1b3ad0525d505d66e",
     "generator_commit": "65de284560bcb184f304820081ff702ea02bd923",
@@ -8,7 +8,7 @@
     "module": "python_scripts.puzzle_data"
   },
   "current": {
-    "generator_source_sha256": "6377e3949822785842a501fdac9410195ce5afa7a3236802bcabcce87f62f607",
+    "generator_source_sha256": "5d3ff4022211ce0dc1e1236c6495934e60f15f2324956e3a80c54820bc9a5797",
     "source_directory": "src/python/skyscraper_tools/puzzle_data/",
     "module": "skyscraper_tools.puzzle_data"
   },
@@ -27,6 +27,11 @@
       "file": "__main__.py",
       "historical": "    parts = [\"python\", \"-m\", \"python_scripts.puzzle_data\", \"generate\",\n",
       "current": "    parts = [\"python\", \"-m\", \"skyscraper_tools.puzzle_data\", \"generate\",\n"
+    },
+    {
+      "file": "__main__.py",
+      "historical": "    except (VerificationError, OSError, ValueError, KeyError, sqlite3.Error) as error:\n",
+      "current": "    except (VerificationError, OSError, ValueError, KeyError, RuntimeError,\n            sqlite3.Error) as error:\n"
     },
     {
       "file": "generate.py",

@@ -105,7 +105,8 @@ def main(argv=None):
     args = _parser().parse_args(argv)
     try:
         _run(args)
-    except (VerificationError, OSError, ValueError, KeyError, sqlite3.Error) as error:
+    except (VerificationError, OSError, ValueError, KeyError, RuntimeError,
+            sqlite3.Error) as error:
         message = error.args[0] if isinstance(error, KeyError) and error.args else error
         print(f"FAILED: {message}", file=sys.stderr)
         return 1
