@@ -401,6 +401,10 @@ int sky_solve_batch(sky_batch *b, size_t *processed)
     if (b->domains.data)
         memset(b->domains.data, 0,
             b->count * b->size * b->size * sizeof(uint16_t));
+    if (b->work.data)
+        memset(b->work.data, 0, b->count * WORK_COUNT * sizeof(uint64_t));
+    if (b->micro.data)
+        memset(b->micro.data, 0, b->count * WORK_COUNT * 4 * sizeof(uint64_t));
     puzzle = b->workspace.data;
     for (row = 0; row < b->count && !search_stop_requested(&puzzle->stop); ++row)
     {

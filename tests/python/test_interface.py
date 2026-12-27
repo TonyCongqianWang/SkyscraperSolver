@@ -96,6 +96,16 @@ class InterfaceTests(unittest.TestCase):
         output = subprocess.check_output([str(self.cli), "0 0 0 0"], text=True, timeout=15)
         self.assertRegex(output, r"(?s)^Max.*\nCells checked: \d+\nWORK_COUNTERS v4 .*\n1\n$")
 
+    def test_reused_counters_of_invalid_rows_are_cleared(self):
+        s = self.solver("work_timing_tunable")
+        out = OutputBuffers(work=bytearray(b"\xff" * 8 * 2 * len(s.work_names)),
+                            micro=bytearray(b"\xff" * 32 * 2 * len(s.work_names)))
+        result = s.solve_batch(bytes(8) + bytes([9] * 8), size=2, work=True, micro=True, out=out)
+        self.assertEqual(result.rows[1].status, Status.INVALID)
+        self.assertEqual(sum(result.work[len(s.work_names):]), 0)
+        self.assertEqual(sum(result.micro[4 * len(s.work_names):]), 0)
+        self.assertGreater(sum(result.work), 0)
+
     def test_storage_that_cannot_grow(self):
         s, clues, room = self.solver(), bytes(20), 81 * 1024
         everything = bytes(s.solve(clues, max_solutions=170000).solution_grids(0))

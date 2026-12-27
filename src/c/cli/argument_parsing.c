@@ -55,14 +55,14 @@ static int	has_set_max_solution_flag(int argc, char **argv)
 /* An argument such as --help is not a puzzle, but may be a negative clue. */
 static int	is_correct_argument_count(int argc, char **argv)
 {
-	int		set_max_solutions;
+	int		first;
 
-	set_max_solutions = has_set_max_solution_flag(argc, argv);
+	first = 1 + 2 * has_set_max_solution_flag(argc, argv);
 	if (argc > MAX_CLI_ARGS
-		|| argc < 2 + 2 * set_max_solutions
-		|| argc > 3 + 2 * set_max_solutions
-		|| (!set_max_solutions && argv[1][0] == '-'
-		&& (argv[1][1] < '0' || argv[1][1] > '9')))
+		|| argc < first + 1
+		|| argc > first + 2
+		|| (argv[first][0] == '-'
+		&& (argv[first][1] < '0' || argv[first][1] > '9')))
 	{
 		if (*error_instance())
 			print_error("Expected the clues and optional givens, "

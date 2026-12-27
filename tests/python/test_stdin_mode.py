@@ -161,7 +161,8 @@ class StdinModeTests(unittest.TestCase):
         for arguments in (["--stdin", "-s"], ["-s", "--stdin"], ["--stdin", "-S", "0"],
                           ["--stdin", "-s=0"], ["--stdin", "-s", "0", "-s", "1"],
                           ["--stdin", "0 0 0 0"], ["--stdin", "--stdin"], ["-s", "0", "x", "--stdin"],
-                          ["--stdin", "-s", "x"], ["--stdin", "-s", ""], ["--help"], []):
+                          ["--stdin", "-s", "x"], ["--stdin", "-s", ""], ["--help"], ["-s", "0", "--help"],
+                          ["0 0 0 0", "-s", "--stdin"], []):
             with self.subTest(arguments=arguments):
                 result = self.run_cli(*arguments, text=line)
                 self.assertNotEqual(result.returncode, 0)

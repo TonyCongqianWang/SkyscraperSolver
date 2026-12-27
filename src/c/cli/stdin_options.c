@@ -43,7 +43,8 @@ int	find_max_solutions_arg(int argc, char **argv, char **max_solutions)
 	if (argc == 4 && strcmp(argv[1], "-s") == 0
 		&& strcmp(argv[3], "--stdin") == 0)
 		*max_solutions = argv[2];
-	else if (argc == 4 && strcmp(argv[2], "-s") == 0)
+	else if (argc == 4 && strcmp(argv[1], "--stdin") == 0
+		&& strcmp(argv[2], "-s") == 0)
 		*max_solutions = argv[3];
 	else if (argc != 2)
 	{
