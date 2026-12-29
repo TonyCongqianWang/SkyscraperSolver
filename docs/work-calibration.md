@@ -430,7 +430,7 @@ limitations" in `docs/spsa-workflow.md`).
 
 The deployed model is the mean of five Kaggle calibrations (seeds 7501 to 7505,
 `kaggle_v1343` to `kaggle_v1347`) of the solver of commit `a892053`, round 10 of
-[solver-speedups.md](solver-speedups.md). All ran on Intel machines with gcc
+[solver-speedups.md](experiments/solver-speedups.md). All ran on Intel machines with gcc
 11.4.0, `--perturb 0.06` and 96,000 / 48,000 / 24,000 / 12,000 / 6,000 puzzles of
 sizes 5 to 9. No puzzle timed out and no counters had to be merged. The machine
 factors were 0.93, 0.92, 0.96, 1.11 and 0.91, and no seed was rescaled.
@@ -482,7 +482,7 @@ absolute times are only right to about that.
 ## The schema v3 model
 
 _This and the averaging notes below describe the schema v3 model that the
-rewritten solver ([solver-speedups.md](solver-speedups.md)) made obsolete. It is
+rewritten solver ([solver-speedups.md](experiments/solver-speedups.md)) made obsolete. It is
 in the repository's history._
 
 The model was the mean of five Kaggle calibrations (seeds 7441 to

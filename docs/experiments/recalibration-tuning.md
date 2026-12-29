@@ -7,11 +7,11 @@ anew._
 This change updates the work model, the parameter defaults tuned against
 it, and the `-s 2` SGM shifts and references of the tuning objective
 (`spsa_metrics.SGM_SHIFTS`, `tuning_objective.REFERENCES`)
-([spsa-workflow.md](spsa-workflow.md), "Objective"). It changes no
+([spsa-workflow.md](../spsa-workflow.md), "Objective"). It changes no
 solver code. The solver structure comes from the
 pruning-schedule change (since removed, see [solver-speedups.md](solver-speedups.md)) and the tools from the
-tuning-tools change. The workflow is in [spsa-workflow.md](spsa-workflow.md)
-and [scripts/kaggle](../scripts/kaggle/README.md).
+tuning-tools change. The workflow is in [spsa-workflow.md](../spsa-workflow.md)
+and [scripts/kaggle](../../scripts/kaggle/README.md).
 
 All timings below are PAR-4 SGM time in predicted work on the masked val
 split. The 10k comparisons use 10,000 puzzles per size group (seed 271828);
@@ -36,7 +36,7 @@ value probing instead of the lookahead.
 - The machine factors were 0.955 to 1.005, within the seed-to-seed spread, so
   no seed was rescaled.
 
-[work-calibration.md](work-calibration.md)
+[work-calibration.md](../work-calibration.md)
 describes the model and how it was averaged
 (`scripts/kaggle/average_models.py`).
 

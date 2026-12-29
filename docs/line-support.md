@@ -111,7 +111,7 @@ validation puzzles per size. The old kernels ran on the same lines:
 | 9 | 1623 ns | none | 756 ns | 85 ns | 21.3 | 22.6 |
 
 Nodes are geometric means of the solver with either kind of support. The table
-is from round 2 of [solver-speedups.md](solver-speedups.md), when a check covered
+is from round 2 of [solver-speedups.md](experiments/solver-speedups.md), when a check covered
 the whole line and tried every place of the tallest building.
 
 ## The root
@@ -182,8 +182,8 @@ attempt starts with what was learned:
 
 | Removed | Why |
 |---|---|
-| Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | The clue checks on both lines of a cell removed everything these probes could. Trying a guess in full removes more, but costs more than it saves ([solver-speedups.md](solver-speedups.md#refuting-weak-guesses-early)). |
+| Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | The clue checks on both lines of a cell removed everything these probes could. Trying a guess in full removes more, but costs more than it saves ([solver-speedups.md](experiments/solver-speedups.md#refuting-weak-guesses-early)). |
 | Line tables, the exact position-set DP and its interval relaxation | The one-word relaxation replaces all three. |
 | The clue-bound check and its entropy thresholds (`CHECK_MIN_ENTROPY_*`) | A check is now cheap enough for every changed line. |
 | Line entropies | Open cells score as well. |
-| Effective depth, warps and depth schedules | No setting that depends on the depth was faster ([solver-speedups.md](solver-speedups.md)). |
+| Effective depth, warps and depth schedules | No setting that depends on the depth was faster ([solver-speedups.md](experiments/solver-speedups.md)). |

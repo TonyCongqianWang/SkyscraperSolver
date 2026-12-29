@@ -8,7 +8,7 @@ The project is now licensed under the GNU GPL, version 3 or later.
 
 - The solver core is rewritten: clue checks that fit a machine word, branching
   that picks a line first, and candidates stored as bit planes in which all
-  singles are found at once. See [docs/solver-speedups.md](docs/solver-speedups.md)
+  singles are found at once. See [docs/experiments/solver-speedups.md](docs/experiments/solver-speedups.md)
   and [docs/line-support.md](docs/line-support.md).
 - Finding up to two solutions of random validation puzzles is about 55, 90, 200,
   400 and 860 times as fast as in v1.0.0 for sizes 5 to 9; at size 9 it takes

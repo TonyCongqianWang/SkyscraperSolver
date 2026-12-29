@@ -191,7 +191,7 @@ and printing in `src/c/cli` (`search_timeout_cli.h`,
 ## Phase 3 status (checkpoint)
 
 Phase 3 (Python contract and backend discovery) is merged (#115). Usage and the extension recipe are in
-[python-api.md](python-api.md).
+[python-api.md](../python-api.md).
 
 - `src/python/skyscraper_api`: dependency-free contract. It has `Puzzle`,
   `SolveOptions`, `SolveResult`, `Status`, `check_solution`, the `Backend`
@@ -227,7 +227,7 @@ Phase 3 (Python contract and backend discovery) is merged (#115). Usage and the 
 
 ## Phase 4 status (checkpoint)
 
-Phase 4 (parameters and generation) is merged (#116). Details: [parameters.md](parameters.md).
+Phase 4 (parameters and generation) is merged (#116). Details: [parameters.md](../parameters.md).
 
 - Registry: `config/parameters.toml` holds the 160 parameters in ABI order.
   - Each entry has its name, struct member, type, compiled default,
@@ -381,7 +381,7 @@ workspace), and the library keeps no mutable state of its own.
 ## Phase 6 status (checkpoint)
 
 Phase 6 (performance and numerical semantics) is merged (#118); two
-post-merge review fixes followed in #120. Details and full tables: [performance.md](performance.md).
+post-merge review fixes followed in #120. Details and full tables: [compiler-profiles.md](compiler-profiles.md).
 
 - Default flags and numerical behaviour are unchanged (`-O2 -flto`).
 - Profiles: `make PROFILE=<name>` builds in its own object directory and

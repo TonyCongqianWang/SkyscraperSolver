@@ -294,7 +294,7 @@ that normalized gradient, in widths, then:
 | 9 | 1.8e-05 / 1.75e-05 / 0.00144 | 1.31e-05 / 1.22e-05 / 0.00289 | 29 / 23.8 / 1,021 |
 
 Elapsed times and nodes were measured with two workers after round 8 of
-[solver-speedups.md](solver-speedups.md), predicted work after round 10 with the
+[solver-speedups.md](experiments/solver-speedups.md), predicted work after round 10 with the
 Kaggle work model ([work-calibration.md](work-calibration.md)). It is in the
 seconds of the Kaggle machines, about 1.5 times those of the elapsed column. The largest elapsed times are
 interruptions of a shared machine. Measure again after every large speedup, not
