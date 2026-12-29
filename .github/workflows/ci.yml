@@ -75,7 +75,7 @@ jobs:
               - 'scripts/kaggle/**'
               - 'setup_and_tune.sh'
               - 'scripts/setup_and_tune.sh'
-              - 'docs/spsa-workflow.md'
+              - 'docs/development/spsa-workflow.md'
               - '.github/workflows/ci.yml'
             python_interface:
               - 'src/c/**'

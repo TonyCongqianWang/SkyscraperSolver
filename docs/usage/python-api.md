@@ -1,5 +1,13 @@
 # Python solver API and backends
 
+Install the packages from a clone of the repository, best in a virtual environment,
+and build the native solver:
+
+```sh
+python3 -m pip install -e .              # with Z3 and CP-SAT: -e ".[reference]"
+python3 -m skyscraper_native.build
+```
+
 Three layers, each importable without the ones below it:
 
 | Package | Role | Depends on |

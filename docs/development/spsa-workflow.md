@@ -294,7 +294,7 @@ that normalized gradient, in widths, then:
 | 9 | 1.8e-05 / 1.75e-05 / 0.00144 | 1.31e-05 / 1.22e-05 / 0.00289 | 29 / 23.8 / 1,021 |
 
 Elapsed times and nodes were measured with two workers after round 8 of
-[solver-speedups.md](solver-speedups.md), predicted work after round 10 with the
+[solver-speedups.md](../experiments/solver-speedups.md), predicted work after round 10 with the
 Kaggle work model ([work-calibration.md](work-calibration.md)). It is in the
 seconds of the Kaggle machines, about 1.5 times those of the elapsed column. The largest elapsed times are
 interruptions of a shared machine. Measure again after every large speedup, not
@@ -546,7 +546,7 @@ with [Gurobi's comparison guidance](https://support.gurobi.com/hc/en-us/articles
 - **Work model.** The committed `calibration/work_calibration.model.json`
   is the mean of five interface calibrations (relative-error fit on sizes
   5 to 9, the format 3 databases) on Kaggle Intel Xeon @ 2.20GHz machines
-  (#121, `docs/work-calibration.md`). Its predicted work is in those
+  (#121, `docs/development/work-calibration.md`). Its predicted work is in those
   machines' seconds, 1.3x to 1.6x the local elapsed p75 and SGM at every
   size (table above), so a work budget is somewhat stricter than the same
   elapsed budget on this machine. The objective uses log ratios against
@@ -723,7 +723,7 @@ tuning.
 
 ## Parameter scales and frozen parameters
 
-The parameter registry, [`config/parameters.toml`](../config/parameters.toml)
+The parameter registry, [`config/parameters.toml`](../../config/parameters.toml)
 (read through `param_metadata.py`; see [parameters.md](parameters.md)), keeps
 every bound and default in physical units. The
 optimizers work in **tuning coordinates** `u ∈ [0, 1]`, given by `to_unit(name,

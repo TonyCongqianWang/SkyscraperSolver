@@ -74,7 +74,7 @@ ifeq ($(DEBUG),1)
 	VARIANT_FLAGS += -fsanitize=address,undefined -g
 endif
 
-# Opt-in compiler profiles (docs/performance.md). `make PROFILE=x86-64-v3`
+# Opt-in compiler profiles (docs/development/performance.md). `make PROFILE=x86-64-v3`
 # builds skyscraper_solver_x86-64-v3 from obj_profiles/x86-64-v3/obj; the
 # variants above combine with a profile (INSTRUMENT=1 PROFILE=x86-64-v3 builds
 # skyscraper_solver_work_x86-64-v3). Without PROFILE nothing changes. The

@@ -2,7 +2,7 @@
 
 The Z3 and CP-SAT models are also available as `z3` and `cpsat` backends of
 the `skyscraper` frontend (`backends.py`; see
-[docs/python-api.md](../../../docs/python-api.md)). They use the same models,
+[docs/usage/python-api.md](../../../docs/usage/python-api.md)). They use the same models,
 unrandomized, and depend on nothing but `skyscraper_api` and their solver
 packages.
 

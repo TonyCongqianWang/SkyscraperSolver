@@ -42,10 +42,10 @@ Building the C solver needs only a C compiler and `make`, not Python.
 browser solver with Emscripten.
 `make PROFILE=x86-64-v3` builds a faster, non-portable CLI for x86-64 CPUs
 with AVX2 and BMI2 (2013 onwards) into its own object directory and binary;
-the default flags are unchanged. See [docs/performance.md](docs/performance.md).
+the default flags are unchanged.
 
 After every assignment the solver checks the clued lines it touched and removes
-the candidates their clues rule out ([docs/line-support.md](docs/line-support.md)).
+the candidates their clues rule out ([docs/how-it-works.md](docs/how-it-works.md)).
 
 CI verifies all 20 puzzles in each Python solver dataset, including exhaustive and
 finite-limit counts. `make test` runs the default verification suite.
@@ -66,21 +66,9 @@ Run the solver with a space-separated list of clues:
 
 Grids up to 9×9 are supported. Clues are ordered top (left to right), bottom (left to right), left (top to bottom), and right (top to bottom). Use `0` for an unspecified clue. An optional second space-separated argument supplies pre-filled grid values, with `0` for empty cells.
 
-With `--stdin`, the solver reads one puzzle per line, with each argument in quotes. Only `-s` can be combined with it. The results are framed by numbered markers:
+By default the solver stops at the first solution. `-s 2` checks whether a solution is the only one, and `-s 0` counts all solutions and shows which values each cell has in at least one of them. With `--stdin` it reads one puzzle per line. See [Command line](docs/usage/cli.md) for the output and all details.
 
-```
---- INSTANCE 1 ---
-Max solutions: 1
-Solutions found: 1
-...
---- END_OF_INSTANCE ---
---- INSTANCE 2 ---
---- END_OF_INSTANCE ---
-```
-
-The puzzles are numbered from 1. Blank lines are skipped, but invalid lines count, also those longer than 4095 bytes. If a puzzle fails, there is nothing between its markers, the error on stderr names its number, such as `Error (2): Wrong puzzle constraints format.`, and the solver goes on with the next line. The exit status is 1 at the end if any puzzle failed.
-
-The optional `-s <n_solutions>` flag controls solution enumeration. By default, the solver stops after the first solution. A positive value searches for up to that many solutions. `-s 0` enumerates and counts **all** solutions, retaining only the most recently found solution grid and displaying it in the normal CLI. Below it, `Domains:` lists the values that each cell has in at least one solution, one row of the grid per line. These are the smallest domains that keep every solution; they are left out if there is none. A dot stands for an excluded value: `1.3.` is a cell of a size 4 grid that is 1 or 3. The argument must be a nonnegative decimal integer within the supported unsigned 64-bit range. The solutions are kept in memory until the search ends. Room for them is made as they are found, so a high limit alone costs nothing. If there is not enough memory, the CLI prints an error instead of a result. If the output cannot be written, for example because the disk is full, the CLI stops with an error and exit status 1.
+The solver can also be used from [Python](docs/usage/python-api.md), [C](docs/usage/c-api.md) and in the browser: [Ways to use the solver](docs/usage/README.md) compares them.
 
 ## Python cross-checking solver
 
@@ -93,9 +81,9 @@ PYTHONPATH=src/python python -m skyscraper_reference.verify --backend z3
 
 ## Auxiliary tools and benchmarking
 
-[src/python/skyscraper_tools/](src/python/skyscraper_tools/) contains tools for puzzle generation, benchmarking, verification, and parameter tuning (including SPSA; see [docs/spsa-workflow.md](docs/spsa-workflow.md)). The native Python interface is [src/python/skyscraper_native/](src/python/skyscraper_native/). The backend-agnostic `skyscraper` frontend solves through the native, Z3 or CP-SAT backend (or a third-party one) by name or instance. Names need `pip install -e .`, and the native backend also `python -m skyscraper_native.build`; with only `src/python` on `PYTHONPATH`, pass an instance. See [docs/python-api.md](docs/python-api.md). The Python packages need Python 3.11 or newer and live under `src/python`: install them from a checkout with `pip install -e .` (add extras such as `.[tools]` as needed; without `-e` the native solver cannot be built, as its C sources are not installed) or put `src/python` on `PYTHONPATH`. Shell entry points are in [scripts/](scripts/); `./setup_and_tune.sh` remains as a wrapper for `scripts/setup_and_tune.sh`. [puzzle_bank/](puzzle_bank/) holds test and evaluation instances: the puzzle databases in `puzzle_bank/tuning_data` (train, val and benchmark splits), the verification sets that CI and the tests read in [puzzle_bank/ci/](puzzle_bank/ci/), and the older text-file sets in [puzzle_bank/archive/](puzzle_bank/archive/). `python -m skyscraper_tools.benchmarking.run_benchmark` times the solver through the Python interface (or the CLI with `--engine cli`) on a database split or on plaintext files (`--size`, `--split`, `--db`, `--plaintext-file`, `--limit`/`--sample`, `-s`/`--all-sols`; `-o` for per-puzzle rows, `--solver-output` for the full solver output). The binary tuning and calibration puzzle databases are described in [src/python/skyscraper_tools/puzzle_data/README.md](src/python/skyscraper_tools/puzzle_data/README.md). These tools are not required to build or run the C solver.
+[src/python/skyscraper_tools/](src/python/skyscraper_tools/) contains tools for puzzle generation, benchmarking, verification, and parameter tuning (including SPSA; see [docs/development/spsa-workflow.md](docs/development/spsa-workflow.md)). The native Python interface is [src/python/skyscraper_native/](src/python/skyscraper_native/). The backend-agnostic `skyscraper` frontend solves through the native, Z3 or CP-SAT backend (or a third-party one) by name or instance. Names need `pip install -e .`, and the native backend also `python -m skyscraper_native.build`; with only `src/python` on `PYTHONPATH`, pass an instance. See [docs/usage/python-api.md](docs/usage/python-api.md). The Python packages need Python 3.11 or newer and live under `src/python`: install them from a checkout with `pip install -e .` (add extras such as `.[tools]` as needed; without `-e` the native solver cannot be built, as its C sources are not installed) or put `src/python` on `PYTHONPATH`. Shell entry points are in [scripts/](scripts/); `./setup_and_tune.sh` remains as a wrapper for `scripts/setup_and_tune.sh`. [puzzle_bank/](puzzle_bank/) holds test and evaluation instances: the puzzle databases in `puzzle_bank/tuning_data` (train, val and benchmark splits), the verification sets that CI and the tests read in [puzzle_bank/ci/](puzzle_bank/ci/), and the older text-file sets in [puzzle_bank/archive/](puzzle_bank/archive/). `python -m skyscraper_tools.benchmarking.run_benchmark` times the solver through the Python interface (or the CLI with `--engine cli`) on a database split or on plaintext files (`--size`, `--split`, `--db`, `--plaintext-file`, `--limit`/`--sample`, `-s`/`--all-sols`; `-o` for per-puzzle rows, `--solver-output` for the full solver output). The binary tuning and calibration puzzle databases are described in [src/python/skyscraper_tools/puzzle_data/README.md](src/python/skyscraper_tools/puzzle_data/README.md). These tools are not required to build or run the C solver.
 
-For release highlights and earlier development notes, see [Version History](HISTORY.md).
+[How the solver works](docs/how-it-works.md) and the [project structure](docs/project-structure.md) are explained in [docs/](docs/README.md). For release highlights and earlier development notes, see [Version History](HISTORY.md).
 
 ## License
 
