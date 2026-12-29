@@ -2,7 +2,7 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Seventeen rounds, newest first. How the solver works now is in [line-support.md](../line-support.md).
+Seventeen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
 
 # Round 17: compiler effort, predicting misses, and learned combinations
 
@@ -721,7 +721,7 @@ Baseline is commit `72e58e4`, the result of round 2. 15,000 puzzles per size and
 
 ## What made it faster
 
-- **Line, then digit, then place.** The solver used to score every candidate of the grid. Now it scores the lines and looks only into the best one ([line-support.md](../line-support.md#branching)). That is less work per choice and also gives 5% to 11% fewer nodes.
+- **Line, then digit, then place.** The solver used to score every candidate of the grid. Now it scores the lines and looks only into the best one ([how-it-works.md](../how-it-works.md#branching)). That is less work per choice and also gives 5% to 11% fewer nodes.
 - **Full lines are only counted.** A line without open cells needs no line support, just the number of visible buildings.
 - **Line support on whole digits.** Its input and output are the places per digit, as the node stores them, so no table lookup per cell is needed, and a line that loses nothing is left at once.
 - **The root** reads the clue masks once per line.
@@ -893,7 +893,7 @@ These figures are from the version before value probing and the scheduled pass w
 - **Interval relaxation for wide lines** (`line_interval.h`). A line with many candidates keeps only the occupied interval instead of the occupied positions. The result is a superset of the exact support at a small fixed cost. `CP_INTERVAL_MIN_WIDTH` sets the switch.
 - **No candidate cache.** Branching used to keep a sorted list of transitions with its own refresh, rescore and sort periods. Now every branching step scores all open transitions in 16-bit integers. This removed the cache code and 14 parameters (`SEL_PERIOD_*`, `SEL_CACHE_*`).
 - **Running line entropies.** Each removal updates the entropy of its lines, so the branching score reads them instead of adding them up.
-- **No scheduled pass, no value probing.** Line support on the lines an assignment changed makes both redundant ([line-support.md](../line-support.md)). This is a simplification rather than a speedup, except at size 9 (4–9% less time).
+- **No scheduled pass, no value probing.** Line support on the lines an assignment changed makes both redundant ([how-it-works.md](../how-it-works.md)). This is a simplification rather than a speedup, except at size 9 (4–9% less time).
 - **Root domain in one pass.** The clue bounds and the givens' singles come from precomputed masks, and all tables that depend only on the size are kept between puzzles.
 - **No clock in the solver.** The CPU clock is a system call and was read at every main node. Time limits are now the runner's job: it stops the solver through the stop flag.
 - **Tuning.** The parameters were searched again for the new costs.

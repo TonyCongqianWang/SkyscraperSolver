@@ -191,7 +191,7 @@ and printing in `src/c/cli` (`search_timeout_cli.h`,
 ## Phase 3 status (checkpoint)
 
 Phase 3 (Python contract and backend discovery) is merged (#115). Usage and the extension recipe are in
-[python-api.md](../python-api.md).
+[python-api.md](../usage/python-api.md).
 
 - `src/python/skyscraper_api`: dependency-free contract. It has `Puzzle`,
   `SolveOptions`, `SolveResult`, `Status`, `check_solution`, the `Backend`

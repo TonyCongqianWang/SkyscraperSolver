@@ -241,7 +241,7 @@ budget.
 
 `backend.py` adapts `Solver` to the `skyscraper_api` contract and is
 registered as the `native` backend of the `skyscraper` frontend (see
-[docs/python-api.md](../../../docs/python-api.md)). `NativeBackend(variant=
+[docs/usage/python-api.md](../../../docs/usage/python-api.md)). `NativeBackend(variant=
 "native_fixed", library_dir=None)` runs batches of puzzles of one size. Above
 `max_solutions=1024` it solves the puzzles one by one, as the memory grows with
 the solutions found. The native statuses are mapped one to one, except that

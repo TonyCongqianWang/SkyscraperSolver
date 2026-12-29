@@ -1,8 +1,52 @@
-# Propagation: singles and clue checks
+# How the solver works
+
+## The puzzle
+
+A puzzle of size n is a grid of n × n cells. Each row and column holds every number
+from 1 to n once. The numbers are the heights of buildings, and a clue at the edge
+says how many of them are visible from there: a building hides all lower ones
+behind it. In the row `2 4 1 3`, two buildings are visible from the left (2 and 4)
+and two from the right (3 and 4).
+
+## Overview
+
+The solver alternates between two things:
+
+1. **Propagation** removes candidates, the numbers that a cell can still have, that
+   contradict the rules or a clue. Often that leaves a single candidate somewhere,
+   which is then placed and rules out more.
+2. **Search.** When propagation finds nothing more, the solver guesses: it places one
+   candidate and propagates again. If that leads to a contradiction, the guess was
+   wrong. It goes back, removes the candidate and propagates.
+
+Each state of the grid on this way is a **node**. The first one, the **root**, has
+only the clues and givens, and each guess leads to a new one. A complete grid
+without a contradiction is a solution. If more are wanted, the solver goes back and
+removes the last guess as if it had failed, so it finds each solution once and
+finally all of them. The search ends when it has found enough, or when nothing is
+left to try at the root.
+
+The time depends on both parts: better propagation and better guesses mean fewer
+nodes, but each node must stay cheap. Most of the solver's design is about doing
+little per node, with a few operations on 64-bit words. The rest of this page goes
+through the parts:
+
+| Part | Section | Source in `src/c/core/` |
+|---|---|---|
+| Loop of the search | this one | `tree_search.c`, `search_steps.h` |
+| Storing candidates | [The candidates](#the-candidates) | `candidates.h`, `placement.h` |
+| Removing candidates | [Propagation](#propagation) | `propagation.c`, `singles.c`, `line_check.c` |
+| Checking a clue | [Checking a clue](#checking-a-clue) | `clue_check.h` |
+| First node | [The root](#the-root) | `root_domain.c`, `root_layers.c`, `clue_tables.c` |
+| Choosing a guess | [Branching](#branching) | `node_selection.c`, `line_scores.c` |
+| Escaping large searches | [Restarts](#restarts) | `restarts.c`, `lookahead.c`, `kept_path.c` |
+| Storing solutions | [Solutions](#solutions) | `solution_storage.c`, `solution_growth.c` |
+
+A **line** is a row or a column. **Digits** are the numbers of the grid.
 
 ## The candidates
 
-A candidate says that a digit may stand in a cell. It has a column, a row and a
+A candidate says that a digit may be in a cell. It has a column, a row and a
 digit, and a node (`t_node_state`) stores it as one bit in three views:
 
 | View | Layer | A spot in the layer | A spot with one candidate left |
@@ -55,27 +99,7 @@ Each clue is checked against its side on its own, and skipped if
 A building placed on one side also takes its digit from the other side, so both
 clues are checked again. The order within a batch makes no difference.
 
-## Counting the work
-
-Three counts describe the size of a search. They are deterministic and reported
-by every build: in the native result, the Python interface, the command line and
-the web interface.
-
-| Field | Command line | Counts |
-|---|---|---|
-| `nodes` | Nodes visited | guesses, and the root |
-| `clue_checks` | Clue checks | clues checked against their side of a line |
-| `cells_checked` | Cells checked | the cells of these sides |
-
-They replace the total and main nodes of earlier versions. The guesses that the
-lookahead of a restart tries at the root count as nodes, too; searches of fewer
-than `SEARCH_RESTART_NODES` (40) guesses have none. What happens inside a node
-is singles, which are cheap, and clue checks: about 5 per node with 5 cells each
-at size 9. The time of a check grows with its cells. Compare `cells_checked` as
-well as `nodes` when a change is meant to make the search smaller; a rule that
-saves nodes by more propagation gains nothing.
-
-## The relaxation
+## Checking a clue
 
 A check asks which digits the cells of a side can hold so that the clue is met.
 The exact answer needs the set of buildings already used, which is up to 256 sets
@@ -99,20 +123,8 @@ permutation has, and a line with one candidate per cell is checked exactly.
 `tests/c/line_check_harness.c` compares it with an independent state-by-state
 version and with all permutations.
 
-Time per line and nodes, on up to 400,000 lines that the solver checks on 5,000
-validation puzzles per size. The old kernels ran on the same lines:
-
-| Size | Exact DP | Line table | Interval relaxation | This relaxation | Nodes, exact support | Nodes, this |
-|---|---|---|---|---|---|---|
-| 5 | 116 ns | 45 ns | 258 ns | 46 ns | 1.62 | 1.63 |
-| 6 | 265 ns | 78 ns | 403 ns | 58 ns | 3.74 | 3.83 |
-| 7 | 445 ns | 141 ns | 488 ns | 62 ns | 7.79 | 8.07 |
-| 8 | 883 ns | (covers 54%) | 612 ns | 78 ns | 13.5 | 14.1 |
-| 9 | 1623 ns | none | 756 ns | 85 ns | 21.3 | 22.6 |
-
-Nodes are geometric means of the solver with either kind of support. The table
-is from round 2 of [solver-speedups.md](experiments/solver-speedups.md), when a check covered
-the whole line and tried every place of the tallest building.
+What this saves over exact methods, and what it costs in nodes, is in
+[replaced-methods.md](experiments/replaced-methods.md).
 
 ## The root
 
@@ -178,12 +190,29 @@ attempt starts with what was learned:
   search meets the same first guesses again, it takes over all that was ruled out
   below them.
 
-## What was removed
+## Solutions
 
-| Removed | Why |
-|---|---|
-| Value probing and the scheduled pass (`PROBE_*`, `CP_LINE_*`, `CP_PERIOD_*`) | The clue checks on both lines of a cell removed everything these probes could. Trying a guess in full removes more, but costs more than it saves ([solver-speedups.md](experiments/solver-speedups.md#refuting-weak-guesses-early)). |
-| Line tables, the exact position-set DP and its interval relaxation | The one-word relaxation replaces all three. |
-| The clue-bound check and its entropy thresholds (`CHECK_MIN_ENTROPY_*`) | A check is now cheap enough for every changed line. |
-| Line entropies | Open cells score as well. |
-| Effective depth, warps and depth schedules | No setting that depends on the depth was faster ([solver-speedups.md](experiments/solver-speedups.md)). |
+A solution is a node without empty cells. With a limit the solver stores each one,
+and stops at the limit. When it counts all solutions, it stores only the last one,
+but adds the candidates of every solution to a common set. At the end these are the
+values that each cell has in at least one solution.
+
+## Counting the work
+
+Three counts describe the size of a search. They are deterministic and reported
+by every build: in the native result, the Python interface, the command line and
+the web interface.
+
+| Field | Command line | Counts |
+|---|---|---|
+| `nodes` | Nodes visited | guesses, and the root |
+| `clue_checks` | Clue checks | clues checked against their side of a line |
+| `cells_checked` | Cells checked | the cells of these sides |
+
+They replace the total and main nodes of earlier versions. The guesses that the
+lookahead of a restart tries at the root count as nodes, too; searches of fewer
+than `SEARCH_RESTART_NODES` (40) guesses have none. What happens inside a node
+is singles, which are cheap, and clue checks: about 5 per node with 5 cells each
+at size 9. The time of a check grows with its cells. Compare `cells_checked` as
+well as `nodes` when a change is meant to make the search smaller; a rule that
+saves nodes by more propagation gains nothing.

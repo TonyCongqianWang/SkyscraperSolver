@@ -9,7 +9,7 @@ The project is now licensed under the GNU GPL, version 3 or later.
 - The solver core is rewritten: clue checks that fit a machine word, branching
   that picks a line first, and candidates stored as bit planes in which all
   singles are found at once. See [docs/experiments/solver-speedups.md](docs/experiments/solver-speedups.md)
-  and [docs/line-support.md](docs/line-support.md).
+  and [docs/how-it-works.md](docs/how-it-works.md).
 - Finding up to two solutions of random validation puzzles is about 55, 90, 200,
   400 and 860 times as fast as in v1.0.0 for sizes 5 to 9; at size 9 it takes
   8.4 µs instead of 7.2 ms. From size 6 on, most of these puzzles have several
@@ -62,7 +62,7 @@ The project is now licensed under the GNU GPL, version 3 or later.
 
 - New Python package `skyscraper` with one `solve` function for this solver, Z3
   and OR-Tools CP-SAT. Other solvers can be added as backends. See
-  [docs/python-api.md](docs/python-api.md).
+  [docs/usage/python-api.md](docs/usage/python-api.md).
 - New native Python interface, `skyscraper_native`, which solves batches of
   puzzles in the calling process, in several threads or in a pool of worker
   processes. It takes solver parameters, node budgets and time limits per call.
