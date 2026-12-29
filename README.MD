@@ -42,7 +42,7 @@ Building the C solver needs only a C compiler and `make`, not Python.
 browser solver with Emscripten.
 `make PROFILE=x86-64-v3` builds a faster, non-portable CLI for x86-64 CPUs
 with AVX2 and BMI2 (2013 onwards) into its own object directory and binary;
-the default flags are unchanged. See [docs/performance.md](docs/performance.md).
+the default flags are unchanged.
 
 After every assignment the solver checks the clued lines it touched and removes
 the candidates their clues rule out ([docs/line-support.md](docs/line-support.md)).
