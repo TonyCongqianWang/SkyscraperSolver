@@ -8,7 +8,7 @@ over many coordinates does not collect lucky draws of the first panel.
 
 The panels are drawn once, with the run's seed, from the train split of the
 puzzle databases (<data-dir>/<le7|s8|s9>.sqlite) and scored on the Python
-interface by one persistent InterfaceRunner. See docs/spsa-workflow.md.
+interface by one persistent InterfaceRunner. See docs/development/spsa-workflow.md.
 """
 import argparse
 import contextlib
@@ -311,7 +311,7 @@ def parse_args(argv=None):
     parser.add_argument('--shift-scale', type=spsa.positive_float, default=SWEEP_SHIFT_SCALE,
                         help='Multiplier of the SGM shifts in the training loss; larger values '
                              'weigh outliers like an arithmetic mean '
-                             f'(default: {SWEEP_SHIFT_SCALE:g}; see docs/spsa-workflow.md)')
+                             f'(default: {SWEEP_SHIFT_SCALE:g}; see docs/development/spsa-workflow.md)')
     parser.add_argument('--s7-panel', type=int, default=PANEL_SIZES[7],
                         help=f'le7 panel size, spread 1:2:4 over sizes 5-7 (default: {PANEL_SIZES[7]})')
     parser.add_argument('--s8-panel', type=int, default=PANEL_SIZES[8],

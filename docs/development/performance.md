@@ -4,10 +4,10 @@ The default build is `-Wall -Wextra -Werror -O3 -flto` for
 the CLI and the same optimisation flags for the Python libraries. It was
 `-O2 -flto` when the profiles were measured, with an older solver; the
 current one is up to 9% faster with the new flags
-([solver-speedups.md](experiments/solver-speedups.md)). This page
+([solver-speedups.md](../experiments/solver-speedups.md)). This page
 covers the opt-in compiler profiles and the measurement tool. The measurements
 that decided which profiles to keep are in
-[compiler-profiles.md](experiments/compiler-profiles.md).
+[compiler-profiles.md](../experiments/compiler-profiles.md).
 
 ## Profiles
 
@@ -34,7 +34,7 @@ PYTHONPATH=src/python python -m skyscraper_native.build \
 ```
 
 The other candidates were measured and then removed. Their results are
-in [compiler-profiles.md](experiments/compiler-profiles.md).
+in [compiler-profiles.md](../experiments/compiler-profiles.md).
 No profile ever used `-Ofast`, `-ffast-math` or value-changing reassociation.
 
 ## Measurement tool

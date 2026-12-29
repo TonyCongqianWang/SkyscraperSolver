@@ -13,7 +13,7 @@ parameter configurations with three library variants of the interface
 
 The pooled and per-size models are then fitted and exported in the compact
 model format. No subprocesses, no CLI text and no environment variables are
-involved. See docs/work-calibration.md.
+involved. See docs/development/work-calibration.md.
 """
 import argparse
 import hashlib

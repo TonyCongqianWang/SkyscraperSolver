@@ -23,7 +23,7 @@ skyscraper_native.build``; the runner never builds them. Nothing here
 reads or sets environment variables.
 
 Run ``python -m skyscraper_native.runner --check`` for a quick
-self-test of the built libraries. See docs/interface-runner.md.
+self-test of the built libraries. See docs/development/interface-runner.md.
 """
 
 import argparse

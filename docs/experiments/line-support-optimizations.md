@@ -160,7 +160,7 @@ Validation output, node counts and all 48 work counters are identical to the bas
 - **Costs per count changed:**
   - **Line support.** F1 removes a mispredicted branch per backward transition (`dp_suffix_candidate_scan` and `propagate_dp_update`). D makes every expanded and collected set cheaper (`dp_candidate_check` and `propagate_dp_update`).
   - **Check.** `constraint_check_call` and `constraint_check_cell` are about half as expensive. `constraint_check_unset_cell` no longer has a path of its own, so its marginal cost should fall to about zero.
-- **Recalibrated.** The deployed model was refitted on this branch (four Kaggle seeds, commit `5329d68`; see `docs/work-calibration.md`). Held-out MAE halves (11.0 → 5.5 ms) and R² rises from 0.983 to 0.993 on the same rows; ranking accuracy is unchanged (0.967 → 0.969).
+- **Recalibrated.** The deployed model was refitted on this branch (four Kaggle seeds, commit `5329d68`; see `docs/development/work-calibration.md`). Held-out MAE halves (11.0 → 5.5 ms) and R² rises from 0.983 to 0.993 on the same rows; ranking accuracy is unchanged (0.967 → 0.969).
 - **Shares under the new model.** Predicted share of per-puzzle work (intercept excluded):
 
   | Set | Line support, old → new | Clue check, old → new |

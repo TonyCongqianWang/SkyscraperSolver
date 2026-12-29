@@ -147,7 +147,7 @@ capabilities, the current work model SHA-256 (or `None`), and this
 `Solver`'s parameter values.
 
 Each `Solver` owns its parameters, and each workspace its prepared tables
-(see [docs/parameters.md](../../../docs/parameters.md)). A `Solver`'s
+(see [docs/development/parameters.md](../../../docs/development/parameters.md)). A `Solver`'s
 parameters are applied to the workspace of each batch it solves; other
 `Solver` objects of the same library keep theirs. Updates validate every key
 and value before applying the complete change.
@@ -163,7 +163,7 @@ For multiprocessing, initialize a solver per worker. Use the spawn start method
 when the parent is running solver threads.
 `src/python/skyscraper_native/runner.py` provides such a pool, with chunked
 batches, parameter caching, cancellation and NumPy results; see
-`docs/interface-runner.md`.
+`docs/development/interface-runner.md`.
 
 ## Cancellation and reusable buffers
 

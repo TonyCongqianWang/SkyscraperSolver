@@ -11,7 +11,7 @@ means.
 max_solutions=2 (find a solution and prove uniqueness, or find a second
 solution) is the primary objective. The shifts for 2 and 1 are the 75th
 percentiles of the default parameters on a train sample of the masked format 3
-puzzle databases, rounded to two significant digits; see docs/spsa-workflow.md
+puzzle databases, rounded to two significant digits; see docs/development/spsa-workflow.md
 ("Objective") for the measurement. max_solutions=0 (enumeration) cannot be
 tuned (tuning_objective.TUNING_MAX_SOLUTIONS). Its entries, from the CLI era,
 only serve the performance comparison.

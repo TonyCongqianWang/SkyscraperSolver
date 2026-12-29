@@ -7,7 +7,7 @@ native_tunable for elapsed native time (setup_ns + solve_ns) and nodes, and
 reports per size and measure the shift quantile (the 75th percentile by
 default, so the harder puzzles of a size weigh more in the loss), the
 shifted geometric mean (SGM) at that shift, which becomes the reference, the
-median and the maximum. Prints the table of docs/spsa-workflow.md
+median and the maximum. Prints the table of docs/development/spsa-workflow.md
 ("Objective") and the --max-solutions entries of spsa_metrics.SGM_SHIFTS and
 tuning_objective.REFERENCES, rounded to two significant figures.
 

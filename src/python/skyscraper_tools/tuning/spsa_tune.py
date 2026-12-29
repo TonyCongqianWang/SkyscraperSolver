@@ -4,7 +4,7 @@
 Every iteration draws fresh training batches from the puzzle database of the
 size group (``<data-dir>/<le7|s8|s9>.sqlite``, train split) and scores each
 perturbed parameter set with one persistent InterfaceRunner. The default
-objective is predicted work under max_solutions=2; see docs/spsa-workflow.md.
+objective is predicted work under max_solutions=2; see docs/development/spsa-workflow.md.
 
     python -m skyscraper_native.build
     python -m skyscraper_tools.tuning.spsa_tune --size 9 --iterations 200 --log scratch/s9.log
@@ -489,7 +489,7 @@ def run_spsa(args, evaluator, database, max_workers=1, data_identity=None):
     save_run_metadata(winners_filename, RUN_METADATA, 'Started')
 
     # Optimizer state: plain SGD on the normalized gradient, without momentum
-    # (docs/spsa-workflow.md, "SPSA update").
+    # (docs/development/spsa-workflow.md, "SPSA update").
     step_cap = getattr(args, 'step_cap', DEFAULT_STEP_CAP)
     trust_radius = getattr(args, 'trust_radius', DEFAULT_TRUST_RADIUS)
     spike_ratio = getattr(args, 'spike_ratio', DEFAULT_SPIKE_RATIO)
@@ -693,7 +693,7 @@ def parse_args(argv=None):
     parser.add_argument("--shift-scale", type=positive_float, default=SPSA_SHIFT_SCALE,
                         help="Multiplier of the SGM shifts in the training loss; larger values "
                              "weigh outliers like an arithmetic mean (default: "
-                             f"{SPSA_SHIFT_SCALE:g}; see docs/spsa-workflow.md)")
+                             f"{SPSA_SHIFT_SCALE:g}; see docs/development/spsa-workflow.md)")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR,
                         help="Directory with le7/s8/s9.sqlite (default: puzzle_bank/tuning_data)")
     parser.add_argument("--database", type=Path, default=None,
@@ -704,7 +704,7 @@ def parse_args(argv=None):
                         help="Compact pooled v1 work calibration file")
     parser.add_argument("--work-timeout", type=positive_float, default=None,
                         help="Predicted-work budget per puzzle in seconds; a timeout is charged "
-                             "budget x --timeout-penalty (default: per size group, see docs/spsa-workflow.md)")
+                             "budget x --timeout-penalty (default: per size group, see docs/development/spsa-workflow.md)")
     parser.add_argument("--work-watchdog", type=positive_float, default=DEFAULT_WORK_WATCHDOG,
                         help="Wall-clock watchdog per puzzle for the work objective; a trip "
                              f"aborts tuning without scoring (default: {DEFAULT_WORK_WATCHDOG:g}s)")

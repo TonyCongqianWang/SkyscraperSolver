@@ -7,7 +7,7 @@ and draw their puzzles from the binary puzzle databases
 (skyscraper_tools.puzzle_data). Nothing here starts solver subprocesses, parses
 CLI output or reads environment variables.
 
-Scoring rules (see docs/spsa-workflow.md, "Budgets, timeouts and failures"):
+Scoring rules (see docs/development/spsa-workflow.md, "Budgets, timeouts and failures"):
 
 - work objective: variant work_tunable with the work model set. Each row runs
   with a predicted-work budget (``work_timeout``) and a wall-clock watchdog
@@ -44,7 +44,7 @@ DEFAULT_DATA_DIR = ROOT / "puzzle_bank" / "tuning_data"
 # Per-row budgets by size group (7 = le7, 8, 9), in seconds. With the
 # defaults under max_solutions=2 the slowest of 40,000 le7, 20,000 s8 and
 # 15,000 s9 masked format 3 train puzzles predicted 0.052, 0.17 and 1.4 ms
-# of work (the objective table in docs/spsa-workflow.md), and the slowest of
+# of work (the objective table in docs/development/spsa-workflow.md), and the slowest of
 # larger samples (400,000 each of sizes 7, 8 and 9) 0.13, 0.33 and 8.4 ms. A
 # work timeout is 11x to 12x the slowest of these, and must stay at least 10x, so
 # that a rare hard puzzle does not reach it. The row timeouts leave more room

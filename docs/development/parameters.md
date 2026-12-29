@@ -1,7 +1,7 @@
 # Solver parameters
 
 The solver's tunable algorithm parameters are defined once, in
-[`config/parameters.toml`](../config/parameters.toml). The C configuration,
+[`config/parameters.toml`](../../config/parameters.toml). The C configuration,
 the native ABI's parameter table and the Python tuning metadata are generated
 from it and committed.
 
@@ -85,7 +85,7 @@ Each `[[parameter]]` entry has:
 
 The solver has eight parameters: the weight of line failures per size group, the
 weights of clues and of the distance to the open clue, the lowest clue whose
-check waits for a second building ([line-support.md](line-support.md)), and two
+check waits for a second building ([line-support.md](../line-support.md)), and two
 for the restarts of large searches (`src/c/core/restarts.h`). Only the last three
 are integers. `SEARCH_RESTART_NODES` is frozen: its range reaches up to "never",
 so a perturbation in proportion to the range would switch the restarts off. None

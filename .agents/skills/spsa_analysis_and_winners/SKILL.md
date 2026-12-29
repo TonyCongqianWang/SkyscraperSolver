@@ -6,7 +6,7 @@ description: Analyze SPSA winner files and run provenance, interpret tuning and 
 # SPSA tuning, analysis and winners
 
 Run commands from the repository root. Keep downloads, proposed winners, analysis
-scripts and reports under `scratch/`. Read [docs/spsa-workflow.md](../../../docs/spsa-workflow.md)
+scripts and reports under `scratch/`. Read [docs/development/spsa-workflow.md](../../../docs/development/spsa-workflow.md)
 for detailed CLI options and SGM shifts; follow [repository rules](../../AGENTS.md)
 for phase boundaries and verification. For remote artifacts, use the
 [Kaggle run skill](../kaggle_kernel_runs/SKILL.md).
@@ -91,7 +91,7 @@ concerns whole winner vectors; it does not isolate each parameter's effect.
   runs.
 - Training timeouts are charged budget × `timeout_penalty` (default 4) at
   per-group budgets of milliseconds to a second; INVALID/ERROR rows stop a run
-  instead of being charged. See docs/spsa-workflow.md "Budgets, timeouts and
+  instead of being charged. See docs/development/spsa-workflow.md "Budgets, timeouts and
   failures" for the clocks and the work watchdog. A high `timeouts_total` means the budgets were
   binding, so check it before trusting a winner.
 - `spsa_tune.py` defaults to eight perturbation directions, partitioning the batch
@@ -151,7 +151,7 @@ micromamba run -n solver bash setup_and_tune.sh
 
 The apply script updates `config/parameters.toml` (the compiled `default`,
 and the tuning start unless `--no-update-tune`) and regenerates the C and
-Python parameter code (`make generate`; see `docs/parameters.md`). It skips
+Python parameter code (`make generate`; see `docs/development/parameters.md`). It skips
 frozen parameters (issue #110) with a warning, so older winner files cannot
 move them. `make check-generated` must pass. Inspect the diff for only selected entries and effective formatting
 precision. Require **zero Norminette errors** and report notices separately.

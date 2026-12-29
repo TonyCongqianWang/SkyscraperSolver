@@ -2,7 +2,7 @@
 
 _Experiment report from the repository restructure, with a solver older than
 v2.0.0. The profiles, the workloads and the measurement tool are described in
-[performance.md](../performance.md)._
+[performance.md](../development/performance.md)._
 
 ## Measurements
 

@@ -102,7 +102,7 @@ is perturbed; other-size and frozen parameters
 (`FROZEN_PARAMS`) keep the library defaults. The direction is drawn from an
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
 log-scaled parameters move multiplicatively, see
-`docs/spsa-workflow.md`) and scaled by each parameter's
+`docs/development/spsa-workflow.md`) and scaled by each parameter's
 perturbation scale. The integers `CHECK_WAIT_CLUE` and `SEARCH_RESTART_LEVELS`
 have large scales, so most configurations change them, also to extreme values
 (the committed model was fitted before that). Its marginal scale is about `4 * c` (`--perturb`,
@@ -415,7 +415,7 @@ solution plus the uniqueness proof) of unfiltered train-split puzzles of
 sizes 5 to 9 (7 to 9 before December 2026) that finish within the budgets. Other modes, such as full
 enumeration, are out of distribution until separately calibrated with
 `--max-solutions`. The committed model was fitted this way (see "Known
-limitations" in `docs/spsa-workflow.md`).
+limitations" in `docs/development/spsa-workflow.md`).
 
 ## Work-counter terminology and constraint-checking coverage
 
@@ -430,7 +430,7 @@ limitations" in `docs/spsa-workflow.md`).
 
 The deployed model is the mean of five Kaggle calibrations (seeds 7501 to 7505,
 `kaggle_v1343` to `kaggle_v1347`) of the solver of commit `a892053`, round 10 of
-[solver-speedups.md](experiments/solver-speedups.md). All ran on Intel machines with gcc
+[solver-speedups.md](../experiments/solver-speedups.md). All ran on Intel machines with gcc
 11.4.0, `--perturb 0.06` and 96,000 / 48,000 / 24,000 / 12,000 / 6,000 puzzles of
 sizes 5 to 9. No puzzle timed out and no counters had to be merged. The machine
 factors were 0.93, 0.92, 0.96, 1.11 and 0.91, and no seed was rescaled.
@@ -482,7 +482,7 @@ absolute times are only right to about that.
 ## The schema v3 model
 
 _This and the averaging notes below describe the schema v3 model that the
-rewritten solver ([solver-speedups.md](experiments/solver-speedups.md)) made obsolete. It is
+rewritten solver ([solver-speedups.md](../experiments/solver-speedups.md)) made obsolete. It is
 in the repository's history._
 
 The model was the mean of five Kaggle calibrations (seeds 7441 to
@@ -568,7 +568,7 @@ PAR-4), and is counted. A 10 s wall-clock watchdog (`--work-watchdog`)
 stops runaway rows of the work objective; a watchdog trip before the work
 budget is a measurement failure that stops the run, never a score.
 Predicted seconds are not an upper bound on the time a row actually takes.
-See `docs/spsa-workflow.md`, "Budgets, timeouts and failures",
+See `docs/development/spsa-workflow.md`, "Budgets, timeouts and failures",
 for the details.
 
 The calibration workload need not include every tuning solve mode: diverse

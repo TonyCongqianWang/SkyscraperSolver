@@ -109,8 +109,8 @@ The project is now licensed under the GNU GPL, version 3 or later.
 - SPSA can use the predicted solver time as its objective, which does not depend on
   the load of the machine. `calibrate_work` fits the model for it. A coordinate
   sweep, `sweep_tune`, is a second way to tune. See
-  [docs/spsa-workflow.md](docs/spsa-workflow.md) and
-  [docs/work-calibration.md](docs/work-calibration.md).
+  [docs/development/spsa-workflow.md](docs/development/spsa-workflow.md) and
+  [docs/development/work-calibration.md](docs/development/work-calibration.md).
 - SPSA's `--tune-mode`, `--enumeration-only`, `--beta`, `--grad-clip`,
   `--mom-clip` and `--no-stdin` are gone, and so are `--baseline`, `--tunable` and
   `--no-use-stdin` of `compare_performance`. `apply_winners` rejects

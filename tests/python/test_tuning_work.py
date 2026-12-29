@@ -189,10 +189,10 @@ class ObjectiveTableTests(unittest.TestCase):
         self.assertEqual(spsa_tune.OBJECTIVE_TIME_MEASURE[TIME_NODES], "elapsed")
 
     def test_shifts_and_references_match_the_documented_measurement(self):
-        """docs/spsa-workflow.md records the measured p75 / SGM / max of the defaults;
+        """docs/development/spsa-workflow.md records the measured p75 / SGM / max of the defaults;
         the shifts are the 75th percentiles and the references the SGMs, each to
         two significant figures. The first table is for -s 2, the second for -s 1."""
-        text = (Path(__file__).resolve().parents[2] / "docs" / "spsa-workflow.md").read_text()
+        text = (Path(__file__).resolve().parents[2] / "docs" / "development" / "spsa-workflow.md").read_text()
         rows = [(int(m[1]), [[float(x.replace(",", "")) for x in cell.split(" / ")]
                              for cell in m.group(2, 3, 4)])
                 for m in re.finditer(r"^\| (\d) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$",

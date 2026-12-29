@@ -493,7 +493,7 @@ The 37 weights were tuned with CMA-ES, a black-box optimizer, on predicted work,
 
 ## Tuning tools
 
-The coordinate sweep could not tell parameters apart: its shifts still came from a solver 20 to 250 times slower. They are measured again ([spsa-workflow.md](../spsa-workflow.md)).
+The coordinate sweep could not tell parameters apart: its shifts still came from a solver 20 to 250 times slower. They are measured again ([spsa-workflow.md](../development/spsa-workflow.md)).
 
 # Round 7: one clue at a time
 

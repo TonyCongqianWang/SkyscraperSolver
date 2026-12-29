@@ -227,7 +227,7 @@ Phase 3 (Python contract and backend discovery) is merged (#115). Usage and the 
 
 ## Phase 4 status (checkpoint)
 
-Phase 4 (parameters and generation) is merged (#116). Details: [parameters.md](../parameters.md).
+Phase 4 (parameters and generation) is merged (#116). Details: [parameters.md](../development/parameters.md).
 
 - Registry: `config/parameters.toml` holds the 160 parameters in ABI order.
   - Each entry has its name, struct member, type, compiled default,

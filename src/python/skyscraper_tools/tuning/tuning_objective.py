@@ -17,7 +17,7 @@ once the shift is well above typical values, log(x + shift) is about
 log(shift) + x / shift. At the p75 shifts (scale 1) one size 9 puzzle blown
 up to 1.5 s among 15,000 weighs less than a 0.05 % gain on all of them, so a
 tuner trades rare blowups for small typical gains; at scale 30 it does not
-(docs/spsa-workflow.md, "Shift scale"). The reported SGMs keep the p75 shift.
+(docs/development/spsa-workflow.md, "Shift scale"). The reported SGMs keep the p75 shift.
 """
 import math
 
@@ -36,7 +36,7 @@ TUNING_MAX_SOLUTIONS = (1, 2)
 # SPSA puzzles per iteration, split over the perturbation directions. With
 # the mean-like loss (SPSA_SHIFT_SCALE) a size 9 direction must see enough
 # puzzles to hold the rare blowups that decide its sign: 1024 per direction
-# at the default 8 directions (docs/spsa-workflow.md, "Shift scale"). An
+# at the default 8 directions (docs/development/spsa-workflow.md, "Shift scale"). An
 # iteration then evaluates 16384 size 9 puzzles, about 10 s on four Kaggle
 # cores.
 DEFAULT_BATCH_SIZES = {7: 4096, 8: 4096, 9: 8192}
