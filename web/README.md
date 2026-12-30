@@ -53,18 +53,23 @@ reviewed before release.
 - `/assets/puzzles/curated/v1/N/LEVEL.json`: published curated shards
 - `/assets/puzzles/curated/v2/` and `/assets/puzzles/curated/v3/`: the same files for
   these banks. The shards of v3 are compressed: `N/LEVEL.json.gz`
-- `/assets/puzzles/puzzles.js`: browser-side random and ID-based puzzle API
+- `/assets/puzzles/puzzles.js`: browser-side random, indexed and ID-based puzzle API
 
 Import the API as an ES module from the deployed site:
 
 ```js
-import { getRandomPuzzle, getPuzzleById, getMetadata } from
+import { getRandomPuzzle, getPuzzleById, getPuzzleByIndex, getMetadata } from
   "https://tonycongqianwang.github.io/SkyscraperSolver/assets/puzzles/puzzles.js";
 const puzzle = await getRandomPuzzle({ size: 7, difficulty: "extreme_plus" });
 const samePuzzle = await getPuzzleById(puzzle.puzzle_id);
+const indexed = await getPuzzleByIndex({ version: "v3", size: 7, difficulty: "hard_5", index: 42 });
 ```
 
-Both filters are optional. Selection is uniform across matching records,
+For indexed lookup, supply a size, difficulty and zero-based index below
+`(await getMetadata(version)).sizes[size][difficulty]`. Positions are local to
+that shard. Use the returned `puzzle_id` for sharing.
+
+For random lookup both filters are optional. Selection is uniform across matching records,
 with replacement. The module downloads only the selected shard, caches
 in-flight and completed requests, and evicts failed requests for retry.
 The default is still `version: "v1"`. For the current bank, pass `version: "v3"`

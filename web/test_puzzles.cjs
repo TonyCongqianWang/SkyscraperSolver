@@ -53,7 +53,7 @@ const { gzipSync } = require("node:zlib");
           return new Uint8Array(key.includes("easy_1") ? data : gzipSync(data)).buffer;
         } };
     };
-    const { getRandomPuzzle, getPuzzleById, getMetadata } =
+    const { getRandomPuzzle, getPuzzleById, getPuzzleByIndex, getMetadata } =
       await import(pathToFileURL(modulePath).href);
     const originalRandom = Math.random;
     try {
@@ -83,6 +83,25 @@ const { gzipSync } = require("node:zlib");
       } finally {
         globalThis.DecompressionStream = DecompressionStream;
       }
+      const location = { version: "v3", size: 4, difficulty: "extreme_20", index: 0 };
+      for (const index of [undefined, -1, 0.1, "0", 1, NaN]) {
+        await assert.rejects(getPuzzleByIndex({ ...location, index }), RangeError);
+      }
+      for (const invalid of [{ size: 3 }, { size: "4" }, { difficulty: "other" }, { version: "v4" }]) {
+        await assert.rejects(getPuzzleByIndex({ ...location, ...invalid }), RangeError);
+      }
+      const [indexed, byId] = await Promise.all([
+        getPuzzleByIndex(location), getPuzzleById("v3:4:extreme_20:7-1")
+      ]);
+      assert.deepEqual(indexed, byId);
+      indexed.clues[0] = 4;
+      assert.equal((await getPuzzleByIndex(location)).clues[0], 0);
+      // One failed decompression above and one successful, shared retry.
+      assert.equal(calls.filter(x => x === "v3/4/extreme_20.json.gz").length, 2);
+      assert.equal((await getPuzzleByIndex({ size: 4, difficulty: "easy", index: 1 })).id, "s4-p2:sample_b");
+      assert.deepEqual(await getPuzzleByIndex({
+        version: "v2", size: 4, difficulty: "extreme_5plus", index: 0
+      }), training);
       const compressed = await getPuzzleById("v3:4:extreme_20:7-1");
       assert.equal(compressed.points, 9);
       assert.deepEqual(compressed.canonical_solution, Array(16).fill(1));
@@ -101,7 +120,7 @@ const { gzipSync } = require("node:zlib");
     } finally {
       Math.random = originalRandom;
     }
-    console.log("Random puzzle and ID lookup tests passed");
+    console.log("Random, indexed and ID lookup tests passed");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
