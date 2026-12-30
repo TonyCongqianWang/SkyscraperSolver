@@ -131,6 +131,21 @@ export async function getRandomPuzzle({ size, difficulty, version = "v1" } = {})
   return completePuzzle(shard, shard.puzzles[Math.floor(Math.random() * shard.puzzles.length)]);
 }
 
+/** Read a zero-based position within one size/difficulty shard. */
+export async function getPuzzleByIndex({ version = "v1", size, difficulty, index } = {}) {
+  if (!Number.isInteger(size) || size < 4 || size > 9) {
+    throw new RangeError("size must be an integer from 4 to 9");
+  }
+  const metadata = await getMetadata(version);
+  if (!metadata.difficulties.includes(difficulty)) throw new RangeError("Unknown difficulty");
+  const count = metadata.sizes[size]?.[difficulty] ?? 0;
+  if (!Number.isSafeInteger(index) || index < 0 || index >= count) {
+    throw new RangeError("Puzzle index out of range");
+  }
+  const shard = await readShard(metadata, size, difficulty);
+  return completePuzzle(shard, shard.puzzles[index]);
+}
+
 /**
  * Resolve a version-tagged puzzle ID using only its size/difficulty shard.
  * Example: v1:7:extreme_plus:s7-00001-p001:sample_abc123
