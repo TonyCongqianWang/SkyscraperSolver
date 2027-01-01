@@ -378,6 +378,18 @@ static void check_tables(int n)
 {
     int domain[MAX_SIZE], clues[2], i;
 
+    if (n >= 2)
+    {
+        if (g_puzzle.tables.active_clues[1][2] || g_puzzle.tables.active_clues[2][1]
+            || g_puzzle.tables.active_clues[n][0] || g_puzzle.tables.active_clues[0][n])
+            fail("root clue still open", (int[MAX_SIZE]){0}, n, (int[2]){1, 2});
+        if (g_puzzle.tables.clue_digits[1][2][n - 1] != 1 << (n - 2)
+            || g_puzzle.tables.clue_digits[2][1][0] != 1 << (n - 2))
+            fail("second tallest not fixed", (int[MAX_SIZE]){0}, n, (int[2]){2, 1});
+    }
+    if (n > 2 && (g_puzzle.tables.active_clues[0][2] != 1ULL << CLUE_SHIFT
+            || g_puzzle.tables.active_clues[2][0] != 1))
+        fail("unpaired 2 closed", (int[MAX_SIZE]){0}, n, (int[2]){2, 0});
     for (i = 0; i < n; i++)
         domain[i] = (1 << n) - 1;
     for (clues[0] = 0; clues[0] <= n; clues[0]++)
@@ -457,6 +469,74 @@ static void sample(int n, int runs)
     }
 }
 
+/* The fixed 7 hides the cells between it and 9. Check both orientations,
+ * including the ninth position in the border word. */
+static void check_hidden_tail(void)
+{
+    int domain[9], clues[2], line, i, prefix, last, lost;
+    t_u64 before, cells;
+
+    for (last = 0; last < 2; last++)
+        for (prefix = 0; prefix <= 2; prefix++)
+        {
+            for (i = 0; i < 9; i++)
+                domain[i] = 0x3f;
+            domain[last ? 0 : 8] = 1 << 7;
+            domain[last ? 8 - prefix : prefix] = 1 << 6;
+            domain[last ? 2 : 6] = 1 << 8;
+            clues[last] = prefix + 2;
+            clues[!last] = 0;
+            line = last ? 17 : 8;
+            set_line(domain, 9, clues, line);
+            before = g_puzzle.run.clue_checks;
+            cells = g_puzzle.run.cells_checked;
+            lost = 0;
+            if (!check_line(&g_puzzle, line, &lost))
+                fail("hidden tail rejected", domain, 9, clues);
+            if (g_puzzle.run.clue_checks - before != (t_u64)(prefix == 2)
+                || g_puzzle.run.cells_checked - cells != (prefix == 2 ? 2u : 0u))
+                fail("hidden cells scanned", domain, 9, clues);
+            if (lost != (prefix == 2))
+                fail("prefix pruning differs", domain, 9, clues);
+            domain[4] = 0;
+            set_line(domain, 9, clues, line);
+            if (check_line(&g_puzzle, line, &lost))
+                fail("empty hidden cell accepted", domain, 9, clues);
+        }
+}
+
+/* In 5 ? ? 7 ? ? 9, the first pair is hidden by 5 and the second by 7.
+ * Both pairs can still swap. Future checks must skip this clue. */
+static void check_dynamic_lock(void)
+{
+    const int pattern[9] = {1 << 4, 3, 3, 1 << 6, 12, 12, 1 << 8, 1 << 5, 1 << 7};
+    int domain[9], clues[2], last, line, i, lost;
+    t_u64 before;
+
+    for (last = 0; last < 2; last++)
+    {
+        for (i = 0; i < 9; i++)
+            domain[last ? 8 - i : i] = pattern[i];
+        clues[last] = 3;
+        clues[!last] = 0;
+        line = last ? 17 : 8;
+        set_line(domain, 9, clues, line);
+        g_puzzle.run.cur_node->open_cells[line] = 4;
+        lost = 0;
+        if (!check_line(&g_puzzle, line, &lost) || lost || g_puzzle.run.cur_node->open_clues)
+            fail("hidden pairs should settle the clue", domain, 9, clues);
+        before = g_puzzle.run.clue_checks;
+        if (!check_line(&g_puzzle, line, &lost) || g_puzzle.run.clue_checks != before)
+            fail("settled side checked twice", domain, 9, clues);
+        domain[last ? 7 : 1] |= 1 << 5;
+        domain[last ? 1 : 7] |= 3;
+        set_line(domain, 9, clues, line);
+        g_puzzle.run.cur_node->open_cells[line] = 4;
+        if (!check_line(&g_puzzle, line, &lost) || !lost)
+            fail("potentially visible 6 must be pruned", domain, 9, clues);
+    }
+}
+
 int main(void)
 {
     static const int runs[MAX_SIZE + 1] = {0, 0, 0, 0, 60000, 60000, 40000,
@@ -468,6 +548,11 @@ int main(void)
         if (!init_puzzle(&g_puzzle, n, 1))
             return 2;
         check_tables(n);
+        if (n == 9)
+        {
+            check_hidden_tail();
+            check_dynamic_lock();
+        }
         if (n < 4)
             exhaustive(n);
         sample(n, runs[n]);

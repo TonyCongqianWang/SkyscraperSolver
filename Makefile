@@ -1,7 +1,7 @@
 NAME = skyscraper_solver
 
 CC = gcc
-CFLAGS = -Wall -Wextra -Werror -O3 -flto
+CFLAGS = -Wall -Wextra -Werror -O3 -flto -funroll-loops
 ifeq ($(OS),Windows_NT)
 PYTHON ?= python
 else

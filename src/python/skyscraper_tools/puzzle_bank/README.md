@@ -39,6 +39,27 @@ The weights and limits are part of the bank. A new calibration of the work model
 does not change them. Points also depend on the solver: the file stores the commit
 that rated it, and later solvers can need a different amount of work.
 
+### Experimental scan cost
+
+`Engine.scan_points(full, shown, a=..., b=...)` charges the same fixed cost
+`a` per operation and `b` per cell visited. It returns the geometric mean of
+the eight orientations. `Engine.scan_counts(full, shown)` returns both counts
+for one orientation so different weights can be compared without solving again.
+
+| Operation | Cells charged |
+|---|---|
+| Visibility walk | Cells actually walked after trimming |
+| Branch selection | Width of the selected line |
+| Placement other than a given | Row and column, counting the intersection once (2n − 1) |
+| Removal of one candidate | One cell |
+
+Visits count repeated scans. The placement rule estimates how far a person
+might look, even if only a few candidates change. Setup, solution storage
+and checks settled without a walk have no separate charge. These scores
+have no human calibration or level cutoffs. The bank generator continues
+to use `work_points_v1`.
+
+
 ## Rules
 
 - Every puzzle has exactly one solution, at least `n` clues, and at most 70% of

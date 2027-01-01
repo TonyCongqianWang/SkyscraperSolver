@@ -1,7 +1,7 @@
 """The counts the solver reports, and how to read them from its CLI output.
 
-nodes: guesses made (including the root); clue_checks: clues checked against
-their side of a line; cells_checked: the cells these checks covered.
+The node count includes guesses and the root. clue_checks counts visibility
+walks and cells_checked counts the cells walked after trimming hidden cells.
 """
 import re
 

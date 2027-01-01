@@ -70,12 +70,26 @@ static void	add_sides(t_u16 *digits, const t_u16 (*first)[MAX_SIZE],
 		digits[counts[0] + counts[1] - cell] |= last[counts[1]][cell];
 }
 
+/*
+** A clue of size fixes the whole line. A 1 fixes the tallest building
+** at its end, so an opposite 2 fixes the second tallest at the other
+** end. The initial domains already enforce all three cases.
+*/
+static t_u64	active_clues(int first, int last, int size)
+{
+	return ((t_u64)(first > 1 && first != size && !(first == 2 && last == 1))
+		| (t_u64)(last > 1 && last != size && !(last == 2 && first == 1))
+		<< CLUE_SHIFT);
+}
+
 /* For every pair of clues and every place of the tallest building. */
 void	init_clue_digits(t_size_tables *tables, int size)
 {
 	t_u16	digits[MAX_SIZE + 1][MAX_SIZE][MAX_SIZE];
 	int		pair;
 	int		place;
+	int		first;
+	int		last;
 
 	memset(digits, 0, sizeof(digits));
 	memset(tables->clue_digits, 0, sizeof(tables->clue_digits));
@@ -83,11 +97,14 @@ void	init_clue_digits(t_size_tables *tables, int size)
 	pair = -1;
 	while (++pair < (size + 1) * (size + 1))
 	{
+		first = pair / (size + 1);
+		last = pair % (size + 1);
+		tables->active_clues[first][last] = active_clues(first, last, size);
 		place = -1;
 		while (++place < size)
-			add_sides(tables->clue_digits[pair / (size + 1)][pair % (size + 1)],
-				(const t_u16 (*)[MAX_SIZE])digits[pair / (size + 1)],
-				(const t_u16 (*)[MAX_SIZE])digits[pair % (size + 1)],
+			add_sides(tables->clue_digits[first][last],
+				(const t_u16 (*)[MAX_SIZE])digits[first],
+				(const t_u16 (*)[MAX_SIZE])digits[last],
 				(int [2]){place, size - 1 - place});
 	}
 }

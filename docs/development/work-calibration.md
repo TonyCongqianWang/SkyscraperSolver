@@ -16,8 +16,9 @@ The sole supported compact model schema is `v4`, with format
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
 A model with `averaged_calibration_seeds` is the mean of several seeds'
-models: its `seconds_per_count`, `intercept_seconds` and
-`held_out_score` are averaged, but `calibration_seed`, `dropped_counters`,
+models. The current model also applies a common time correction to the
+mean coefficients and intercept. It reports scores for the corrected model
+on separate rows (see [the current fit](#current-fit)). The fields `calibration_seed`, `dropped_counters`,
 `merged_group_coefficients`, `merged_group_allocations` and
 `regression_held_out_score` are one seed's fit metadata (see its
 `allocation_note`). Prediction uses only `seconds_per_count` and
@@ -403,7 +404,7 @@ the estimated combined standard error of the native timing medians, and
 their work counters are not all equal: then the search was the same, and
 the difference is noise. Such pairs are only counted (`identical_search_pairs`).
 With fewer than 20 clear pairs, the penalties are selected by the within-puzzle
-error instead. Models from before December 26, 2026, the committed one included,
+error instead. Models from before December 26, 2026,
 counted identical searches as ranking pairs too, wrong and excluded as noise, so
 their `ranking_accuracy` and `clear_ranking_coverage` are lower and cannot be
 compared with those of newer models.
@@ -422,16 +423,71 @@ limitations" in `docs/development/spsa-workflow.md`).
 | Counter | Counts |
 |---|---|
 | `setup_cell` | cells of the root set up |
-| `constraint_check_call`, `constraint_check_cell` | clues checked against their side of a line, and the cells of these sides |
+| `constraint_check_call`, `constraint_check_cell` | visibility walks and cells walked, excluding clues resolved directly and hidden cells skipped |
 | `selection_call`, `selection_cell` | branches chosen, each entering a new node, and the cells of the chosen lines |
 | `assignment` | cells placed |
 | `domain_invalidation` | digits removed from cells by clue checks or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
-**The model is older than the faster singles of round 20,** so it should be
+## Current fit
+
+**The model is older than the faster singles of round 20** in
+[solver-speedups.md](../experiments/solver-speedups.md), so it should be
 calibrated again before the next tuning.
 
-The deployed model is the mean of five Kaggle calibrations (seeds 7501 to 7505,
+The solver of this fit starts implied clues closed and can trim the hidden part of
+a side before its visibility walk. The build identifier `8521471+tab` denotes
+these changes on top of `8521471`, including the size-specific setup, digit
+table, loop unrolling and separate search loop. It is an experiment label.
+The two calibration runs used Intel Xeon CPUs at 2.20 GHz with GCC 13.3.0
+([run 14](https://www.kaggle.com/code/tony14587/skyscraper-cpu-profile-42385/versions/14)
+and [run 15](https://www.kaggle.com/code/tony14587/skyscraper-cpu-profile-42385/versions/15)).
+
+Each run used a different seed (7611 and 7612) and these options in addition
+to `--seed` and the path to its libraries.
+
+```sh
+python -m skyscraper_tools.calibration.calibrate_work \
+  --perturb 0.06 --workers 2 --pin-cpus --puzzles-per-pair 32 --native-repeats 4 \
+  --puzzles-size5 16000 --puzzles-size6 8000 --puzzles-size7 4000 \
+  --puzzles-size8 2000 --puzzles-size9 1000
+```
+
+Both fits resolved all eight counters with no timeouts. To reproduce the
+coefficients, average the two models with `scripts/kaggle/average_models.py`
+without `--scale`. The unadjusted fits underpredicted elapsed time on both
+runs. After inspecting those fits we corrected the common scale. Compute the
+median of measured seconds divided by the mean model's predicted seconds on
+the 15,338 validation rows of seed 7611. Multiply the mean intercept and
+every mean coefficient by this factor (1.1203232051519962). It is **already
+included** in the committed values. It preserves the ranking of predictions
+for individual puzzles. The per-machine factors remain 1.
+
+For evaluation, remove from seed 7612's validation set every square sampled
+by seed 7611, including its training and validation masks. This leaves 6,078
+observations with neither coefficient training nor scale estimation on
+their squares. Both raw runs were inspected before choosing the correction.
+
+| Size | Rows | Old median absolute relative error | New | Old R² | New R² |
+|---|---:|---:|---:|---:|---:|
+| 5 | 138 | 14.9% | 12.4% | 0.686 | 0.742 |
+| 6 | 2,562 | 17.4% | 12.3% | 0.562 | 0.640 |
+| 7 | 1,912 | 18.0% | 11.8% | 0.632 | 0.738 |
+| 8 | 974 | 17.1% | 11.0% | 0.684 | 0.723 |
+| 9 | 492 | 23.8% | 15.9% | 0.670 | 0.703 |
+| All | 6,078 | 17.9% | 12.3% | 0.844 | 0.867 |
+
+The old model ranked 137 of 160 clear configuration pairs correctly and
+the new one ranked 136. Within-puzzle R² fell from 0.681 to 0.558.
+The fit improves absolute time estimates. Small differences between
+configurations still need native checks. The counters omit direct resolutions
+and the cost of deciding whether to trim. Setup and assignments both grow
+with the grid area, so their individual coefficients are hard to separate.
+The near-zero setup coefficient does not imply free initialization.
+
+## Earlier fit on a892053
+
+The previous model was the mean of five Kaggle calibrations (seeds 7501 to 7505,
 `kaggle_v1343` to `kaggle_v1347`) of the solver of commit `a892053`, round 10 of
 [solver-speedups.md](../experiments/solver-speedups.md). All ran on Intel machines with gcc
 11.4.0, `--perturb 0.06` and 96,000 / 48,000 / 24,000 / 12,000 / 6,000 puzzles of
@@ -443,7 +499,7 @@ It replaces the model of seed 20261228, one calibration of commit `fba9ee6`
 also calibrated `fba9ee6`, which separates the machine and its compiler from the
 later code changes. Costs in ns per count:
 
-| Counter | Previous model | Kaggle, `fba9ee6` | Kaggle, `a892053` (deployed) | Machine and compiler | Code |
+| Counter | Previous model | Kaggle, `fba9ee6` | Kaggle, `a892053` | Machine and compiler | Code |
 |---|---:|---:|---:|---:|---:|
 | intercept | 255.0 | 212.7 | 454.2 | ×0.83 | ×2.14 |
 | `setup_cell` | 10.8 | 17.7 | 14.9 | ×1.63 | ×0.84 |
