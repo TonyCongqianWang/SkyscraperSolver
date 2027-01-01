@@ -7,7 +7,7 @@ The project is now licensed under the GNU GPL, version 3 or later.
 **Solver**
 
 - The solver core is rewritten: clue checks that fit a machine word, branching
-  that picks a line first, and candidates stored as bit planes in which all
+  that compares all places of the tallest open digit, and candidates stored as bit planes in which all
   singles are found at once. See [docs/experiments/solver-speedups.md](docs/experiments/solver-speedups.md)
   and [docs/how-it-works.md](docs/how-it-works.md).
 - Finding up to two solutions of random validation puzzles is about 55, 90, 200,
@@ -25,10 +25,9 @@ The project is now licensed under the GNU GPL, version 3 or later.
   largest searches much smaller and does not slow down normal puzzles.
 - If a puzzle has several solutions, they are found in a different order than in
   v1.0.0, so the grid that is shown can differ.
-- Eight parameters are left. Five are for branching: the weight of line failures
-  per size group (`SEL_FAILURE_WEIGHT_*`), of clues (`SEL_CLUE_WEIGHT`) and of
-  the distance to the open clue (`SEL_DISTANCE_WEIGHT`). `CHECK_WAIT_CLUE` is the
-  lowest clue whose check waits for a second building in the line.
+- Six parameters are left. Three are for branching: the weight of line failures
+  per size group (`SEL_FAILURE_WEIGHT_*`). `CHECK_WAIT_CLUE` is the lowest
+  clue whose check waits for a second building in the line.
   `SEARCH_RESTART_NODES` and `SEARCH_RESTART_LEVELS` set how many guesses an
   attempt may take. The effective depth, its schedules and warps, and the line
   entropies are gone.

@@ -171,12 +171,12 @@ class OverrideTests(unittest.TestCase):
     def test_overrides_leave_the_loaded_registry_alone(self):
         registry = load()
         copy, changes = generate.apply_overrides(registry, ["SEL_FAILURE_WEIGHT_S8=0.5",
-                                                            "SEL_FAILURE_WEIGHT_S8=0.25"])
+                                                            "SEL_FAILURE_WEIGHT_S8=0.75"])
         original = next(e for e in registry["parameter"] if e["name"] == "SEL_FAILURE_WEIGHT_S8")
         updated = next(e for e in copy["parameter"] if e["name"] == "SEL_FAILURE_WEIGHT_S8")
-        self.assertEqual(updated["default"], 0.25)
-        self.assertNotEqual(original["default"], 0.25)
-        self.assertEqual([c[2] for c in changes], [0.5, 0.25])
+        self.assertEqual(updated["default"], 0.75)
+        self.assertNotEqual(original["default"], 0.75)
+        self.assertEqual([c[2] for c in changes], [0.5, 0.75])
         self.assertEqual(generate.apply_overrides(registry, []), (registry, []))
 
 

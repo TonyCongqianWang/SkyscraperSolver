@@ -1,17 +1,17 @@
-/* The branching choice against its definition (node_selection.h): the line with
- * the best score, its highest digit that is not placed, and the cell with the
- * fewest digits, ties going to the best crossing line and the lowest place.
- * Lines whose clues are settled only count when no others have open cells. */
+/* The branching choice against its definition (node_selection.h), place by
+ * place: the highest digit that is not placed everywhere, at the place with the
+ * best score. Also the priors, against all permutations of a line. */
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "candidates.h"
 #include "candidate_access.h"
 #include "root_domain.h"
 #include "node_selection.h"
-#include "bit_ops.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static t_solver_state g_puzzle;
 static unsigned int g_rng = 2463534242u;
@@ -24,131 +24,251 @@ static int next_rand(int limit)
     return (int)(g_rng % (unsigned int)limit);
 }
 
-static int line_cell(int line, int place)
-{
-    int size = g_puzzle.run.size;
+/* How many permutations have a digit at a place, by clues, 0 for any. */
+static int g_ways[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE][MAX_SIZE];
+static int g_totals[MAX_SIZE + 1][MAX_SIZE + 1];
 
-    return line < size ? place * size + line : (line - size) * size + place;
+static int count_seen(const int *line, int size, int first, int step)
+{
+    int i, tallest = -1, seen = 0;
+
+    for (i = 0; i < size; i++)
+        if (line[first + i * step] > tallest)
+        {
+            tallest = line[first + i * step];
+            seen++;
+        }
+    return seen;
 }
 
-static int line_score(int line)
+static void count_permutations(int *line, int size, int place, int used)
 {
-    return SCORE_UNIT * g_puzzle.run.cur_node->open_cells[line]
-        + g_puzzle.run.line_scores[line];
-}
+    int i, k, a, b;
 
-static int count_open(int line)
-{
-    int i, cell, count = 0;
-
-    for (i = 0; i < g_puzzle.run.size; i++)
+    for (i = 0; place < size && i < size; i++)
+        if (!(used >> i & 1))
+        {
+            line[place] = i;
+            count_permutations(line, size, place + 1, used | 1 << i);
+        }
+    if (place < size)
+        return;
+    for (i = 0; i < 4; i++)
     {
-        cell = line_cell(line, i);
-        count += is_unplaced(&g_puzzle, DIGIT,
-            candidate_of(g_puzzle.run.size, cell, 0));
+        a = i & 1 ? count_seen(line, size, 0, 1) : 0;
+        b = i & 2 ? count_seen(line, size, size - 1, -1) : 0;
+        g_totals[a][b]++;
+        for (k = 0; k < size; k++)
+            g_ways[a][b][line[k]][k]++;
     }
-    return count;
 }
 
-static int count_places(int line, int digit)
+/* Values that are almost halfway may be rounded either way. */
+static void check_priors(int size)
 {
-    int i, count = 0;
+    int line[MAX_SIZE], i, a, b, digit, place, log, linear;
+    double exact;
 
-    for (i = 0; i < g_puzzle.run.size; i++)
-        count += has_candidate(&g_puzzle, DIGIT, candidate_of(g_puzzle.run.size,
-                line_cell(line, i), digit));
-    return count;
+    memset(g_ways, 0, sizeof(g_ways));
+    memset(g_totals, 0, sizeof(g_totals));
+    count_permutations(line, size, 0, 0);
+    for (i = 0; i < (size + 1) * (size + 1) * size * size; i++)
+    {
+        place = i % size;
+        digit = i / size % size;
+        b = i / (size * size) % (size + 1);
+        a = i / (size * size * (size + 1));
+        log = g_puzzle.tables.priors[a * (MAX_SIZE + 1) + b]
+            .at[PRIOR_LOG][digit][place];
+        linear = g_puzzle.tables.priors[a * (MAX_SIZE + 1) + b]
+            .at[PRIOR_LINEAR][digit][place];
+        if (!g_totals[a][b])
+        {
+            assert(log == 0 && linear == 0);
+            continue;
+        }
+        exact = 24 + 4 * log2(0.001 + (double)g_ways[a][b][digit][place] * size
+                / g_totals[a][b]);
+        exact = fmin(37, fmax(0, exact));
+        assert(fabs(log - exact) < 0.502);
+        assert(linear == (int)rint(255 * exp2((log - 37) / 4.0)));
+    }
 }
 
-static int is_open(const t_node_state *node, int line)
+static int prior(int line, int digit, int place, int kind)
 {
-    return (node->open_clues >> line | node->open_clues >> (line + CLUE_SHIFT)) & 1;
+    return g_puzzle.tables.priors[g_puzzle.run.clues[line][0] * (MAX_SIZE + 1)
+        + g_puzzle.run.clues[line][1]].at[kind][digit][place];
+}
+
+static int cell_prior(int row, int column, int digit, int kind)
+{
+    int a = prior(column, digit, row, kind);
+    int b = prior(g_puzzle.run.size + row, digit, column, kind);
+
+    return kind == PRIOR_LOG ? a + b : a * b >> 8;
+}
+
+static int is_place(int row, int column, int digit)
+{
+    t_candidate candidate = {{column, row, digit}};
+
+    return is_unplaced(&g_puzzle, DIGIT, candidate)
+        && has_candidate(&g_puzzle, DIGIT, candidate);
+}
+
+/* The part of a line's score that all of the digit's places in it share. */
+static int score_line(int line, int digit, const int *counts)
+{
+    int size = g_puzzle.run.size, view = line >= size, index = line - view * size;
+    int i, row, column, pairs = 0, sum = 0, exponent;
+
+    for (i = 0; i < size; i++)
+    {
+        row = view == ROW ? index : i;
+        column = view == ROW ? i : index;
+        if (!is_place(row, column, digit))
+            continue;
+        pairs += counts[view == ROW ? column : size + row] == 2;
+        sum += cell_prior(row, column, digit, PRIOR_LINEAR);
+    }
+    sum |= 1;
+    exponent = (int)floor(log2(sum));
+    return 2 * (counts[line] == 2 ? 1 : counts[line]) + pairs + (pairs + 1) / 2
+        + g_puzzle.run.failures[line] / SCORE_UNIT
+        - (4 * exponent + (4 * sum >> exponent) - 4);
+}
+
+static int score_steps(int line, int place)
+{
+    static const int steps[MAX_SIZE] = {-2, -2, -1, 0, 0, 0, 1, 2, 2};
+    t_u64 open = g_puzzle.run.cur_node->open_clues >> line;
+
+    return steps[place] * ((int)(open >> CLUE_SHIFT & 1) - (int)(open & 1));
 }
 
 static void check(int size)
 {
     const t_node_state *node = g_puzzle.run.cur_node;
-    int line, chosen = -1, digit, i, best = -1, best_cross = 0;
-    int cell, cross, cost, least = 0, any_open = 0, steps;
+    int counts[MAX_LINE_COUNT] = {0}, open[MAX_LINE_COUNT] = {0};
+    int lines[MAX_LINE_COUNT], i, row, column, digit = -1, order;
+    int score, best = -1, best_order = 0, chosen = -1;
     t_candidate choice;
 
-    for (line = 0; line < 2 * size; line++)
+    for (i = 0; i < size * size; i++)
+        if (is_unplaced(&g_puzzle, DIGIT, candidate_of(size, i, 0)))
+        {
+            open[i % size]++;
+            open[size + i / size]++;
+        }
+    for (i = 0; i < 2 * size; i++)
     {
-        assert(node->open_cells[line] == count_open(line));
-        assert((node->unfilled_lines >> line & 1) == (count_open(line) > 0));
-        any_open |= count_open(line) && is_open(node, line);
+        assert(node->open_cells[i] == open[i]);
+        assert((node->unfilled_lines >> i & 1) == (open[i] > 0));
     }
-    for (line = 0; line < 2 * size; line++)
-        if (count_open(line) && (!any_open || is_open(node, line))
-            && (chosen < 0 || line_score(line) > line_score(chosen)))
-            chosen = line;
-    digit = size - 1;
-    while (count_places(chosen, digit) <= 1)
-        digit--;
-    for (i = 0; i < size; i++)
+    for (i = 0; i < size * size * size; i++)
+        if (is_place(i / size % size, i % size, i / (size * size)))
+            digit = i / (size * size);
+    for (i = 0; i < size * size; i++)
+        if (is_place(i / size, i % size, digit))
+        {
+            counts[i % size]++;
+            counts[size + i / size]++;
+        }
+    for (i = 0; i < 2 * size; i++)
+        lines[i] = score_line(i, digit, counts);
+    for (i = 0; i < size * size; i++)
     {
-        cell = line_cell(chosen, i);
-        cross = chosen < size ? size + i : i;
-        if (!has_candidate(&g_puzzle, DIGIT, candidate_of(size, cell, digit)))
+        row = i / size;
+        column = i % size;
+        if (!is_place(row, column, digit))
             continue;
-        cost = SCORE_UNIT * bit_count(cell_digits(&g_puzzle, cell));
-        /* Steps to the open clue; if both or none are open, none count. */
-        steps = 0;
-        if ((node->open_clues >> chosen & 1)
-            && !(node->open_clues >> (chosen + CLUE_SHIFT) & 1))
-            steps = i;
-        else if (!(node->open_clues >> chosen & 1)
-            && (node->open_clues >> (chosen + CLUE_SHIFT) & 1))
-            steps = size - 1 - i;
-        cost += steps * g_puzzle.tables.distance_weight;
-        if (best >= 0 && (cost > least || (cost == least
-                    && line_score(cross) <= line_score(best_cross))))
-            continue;
-        least = cost;
-        best_cross = cross;
-        best = cell;
+        score = SCORE_BASE + cell_prior(row, column, digit, PRIOR_LOG)
+            + lines[column] + lines[size + row] + score_steps(column, row)
+            + score_steps(size + row, column);
+        assert(score > 0);
+        score &= 255;
+        /* The last row and column of size 9 come after the other cells. */
+        order = i + (row == 8) * 100 + (column == 8 && row < 8) * 200;
+        if (score > best || (score == best && order < best_order))
+        {
+            best = score;
+            best_order = order;
+            chosen = i;
+        }
     }
     choice = select_choice(&g_puzzle);
-    cell = choice.at[ROW] * size + choice.at[COLUMN];
-    if (cell != best || choice.at[DIGIT] != digit)
+    i = choice.at[ROW] * size + choice.at[COLUMN];
+    if (i != chosen || choice.at[DIGIT] != digit)
     {
         fprintf(stderr, "size %d: chose cell %d digit %d, expected %d %d\n",
-            size, cell, choice.at[DIGIT], best, digit);
+            size, i, choice.at[DIGIT], chosen, digit);
         exit(1);
     }
 }
 
+/* The clues of a random grid, half of them or all, as random ones would hardly
+ * ever leave anything to choose. */
+static void set_clues(int size)
+{
+    int orders[3][MAX_SIZE], line[MAX_SIZE];
+    int i, k, other, swapped, keep = next_rand(4);
+
+    for (i = 0; i < 3 * size; i++)
+        orders[i / size][i % size] = i % size;
+    for (i = 0; i < 3 * size; i++)
+    {
+        other = next_rand(size);
+        swapped = orders[i / size][i % size];
+        orders[i / size][i % size] = orders[i / size][other];
+        orders[i / size][other] = swapped;
+    }
+    for (i = 0; i < 2 * size; i++)
+    {
+        for (k = 0; k < size; k++)
+            line[k] = orders[2][(orders[i < size][i % size]
+                    + orders[i >= size][k]) % size];
+        g_puzzle.run.clues[i][0] = keep && next_rand(2) ? 0
+            : count_seen(line, size, 0, 1);
+        g_puzzle.run.clues[i][1] = keep && next_rand(2) ? 0
+            : count_seen(line, size, size - 1, -1);
+    }
+}
+
+/* Few failures, many in one line, or around the limit. */
+static void add_failures(int size)
+{
+    int i, line, total;
+
+    for (line = 0; line < 2 * size; line++)
+        for (i = next_rand(4) ? next_rand(3) : next_rand(120); i > 0; i--)
+        {
+            total = g_puzzle.run.failures[line] + g_puzzle.tables.failure_weight;
+            count_failure(&g_puzzle, line);
+            assert(g_puzzle.run.failures[line]
+                == (total < FAILURE_LIMIT * SCORE_UNIT ? total : total / 2));
+        }
+    for (line = 0; line < 2 * size; line++)
+        assert(g_puzzle.run.failure_scores[line / size][line % size]
+            == g_puzzle.run.failures[line] / SCORE_UNIT);
+}
+
 int main(void)
 {
-    int size, run, line, cell, digit;
+    int size, run, cell, digit;
 
     for (size = 2; size <= MAX_SIZE; size++)
-        for (run = 0; run < 120; run++)
+        for (run = 0; run < (size == MAX_SIZE ? 1000 : 200); run++)
         {
             if (!init_puzzle(&g_puzzle, size, 1))
                 return 2;
-            /* The largest weights the registry allows, and none. */
-            if (run % 3 < 2)
-            {
-                g_puzzle.tables.clue_weight = run % 3 * SCORE_UNIT;
-                g_puzzle.tables.distance_weight = run % 3 * 4 * SCORE_UNIT;
-            }
-            for (line = 0; line < 2 * size; line++)
-                for (cell = 0; cell < 2; cell++)
-                    g_puzzle.run.clues[line][cell]
-                        = next_rand(2) ? 0 : next_rand(size) + 1;
+            if (run == 0)
+                check_priors(size);
+            g_puzzle.tables.failure_weight = (run % 3) * 2 * SCORE_UNIT / 3;
+            set_clues(size);
             g_puzzle.config.prepared_size = 0;
             init_root_domain(&g_puzzle);
-            for (line = 0; line < 2 * size; line++)
-            {
-                assert(g_puzzle.run.line_scores[line]
-                    == g_puzzle.tables.clue_weight * (2 * MAX_SIZE
-                        - g_puzzle.run.clues[line][0]
-                        - g_puzzle.run.clues[line][1]));
-                if (next_rand(3) == 0)
-                    g_puzzle.run.line_scores[line] += next_rand(2)
-                        ? LINE_SCORE_LIMIT / 2 : next_rand(100000);
-            }
+            add_failures(size);
             if (!place_singles(&g_puzzle)
                 || !g_puzzle.run.cur_node->unfilled_lines)
             {

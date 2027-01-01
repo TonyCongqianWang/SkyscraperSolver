@@ -16,11 +16,9 @@
 #include "params_struct.h"
 
 static const t_solver_params	g_default_params = {
-	.sel_failure_weight_le7 = 0.2,
-	.sel_failure_weight_s8 = 0.2,
-	.sel_failure_weight_s9 = 0.2,
-	.sel_clue_weight = 0.1,
-	.sel_distance_weight = 1.25,
+	.sel_failure_weight_le7 = 0.25,
+	.sel_failure_weight_s8 = 0.25,
+	.sel_failure_weight_s9 = 0.25,
 	.check_wait_clue = 3,
 	.search_restart_nodes = 40,
 	.search_restart_levels = 2,

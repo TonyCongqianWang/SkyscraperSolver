@@ -18,7 +18,8 @@ static void	check_initialized(t_solver_state *puzzle, int size)
 	{
 		assert(puzzle->run.clues[idx][0] == 0);
 		assert(puzzle->run.clues[idx][1] == 0);
-		assert(puzzle->run.line_scores[idx] == 0);
+		assert(puzzle->run.failures[idx] == 0);
+		assert(puzzle->run.failure_scores[idx / size][idx % size] == 0);
 		idx++;
 	}
 }
@@ -29,7 +30,7 @@ int	main(void)
 	char		clues[] = "1 3 3 0 0 0 0 2 0 0 0 0 0 0 0 0";
 	char		grid[] = "1 2 3 4 2 3 4 1 3 4 1 2 4 1 2 3";
 
-	puzzle = malloc(sizeof(*puzzle));
+	puzzle = aligned_alloc(_Alignof(t_solver_state), sizeof(*puzzle));
 	assert(puzzle != NULL);
 	memset(puzzle, 0xa5, sizeof(*puzzle));
 	init_puzzle(puzzle, 4, 1);

@@ -114,10 +114,13 @@ int	check_line(t_solver_state *puzzle, int line, int *has_lost)
 		return (0);
 	}
 	lost[0] = sides[0].lost | (sides[1].lost & LOW_BITS) << 1;
-	lost[1] = (t_u64)gather_bits(sides[1].lost >> 7 & BYTE_ONES) << BORDER_SIDE;
+	lost[1] = gather_bits(sides[1].lost >> 7 & BYTE_ONES);
 	if (!(lost[0] | lost[1]))
 		return (1);
 	*has_lost = 1;
-	remove_lost(puzzle, line, lost);
+	if (line < puzzle->run.size)
+		remove_lost(puzzle, COLUMN, line, lost);
+	else
+		remove_lost(puzzle, ROW, line - puzzle->run.size, lost);
 	return (1);
 }

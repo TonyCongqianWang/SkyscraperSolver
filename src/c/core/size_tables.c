@@ -14,13 +14,10 @@
 #include "node_selection.h"
 #include "params_config.h"
 
-static void	init_lines(t_size_tables *tables, int size)
+static void	init_given_digits(t_size_tables *tables, int size)
 {
 	int	i;
 
-	i = -1;
-	while (++i < MAX_LINE_COUNT)
-		tables->line_bits[i] = 1U << i;
 	tables->given_digits[0] = (1 << size) - 1;
 	i = 0;
 	while (++i <= size)
@@ -38,18 +35,15 @@ void	prepare_size_tables(t_solver_state *puzzle)
 		return ;
 	puzzle->config.prepared_size = size;
 	puzzle->tables.size = size;
-	init_lines(&puzzle->tables, size);
+	init_given_digits(&puzzle->tables, size);
 	init_spots(&puzzle->tables, size);
 	init_clue_digits(&puzzle->tables, size);
-	puzzle->tables.clue_weight = (int)(SCORE_UNIT
-			* solver_params(puzzle)->sel_clue_weight + 0.5);
+	init_priors(&puzzle->tables, size);
 	puzzle->tables.wait_clue = solver_params(puzzle)->check_wait_clue;
 	puzzle->tables.restart_nodes
 		= solver_params(puzzle)->search_restart_nodes;
 	puzzle->tables.restart_levels
 		= solver_params(puzzle)->search_restart_levels;
-	puzzle->tables.distance_weight = (int)(SCORE_UNIT
-			* solver_params(puzzle)->sel_distance_weight + 0.5);
-	puzzle->tables.failure_weight = (int)(SCORE_UNIT
+	puzzle->tables.failure_weight = (int)(4 * SCORE_UNIT
 			* get_sel_failure_weight(solver_params(puzzle), size) + 0.5);
 }

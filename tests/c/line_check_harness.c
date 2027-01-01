@@ -218,10 +218,10 @@ static void mark_layer(t_candidate c, int view)
     int i, layer = get_spot(c, view).layer;
 
     for (i = 0; i < WORD_COUNT; i++)
-        words[i] = node->layers[i][layer];
+        words[i] = node->layers[layer][i];
     mark(words, c, view, 1);
     for (i = 0; i < WORD_COUNT; i++)
-        node->layers[i][layer] = words[i];
+        node->layers[layer][i] = words[i];
 }
 
 /* Column or row 1 (0 for size 1), as they are stored differently. A digit that

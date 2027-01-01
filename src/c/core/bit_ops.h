@@ -21,7 +21,7 @@
 /* Index of the lowest and the highest set bit of a non-zero mask. */
 int		lowest_bit(t_u32 mask);
 int		lowest_long_bit(t_u64 mask);
-int		highest_bit(t_u32 mask);
+int		highest_bit(t_u64 mask);
 /* Of a mask of up to nine bits; the builtin is a slow call on plain x86-64. */
 int		bit_count(t_u32 mask);
 /* A mask of eight bits as bit 0 of each byte, and back. */

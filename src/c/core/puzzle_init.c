@@ -25,17 +25,24 @@ int	init_puzzle_bound(t_solver_state *puzzle, int size)
 	puzzle->run.nodes_visited = 0;
 	puzzle->run.clue_checks = 0;
 	puzzle->run.cells_checked = 0;
-	memset(puzzle->run.line_scores, 0, sizeof(puzzle->run.line_scores));
+	memset(puzzle->run.failures, 0, sizeof(puzzle->run.failures));
+	memset(puzzle->run.failure_scores, 0, sizeof(puzzle->run.failure_scores));
 	return (1);
 }
 
-/* index: the clues in input order, above, below, left, right of the grid. */
-void	set_puzzle_clue(t_solver_state *puzzle, int index, int value)
+/* clues: in input order, above, below, left and right of the grid. */
+void	set_puzzle_clues(t_solver_state *puzzle, const t_u8 *clues)
 {
 	int	size;
-	int	side;
+	int	line;
+	int	first;
 
 	size = puzzle->run.size;
-	side = index / size;
-	puzzle->run.clues[side / 2 * size + index % size][side % 2] = value;
+	line = -1;
+	while (++line < 2 * size)
+	{
+		first = line + (line >= size) * size;
+		puzzle->run.clues[line][0] = clues[first];
+		puzzle->run.clues[line][1] = clues[first + size];
+	}
 }

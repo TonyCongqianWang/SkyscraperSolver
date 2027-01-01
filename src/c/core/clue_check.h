@@ -14,6 +14,7 @@
 # define CLUE_CHECK_H
 # include "puzzle_structs.h"
 # include "bit_ops.h"
+# include "clue_states.h"
 
 /*
 ** Defined here as it is worth an own copy for each direction.
@@ -33,9 +34,10 @@
 
 /*
 ** digits holds the candidates of the side, one byte per digit; cell k from the
-** clue on has bit first + k * step in each. lost has the same form: those that
-** the clue rules out. The clue is at least 2, and there are cells. is_settled:
-** the clue can no longer rule out anything, however the side is filled.
+** clue on has bit first + k * step in each. If step is 1, first is 0. lost has
+** the same form: those that the clue rules out. The clue is at least 2, and
+** there are cells. is_settled: the clue can no longer rule out anything, however
+** the side is filled.
 */
 typedef struct s_clue_side
 {
@@ -49,41 +51,25 @@ typedef struct s_clue_side
 }	t_clue_side;
 
 /*
-** The way from the clue: the states in front of cell k, and the counts of those
-** with a lower tallest building, spread to all digits above it. The arrays are
+** The way from the clue: the states in front of cell k, the counts of those
+** with a lower tallest building, spread to all digits above it, and the digits
+** of the cell, as bit 0 of each byte. The arrays are
 ** in a struct as compilers unroll the loops only if they see the bounds.
 */
 typedef struct s_walk
 {
 	t_u64	reach[MAX_SIZE];
 	t_u64	hidden[MAX_SIZE];
+	t_u64	cells[MAX_SIZE];
 }	t_walk;
-
-/* The states of each count above their lowest and below their highest digit. */
-static inline __attribute__((always_inline)) t_u64
-	spread_up(t_u64 states)
-{
-	states <<= 8;
-	states |= states << 8;
-	states |= states << 16;
-	return (states | states << 32);
-}
-
-static inline __attribute__((always_inline)) t_u64
-	spread_down(t_u64 states)
-{
-	states >>= 8;
-	states |= states >> 8;
-	states |= states >> 16;
-	return (states | states >> 32);
-}
 
 /*
 ** Fills reach[k], the states after k cells, and hidden[k], those that a taller
 ** building in the next cell can follow. A digit above the tallest so far is
 ** seen and becomes the tallest; one below it is hidden. k distinct buildings
 ** reach at least digit k - 1. (cell << 8) - cell is every state of the cell's
-** digits, cell | -cell every state from the lowest of them on.
+** digits, cell | -cell every state from the lowest of them on. The side moves
+** on with the cells, as shifts by a variable cost more.
 */
 static inline __attribute__((always_inline)) t_u64
 	sweep_out(const t_clue_side *side, t_walk *walk)
@@ -91,14 +77,19 @@ static inline __attribute__((always_inline)) t_u64
 	t_u64	states;
 	t_u64	cell;
 	t_u64	seen;
+	t_u64	digits;
 	int		k;
 
-	states = side->digits >> side->first & BYTE_ONES;
+	digits = side->digits << (7 * (side->step < 0) - side->first);
+	states = get_cell(digits, side->step);
+	walk->cells[0] = states;
 	walk->reach[1] = states;
 	k = 1;
 	while (k < side->cell_count)
 	{
-		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
+		digits = pass_cell(digits, side->step);
+		cell = get_cell(digits, side->step);
+		walk->cells[k] = cell;
 		walk->hidden[k] = spread_up(states);
 		seen = walk->hidden[k] << 1 & 0xfe * BYTE_ONES & ((cell << 8) - cell);
 		states = (seen | (states & (cell | -cell) << 8)) & ~0ULL << 8 * k;
@@ -128,16 +119,17 @@ static inline __attribute__((always_inline)) t_u64
 	k = side->cell_count;
 	while (--k > 0)
 	{
-		cell = side->digits >> (side->first + k * side->step) & BYTE_ONES;
+		cell = walk->cells[k];
 		seen = (needed & ((cell << 8) - cell)) >> 1 & LOW_BITS;
 		needed &= walk->reach[k] & (cell | -cell) << 8;
 		lower = spread_down(seen | ((needed + LOW_BITS) & ~LOW_BITS));
-		lost |= (cell & ~((lower | ((seen & walk->hidden[k]) + LOW_BITS)) >> 7))
-			<< (side->first + k * side->step);
+		lost |= put_cell(cell & ~((lower | ((seen & walk->hidden[k])
+							+ LOW_BITS)) >> 7), side->step);
+		lost = pass_cell(lost, -side->step);
 		needed |= lower & walk->reach[k];
 	}
-	cell = side->digits >> side->first & BYTE_ONES;
-	return (lost | (cell & ~used_bytes(needed)) << side->first);
+	lost |= put_cell(walk->cells[0] & ~used_bytes(needed), side->step);
+	return (lost >> (7 * (side->step < 0) - side->first));
 }
 
 /* Sets lost and is_settled; 0 when the side cannot be filled. */

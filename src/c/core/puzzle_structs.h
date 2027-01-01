@@ -21,6 +21,8 @@
 
 # define MAX_SIZE 9
 # define MAX_CELL_COUNT 81
+/* A vector may be read from the start of each row (rule_checking.c). */
+# define GIVEN_PADDING 7
 # define MAX_LINE_COUNT 18
 /* The three views of the candidates; also the indexes of t_candidate.at. */
 # define COLUMN 0
@@ -74,18 +76,36 @@ typedef struct s_spots
 ** the root does.
 ** open_cells counts the cells of each line that were not placed;
 ** unfilled_lines have such cells.
+**
+** layers[i] holds layer i of all views, so that one vector covers it (t_words).
 */
 # define CLUE_SHIFT 32
+
+typedef t_u64	t_layer[WORD_COUNT] __attribute__((aligned(32)));
 
 typedef struct s_node_state
 {
 	t_u64	dirty_lines;
 	t_u64	open_clues;
 	t_u64	unfilled_lines;
-	t_u64	unplaced[WORD_COUNT];
-	t_u64	layers[WORD_COUNT][MAX_SIZE];
+	t_layer	unplaced;
+	t_layer	layers[MAX_SIZE];
 	t_u8	open_cells[MAX_LINE_COUNT];
 }		t_node_state;
+
+/*
+** One byte for each cell of the grid: 8 by 8 cells row by row, 16 bytes for the
+** last row of size 9 and 16 for its last column. Both have nine cells, as the
+** corner is in both.
+*/
+# define GRID_BYTES 96
+# define LAST_ROW_BYTES 64
+# define LAST_COLUMN_BYTES 80
+
+typedef t_u8	t_grid_bytes[GRID_BYTES] __attribute__((aligned(32)));
+typedef int8_t	t_grid_steps[GRID_BYTES] __attribute__((aligned(32)));
+/* One byte for each column or row, read as one vector. */
+typedef t_u8	t_line_bytes[16] __attribute__((aligned(16)));
 
 /* Also the choice of a node. */
 typedef struct s_candidate
@@ -120,12 +140,29 @@ typedef struct s_probe
 }		t_probe;
 
 /*
+** How likely it is that a cell of an empty line has a digit, given both clues of
+** the line (prior_tables.c): as 4 * log2, and as a number. For the pair of clues
+** a and b, 0 for none, at [a * (MAX_SIZE + 1) + b][kind][digit][place].
+*/
+# define PRIOR_KINDS 2
+# define PRIOR_LOG 0
+# define PRIOR_LINEAR 1
+# define CLUE_PAIRS 100
+
+typedef struct s_line_priors
+{
+	t_line_bytes	at[PRIOR_KINDS][MAX_SIZE];
+}		t_line_priors;
+
+/*
 ** Per-puzzle state of one solve. reset_instance_state clears the members up
 ** to single_solution, which is written before it is read like those after
 ** it. clues[line] holds the clue at the line's first place, then the one at
-** its last; line_scores[line] is the part of its score that
-** does not depend on the node (node_selection.h). clue_checks counts the clues
-** checked against their side of a line, cells_checked the cells of these sides.
+** its last. failures[line] are the weighted failures of a line, and
+** failure_scores those of the columns and of the rows as parts of the scores;
+** priors[digit][kind] is the other part that does not depend on the node
+** (node_selection.h). clue_checks counts the clues checked against their side of
+** a line, cells_checked the cells of these sides.
 ** solutions has room for storage_capacity solutions. If that is less than
 ** max_solutions, resize makes more room (solution_growth.h).
 ** solution_rows are the candidates of all solutions found, without a limit only.
@@ -134,9 +171,10 @@ typedef struct s_puzzle_run
 {
 	int					size;
 	int					squared_size;
-	char				given_grid[MAX_CELL_COUNT];
+	char				given_grid[MAX_CELL_COUNT + GIVEN_PADDING];
 	t_u8				clues[MAX_LINE_COUNT][2];
-	int					line_scores[MAX_LINE_COUNT];
+	int					failures[MAX_LINE_COUNT];
+	t_line_bytes		failure_scores[2];
 	t_sol_count			max_solutions;
 	t_sol_count			solutions_found;
 	t_node_count		nodes_visited;
@@ -158,6 +196,7 @@ typedef struct s_puzzle_run
 	t_candidate_rows	solution_rows;
 	t_node_state		*cur_node;
 	t_solution			single_solution;
+	t_grid_bytes		priors[MAX_SIZE][PRIOR_KINDS];
 	t_candidate			choices[MAX_NODE_COUNT];
 	t_node_state		nodes[MAX_NODE_COUNT];
 	t_candidate			kept_choices[MAX_NODE_COUNT];
@@ -168,26 +207,26 @@ typedef struct s_puzzle_run
 /*
 ** What only depends on the size and the parameters. A spot has its bit in the
 ** square (part 0) or in the border (part 1): spots[part][y][x] is this bit, or 0
-** in the other part, crosses[part][y][x] those of the other spots in its row and
-** column. all_spots are those of all views. line_bits[line] is the bit of a
-** line, clue_digits holds what the clues leave of an empty line, given_digits
-** what a given leaves of a cell. The weights are those of node_selection.h.
+** in the other part. all_spots are those of all views. Placing a candidate with
+** the spot (y, x) in a view keeps kept_layers[view][y][x] of its layer there and
+** kept_spots[view][y][x] of the spots that are not placed.
+** clue_digits holds what the clues leave of an empty line, given_digits
+** what a given leaves of a cell. failure_weight is that of node_selection.h.
 */
 typedef struct s_size_tables
 {
-	int		size;
-	int		failure_weight;
-	int		clue_weight;
-	int		distance_weight;
-	int		wait_clue;
-	int		restart_nodes;
-	int		restart_levels;
-	t_u32	line_bits[MAX_LINE_COUNT];
-	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
-	t_u16	given_digits[MAX_SIZE + 1];
-	t_u64	spots[PART_COUNT][MAX_SIZE][MAX_SIZE];
-	t_u64	crosses[PART_COUNT][MAX_SIZE][MAX_SIZE];
-	t_u64	all_spots[WORD_COUNT];
+	int				size;
+	int				failure_weight;
+	int				wait_clue;
+	int				restart_nodes;
+	int				restart_levels;
+	t_u16			clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
+	t_u16			given_digits[MAX_SIZE + 1];
+	t_u64			spots[PART_COUNT][MAX_SIZE][MAX_SIZE];
+	t_u64			all_spots[WORD_COUNT];
+	t_layer			kept_layers[VIEW_COUNT][MAX_SIZE][MAX_SIZE];
+	t_layer			kept_spots[VIEW_COUNT][MAX_SIZE][MAX_SIZE];
+	t_line_priors	priors[CLUE_PAIRS];
 }		t_size_tables;
 
 /*

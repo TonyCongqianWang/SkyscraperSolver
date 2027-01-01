@@ -11,102 +11,112 @@
 /* ************************************************************************** */
 
 #include "node_selection.h"
+#include "grid_bytes.h"
 #include "layer_rows.h"
 #include "bit_ops.h"
 
-/*
-** Every line is scored, and masked if it is not among the candidates: skipping
-** some costs mispredicted jumps. Without shifts by the line, compilers can score
-** several at once.
-*/
+/* The digits of the rows that are not placed are a byte each of the square. */
 static inline int
-	choose_line(const t_solver_state *puzzle)
+	find_tallest(const t_node_state *node)
 {
-	t_u64	candidates;
-	int		best;
-	int		ranked;
-	int		line;
+	t_spots	spots;
 
-	candidates = puzzle->run.cur_node->open_clues;
-	candidates |= candidates >> CLUE_SHIFT;
-	candidates &= puzzle->run.cur_node->unfilled_lines;
-	if (!candidates)
-		candidates = puzzle->run.cur_node->unfilled_lines;
-	best = 0;
-	line = -1;
-	while (++line < MAX_LINE_COUNT)
-	{
-		ranked = (int)rank(score_line(puzzle, line), line)
-			& -(int)(((t_u32)candidates & puzzle->tables.line_bits[line]) != 0);
-		if (ranked > best)
-			best = ranked;
-	}
-	return (INDEX_LIMIT - 1 - best % INDEX_LIMIT);
+	spots = get_unplaced(node, ROW);
+	if (spots.border & ((1 << BORDER_SIDE) - 1))
+		return (MAX_SIZE - 1);
+	return (highest_bit(spots.square) >> 3);
+}
+
+/* 2 * places + 1.5 * pairs, rounded up. Both are small. */
+static inline __attribute__((always_inline)) t_bytes
+	score_counts(t_bytes places, t_bytes pairs)
+{
+	t_bytes	halves;
+
+	halves = (t_bytes)((t_shorts)(pairs + 1) >> 1) & 0x7f;
+	return (places + places + pairs + halves);
 }
 
 /*
-** What a step away from the first clue costs: nothing if both clues are open
-** or settled, as then the distances to the open ones add up to the same.
+** The parts of the scores that count places, for each column and each row. The
+** places are given as marks and, for the rows, as bits; lines with two of them
+** have 255 in pairs.
 */
-static inline int
-	get_slope(const t_solver_state *puzzle, int line)
+static inline __attribute__((always_inline)) void
+	count_places(const t_part *marks, t_bytes rows, t_bytes last_column,
+		t_bytes *scores)
 {
+	t_bytes	pairs[2];
+	t_part	crossed[GRID_PARTS];
+	t_u64	columns;
+	int		i;
+
+	scores[COLUMN] = count_columns(marks);
+	scores[ROW] = count_rows(rows, last_column);
+	pairs[COLUMN] = (t_bytes)(scores[COLUMN] == 2);
+	pairs[ROW] = (t_bytes)(scores[ROW] == 2);
+	columns = get_marks(pairs[COLUMN]) & 0xff;
+	rows &= (t_bytes)((t_longs){0} + (t_u64)(columns * BYTE_ONES));
+	last_column &= repeat_last(pairs[COLUMN]);
+	spread_rows(pairs[ROW], crossed);
+	i = -1;
+	while (++i < GRID_PARTS)
+		crossed[i] &= marks[i];
+	scores[COLUMN] = score_counts(scores[COLUMN] + pairs[COLUMN],
+			count_columns(crossed));
+	scores[ROW] = score_counts(scores[ROW] + pairs[ROW],
+			count_rows(rows, last_column));
+}
+
+/*
+** Adds the other parts of the lines, and scores the marked cells. The signs are
+** -1 and 1 for a line with only the first or only the last clue open. Bits and
+** bytes after those of the lines do not matter.
+*/
+static inline __attribute__((always_inline)) void
+	score_cells(const t_solver_state *puzzle, int digit, t_bytes *lines,
+		t_part *cells)
+{
+	t_part	scores[GRID_PARTS];
+	t_bytes	logs[2];
+	t_bytes	signs[2];
 	t_u64	open;
+	int		i;
 
-	open = puzzle->run.cur_node->open_clues >> line;
-	return (puzzle->tables.distance_weight
-		* ((int)(open & 1) - (int)(open >> CLUE_SHIFT & 1)));
-}
-
-/* The fewer digits a place has left, the more it is worth. */
-static inline int
-	score_place(const t_solver_state *puzzle, int line, t_spots spots,
-						int place)
-{
-	return (SCORE_UNIT * (MAX_SIZE - bit_count(get_column(spots, place)))
-		+ MAX_SIZE * puzzle->tables.distance_weight
-		- get_slope(puzzle, line) * place);
-}
-
-/* The place itself outweighs the score of its other line. */
-static inline int
-	choose_place(const t_solver_state *puzzle, int line,
-						t_spots spots, int places)
-{
-	int		crossing;
-	int		place;
-	t_u64	best;
-	t_u64	ranked;
-
-	crossing = (line < puzzle->run.size) * puzzle->run.size;
-	best = 0;
-	while (places)
+	i = -1;
+	while (++i < GRID_PARTS)
+		scores[i] = cells[i]
+			& ((const t_part *)puzzle->run.priors[digit][PRIOR_LINEAR])[i];
+	scale_sums(scores, logs);
+	i = -1;
+	while (++i < 2)
 	{
-		place = lowest_bit(places);
-		places &= places - 1;
-		ranked = rank((t_u64)LINE_SCORE_LIMIT
-				* score_place(puzzle, line, spots, place)
-				+ score_line(puzzle, crossing + place), place);
-		if (ranked > best)
-			best = ranked;
+		lines[i] += *(const t_bytes *)puzzle->run.failure_scores[i] - logs[i];
+		open = puzzle->run.cur_node->open_clues >> i * puzzle->run.size;
+		signs[i] = spread_mask(open) - spread_mask(open >> CLUE_SHIFT);
 	}
-	return (INDEX_LIMIT - 1 - best % INDEX_LIMIT);
+	spread_scores(lines, signs, scores);
+	i = -1;
+	while (++i < GRID_PARTS)
+		cells[i] &= scores[i] + SCORE_BASE
+			+ ((const t_part *)puzzle->run.priors[digit][PRIOR_LOG])[i];
 }
 
 t_candidate	select_choice(const t_solver_state *puzzle)
 {
-	t_candidate	choice;
-	t_spots		spots;
-	int			line;
-	int			view;
+	t_part	cells[GRID_PARTS];
+	t_bytes	lines[2];
+	t_bytes	last_column;
+	t_spots	spots;
+	int		digit;
 
-	line = choose_line(puzzle);
-	view = line >= puzzle->run.size;
-	choice.at[view] = line - view * puzzle->run.size;
-	choice.at[DIGIT] = highest_bit(get_column(get_unplaced(
-					puzzle->run.cur_node, !view), choice.at[view]));
-	spots = get_candidates(puzzle->run.cur_node, view, choice.at[view]);
-	choice.at[!view] = choose_place(puzzle, line, spots,
-			get_row(spots, choice.at[DIGIT]));
-	return (choice);
+	digit = find_tallest(puzzle->run.cur_node);
+	spots = get_candidates(puzzle->run.cur_node, DIGIT, digit);
+	last_column = spread_mask(get_column(spots, MAX_SIZE - 1));
+	lines[ROW] = (t_bytes)(t_longs){spots.square, spots.border & 0xff};
+	spread_marks(lines[ROW], spread_mask(get_row(spots, MAX_SIZE - 1)),
+		last_column, cells);
+	count_places(cells, lines[ROW], last_column, lines);
+	score_cells(puzzle, digit, lines, cells);
+	return (get_grid_candidate(digit, find_largest(cells)));
 }

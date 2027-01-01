@@ -6,7 +6,7 @@
 | solve single puzzles or files of puzzles | the [command line](cli.md) | a C compiler and `make` |
 | solve puzzles in Python, or compare with Z3 and CP-SAT | the [`skyscraper` package](python-api.md) | Python 3.11 and a C compiler for this solver |
 | solve large batches in Python, with budgets, counters or several threads | [`skyscraper_native`](../../src/python/skyscraper_native/README.md) | the same |
-| build the solver into your own program | the [C API](c-api.md) | a C compiler |
+| build the solver into your own program | the [C API](c-api.md) | a C compiler (GCC or clang; GCC 12 or later for other processors than x86-64) |
 | use the solver on a website | the WebAssembly build, see [below](#in-the-browser) | nothing, or Emscripten to build it |
 
 All of them run the same solver, except for the Z3 and CP-SAT backends of the
@@ -60,9 +60,10 @@ in a reasonable time. The browser build only takes limits from 1 to 100.
 
 `solver.js` and `solver.wasm` are published
 [with the website](https://tonycongqianwang.github.io/SkyscraperSolver/assets/solver/),
-where you also find an example. `make wasm` builds them from the sources. They have
-one function, `solve_web(clues, givens, max_solutions)`, which takes the two texts
-above and returns
+where you also find an example. `make wasm` builds them from the sources. They need
+a browser with WebAssembly SIMD (2021 onwards, Safari 2023) and have one function,
+`solve_web(clues, givens, max_solutions)`, which takes the two texts above and
+returns
 
 ```
 count|nodes|size|first_solution|clue_checks|cells_checked

@@ -2,7 +2,67 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Nineteen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Twenty rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+
+# Round 20: the rule with 20% fewer guesses, in the solver
+
+**Question:** can the rule of round 19 be in the solver and still save time at size 9: 2% with the normal build, 5% with `x86-64-v3`?
+
+**Result:** yes. Size 9 takes 3% to 6% less time in the normal build, and 6% to 9% less with `x86-64-v3`, compared with the old solver built the same way. It makes 19% to 21% fewer guesses. **Sizes 5 to 8 are 2% to 10% slower.** The flags are unchanged.
+
+Every version found the same number of solutions, counted up to two, on all puzzles. Each time is the mean over the puzzles, each puzzle's fastest of two, in 4 or 8 processes per version in random order. Repeats differ by about half a point.
+
+| Puzzles | Guesses | Normal build, old | New | `x86-64-v3`, old | New |
+|---|---|---|---|---|---|
+| Size 5 | -1% | 1.58 µs | +9% | 1.50 µs | +10% |
+| Size 6 | -6% | 3.06 µs | +9% | 2.86 µs | +9% |
+| Size 7 | -12% | 5.16 µs | +5% | 4.82 µs | +5% |
+| Size 8 | -16% | 7.55 µs | +3% | 7.07 µs | +2% |
+| **Size 9, validation** | **-19%** | 12.47 µs | **-3.3%** | 11.72 µs | **-5.9%** |
+| **Size 9, fresh puzzles** | **-19%** | 12.60 µs | **-3.1%** | 11.84 µs | **-5.7%** |
+| Size 9, 2,000 other puzzles | -21% | 12.67 µs | -6.5% | 11.92 µs | -9.0% |
+| Size 7 with a changed clue | -6% | 1.65 µs | +6% | 1.56 µs | +4% |
+| Size 9 with a changed clue | -15% | 5.36 µs | -1% | 5.04 µs | -4% |
+
+The shifted geometric means differ by up to two points from that, except for the puzzles of size 9 with a changed clue: 6% slower in the normal build and 1% in the other, as most of them are easy and gain nothing from fewer guesses.
+
+## Where the time comes from
+
+**The rule alone does not save time.** In the prototypes it was equal to the old one or up to 3% slower with the same code around it, as in round 19. These changes pay for it, and most would help the old rule as well:
+
+- **Singles in all views at once.** The four words of a layer lie next to each other, so that one vector holds them, and a placement changes them together.
+- **Removing a line's lost digits** from all layers with vectors.
+- **Storing a solution** as a whole grid instead of digit by digit: 3% of the time at size 9.
+- **Checking the givens** only where there are any. Most puzzles of size 9 have four, but all 81 cells were looked at.
+- **Priors without the permutations,** from a recursion over the size of the line, and joined per puzzle.
+- **The choice** scores all places of the digit in about 70 ns in the normal build.
+
+## Flags
+
+Against the final code, at size 9:
+
+| Flag | Normal build | `x86-64-v3` |
+|---|---|---|
+| `-fno-tree-slp-vectorize` | +0.5% | +1.4% |
+| `-funroll-loops` | -0.2% | +1.4% |
+| `-freorder-blocks-algorithm=simple` | -0.1% | +0.3% |
+| `-mtune=skylake` | +1.1% | -1.0% |
+
+Tried shortly before, without a gain in both builds: `-O2` (+8% to +13%), `-fipa-pta`, `-fno-tree-pre`, `-fno-gcse`, `-fno-schedule-insns2`, `-falign-functions=64 -falign-loops=32`, `-finline-limit`, `-fpeel-loops`, `-fno-stack-protector`, `-fcf-protection=none`, profile-guided optimization. `-fno-tree-slp-vectorize` saved 1% to 2% in the prototypes, but not in the final code.
+
+**WebAssembly needs `-msimd128` now,** and is then 2% faster than before. Without it the new code takes twice as long.
+
+## Things to know
+
+- **The tables of a size take longer to fill:** 22 µs at size 5 to 85 µs at size 9, instead of 1 to 6 µs. This happens when the size of the puzzles changes, so sort mixed puzzles by size. A workspace has 111 KB instead of 65 KB.
+- **Small changes of the code move the time by up to 5%** without changing what it does, as the compiler lays it out differently. So each step was timed.
+- **Rounds 18 and 19 timed versions in one process,** where the place in memory can favour one by 2% to 4%. Their small differences are less certain than they look.
+
+## Also tried
+
+- Clue checks of several lines in one vector, a loop over the sides that are due only, and placing the singles of all words after one search: slower.
+- Joining the priors of a digit when it is first needed: no gain.
+- 16-byte vectors for the choice in the `x86-64-v3` build: 2 points less gain than with 32 bytes.
 
 # Round 19: 20% fewer guesses at size 9
 

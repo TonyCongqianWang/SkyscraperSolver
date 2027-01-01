@@ -12,25 +12,31 @@
 
 #include "node_selection.h"
 
-/* The part of the scores that the clues determine, from no failures on. */
-void	init_line_scores(t_solver_state *puzzle)
+/* All of them, so that the scores fit a byte. Old failures fade this way. */
+static void	halve_failures(t_solver_state *puzzle)
 {
 	int	line;
 
 	line = -1;
 	while (++line < 2 * puzzle->run.size)
-		puzzle->run.line_scores[line] = puzzle->tables.clue_weight
-			* (2 * MAX_SIZE - puzzle->run.clues[line][0]
-				- puzzle->run.clues[line][1]);
+	{
+		puzzle->run.failures[line] /= 2;
+		puzzle->run.failure_scores[line >= puzzle->run.size][
+			line % puzzle->run.size] = puzzle->run.failures[line] / SCORE_UNIT;
+	}
 }
 
-/*
-** The score stops growing at half its limit, after some 164,000 failures of a
-** line with the default weight. Only a long enumeration gets there. Its lines
-** then differ less and less in their failures, which only affects the speed.
-*/
+/* A check that found the line impossible, or a choice in it that failed. */
 void	count_failure(t_solver_state *puzzle, int line)
 {
-	if (puzzle->run.line_scores[line] < LINE_SCORE_LIMIT / 2)
-		puzzle->run.line_scores[line] += puzzle->tables.failure_weight;
+	int	view;
+	int	failures;
+
+	view = line >= puzzle->run.size;
+	failures = puzzle->run.failures[line] + puzzle->tables.failure_weight;
+	puzzle->run.failures[line] = failures;
+	puzzle->run.failure_scores[view][line - view * puzzle->run.size]
+		= failures / SCORE_UNIT;
+	if (failures >= FAILURE_LIMIT * SCORE_UNIT)
+		halve_failures(puzzle);
 }

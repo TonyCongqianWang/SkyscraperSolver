@@ -149,10 +149,11 @@ check-generated:
 norm:
 	$(PYTHON) scripts/check_norminette.py $(SKY_NORM_DIRS)
 
-# Browser solver with Emscripten (not part of the normal CLI build).
+# Browser solver with Emscripten (not part of the normal CLI build). Without
+# -msimd128 it is half as fast, as it works on vectors of 16 bytes.
 EMCC ?= emcc
 WASM_OUTPUT ?= web/solver.js
-WASM_FLAGS = -O3 -flto
+WASM_FLAGS = -O3 -flto -msimd128
 wasm:
 	$(EMCC) $(WASM_FLAGS) $(LIBRARY_INCLUDES) $(SKY_WASM_SRCS) \
 		-s INVOKE_RUN=0 -s MODULARIZE=1 \

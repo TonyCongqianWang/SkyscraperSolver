@@ -58,8 +58,10 @@ class RestartTests(unittest.TestCase):
                 impossible.append(type(puzzle)(tuple(clues), puzzle.givens))
             with self.subTest(name):
                 rows = puzzles + impossible
-                early, early_nodes = self.solve(rows, EARLY, 5000)
-                never, never_nodes = self.solve(rows, NEVER, 5000)
+                # All solutions, as the first ones may differ: up to 24548.
+                early, early_nodes = self.solve(rows, EARLY, 30000)
+                never, never_nodes = self.solve(rows, NEVER, 30000)
+                self.assertLess(max(map(len, never)), 30000)
                 self.assertEqual(early, never)
                 self.assertNotEqual(early_nodes, never_nodes)
                 self.assertIn(set(), early)

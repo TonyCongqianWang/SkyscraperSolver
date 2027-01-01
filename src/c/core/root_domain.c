@@ -29,7 +29,7 @@ static void	init_lines(t_solver_state *puzzle)
 		node->open_clues |= (t_u64)(puzzle->run.clues[line][1] > 1)
 			<< (line + CLUE_SHIFT);
 	}
-	init_line_scores(puzzle);
+	init_cell_priors(puzzle);
 }
 
 void	init_root_domain(t_solver_state *puzzle)

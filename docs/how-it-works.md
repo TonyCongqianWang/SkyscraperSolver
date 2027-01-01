@@ -38,7 +38,7 @@ through the parts:
 | Removing candidates | [Propagation](#propagation) | `propagation.c`, `singles.c`, `line_check.c` |
 | Checking a clue | [Checking a clue](#checking-a-clue) | `clue_check.h` |
 | First node | [The root](#the-root) | `root_domain.c`, `root_layers.c`, `clue_tables.c` |
-| Choosing a guess | [Branching](#branching) | `node_selection.c`, `line_scores.c` |
+| Choosing a guess | [Branching](#branching) | `node_selection.c`, `grid_*.h`, `prior_tables.c`, `line_scores.c` |
 | Escaping large searches | [Restarts](#restarts) | `restarts.c`, `lookahead.c`, `kept_path.c` |
 | Storing solutions | [Solutions](#solutions) | `solution_storage.c`, `solution_growth.c` |
 
@@ -56,7 +56,9 @@ digit, and a node (`t_node_state`) stores it as one bit in three views:
 | `DIGIT` | digit | row and column | the cell has one digit left |
 
 A layer of 8 x 8 spots is one 64-bit word. For size 9 its last row and column, 17
-spots, are its border. The borders of the three views share a fourth word.
+spots, are its border. The borders of the three views share a fourth word. The
+four words of a layer number lie next to each other, so that one vector covers
+them.
 
 The node also has the spots that are not placed yet. Placing a candidate removes
 those it rules out from its own layer of each view, and its spots from the
@@ -136,39 +138,42 @@ found there or by the search.
 
 ## Branching
 
-A line scores
+`select_choice` (`node_selection.c`) guesses the **highest digit that is not placed
+everywhere**, as tall buildings decide what is visible. It compares all places the
+digit has left in the grid and takes the one with the best score, the sum of
 
-    (open cells) + failure_weight × (failures) − clue_weight × (sum of its clues)
+| Term | For | Why |
+|---|---|---|
+| The prior of the cell for both lines | the cell | how likely the clues make the digit there |
+| Minus the logarithm of the summed priors of the digit's places | both lines | with the first term: how likely this place is among them |
+| 2 per place the digit has left, or 2 in all for two places | both lines | if the guess is right, the others go |
+| 1.5, rounded up, per place whose other line has only one more place | both lines | that one is then known, too |
+| The failures | both lines | a wrong guess should fail soon |
+| Half of the steps from the middle towards the clue, if only one is open | both lines | a tall building near the clue hides what is behind, so the clue is settled early |
 
-where a failure is a check that found the line impossible, or a choice in the
-line that led to a contradiction at once.
-`select_choice` (`node_selection.c`) then takes
+Priors are logarithms: 4 points are a factor of 2.
 
-1. the line with the highest score, among those whose clues are not yet sure to
-   be met if any is left,
-2. its tallest building that is not placed, as tall buildings decide what is
-   visible,
-3. the cell for it with the least
+- The **prior** of a digit at a place is the share of the permutations with these
+  two clues that have it there. The tables are filled once per size without going
+  through the permutations: `line_ways.c` adds the lowest digit to all shorter
+  lines, and it only changes the count if it stands at an end. Rows and columns
+  are joined when a puzzle starts (`cell_priors.c`).
+- A **failure** is a check that found the line impossible, or a choice in the line
+  that led to a contradiction at once. Failures lead the search back to the lines
+  that contradict an early choice. Each one adds 4 × `SEL_FAILURE_WEIGHT_*`
+  (0.25) points.
 
-       (digits left) + distance_weight × (steps to the clue that is open)
+Terms without much effect were left out, and the other weights are fixed, as they
+are part of the vector code.
 
-   and among equals the one whose other line scores best. With few digits left
-   the guess is most likely right. A tall building near the clue hides most of
-   the line, so the clue is settled early and later checks have fewer cells. If
-   both clues of the line are open the distances add up to the same everywhere,
-   so only the digits count, as when both are settled.
-
-`SEL_FAILURE_WEIGHT_*` (0.2), `SEL_CLUE_WEIGHT` (0.1) and `SEL_DISTANCE_WEIGHT`
-(1.25) are the tuning parameters of the choice. Average times are within about 1% for
-failure weights from 0.1 to 0.3, clue weights from 0.05 to 0.2 and distance
-weights from 1 to 3. At size 9 the search takes 3% longer
-without failures and 4% longer without clues, and single puzzles take many times
-longer: the failures lead the search back to the lines that contradict an early
-choice.
-
-All lines are scored, and masked afterwards, without a jump per line. The part
-of the score that does not depend on the node is kept in `run.line_scores`, so
-further terms that depend on the puzzle or the search so far cost nothing here.
+**All places are scored at once.** A grid is 96 bytes (`grid_bytes.h`): the 8 x 8
+block, then the last row and the last column of size 9. Each term is a byte per
+line, spread over its cells. The code uses vectors of 16 bytes, which every x86-64
+CPU has, and of 32 bytes if the compiler may use AVX2 (`*_avx2.h`). Other targets
+use the vectors of the compiler (`byte_vectors_any.h`). All of them choose the
+same, and `tests/c/node_selection_harness.c` compares each with the definition,
+place by place. WebAssembly needs
+`-msimd128` for them, and is half as fast without.
 
 After the chosen digit fails, it is removed from the cell and the node is
 propagated and a new choice is made, so the next choice may be in another cell.

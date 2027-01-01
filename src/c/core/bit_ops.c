@@ -22,9 +22,9 @@ int	lowest_long_bit(t_u64 mask)
 	return (__builtin_ctzll(mask));
 }
 
-int	highest_bit(t_u32 mask)
+int	highest_bit(t_u64 mask)
 {
-	return (31 - __builtin_clz(mask));
+	return (63 - __builtin_clzll(mask));
 }
 
 int	bit_count(t_u32 mask)
