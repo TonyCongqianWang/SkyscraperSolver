@@ -86,7 +86,7 @@ def build(output=HERE / "build", *, cc="gcc", cflags=(), extra_cflags=(), extra_
         raise ValueError("A compiler is required")
     commit = git_commit() if commit is None else commit
     flags = ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O3",
-             "-flto", "-fvisibility=hidden"]
+             "-flto", "-fvisibility=hidden", "-funroll-loops"]
     if sys.platform != "win32":
         flags.append("-fPIC")
     flags += (shlex.split(cflags) if isinstance(cflags, str) else list(cflags)) + list(extra_cflags)

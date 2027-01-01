@@ -70,8 +70,7 @@ typedef struct s_spots
 ** at unplaced spots. A solved grid has none left in the view of the digits.
 ** dirty_lines gained a placed cell since they were last checked. open_clues are
 ** not yet sure to be met: from bit 0 on the first clue of each line, from bit
-** CLUE_SHIFT on the last. A clue of 1 only places the tallest building, which
-** the root does.
+** CLUE_SHIFT on the last. The root starts with the mask from active_clues.
 ** open_cells counts the cells of each line that were not placed;
 ** unfilled_lines have such cells.
 */
@@ -124,8 +123,8 @@ typedef struct s_probe
 ** to single_solution, which is written before it is read like those after
 ** it. clues[line] holds the clue at the line's first place, then the one at
 ** its last; line_scores[line] is the part of its score that
-** does not depend on the node (node_selection.h). clue_checks counts the clues
-** checked against their side of a line, cells_checked the cells of these sides.
+** does not depend on the node (node_selection.h). clue_checks counts visibility
+** walks and cells_checked the cells in them after trimming hidden cells.
 ** solutions has room for storage_capacity solutions. If that is less than
 ** max_solutions, resize makes more room (solution_growth.h).
 ** solution_rows are the candidates of all solutions found, without a limit only.
@@ -170,8 +169,10 @@ typedef struct s_puzzle_run
 ** square (part 0) or in the border (part 1): spots[part][y][x] is this bit, or 0
 ** in the other part, crosses[part][y][x] those of the other spots in its row and
 ** column. all_spots are those of all views. line_bits[line] is the bit of a
-** line, clue_digits holds what the clues leave of an empty line, given_digits
-** what a given leaves of a cell. The weights are those of node_selection.h.
+** line. active_clues and clue_digits hold the clues still to check and the
+** digits still possible on an empty line for each pair of clues, given_digits
+** what a given leaves of a cell. digit_columns spreads a mask of digits 1 to 8
+** into the first column of a layer. The weights are those of node_selection.h.
 */
 typedef struct s_size_tables
 {
@@ -183,9 +184,11 @@ typedef struct s_size_tables
 	int		restart_nodes;
 	int		restart_levels;
 	t_u32	line_bits[MAX_LINE_COUNT];
+	t_u64	active_clues[MAX_SIZE + 1][MAX_SIZE + 1];
 	t_u16	clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];
 	t_u16	given_digits[MAX_SIZE + 1];
 	t_u64	spots[PART_COUNT][MAX_SIZE][MAX_SIZE];
+	t_u64	digit_columns[256];
 	t_u64	crosses[PART_COUNT][MAX_SIZE][MAX_SIZE];
 	t_u64	all_spots[WORD_COUNT];
 }		t_size_tables;

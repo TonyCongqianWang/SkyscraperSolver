@@ -74,6 +74,40 @@ static inline __attribute__((always_inline)) int
 		| (puzzle->run.cur_node->open_cells[line] != puzzle->run.size - 1));
 }
 
+/*
+** The highest digit on this side hides everything after it if fixed. It
+** must be alone both in its digit row and in its cell. Folding the lower
+** digit rows together also checks for empty cells after crossing lines
+** have removed candidates in this pass. Its height must cover the whole
+** side so the bound on the tallest of k distinct buildings still holds.
+** The fixed building contributes one to every path through the prefix.
+*/
+static inline __attribute__((always_inline)) void
+	trim_side(t_clue_side *side, int size, int is_last)
+{
+	t_u64	other;
+	int		shift;
+	int		top;
+	int		cells;
+
+	side->first = is_last * (size - 2);
+	side->step = 1 - 2 * is_last;
+	shift = 63 - __builtin_clzll(side->digits | 1);
+	top = 1 << (shift & 7);
+	other = side->digits ^ (1ULL << shift);
+	if (shift < 8 * (side->cell_count - 1) || (other >> (shift & ~7)))
+		return ;
+	other |= other >> 32;
+	other |= other >> 16;
+	other |= other >> 8;
+	cells = ((1 << side->cell_count) - 1)
+		<< (is_last * (size - 1 - side->cell_count));
+	if (((other & 0xff) ^ top) != (t_u64)cells)
+		return ;
+	side->cell_count = ((shift & 7) - side->first) * side->step;
+	side->clue--;
+}
+
 /* Without a check nothing is lost. */
 static inline __attribute__((always_inline)) int
 	check_side(t_solver_state *puzzle, int line, int is_last,
@@ -87,8 +121,12 @@ static inline __attribute__((always_inline)) int
 	side->clue = puzzle->run.clues[line][is_last];
 	if (!is_check_due(puzzle, line, bit, side))
 		return (1);
-	side->first = is_last * (puzzle->run.size - 2);
-	side->step = 1 - 2 * is_last;
+	trim_side(side, puzzle->run.size, is_last);
+	if (side->cell_count <= 1 || side->clue < 2)
+	{
+		puzzle->run.cur_node->open_clues &= ~bit;
+		return (side->clue == side->cell_count + 1);
+	}
 	puzzle->run.clue_checks++;
 	puzzle->run.cells_checked += side->cell_count;
 	work_micro_begin(&puzzle->work, WORK_CONSTRAINT_CHECK_CALL);
