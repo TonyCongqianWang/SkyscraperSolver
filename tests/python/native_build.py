@@ -27,6 +27,21 @@ BASE_FLAGS = ("-Wall", "-Wextra", "-Werror", "-O2")
 # parameters.
 MUTABLE = ("-DSKY_MUTABLE_PARAMETERS",)
 
+
+
+def _has_avx2():
+    try:
+        return " avx2 " in Path("/proc/cpuinfo").read_text()
+    except OSError:
+        return False
+
+
+# Flags for each kind of vectors that the core has code for: the normal one,
+# byte_vectors_any.h, which x86-64 builds do not use, and AVX2.
+VECTOR_FLAGS = {"default": (), "without SSE2": ("-U__SSE2__",)}
+if _has_avx2():
+    VECTOR_FLAGS["AVX2"] = ("-march=x86-64-v3",)
+
 _lock = threading.Lock()
 _objects = {}
 _workdir = None

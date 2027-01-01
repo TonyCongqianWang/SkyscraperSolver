@@ -11,6 +11,8 @@
 /* ************************************************************************** */
 
 #include "rule_checking.h"
+#include "byte_vectors.h"
+#include "bit_ops.h"
 #include <string.h>
 
 /* Buildings seen along the full line from cell from, step cells apart. */
@@ -55,25 +57,33 @@ static int	is_clue_missed(const t_solver_state *puzzle, int line)
 		|| (clues[1] && clues[1] != count_visible(puzzle, last, -step)));
 }
 
-/* Bit d of seen[line] is set for each value d of a line; 0 if one repeats. */
+/*
+** Bit d of seen[line] is set for each value d of a line; 0 if one repeats. Most
+** cells are empty and skipped, as a vector holds more than a row.
+*/
 static int	collect_values(const t_solver_state *puzzle, int *seen)
 {
-	const char	*given;
-	int			line;
-	int			x;
+	t_bytes	row;
+	t_u32	given;
+	int		line;
+	int		value;
+	int		x;
 
-	given = puzzle->run.given_grid;
 	line = puzzle->run.size - 1;
 	while (++line < 2 * puzzle->run.size)
 	{
-		x = -1;
-		while (++x < puzzle->run.size)
+		memcpy(&row, puzzle->run.given_grid
+			+ (line - puzzle->run.size) * puzzle->run.size, sizeof(row));
+		given = ~get_marks((t_bytes)(row == 0)) & ((1 << puzzle->run.size) - 1);
+		while (given)
 		{
-			if ((seen[line] | seen[x]) >> *given & 1)
+			x = lowest_bit(given);
+			value = 1 << row[x];
+			if ((seen[line] | seen[x]) & value)
 				return (0);
-			seen[line] |= 1 << *given & ~1;
-			seen[x] |= 1 << *given & ~1;
-			given++;
+			seen[line] |= value;
+			seen[x] |= value;
+			given &= given - 1;
 		}
 	}
 	return (1);

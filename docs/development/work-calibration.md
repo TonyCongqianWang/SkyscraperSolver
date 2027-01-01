@@ -428,6 +428,9 @@ limitations" in `docs/development/spsa-workflow.md`).
 | `domain_invalidation` | digits removed from cells by clue checks or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
 
+**The model is older than the faster singles of round 20,** so it should be
+calibrated again before the next tuning.
+
 The deployed model is the mean of five Kaggle calibrations (seeds 7501 to 7505,
 `kaggle_v1343` to `kaggle_v1347`) of the solver of commit `a892053`, round 10 of
 [solver-speedups.md](../experiments/solver-speedups.md). All ran on Intel machines with gcc

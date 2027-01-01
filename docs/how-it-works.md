@@ -56,7 +56,13 @@ digit, and a node (`t_node_state`) stores it as one bit in three views:
 | `DIGIT` | digit | row and column | the cell has one digit left |
 
 A layer of 8 x 8 spots is one 64-bit word. For size 9 its last row and column, 17
-spots, are its border. The borders of the three views share a fourth word.
+spots, are its border. The borders of the three views share a fourth word. The
+four words of a layer number lie next to each other, so that one vector covers
+them.
+
+The code uses vectors of 16 bytes, which every x86-64 CPU has, and of 32 bytes if
+the compiler may use AVX2 (`*_avx2.h`). Other targets use the vectors of the
+compiler (`byte_vectors_any.h`). All of them make the same search.
 
 The node also has the spots that are not placed yet. Placing a candidate removes
 those it rules out from its own layer of each view, and its spots from the

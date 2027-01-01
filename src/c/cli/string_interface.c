@@ -41,7 +41,6 @@ int	init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
 		t_sol_count max_solutions)
 {
 	int		size;
-	int		i;
 	char	clues[4 * MAX_SIZE];
 
 	puzzle->run.solutions = (0);
@@ -50,12 +49,7 @@ int	init_puzzle_from_constr_str(t_solver_state *puzzle, char *str,
 		return (0);
 	if (!init_puzzle(puzzle, size, max_solutions))
 		return (-1);
-	i = 0;
-	while (i < 4 * size)
-	{
-		set_puzzle_clue(puzzle, i, clues[i]);
-		i++;
-	}
+	set_puzzle_clues(puzzle, (const t_u8 *)clues);
 	return (1);
 }
 

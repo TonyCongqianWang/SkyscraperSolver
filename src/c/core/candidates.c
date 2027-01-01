@@ -14,5 +14,5 @@
 
 void	place_candidate(t_solver_state *puzzle, t_candidate candidate)
 {
-	place(puzzle, candidate, puzzle->run.size == MAX_SIZE);
+	place(puzzle, candidate);
 }

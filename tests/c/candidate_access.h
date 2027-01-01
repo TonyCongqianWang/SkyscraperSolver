@@ -33,7 +33,7 @@ static inline int has_bit(const t_solver_state *puzzle, int view,
     int i;
 
     for (i = 0; i < WORD_COUNT; i++)
-        words[i] = puzzle->run.cur_node->layers[i][spot.layer];
+        words[i] = puzzle->run.cur_node->layers[spot.layer][i];
     return has_spot(puzzle, words, view, spot);
 }
 

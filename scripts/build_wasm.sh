@@ -9,7 +9,7 @@
 # The website also builds published release tags. Their layout decides the
 # source selection: checkouts with src/c/components.mk use `make wasm`;
 # earlier (flat src/) releases use the command they were published with.
-# Both use the same Emscripten flags.
+# Both use the same Emscripten flags, but only the first may ask for more.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

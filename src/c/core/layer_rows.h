@@ -29,8 +29,8 @@ static inline __attribute__((always_inline)) t_spots
 static inline __attribute__((always_inline)) t_spots
 	get_candidates(const t_node_state *node, int view, int layer)
 {
-	return ((t_spots){node->layers[view][layer] & node->unplaced[view],
-		(node->layers[BORDER][layer] & node->unplaced[BORDER])
+	return ((t_spots){node->layers[layer][view] & node->unplaced[view],
+		(node->layers[layer][BORDER] & node->unplaced[BORDER])
 		>> BORDER_BITS * view});
 }
 
@@ -70,10 +70,10 @@ static inline __attribute__((always_inline)) t_spots
 	else
 		filled = ~(t_u64)get_column(get_unplaced(node, DIGIT), layer);
 	line = get_unplaced(node, view);
-	line.square = node->layers[view][layer]
+	line.square = node->layers[layer][view]
 		& (line.square | (filled & 0xff) * BYTE_ONES);
 	if (has_border)
-		line.border = node->layers[BORDER][layer] >> BORDER_BITS * view
+		line.border = node->layers[layer][BORDER] >> BORDER_BITS * view
 			& (line.border | (filled & ((1 << BORDER_SIDE) - 1))
 				| (filled >> (MAX_SIZE - 1) & 1) * 0xff << BORDER_SIDE);
 	return (line);
