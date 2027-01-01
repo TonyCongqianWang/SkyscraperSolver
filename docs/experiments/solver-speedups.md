@@ -2,7 +2,66 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Eighteen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Nineteen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+
+# Round 19: 20% fewer guesses at size 9
+
+**Question:** is there a branching rule that saves 20% of the guesses and 10% of the time at size 9? Smaller sizes may get a little slower.
+
+**Result:** the guesses yes, the time no. The best rule saves 19% to 20% of the guesses, but is 3% to 5% slower than the current one when both are built with the same flags. The solver is unchanged.
+
+Measured as in round 18, on 10,000 validation puzzles of size 9. The last table also uses 10,000 fresh puzzles that no earlier run had seen. Every version found the same number of solutions, counted up to two, on every puzzle.
+
+## One digit is enough
+
+Always guess the **tallest digit that is not placed everywhere yet**, and compare its places in the whole grid. That saves as many guesses as scoring every candidate, with about 15 places per guess. Terms of the score, for both lines of a place:
+
+| Terms | Guesses | Clue checks |
+|---|---|---|
+| Failures, places left, distance to the open clue, prior of the clue pair | -17% to -19% | +5% to +6% |
+| The same, places that would be left with one digit, best prior in each line | -19% to -20% | +2% to +3% |
+| The same, with the sum of the priors in each line | -20% | -1% to +1% |
+
+The priors are tables computed beforehand, one per clue pair. Adding them up per digit when a puzzle starts costs about 130 ns.
+
+## Time
+
+**If choosing were free**, with choices recorded and played back as in round 18. Repeats differ by up to 2%, as the code is laid out differently:
+
+| Rule | Guesses | Time |
+|---|---|---|
+| The current rule | 0% | -8% |
+| One digit, 17 terms | -20% | -12% |
+| All candidates | -21% | -14% |
+
+So 20% fewer guesses are worth 4% to 6% of the time, which the choice and its tables then use up. Checks of clues stay the same, and they are most of the time.
+
+**With the real cost of choosing:**
+
+| Version | Guesses | Time against the current build | Against the current rule with the same flags |
+|---|---|---|---|
+| Four terms, plain C | -19% | +14% | +14% |
+| Four terms, SSE2 bytes | -18% | +2% | +2% |
+| Current rule, `x86-64-v3` | 0% | -6% | 0% |
+| Current rule, `x86-64-v3`, hardware popcount | 0% | **-8%** | 0% |
+| Four terms, AVX2, hardware popcount | -18% | -6% to -7% | +1% to +3% |
+| Six terms, AVX2, hardware popcount | **-19% to -20%** | -4% to -5% | **+3% to +5%** |
+
+- **All of the gain in the last two rows comes from the compiler flags,** not from the rule.
+- The current rule takes about 45 ns per choice in the normal build, and about 20 ns with `x86-64-v3` and popcount. A better rule has even less to win there.
+- With most versions the slowest puzzles got slower: up to 2.8 ms instead of up to 0.5 ms.
+
+## Also tried
+
+- **One ranking for several guesses:** up to four guesses from one list save 20% of the guesses, but by the cost model take 3% more time than ranking again, before the cost of the list.
+- **Priors that know the buildings already placed** did not beat the priors of the clue pair.
+- **Two guesses at once, checked together:** 41% of the pairs fail, and guesses rise by 13%.
+- **Other waiting times for clue checks,** tuned together with the rule: no gain.
+
+## Left open
+
+- `bit_count` avoids the builtin, which is a slow call on plain x86-64. With `x86-64-v3` it is one instruction, and using it there saves 2% with identical results.
+- The small score of both lines from round 18 still saves about 3% at size 9 in the normal build, but nothing with `x86-64-v3`.
 
 # Round 18: scoring both lines of a guess
 
