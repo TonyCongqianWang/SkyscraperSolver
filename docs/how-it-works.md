@@ -60,6 +60,10 @@ spots, are its border. The borders of the three views share a fourth word. The
 four words of a layer number lie next to each other, so that one vector covers
 them.
 
+The code uses vectors of 16 bytes, which every x86-64 CPU has, and of 32 bytes if
+the compiler may use AVX2 (`*_avx2.h`). Other targets use the vectors of the
+compiler (`byte_vectors_any.h`). All of them make the same search.
+
 The node also has the spots that are not placed yet. Placing a candidate removes
 those it rules out from its own layer of each view, and its spots from the
 unplaced ones. Other layers may keep candidates at these spots. They are
@@ -168,11 +172,8 @@ are part of the vector code.
 
 **All places are scored at once.** A grid is 96 bytes (`grid_bytes.h`): the 8 x 8
 block, then the last row and the last column of size 9. Each term is a byte per
-line, spread over its cells. The code uses vectors of 16 bytes, which every x86-64
-CPU has, and of 32 bytes if the compiler may use AVX2 (`*_avx2.h`). Other targets
-use the vectors of the compiler (`byte_vectors_any.h`). All of them choose the
-same, and `tests/c/node_selection_harness.c` compares each with the definition,
-place by place. WebAssembly needs
+line, spread over its cells. `tests/c/node_selection_harness.c` compares the choice
+with this definition, place by place, for each kind of vectors. WebAssembly needs
 `-msimd128` for them, and is half as fast without.
 
 After the chosen digit fails, it is removed from the cell and the node is

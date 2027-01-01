@@ -2,67 +2,85 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Twenty rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Twenty-one rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
 
-# Round 20: the rule with 20% fewer guesses, in the solver
+# Round 21: the rule with 20% fewer guesses, in the solver
 
-**Question:** can the rule of round 19 be in the solver and still save time at size 9: 2% with the normal build, 5% with `x86-64-v3`?
+**Question:** what does the rule of round 19 cost if it is as fast as we can make it?
 
-**Result:** yes. Size 9 takes 3% to 6% less time in the normal build, and 6% to 9% less with `x86-64-v3`, compared with the old solver built the same way. It makes 19% to 21% fewer guesses. **Sizes 5 to 8 are 2% to 10% slower.** The flags are unchanged.
+**Result:** it makes 19% to 21% fewer guesses at size 9, **but the solver is slower with it: 1% to 5% at size 9 in the normal build,** and 3% to 7% at sizes 5 to 8. It is in the solver because guesses will matter more once the clue checks get cheaper. Together with round 20, size 9 is still faster than before both.
 
-Every version found the same number of solutions, counted up to two, on all puzzles. Each time is the mean over the puzzles, each puzzle's fastest of two, in 4 or 8 processes per version in random order. Repeats differ by about half a point.
+The times are measured as in round 20. "Before" is the solver before round 20, built the same way.
 
-| Puzzles | Guesses | Normal build, old | New | `x86-64-v3`, old | New |
+| Puzzles | Guesses | Normal build, against round 20 | Against before | `x86-64-v3`, against round 20 | Against before |
 |---|---|---|---|---|---|
-| Size 5 | -1% | 1.58 µs | +9% | 1.50 µs | +10% |
-| Size 6 | -6% | 3.06 µs | +9% | 2.86 µs | +9% |
-| Size 7 | -12% | 5.16 µs | +5% | 4.82 µs | +5% |
-| Size 8 | -16% | 7.55 µs | +3% | 7.07 µs | +2% |
-| **Size 9, validation** | **-19%** | 12.47 µs | **-3.3%** | 11.72 µs | **-5.9%** |
-| **Size 9, fresh puzzles** | **-19%** | 12.60 µs | **-3.1%** | 11.84 µs | **-5.7%** |
-| Size 9, 2,000 other puzzles | -21% | 12.67 µs | -6.5% | 11.92 µs | -9.0% |
-| Size 7 with a changed clue | -6% | 1.65 µs | +6% | 1.56 µs | +4% |
-| Size 9 with a changed clue | -15% | 5.36 µs | -1% | 5.04 µs | -4% |
+| Size 5 | -1% | +4.2% | +8.8% | +7.4% | +9.4% |
+| Size 6 | -6% | +5.9% | +8.3% | +6.5% | +7.9% |
+| Size 7 | -12% | +4.4% | +5.6% | +4.9% | +4.1% |
+| Size 8 | -16% | +3.2% | +3.5% | +3.1% | +1.3% |
+| **Size 9, validation** | **-19%** | **+4.8%** | **-3.2%** | **+2.6%** | **-6.0%** |
+| **Size 9, fresh puzzles** | **-19%** | **+4.9%** | **-3.3%** | **+3.0%** | **-5.6%** |
+| Size 9, 2,000 other puzzles | -21% | +1.3% | -6.4% | -0.7% | -8.8% |
+| Size 9 with a changed clue | -15% | +6.9% | -0.9% | +6.0% | -3.5% |
 
-The shifted geometric means differ by up to two points from that, except for the puzzles of size 9 with a changed clue: 6% slower in the normal build and 1% in the other, as most of them are easy and gain nothing from fewer guesses.
+Every version found the same number of solutions, counted up to two, on all puzzles.
 
-## Where the time comes from
+**Why fewer guesses do not help:** the number of clue checks stays the same (at most 1% more), and they take most of the time. The 2,000 other puzzles are the exception: there it makes 3% fewer checks, and it comes out about even.
 
-**The rule alone does not save time.** In the prototypes it was equal to the old one or up to 3% slower with the same code around it, as in round 19. These changes pay for it, and most would help the old rule as well:
+## What makes it as fast as it is
 
-- **Singles in all views at once.** The four words of a layer lie next to each other, so that one vector holds them, and a placement changes them together.
-- **Removing a line's lost digits** from all layers with vectors.
-- **Storing a solution** as a whole grid instead of digit by digit: 3% of the time at size 9.
-- **Checking the givens** only where there are any. Most puzzles of size 9 have four, but all 81 cells were looked at.
 - **Priors without the permutations,** from a recursion over the size of the line, and joined per puzzle.
-- **The choice** scores all places of the digit in about 70 ns in the normal build.
-
-## Flags
-
-Against the final code, at size 9:
-
-| Flag | Normal build | `x86-64-v3` |
-|---|---|---|
-| `-fno-tree-slp-vectorize` | +0.5% | +1.4% |
-| `-funroll-loops` | -0.2% | +1.4% |
-| `-freorder-blocks-algorithm=simple` | -0.1% | +0.3% |
-| `-mtune=skylake` | +1.1% | -1.0% |
-
-Tried shortly before, without a gain in both builds: `-O2` (+8% to +13%), `-fipa-pta`, `-fno-tree-pre`, `-fno-gcse`, `-fno-schedule-insns2`, `-falign-functions=64 -falign-loops=32`, `-finline-limit`, `-fpeel-loops`, `-fno-stack-protector`, `-fcf-protection=none`, profile-guided optimization. `-fno-tree-slp-vectorize` saved 1% to 2% in the prototypes, but not in the final code.
-
-**WebAssembly needs `-msimd128` now,** and is then 2% faster than before. Without it the new code takes twice as long.
+- **The choice** scores all places of the digit at once, in about 70 ns in the normal build.
 
 ## Things to know
 
-- **The tables of a size take longer to fill:** 22 µs at size 5 to 85 µs at size 9, instead of 1 to 6 µs. This happens when the size of the puzzles changes, so sort mixed puzzles by size. A workspace has 111 KB instead of 65 KB.
+- **The tables of a size take longer to fill:** 22 µs at size 5 to 85 µs at size 9, instead of 3 to 12 µs. This happens when the size of the puzzles changes, so sort mixed puzzles by size. A workspace has 111 KB instead of 81 KB.
+- **WebAssembly** is about as fast at size 9 as before round 20, so the rule uses up the gain of that round there. Without `-msimd128` it takes twice as long.
+
+## Also tried
+
+- Joining the priors of a digit when it is first needed: no gain.
+- 16-byte vectors for the choice in the `x86-64-v3` build: 2 points slower than with 32 bytes.
+
+# Round 20: the same search with more vectors
+
+**Question:** how much faster is the solver if it does the same search with vectors of 16 or 32 bytes?
+
+**Result:** size 9 takes 7.7% less time in the normal build and 8.3% less with `x86-64-v3`, compared with the old solver built the same way. Sizes 5 to 7 are 1% to 4% slower in the normal build. The guesses and the clue checks are exactly the same.
+
+Each time is the mean over the puzzles, each puzzle's fastest of two, in several processes per version in random order. Repeats differ by about half a point.
+
+| Puzzles | Normal build, old | New | `x86-64-v3`, old | New |
+|---|---|---|---|---|
+| Size 5 | 1.61 µs | +4.4% | 1.53 µs | +1.9% |
+| Size 6 | 3.12 µs | +2.3% | 2.92 µs | +1.3% |
+| Size 7 | 5.28 µs | +1.2% | 4.95 µs | -0.8% |
+| Size 8 | 7.67 µs | +0.4% | 7.18 µs | -1.8% |
+| **Size 9, validation** | 12.56 µs | **-7.7%** | 11.76 µs | **-8.3%** |
+| **Size 9, fresh puzzles** | 12.69 µs | **-7.8%** | 11.86 µs | **-8.3%** |
+| Size 9, 2,000 other puzzles | 12.76 µs | -7.6% | 11.93 µs | -8.1% |
+| Size 9 with a changed clue | 5.45 µs | -7.3% | 5.12 µs | -8.9% |
+
+## What changed
+
+- **Singles in all views at once.** The four words of a layer lie next to each other, so that one vector holds them, and a placement changes them together.
+- **Removing a line's lost digits** from all layers with vectors. This and the singles were not timed apart. Together they are the rest of the gain, about half of it in the normal build and nearly all with `x86-64-v3`.
+- **Storing a solution** as a whole grid instead of digit by digit: 2% at size 9 in the normal build. With `x86-64-v3` it is 6% at size 6, but nothing at size 9.
+- **Checking the givens** only where there are any: 1.6% in the normal build, nothing measurable with `x86-64-v3`. Most puzzles of size 9 have four, but all 81 cells were looked at.
+
+**WebAssembly uses `-msimd128` now** and is 11% faster at size 9. Without this flag the new code is 5% slower than the old one.
+
+## Things to know
+
+- **The tables of a size take longer to fill:** 3 µs at size 5 to 12 µs at size 9, instead of 1 to 6 µs. This happens when the size of the puzzles changes. A workspace has 81 KB instead of 65 KB.
 - **Small changes of the code move the time by up to 5%** without changing what it does, as the compiler lays it out differently. So each step was timed.
 - **Rounds 18 and 19 timed versions in one process,** where the place in memory can favour one by 2% to 4%. Their small differences are less certain than they look.
 
 ## Also tried
 
 - Clue checks of several lines in one vector, a loop over the sides that are due only, and placing the singles of all words after one search: slower.
-- Joining the priors of a digit when it is first needed: no gain.
-- 16-byte vectors for the choice in the `x86-64-v3` build: 2 points less gain than with 32 bytes.
+- Moving the side along in the clue check instead of shifting by a variable: no gain.
+- About 15 compiler flags, and profile-guided optimization: none helped both builds.
 
 # Round 19: 20% fewer guesses at size 9
 

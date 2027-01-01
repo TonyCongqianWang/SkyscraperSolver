@@ -61,9 +61,8 @@ in a reasonable time. The browser build only takes limits from 1 to 100.
 `solver.js` and `solver.wasm` are published
 [with the website](https://tonycongqianwang.github.io/SkyscraperSolver/assets/solver/),
 where you also find an example. `make wasm` builds them from the sources. They need
-a browser with WebAssembly SIMD (2021 onwards, Safari 2023) and have one function,
-`solve_web(clues, givens, max_solutions)`, which takes the two texts above and
-returns
+a browser with WebAssembly SIMD (2021 onwards, Safari 2023) and have one function, `solve_web(clues, givens, max_solutions)`, which takes the two texts
+above and returns
 
 ```
 count|nodes|size|first_solution|clue_checks|cells_checked
