@@ -13,24 +13,24 @@
 #ifndef PLACEMENT_H
 # define PLACEMENT_H
 # include "spots.h"
-# include "byte_types.h"
+# include "vector/vectors.h"
 
 /*
 ** Removes the candidates that a placed one rules out from its layer in a view.
 ** Those of its spot in other layers are left (puzzle_structs.h). Returns what
 ** is left of the spots that are not placed. Whole layers are written, as
-** singles.c reads them like that soon after: the processor cannot pass on
+** find_singles reads them like that soon after: the processor cannot pass on
 ** several short writes to a long read.
 */
-static inline __attribute__((always_inline)) const t_words *
+static inline __attribute__((always_inline)) const t_u64 *
 	place_in_view(t_solver_state *puzzle, t_candidate candidate, int view)
 {
 	t_spot	spot;
 
 	spot = get_spot(candidate, view);
-	*(t_words *)puzzle->run.cur_node->layers[spot.layer]
-		&= *(t_words *)puzzle->tables.kept_layers[view][spot.y][spot.x];
-	return ((const t_words *)puzzle->tables.kept_spots[view][spot.y][spot.x]);
+	keep_spots(puzzle->run.cur_node->layers[spot.layer],
+		puzzle->tables.kept_layers[view][spot.y][spot.x]);
+	return (puzzle->tables.kept_spots[view][spot.y][spot.x]);
 }
 
 /* Its column and row are touched and have a cell less to fill. */
@@ -41,9 +41,9 @@ static inline __attribute__((always_inline)) void
 	int				lines[2];
 
 	node = puzzle->run.cur_node;
-	*(t_words *)node->unplaced &= *place_in_view(puzzle, candidate, COLUMN)
-		& *place_in_view(puzzle, candidate, ROW)
-		& *place_in_view(puzzle, candidate, DIGIT);
+	keep_common(node->unplaced, place_in_view(puzzle, candidate, COLUMN),
+		place_in_view(puzzle, candidate, ROW),
+		place_in_view(puzzle, candidate, DIGIT));
 	lines[0] = candidate.at[COLUMN];
 	lines[1] = puzzle->run.size + candidate.at[ROW];
 	node->dirty_lines |= 1ULL << lines[0] | 1ULL << lines[1];

@@ -68,6 +68,9 @@ def test_headers_live_in_the_include_directories():
             assert any(f'#include "{header.name}"' in source.read_text(encoding="utf-8")
                        for source in header.parent.glob("*.c")), header
             continue
+        if header.parent == C_ROOT / "core" / "vector":
+            # Included as "vector/vectors.h"; see test_vectors.py.
+            continue
         assert header.parent in components.include_dirs("CLI"), header
     assert sorted(path.relative_to(ROOT).as_posix()
                   for path in (ROOT / "include").rglob("*.h")) == ["include/skyscraper/solver_api.h"]

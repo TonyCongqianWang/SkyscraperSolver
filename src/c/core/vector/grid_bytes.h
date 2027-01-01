@@ -1,7 +1,7 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   grid_orders_avx2.h                                 :+:      :+:    :+:   */
+/*   grid_bytes.h                                       :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: towang <towang@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
@@ -10,20 +10,23 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#ifndef GRID_ORDERS_AVX2_H
-# define GRID_ORDERS_AVX2_H
-# include "puzzle_structs.h"
+#ifndef GRID_BYTES_H
+# define GRID_BYTES_H
+# include "vector_level.h"
+# if SKY_VECTORS == VECTORS_AVX2
+#  include "grid_spread_avx2.h"
+# else
+#  include "grid_spread.h"
+# endif
 
 /*
-** For each byte of a grid its row, to spread the bytes of the rows. Bytes
-** without a cell have 128, for which _mm256_shuffle_epi8 returns 0.
+** One byte for each cell of the grid, in GRID_PARTS vectors that are laid out
+** like the grid of join_digits (vectors.h). Rows have one byte each, from byte 0
+** on. The functions, with the same results for both widths:
+**
+**   spread_rows: to each cell the byte of its row;
+**   spread_marks: 255 for the cells whose bit is set, 0 for the others; those
+**     of the last row and column are given as bytes.
 */
-static const t_grid_bytes	g_cell_rows = {
-	0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
-	2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3,
-	4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5,
-	6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7,
-	8, 8, 8, 8, 8, 8, 8, 8, 8, 128, 128, 128, 128, 128, 128, 128,
-	0, 1, 2, 3, 4, 5, 6, 7, 8, 128, 128, 128, 128, 128, 128, 128};
 
 #endif

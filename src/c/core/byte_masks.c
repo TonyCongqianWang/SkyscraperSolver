@@ -28,3 +28,12 @@ t_u32	gather_bits(t_u64 bytes)
 {
 	return (bytes * 0x0102040810204080ULL >> 56);
 }
+
+/* Added up in pairs of bits, then in fours, bytes and the whole word. */
+int	long_bit_count(t_u64 mask)
+{
+	mask -= mask >> 1 & 0x5555555555555555ULL;
+	mask = (mask & 0x3333333333333333ULL)
+		+ (mask >> 2 & 0x3333333333333333ULL);
+	return (((mask + (mask >> 4)) & 0x0f0f0f0f0f0f0f0fULL) * BYTE_ONES >> 56);
+}

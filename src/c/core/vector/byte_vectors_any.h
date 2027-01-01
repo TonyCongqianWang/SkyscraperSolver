@@ -15,11 +15,10 @@
 # include "byte_types.h"
 # include "bit_ops.h"
 
-# if !defined(__clang__) && __GNUC__ < 12
-#  error "Targets other than x86-64 need GCC 12 or later, or clang."
-# endif
-
-/* The functions of byte_vectors.h for other little-endian targets. */
+/*
+** The functions of byte_vectors.h for other little-endian targets, with GCC
+** from 12 on or clang.
+*/
 
 static inline __attribute__((always_inline)) t_bytes
 	low_units(t_bytes a, t_bytes b, int unit)

@@ -28,7 +28,6 @@ BASE_FLAGS = ("-Wall", "-Wextra", "-Werror", "-O2")
 MUTABLE = ("-DSKY_MUTABLE_PARAMETERS",)
 
 
-
 def _has_avx2():
     try:
         return " avx2 " in Path("/proc/cpuinfo").read_text()
@@ -36,9 +35,13 @@ def _has_avx2():
         return False
 
 
-# Flags for each kind of vectors that the core has code for: the normal one,
-# byte_vectors_any.h, which x86-64 builds do not use, and AVX2.
-VECTOR_FLAGS = {"default": (), "without SSE2": ("-U__SSE2__",)}
+# Flags for each version of src/c/core/vector: the one that the compiler gets by
+# itself, the others that work on every processor, and AVX2.
+VECTOR_FLAGS = {
+    "default": (),
+    "scalar": ("-DSKY_VECTORS=VECTORS_NONE",),
+    "any": ("-DSKY_VECTORS=VECTORS_ANY",),
+}
 if _has_avx2():
     VECTOR_FLAGS["AVX2"] = ("-march=x86-64-v3",)
 

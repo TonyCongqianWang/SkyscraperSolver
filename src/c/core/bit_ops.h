@@ -24,6 +24,8 @@ int		lowest_long_bit(t_u64 mask);
 int		highest_bit(t_u32 mask);
 /* Of a mask of up to nine bits; the builtin is a slow call on plain x86-64. */
 int		bit_count(t_u32 mask);
+/* Of any mask. */
+int		long_bit_count(t_u64 mask);
 /* A mask of eight bits as bit 0 of each byte, and back. */
 t_u64	spread_bits(t_u64 mask);
 t_u32	gather_bits(t_u64 bytes);

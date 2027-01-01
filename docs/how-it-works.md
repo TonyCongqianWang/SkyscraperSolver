@@ -57,12 +57,21 @@ digit, and a node (`t_node_state`) stores it as one bit in three views:
 
 A layer of 8 x 8 spots is one 64-bit word. For size 9 its last row and column, 17
 spots, are its border. The borders of the three views share a fourth word. The
-four words of a layer number lie next to each other, so that one vector covers
-them.
+four words of a layer number lie next to each other, so that they can be changed
+together.
 
-The code uses vectors of 16 bytes, which every x86-64 CPU has, and of 32 bytes if
-the compiler may use AVX2 (`*_avx2.h`). Other targets use the vectors of the
-compiler (`byte_vectors_any.h`). All of them make the same search.
+Six functions that work on many bits at once have a version with vectors and one
+in plain C. They are in `src/c/core/vector/`, and the rest of the solver only
+includes its `vectors.h`. All versions make the same search. `vector_level.h`
+picks one when the solver is compiled:
+
+| Target | Version |
+|---|---|
+| x86-64 | vectors of 16 bytes (SSE2), or of 32 bytes if the compiler may use AVX2 |
+| ARM with NEON and WebAssembly with SIMD, with clang or GCC 12 | the vector types of the compiler |
+| all others | plain C |
+
+`-DSKY_VECTORS=VECTORS_NONE` asks for plain C on every target.
 
 The node also has the spots that are not placed yet. Placing a candidate removes
 those it rules out from its own layer of each view, and its spots from the

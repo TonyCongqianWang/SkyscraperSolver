@@ -21,7 +21,7 @@
 
 # define MAX_SIZE 9
 # define MAX_CELL_COUNT 81
-/* A vector may be read from the start of each row (rule_checking.c). */
+/* 16 bytes may be read from the start of each row (find_filled). */
 # define GIVEN_PADDING 7
 # define MAX_LINE_COUNT 18
 /* The three views of the candidates; also the indexes of t_candidate.at. */
@@ -76,7 +76,8 @@ typedef struct s_spots
 ** open_cells counts the cells of each line that were not placed;
 ** unfilled_lines have such cells.
 **
-** layers[i] holds layer i of all views, so that one vector covers it (t_words).
+** layers[i] holds layer i of all views, so that they can be
+** changed together (vector/vectors.h).
 */
 # define CLUE_SHIFT 32
 
@@ -93,15 +94,15 @@ typedef struct s_node_state
 }		t_node_state;
 
 /*
-** One byte for each cell of the grid: 8 by 8 cells row by row, 16 bytes for the
-** last row of size 9 and 16 for its last column. Both have nine cells, as the
-** corner is in both.
+** The digits of a solved grid, from 0 to 8, are binary numbers of four bits. A
+** grid with one byte for each cell has 8 by 8 cells row by row, 16 bytes for
+** the last row of size 9 and 16 for its last column. Both have nine cells, as
+** the corner is in both.
 */
+# define DIGIT_BITS 4
 # define GRID_BYTES 96
 # define LAST_ROW_BYTES 64
 # define LAST_COLUMN_BYTES 80
-
-typedef t_u8	t_grid_bytes[GRID_BYTES] __attribute__((aligned(32)));
 
 /* Also the choice of a node. */
 typedef struct s_candidate

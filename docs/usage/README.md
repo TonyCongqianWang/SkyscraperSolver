@@ -6,7 +6,7 @@
 | solve single puzzles or files of puzzles | the [command line](cli.md) | a C compiler and `make` |
 | solve puzzles in Python, or compare with Z3 and CP-SAT | the [`skyscraper` package](python-api.md) | Python 3.11 and a C compiler for this solver |
 | solve large batches in Python, with budgets, counters or several threads | [`skyscraper_native`](../../src/python/skyscraper_native/README.md) | the same |
-| build the solver into your own program | the [C API](c-api.md) | a C compiler (GCC or clang; GCC 12 or later for other processors than x86-64) |
+| build the solver into your own program | the [C API](c-api.md) | a C compiler (GCC or clang) |
 | use the solver on a website | the WebAssembly build, see [below](#in-the-browser) | nothing, or Emscripten to build it |
 
 All of them run the same solver, except for the Z3 and CP-SAT backends of the

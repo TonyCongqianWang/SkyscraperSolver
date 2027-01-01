@@ -32,7 +32,19 @@ The gains of single parts were measured at size 9 before the hidden cells were s
 - **Storing a solution** as a whole grid instead of digit by digit: 2% in the normal build, nothing with `x86-64-v3`. At size 6 it was 6% there.
 - **Checking the givens** only where there are any: 1.6% in the normal build, nothing measurable with `x86-64-v3`. Most puzzles of size 9 have four, but all 81 cells were looked at.
 
-**WebAssembly uses `-msimd128` now** and is about 10% faster at size 9. Without this flag the new code is 5% slower than before.
+**WebAssembly uses `-msimd128` now** and is about 10% faster at size 9. Without this flag the new code was 5% slower than before. That was measured with the vector types of the compiler; now such a build uses plain C.
+
+## Without vectors
+
+The code with vectors is in its own directory, `src/c/core/vector/`, and every function there also has a version in plain C. Moving the code there did not change the time. **Plain C is slower than the solver before this round,** as the new layout of the layers is made for vectors:
+
+| Puzzles | Normal build, plain C against before | `x86-64-v3`, plain C against before |
+|---|---|---|
+| Size 5 | +19% | +19% |
+| Size 6 | +15% | +16% |
+| Size 9, validation | +5% | +4% |
+
+Nearly all of this is the search for singles. Only targets without vectors use plain C. ARM processors use the vectors of the compiler; the results were checked there in an emulator, but the time was not measured.
 
 ## Things to know
 

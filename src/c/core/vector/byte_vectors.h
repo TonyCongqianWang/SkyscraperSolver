@@ -12,7 +12,8 @@
 
 #ifndef BYTE_VECTORS_H
 # define BYTE_VECTORS_H
-# ifdef __SSE2__
+# include "vector_level.h"
+# if SKY_VECTORS >= VECTORS_SSE2
 #  include "byte_vectors_sse2.h"
 # else
 #  include "byte_vectors_any.h"
@@ -27,7 +28,7 @@
 */
 
 /* A bit for each byte, which is 0 or 255. */
-# ifdef __SSE2__
+# if SKY_VECTORS >= VECTORS_SSE2
 
 static inline __attribute__((always_inline)) t_u32
 	get_marks(t_bytes marks)

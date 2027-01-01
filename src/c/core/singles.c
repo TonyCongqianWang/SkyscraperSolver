@@ -11,43 +11,8 @@
 /* ************************************************************************** */
 
 #include "placement.h"
+#include "vector/vectors.h"
 #include "bit_ops.h"
-
-/*
-** The spots with one candidate that is not placed yet, by adding up the
-** layers: once has a bit where some layer has a candidate, twice where several
-** do. The layers are added in pairs, the ninth alone. All views at once, a word
-** each. Returns 0 if such a spot has no candidate.
-*/
-static inline __attribute__((always_inline)) int
-	find_singles(const t_node_state *node, int layer_count, t_u64 *singles)
-{
-	const t_words	*layers;
-	t_words			once;
-	t_words			twice;
-	t_words			next;
-	int				i;
-
-	layers = (const t_words *)node->layers;
-	once = layers[0] | layers[1];
-	twice = layers[0] & layers[1];
-	i = 2;
-	while (i < layer_count)
-	{
-		next = layers[i];
-		if (i < 8)
-		{
-			next |= layers[i + 1];
-			twice |= layers[i] & layers[i + 1];
-		}
-		twice |= once & next;
-		once |= next;
-		i += 2;
-	}
-	*(t_words *)singles = *(const t_words *)node->unplaced & ~twice;
-	once = *(const t_words *)node->unplaced & ~once;
-	return (!(once[0] | once[1] | once[2] | once[3]));
-}
 
 /* Digit k of the binary number of the layer that has a spot which one has. */
 static inline __attribute__((always_inline)) void
