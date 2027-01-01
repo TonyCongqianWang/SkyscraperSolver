@@ -17,8 +17,8 @@
 ** Version 4: the operations of the solver without line tables, entropies and
 ** schedules.
 **   SETUP_CELL             cells of the root set up
-**   CONSTRAINT_CHECK_CALL  clues checked against their side of a line, and
-**                          _CELL the cells of these sides
+**   CONSTRAINT_CHECK_CALL  visibility walks after trimming hidden cells, and
+**                          _CELL the cells in those walks
 **   SELECTION_CALL         branches chosen, each in a new node, and _CELL
 **                          the size of their puzzles
 **   ASSIGNMENT             cells placed

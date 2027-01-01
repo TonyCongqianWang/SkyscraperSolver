@@ -63,14 +63,19 @@ class Engine:
             return np.zeros(0, dtype=bool)
         return self._solve(self._checker, full, shown)[1]["solutions_found"] == 1
 
-    def _points(self, full, shown):
+    def _work(self, full, shown):
         if not len(shown):
-            return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=ROW)
+            return (np.empty((0, len(self._rater.work_names)), dtype=np.int64),
+                    np.empty(0, dtype=ROW))
         result, rows = self._solve(self._rater, full, shown, work=True)
         if (rows["solutions_found"] != 1).any():
             raise RuntimeError("only puzzles with one solution can be rated")
         work = np.frombuffer(result.work, dtype=np.uint64).reshape(len(shown), -1)
-        points = work.astype(np.int64) @ self._weights - CELL_POINTS * self.size ** 2
+        return work.astype(np.int64), rows
+
+    def _points(self, full, shown):
+        work, rows = self._work(full, shown)
+        points = work @ self._weights - CELL_POINTS * self.size ** 2
         return points, rows
 
     def quick_points(self, full, shown):
@@ -91,6 +96,39 @@ class Engine:
         # Sorted, so that all orientations of a puzzle give exactly the same sum.
         mean = np.sort(logarithms, axis=0).sum(axis=0) / len(self.perms)
         return np.rint(np.exp(mean)).astype(np.int64), own
+
+    def scan_counts(self, full, shown):
+        """Experimental operation and cell visit counts for one orientation.
+
+        A placement scans its row and column, including their intersection
+        once. Given cells require no placement. Each invalidated candidate
+        touches one cell, even when several candidates leave the same cell.
+        """
+        work, _ = self._work(full, shown)
+        counts = dict(zip(self._rater.work_names, work.T))
+        placements = counts["assignment"] - np.count_nonzero(shown[:, self.edges:], axis=1)
+        removals = counts["domain_invalidation"]
+        operations = (counts["constraint_check_call"] + counts["selection_call"]
+                      + placements + removals)
+        visits = (counts["constraint_check_cell"] + counts["selection_cell"]
+                  + placements * (2 * self.size - 1) + removals)
+        return operations, visits
+
+    def scan_points(self, full, shown, *, a, b):
+        """Experimental a per operation plus b per cell, averaged over symmetries.
+
+        Returns floating point scores independent of the published level limits.
+        """
+        if not np.isfinite([a, b]).all() or a < 0 or b < 0:
+            raise ValueError("scan costs must be finite and nonnegative")
+        samples = []
+        for perm in self.perms:
+            operations, visits = self.scan_counts(full[:, perm], shown[:, perm])
+            samples.append(float(a) * operations + float(b) * visits)
+        values = np.sort(samples, axis=0)
+        # A completely given puzzle can have zero cost.
+        logs = np.log(values, out=np.zeros_like(values), where=values > 0)
+        return np.where(values[0] == 0, 0, np.exp(logs.mean(axis=0)))
 
     def add_givens(self, full, shown, rng):
         """Show cells in random order until each puzzle is unique.

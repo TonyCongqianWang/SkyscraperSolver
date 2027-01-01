@@ -334,3 +334,35 @@ def test_configuration_lists_every_size():
     assert sorted(config["sizes"]) == [str(size) for size in range(4, 10)]
     for size in config["sizes"].values():
         assert generate.level_quotas(size, config["training_percent"]).sum() == 50 * size["puzzles"]
+
+
+def test_scan_points(engine):
+    full = full_values(squares_of(5, 2))
+    shown = np.zeros_like(full, dtype=bool)
+    shown[:, engine.edges:] = True
+    shown[1, -1] = False
+    operations, visits = engine.scan_counts(full, shown)
+    assert operations.tolist() == [0, 1]
+    assert visits.tolist() == [0, 9]
+    assert engine.scan_points(full, shown, a=2, b=3) == pytest.approx([0, 29])
+    assert engine.scan_points(full[:0], shown[:0], a=1, b=1).size == 0
+    with pytest.raises(ValueError):
+        engine.scan_points(full, shown, a=-1, b=1)
+
+
+def test_scan_points_symmetry(engine):
+    full = full_values(squares_of(5, 12))
+    shown = engine.add_givens(full, np.zeros_like(full, dtype=bool), np.random.default_rng(42))
+    expected = engine.scan_points(full, shown, a=1, b=2)
+    for perm in engine.perms:
+        assert np.array_equal(engine.scan_points(full[:, perm], shown[:, perm], a=1, b=2),
+                              expected)
+
+
+@pytest.mark.parametrize("size", [4, 9])
+def test_scan_width_scales_with_size(size):
+    engine = Engine(size)
+    full = full_values(squares_of(size, 1))
+    shown = np.zeros_like(full, dtype=bool)
+    shown[:, engine.edges:-1] = True
+    assert engine.scan_points(full, shown, a=0, b=1) == pytest.approx([2 * size - 1])

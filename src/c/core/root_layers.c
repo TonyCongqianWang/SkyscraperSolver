@@ -12,7 +12,6 @@
 
 #include "root_domain.h"
 #include "layer_rows.h"
-#include "bit_ops.h"
 #include <string.h>
 
 /*
@@ -44,7 +43,7 @@ static inline void
 	{
 		digits = root->lines[size + y][x] & root->lines[x][y] & puzzle->tables
 			.given_digits[(int)puzzle->run.given_grid[y * size + x]];
-		spots = (t_spots){spread_bits(digits & 0xff),
+		spots = (t_spots){puzzle->tables.digit_columns[digits & 0xff],
 			(t_u64)(digits & 0xff) << BORDER_SIDE};
 		add_cell(&row.square, &row.border, x, spots);
 		add_cell(&root->squares[COLUMN][x], &root->borders[COLUMN][x], y,
@@ -114,6 +113,12 @@ void	init_layers(t_solver_state *puzzle)
 		set_layers(puzzle, MAX_SIZE);
 	else if (puzzle->run.size == MAX_SIZE - 1)
 		set_layers(puzzle, MAX_SIZE - 1);
+	else if (puzzle->run.size == 7)
+		set_layers(puzzle, 7);
+	else if (puzzle->run.size == 6)
+		set_layers(puzzle, 6);
+	else if (puzzle->run.size == 5)
+		set_layers(puzzle, 5);
 	else
 		set_layers(puzzle, puzzle->run.size);
 }

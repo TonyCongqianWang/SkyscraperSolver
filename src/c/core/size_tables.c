@@ -11,13 +11,17 @@
 /* ************************************************************************** */
 
 #include "size_tables.h"
+#include "bit_ops.h"
 #include "node_selection.h"
 #include "params_config.h"
 
-static void	init_given_digits(t_size_tables *tables, int size)
+static void	init_digits(t_size_tables *tables, int size)
 {
 	int	i;
 
+	i = -1;
+	while (++i < 256)
+		tables->digit_columns[i] = spread_bits(i);
 	tables->given_digits[0] = (1 << size) - 1;
 	i = 0;
 	while (++i <= size)
@@ -35,7 +39,7 @@ void	prepare_size_tables(t_solver_state *puzzle)
 		return ;
 	puzzle->config.prepared_size = size;
 	puzzle->tables.size = size;
-	init_given_digits(&puzzle->tables, size);
+	init_digits(&puzzle->tables, size);
 	init_spots(&puzzle->tables, size);
 	init_clue_digits(&puzzle->tables, size);
 	init_priors(&puzzle->tables, size);
