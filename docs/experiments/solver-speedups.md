@@ -2,7 +2,65 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Seventeen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Eighteen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+
+# Round 18: scoring both lines of a guess
+
+**Question:** the branching rule picks a line first and uses the other line of a cell only for ties. Can a score of the whole candidate halve the guesses, and does that save time?
+
+**Result:** no. Half the guesses is about what a rule gets that knows which guesses are right. A realistic score over all candidates saves up to 30%, but the solver does not get faster, even if the score costs nothing. A small score of both lines saves 2% to 3% of the time at size 9 and about 1% at size 8, but costs 2% to 3% at sizes 5 and 6. The solver is unchanged.
+
+Times are against the current solver, as shifted geometric means over validation puzzles with `max_solutions=2`, each puzzle's fastest of 6 or 7 alternating runs. Repeats differ by up to 1%. Weights were tuned with CMA-ES on training puzzles.
+
+## The limit
+
+These rules only guess what can still be completed, found by a full search, and of that the guess that fills the most cells. **Choices are recorded and played back, so choosing costs nothing** (1,000 puzzles per size):
+
+| Free choices | Guesses, size 7 | 8 | 9 | Time, size 7 | 8 | 9 |
+|---|---|---|---|---|---|---|
+| The current rule | 0% | 0% | 0% | -2% | -8% | -11% |
+| A perfect place for the current digit and line | -31% | -38% | -41% | -7% | -13% | -16% |
+| A perfect place for the current digit in the whole grid | -40% | -50% | -54% | -9% | -16% | -20% |
+
+So perfect guesses would save 9% of the time at size 9, on top of the 11% for not having to choose.
+
+**Why guesses say little about the time:** a regression over the puzzles of size 9 gives about 90 ns per guess, 30 ns per clue check and 9 ns per checked cell. Guesses are 20% of the time, checks 68%. A guess that fills more cells needs as many checks.
+
+## Scores over all candidates
+
+A linear score of 33 to 38 features for every candidate of the grid: digits left, places left and open clues in both lines, failures, taller buildings, neighbours left with one or two options, and how likely the clues make the digit there.
+
+| Tuned for | Guesses, size 7 | 8 | 9 | Time if the score were free, size 7 | 8 | 9 |
+|---|---|---|---|---|---|---|
+| The current rule | 0% | 0% | 0% | -3% | -7% | -10% |
+| Guesses only | -22% | -27% | -29% | +3% | +5% | +3% |
+| Guesses and time | -19% | -23% | -26% | -5% | -6% | -10% |
+| Time only | -11% | -11% | -10% | -5% | -9% | -14% |
+
+Bolder guesses fill more cells but fail more often, and each failure costs checks. Guesses that fill the most cells without regard to failures need over 30 times as many at size 9.
+
+## What a cheap score can do
+
+Keep the line and its tallest building, and score the places for it by both lines:
+
+    line score of the other line
+    + prior_weight × (log2 of the priors in both lines)
+    − digit_weight × (digits left) − pair_weight × (1 if two digits are left)
+    − distance_weight × (steps to the clue that is open)
+
+The **prior** is how often a building of this height stands at this place, over all permutations that meet the line's two clues, relative to an even spread. It only depends on the clues, so it is a table per size. Weights, in open cells: 1.22, 1.26, 6.97 and 0.50, with 0.125 for failures and 0.043 for clues.
+
+| With the cost of the score | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|
+| Guesses | -2% | -7% | -6% | -4% | -1% |
+| Time | +2% | +2% to +3% | 0% | -1% | -2% to -3% |
+
+- **The other line matters.** Both priors got the same weight when tuned apart.
+- **Two digits left are bad,** unlike in the current rule, once the prior says what is likely.
+- The number of solutions was the same on every puzzle. Size 9 puzzles with one wrong clue take as long as before on average, but the slowest took 1.1 ms instead of 0.25 ms.
+- **More terms** gain nothing: places left in the other line, its distance to the clue.
+- **The best two lines** instead of one: another 1% by prediction, but +7% to +9% in time.
+- **Choosing takes 10% of the time at size 9 as the search waits for it,** not for its work: scoring all lines or all places twice costs 1% at most. Scoring the places without jumps, for the current rule or the new one, takes 4% to 7% longer.
 
 # Round 17: compiler effort, predicting misses, and learned combinations
 
