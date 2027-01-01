@@ -97,9 +97,10 @@ static inline int
 
 /*
 ** All kinds of steps end in the same propagation: guesses, probes, the way back
-** and what was learned before. So compilers can make one function of the loop.
+** and what was learned before. Keep this hot loop together and separate from
+** setup even with link-time optimization.
 */
-void	tree_search(t_solver_state *puzzle)
+void	__attribute__((noinline))	tree_search(t_solver_state *puzzle)
 {
 	int	is_open;
 	int	is_changed;

@@ -25,9 +25,8 @@ static void	init_lines(t_solver_state *puzzle)
 	{
 		node->open_cells[line] = puzzle->run.size;
 		node->unfilled_lines |= 1ULL << line;
-		node->open_clues |= (t_u64)(puzzle->run.clues[line][0] > 1) << line;
-		node->open_clues |= (t_u64)(puzzle->run.clues[line][1] > 1)
-			<< (line + CLUE_SHIFT);
+		node->open_clues |= puzzle->tables.active_clues[
+			puzzle->run.clues[line][0]][puzzle->run.clues[line][1]] << line;
 	}
 	init_line_scores(puzzle);
 }

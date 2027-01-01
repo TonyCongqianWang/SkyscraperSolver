@@ -88,18 +88,34 @@ Each clue is checked against its side on its own, and skipped if
 
 - the line gained no building since its last check, or
 - the clue is **settled**: however the side is filled, the clue can no longer
-  rule out anything. It then stays closed for the rest of the subtree. A clue of
-  1 is settled from the start, as it only says where the tallest building is, or
+  rule out anything. It then stays closed for the rest of the subtree, or
 - the side has a single cell, which always meets the only clue it can have, 2, or
 - only the tallest building is placed and the clue is `CHECK_WAIT_CLUE` (3) or
   more. Most of these checks find nothing: a clue of 4 with 8 cells before the
   tallest building rules out something in 2% of the checks. The next building
   in the line brings the check back, so a complete line is always checked.
 
-A building placed on one side also takes its digit from the other side, so both
-clues are checked again. The order within a batch makes no difference.
+Each clue has an open bit that the search copies into child nodes. The
+initial domains already enforce a clue of 1, an opposite 2 paired with
+that 1, and a clue equal to the grid size. Those clues start closed.
+A building placed on one side also takes its digit from the other side,
+so both open clues are considered again.
+
+A clue can close while cells are still undecided. In `5 ? ? 7 ? ? 9`,
+suppose the first pair can take 1 and 2 in either order and the second
+pair can take 3 and 4 in either order. Every walk sees just 5, 7 and 9.
+The solver clears the bit for a clue of 3 and skips it in all descendants.
 
 ## Checking a clue
+
+The solver can sometimes shorten a side again. Suppose a clue faces
+`? ? 7 ? ? 9` and every unknown before the 9 is limited to heights 1–6.
+The 7 and 9 are both visible, and the two cells between them are hidden.
+Only the first two cells need a walk. This shortcut requires a fixed
+building taller than every other candidate on the side, a nonempty domain
+in every cell, and a height at least as large as the number of cells before
+the 9. That last condition preserves the walk's rule that the tallest of
+the first k buildings must be at least k.
 
 A check asks which digits the cells of a side can hold so that the clue is met.
 The exact answer needs the set of buildings already used, which is up to 256 sets
@@ -206,8 +222,8 @@ the web interface.
 | Field | Command line | Counts |
 |---|---|---|
 | `nodes` | Nodes visited | guesses, and the root |
-| `clue_checks` | Clue checks | clues checked against their side of a line |
-| `cells_checked` | Cells checked | the cells of these sides |
+| `clue_checks` | Clue checks | visibility walks, excluding clues resolved directly |
+| `cells_checked` | Cells checked | cells in those walks, after shortening the side |
 
 They replace the total and main nodes of earlier versions. The guesses that the
 lookahead of a restart tries at the root count as nodes, too; searches of fewer

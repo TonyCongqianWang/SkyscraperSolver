@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 #include "size_tables.h"
+#include "bit_ops.h"
 #include "node_selection.h"
 #include "params_config.h"
 
@@ -21,6 +22,9 @@ static void	init_lines(t_size_tables *tables, int size)
 	i = -1;
 	while (++i < MAX_LINE_COUNT)
 		tables->line_bits[i] = 1U << i;
+	i = -1;
+	while (++i < 256)
+		tables->digit_columns[i] = spread_bits(i);
 	tables->given_digits[0] = (1 << size) - 1;
 	i = 0;
 	while (++i <= size)
