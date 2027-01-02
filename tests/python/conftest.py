@@ -36,7 +36,7 @@ GROUPS = {
         "test_candidates", "test_line_check",
         "test_node_selection", "test_robustness",
         "test_root_initialization",
-        "test_solution_registration", "test_stdin_mode",
+        "test_solution_registration", "test_stdin_mode", "test_vectors",
         "test_build_components", "test_parameter_registry",
     ),
     "interface": (

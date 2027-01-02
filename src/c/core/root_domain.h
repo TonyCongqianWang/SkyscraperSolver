@@ -26,6 +26,18 @@ typedef struct s_root_layers
 	t_u64		borders[VIEW_COUNT][MAX_SIZE];
 }		t_root_layers;
 
+/* A layer of all views, with their borders in one word. */
+static inline void
+	join_views(const t_root_layers *root, int i, t_u64 *layer)
+{
+	layer[COLUMN] = root->squares[COLUMN][i];
+	layer[ROW] = root->squares[ROW][i];
+	layer[DIGIT] = root->squares[DIGIT][i];
+	layer[BORDER] = root->borders[COLUMN][i] << BORDER_BITS * COLUMN
+		| root->borders[ROW][i] << BORDER_BITS * ROW
+		| root->borders[DIGIT][i] << BORDER_BITS * DIGIT;
+}
+
 /*
 ** Sets up the root. init_layers does its candidates: the digits that the given
 ** of a cell and the clues of its lines leave, whatever the other cells hold.

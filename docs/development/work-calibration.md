@@ -2,8 +2,8 @@
 
 ## Current counter and output schema
 
-The single supported solver counter schema is `WORK_COUNTERS v4`, with
-8 fixed-count / variable-volume event counters. The counter names in
+The single supported solver counter schema is `WORK_COUNTERS v5`, with
+11 fixed-count / variable-volume event counters. The counter names in
 `src/c/instrumentation/work_instrumentation.h`, `src/c/instrumentation/work_instrumentation_names.c`
 (printed by the CLI's `src/c/cli/print_work.c`), and
 `src/python/skyscraper_tools/calibration/calibrate_work.py` must agree exactly; the interface's
@@ -11,21 +11,16 @@ The single supported solver counter schema is `WORK_COUNTERS v4`, with
 variants do not count work. Only `work_timing_tunable` (the CLI's
 `WORK_MICRO_TIMING` build) has section timers.
 
-The sole supported compact model schema is `v4`, with format
-`skyscraper-work-model` version 1. A fully allocated 8-counter pooled model is committed at
+The sole supported compact model schema is `v5`, with format
+`skyscraper-work-model` version 1. A fully allocated 11-counter pooled model is committed at
 `calibration/work_calibration.model.json`, the default SPSA tuning path.
 Fresh calibrations produce candidates in `scratch/`; promotion is explicit.
-A model with `averaged_calibration_seeds` is the mean of several seeds'
-models. The current model also applies a common time correction to the
-mean coefficients and intercept. It reports scores for the corrected model
-on separate rows (see [the current fit](#current-fit)). The fields `calibration_seed`, `dropped_counters`,
-`merged_group_coefficients`, `merged_group_allocations` and
-`regression_held_out_score` are one seed's fit metadata (see its
-`allocation_note`). Prediction uses only `seconds_per_count` and
-`intercept_seconds`. `calibrate_work.py --micro-only` refuses such a model,
-because refreshing it would replace the average with that one seed's fit;
-refresh the per-seed models and average them instead. Benchmark training
-overlap for such a model is the union of all its seeds' training splits.
+The current model pools observations from several seeds, recorded in
+`pooled_calibration_seeds`. A model with `averaged_calibration_seeds`
+instead averages separately fitted coefficients. Both use the union of
+the database training samples for overlap checks. Prediction uses only
+`seconds_per_count` and `intercept_seconds`. See [the current fit](#current-fit)
+for the additional minimal puzzles and the independent validation.
 Models of earlier schemas are obsolete. The work tuning objective uses **seconds**
 and fails if the model is missing or incompatible. No obsolete-model fallback is used.
 The measured **time + nodes** objective remains separately available.
@@ -104,8 +99,8 @@ is perturbed; other-size and frozen parameters
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
 log-scaled parameters move multiplicatively, see
 `docs/development/spsa-workflow.md`) and scaled by each parameter's
-perturbation scale. The integers `CHECK_WAIT_CLUE` and `SEARCH_RESTART_LEVELS`
-have large scales, so most configurations change them, also to extreme values
+perturbation scale. The integer `CHECK_WAIT_CLUE` has a large scale, so most
+configurations change it, also to extreme values
 (the committed model was fitted before that). Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
 individual changes from collapsing as the number of active parameters
@@ -124,7 +119,7 @@ batches that several workers can share (see Workers).
 
 For each block and configuration, in this order:
 
-1. **Counters (b), one run.** The 8 work counters come from
+1. **Counters (b), one run.** The 11 work counters come from
    `work_tunable` with `work=True`, or, for the section-timed member of the
    pair, from `work_timing_tunable` with `work=True, micro=True`. Counters
    are deterministic and identical in both variants (checked by the
@@ -315,7 +310,7 @@ ranking and prediction drift only if every split is resolved.
 
 The controlled microbenchmark covers the previously merged groups plus
 every other counter. Missing or unidentifiable counters remain visible in
-the 8-counter coverage report instead of being silently assumed timed.
+the 11-counter coverage report instead of being silently assumed timed.
 The `counter_diagnostics` reason distinguishes `not_benchmarked`,
 `insufficient_timing_evidence`, and `unstable`. These are diagnostic
 states, not calibration-fatal errors.
@@ -428,10 +423,161 @@ limitations" in `docs/development/spsa-workflow.md`).
 | `assignment` | cells placed |
 | `domain_invalidation` | digits removed from cells by clue checks or after their branch was searched, not by a placement |
 | `solution_copy` | solutions stored |
+| `hard_selection_line` | rows and columns examined by the hard rule for every digit tested, even a fully placed one |
+
+The hard rule scans 2n lines per digit. The controlled benchmark subtracts
+ordinary selection time from hard selection time on the same empty 9×9 grid
+and divides the extra cost by the lines scanned. Both rules still increment
+the ordinary selection counters. Published puzzle-bank weights ignore the
+additional counter. Rebuild all interface libraries when upgrading from v4.
+The work model, CLI output and journal schema must agree.
 
 ## Current fit
 
-The current solver starts implied clues closed and can trim the hidden part of
+The eleven-counter fit uses two additional measurements beyond the
+nine-counter experiment below. A singles scan can find no work or many
+forced moves. A line can be split and inspected without either side
+needing a visibility walk. The earlier model missed both costs.
+
+| Counter | Counts |
+|---|---|
+| `single_scan` | calls to find singles, including the final empty scan or a contradiction |
+| `line_inspection` | lines split before checking either side, once per line regardless of how many sides need a walk |
+
+The controlled harness checks these units on a grid with no singles and
+a line with its tallest building placed and both clues closed. Both
+counters have zero weight in the historical puzzle-bank ratings.
+
+### Fitting procedure
+
+Use the two training reports and the minimal samples from the scale
+notebook linked below. The nine-counter model serves as the reference
+for normalizing runtimes. Its coefficients are in `hyperparameters`.
+The original timing builds are recorded in `build_info` and
+`source_git_commit` (seed 8301). Replay each report's training puzzles
+with its saved parameters in the eleven-counter work library, and
+regenerate the minimal puzzles with `minimal_puzzles` and a fresh
+`np.random.default_rng(8319)` for each size. All nine shared counters
+matched on every replayed row. Reuse the original Intel timings.
+
+1. For each training seed, divide measured seconds by that seed's median
+   measured/reference ratio. Use the minimal timings without rescaling.
+   There are 92,994 database observations and 9,000 minimal observations.
+2. Append an intercept to each row. Divide the row and its target by the
+   reference prediction. Give each seed and size group total weight 1,
+   distributed uniformly. Give each minimal size group total weight 0.3.
+3. For paired database observations add a row of plus-minus differences
+   in counts and adjusted time, divided by the larger of the two reference
+   predictions. Its weight is twice one observation's weight.
+4. Initialize with the reference coefficients and zero for both new
+   counters. For ten iterations solve nonnegative least squares on all
+   rows, multiplying each row and target by the square root of its weight
+   divided by `max(0.1, abs(previous residual))`. The fitted fixed selection
+   cost is zero. Selection volume and hard-selection scans still contribute.
+
+The earlier benchmark seed 8441 and minimal seed 8419 were used to
+choose the weighting and check the effect of regularization. They are
+development data for this fit. A pooled fit cannot be refreshed with
+`--micro-only`. Refit all training samples together.
+
+### Independent Intel results
+
+[Run 8521](https://www.kaggle.com/code/tony14587/sky-intel-200-scan8521-71fa/versions/1)
+and [run 8522](https://www.kaggle.com/code/tony14587/sky-intel-200-scan8522-71fa/versions/1)
+used Intel Xeon CPUs at 2.20 GHz. Each used the benchmark split, 2,500
+puzzles per size, two configurations per puzzle, 32 puzzles per pair,
+two pinned workers and eight native repeats. There were no timeouts.
+The notebooks include the source patch identified by `validation_patch_sha256`.
+All models were scored on the same measurements, keeping configuration
+pairs within each run. These figures compare the original model and
+both stages of the recalibration.
+
+| Metric | v4 | Nine counters | v5, eleven counters |
+|---|---:|---:|---:|
+| Mean absolute error (µs) | 1.264 | 1.245 | 1.223 |
+| Median absolute relative error | 9.22% | 8.66% | 8.00% |
+| R² | 0.911 | 0.933 | 0.934 |
+| Within-puzzle R² | 0.753 | 0.842 | 0.853 |
+| Correct clear rankings out of 1,444 | 1,241 | 1,243 | 1,240 |
+| Minimal 7 mean absolute error (µs) | 3.94 | 3.43 | 1.52 |
+| Minimal 8 mean absolute error (µs) | 7.20 | 7.47 | 3.89 |
+| Minimal 9 mean absolute error (µs) | 7.72 | 9.08 | 7.01 |
+
+The minimal checks used seeds 8621 and 8622 with 2,500 fresh puzzles
+per size per seed, default parameters and eight repeats on a pinned CPU.
+They are separate from the 50,000 observations in the model's scores.
+The new fit reduced mean absolute error at every database size compared
+with the nine-counter fit. It did not improve clear ranking accuracy.
+
+## Development fit with nine counters
+
+The nine-counter prototype used d130799 with the hard-selection counter added. The
+`dirty-f2ca5b653223` suffix identifies the source patch embedded in the
+private Kaggle notebooks. Each notebook checked the CPU before building. All ran on
+Intel Xeon CPUs at 2.20 GHz with GCC 13.3.0.
+
+[Seed 8301](https://www.kaggle.com/code/tony14587/sky-intel-200-fit8301-71fa/versions/1)
+and [seed 8302](https://www.kaggle.com/code/tony14587/sky-intel-200-fit8302-71fa/versions/1)
+each used the train split and the following options in addition to `--seed`.
+
+```sh
+python -m skyscraper_tools.calibration.calibrate_work \
+  --perturb 0.06 --workers 2 --pin-cpus --puzzles-per-pair 32 --native-repeats 4 \
+  --puzzles-size5 16000 --puzzles-size6 8000 --puzzles-size7 4000 \
+  --puzzles-size8 2000 --puzzles-size9 1000
+```
+
+Both fits completed without timeouts. First average the two intercepts and
+the two sets of coefficients without machine scaling. For each of the
+following 18 groups, take the median of measured seconds divided by that
+mean model's prediction.
+
+* Each size from 5 through 9 on each seed's holdout gives ten groups.
+* The [scale notebook](https://www.kaggle.com/code/tony14587/sky-intel-200-check-71fa/versions/1)
+  gives another five groups on the val split, seed 8341, with 4,000 puzzles
+  per size and two parameter configurations per puzzle. It also gives three
+  groups of 3,000 minimal puzzles each, sizes 7 through 9, seed 8319, with
+  default parameters. Both use the median of eight native timings.
+
+Multiply the mean intercept and every mean coefficient by the median of
+those 18 ratios, 1.074418430099745. This factor is already applied in the
+model. It was chosen after comparing unscaled predictions and scaling on
+the fit holdouts alone. The extra line cost varied substantially between
+fits (1.18 and 10.22 ns). Its final weight is 6.12 ns. The model estimates
+time for tuning and cannot guarantee wall-clock deadlines.
+
+The [initial check](https://www.kaggle.com/code/tony14587/sky-intel-200-verify-71fa/versions/1)
+used the benchmark split, seed 8441, 2,500 puzzles per size, two configurations
+per puzzle and eight repeats. All parameters for the model were fixed
+before scoring. The comparison uses the same native measurements for v4
+and the prototype. The old model ignores the added counter. The separate minimal
+sample uses seed 8419 and 2,000 puzzles per size. It is excluded from
+the compact model's held-out scores.
+
+| Size | Mean absolute error in µs, v4 → prototype | R², v4 → prototype | Within-puzzle R², v4 → prototype |
+|---|---:|---:|---:|
+| 5 | 0.281 → 0.335 | 0.763 → 0.645 | 0.143 → 0.152 |
+| 6 | 0.567 → 0.615 | 0.734 → 0.685 | 0.200 → 0.209 |
+| 7 | 1.043 → 1.052 | 0.715 → 0.714 | 0.503 → 0.506 |
+| 8 | 1.761 → 1.661 | 0.745 → 0.778 | 0.718 → 0.763 |
+| 9 | 2.464 → 2.301 | 0.847 → 0.904 | 0.783 → 0.871 |
+| All | 1.223 → 1.193 | 0.910 → 0.934 | 0.762 → 0.841 |
+
+Median absolute relative error changed from 8.11% to 8.08% and correct
+clear rankings from 605 to 606 out of 704. Setting only the new line
+weight to zero reduces within-puzzle R² to 0.743. Among the 92 observations
+that use hard selection, that change raises mean absolute error from 13.0
+to 21.8 µs. The main gain is in predicting configuration differences.
+
+On the separate minimal sample, mean absolute error in µs changed from
+3.80 to 3.28 at size 7, 6.99 to 7.04 at size 8 and 7.37 to 9.28 at size 9.
+The new model overestimates total minimal size-9 time by 8.3%. These results
+support using it for tuning on the database distribution. They do not
+establish an improvement for minimal puzzles or a faster tuned parameter set.
+
+## Earlier v4 fit on the trimmed clue checks
+
+The solver of this fit starts implied clues closed and can trim the hidden part of
 a side before its visibility walk. The build identifier `8521471+tab` denotes
 these changes on top of `8521471`, including the size-specific setup, digit
 table, loop unrolling and separate search loop. It is an experiment label.

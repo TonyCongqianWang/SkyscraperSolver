@@ -14,8 +14,7 @@
 # define WORK_INSTRUMENTATION_H
 
 /*
-** Version 4: the operations of the solver without line tables, entropies and
-** schedules.
+** Version 5: also count lines scanned when choosing a hard branch.
 **   SETUP_CELL             cells of the root set up
 **   CONSTRAINT_CHECK_CALL  visibility walks after trimming hidden cells, and
 **                          _CELL the cells in those walks
@@ -24,6 +23,9 @@
 **   ASSIGNMENT             cells placed
 **   DOMAIN_INVALIDATION    digits removed from cells, except by a placement
 **   SOLUTION_COPY          solutions stored
+**   HARD_SELECTION_LINE    lines scanned for each digit in hard selection
+**   SINGLE_SCAN            searches for singles, including failed scans
+**   LINE_INSPECTION        lines split before checking either side
 */
 typedef enum e_work_counter
 {
@@ -35,6 +37,9 @@ typedef enum e_work_counter
 	WORK_ASSIGNMENT,
 	WORK_DOMAIN_INVALIDATION,
 	WORK_SOLUTION_COPY,
+	WORK_HARD_SELECTION_LINE,
+	WORK_SINGLE_SCAN,
+	WORK_LINE_INSPECTION,
 	WORK_COUNT
 }	t_work_counter;
 

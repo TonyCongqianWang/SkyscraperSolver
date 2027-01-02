@@ -101,13 +101,9 @@ static inline void
 	i = -1;
 	while (++i < size)
 		set_places(size, i, &root);
-	memcpy(puzzle->run.cur_node->layers, root.squares, sizeof(root.squares));
 	i = -1;
 	while (++i < size)
-		puzzle->run.cur_node->layers[BORDER][i]
-			= root.borders[COLUMN][i] << BORDER_BITS * COLUMN
-			| root.borders[ROW][i] << BORDER_BITS * ROW
-			| root.borders[DIGIT][i] << BORDER_BITS * DIGIT;
+		join_views(&root, i, puzzle->run.cur_node->layers[i]);
 	work_add(&puzzle->work, WORK_SETUP_CELL, size * size);
 }
 

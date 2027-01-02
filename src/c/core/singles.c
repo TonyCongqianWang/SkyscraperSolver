@@ -11,115 +11,86 @@
 /* ************************************************************************** */
 
 #include "placement.h"
+#include "vector/vectors.h"
 #include "bit_ops.h"
-
-#define CONTRADICTION -1
-#define NOTHING 0
-#define PLACED 1
-
-/*
-** The spots with one candidate that is not placed yet, by adding up the
-** layers: once has a bit where some layer has a candidate, twice where several
-** do. The layers are added in pairs, the ninth alone. Returns 0 if such a spot
-** has none.
-*/
-static inline __attribute__((always_inline)) int
-	find_singles(const t_node_state *node, int word, int layer_count,
-		t_u64 *singles)
-{
-	const t_u64	*layers;
-	t_u64		once;
-	t_u64		twice;
-	t_u64		pair;
-	int			i;
-
-	layers = node->layers[word];
-	once = 0;
-	twice = 0;
-	i = 0;
-	while (i < 8)
-	{
-		pair = layers[i] | layers[i + 1];
-		twice |= (layers[i] & layers[i + 1]) | (once & pair);
-		once |= pair;
-		i += 2;
-	}
-	if (layer_count > 8)
-	{
-		twice |= once & layers[8];
-		once |= layers[8];
-	}
-	*singles = node->unplaced[word] & ~twice;
-	return (!(node->unplaced[word] & ~once));
-}
 
 /* Digit k of the binary number of the layer that has a spot which one has. */
 static inline __attribute__((always_inline)) void
-	number_layers(const t_u64 *layers, int layer_count, t_u64 *numbers)
+	number_layers(const t_layer *layers, int word, int layer_count,
+		t_u64 *numbers)
 {
-	numbers[0] = layers[1] | layers[3] | layers[5] | layers[7];
-	numbers[1] = layers[2] | layers[3] | layers[6] | layers[7];
-	numbers[2] = layers[4] | layers[5] | layers[6] | layers[7];
+	numbers[0] = layers[1][word] | layers[3][word] | layers[5][word]
+		| layers[7][word];
+	numbers[1] = layers[2][word] | layers[3][word] | layers[6][word]
+		| layers[7][word];
+	numbers[2] = layers[4][word] | layers[5][word] | layers[6][word]
+		| layers[7][word];
 	numbers[3] = 0;
 	if (layer_count > 8)
-		numbers[3] = layers[8];
+		numbers[3] = layers[8][word];
 }
 
 /*
-** Places all singles of a word. One can take the candidate of a later one. In
-** the border word, one can show in several views.
+** Places all singles of a word. One can take the candidate of a later one,
+** which is a contradiction. In the border word, one can show in several views.
 */
 static inline __attribute__((always_inline)) int
-	place_found(t_solver_state *puzzle, int word, int layer_count)
+	place_word(t_solver_state *puzzle, int word, int layer_count,
+		t_u64 singles)
 {
 	t_node_state	*node;
 	t_u64			numbers[4];
-	t_u64			singles;
 	int				layer;
 	int				bit;
 
 	node = puzzle->run.cur_node;
-	if (!find_singles(node, word, layer_count, &singles))
-		return (CONTRADICTION);
-	if (!singles)
-		return (NOTHING);
-	number_layers(node->layers[word], layer_count, numbers);
+	number_layers((const t_layer *)node->layers, word, layer_count, numbers);
 	while (singles)
 	{
 		bit = lowest_long_bit(singles);
 		layer = (numbers[0] >> bit & 1) | (numbers[1] >> bit & 1) << 1
 			| (numbers[2] >> bit & 1) << 2 | (numbers[3] >> bit & 1) << 3;
-		if (!(node->layers[word][layer] >> bit & 1))
-			return (CONTRADICTION);
-		place(puzzle, get_in_word(word, layer, bit), layer_count > 8);
+		if (!(node->layers[layer][word] >> bit & 1))
+			return (0);
+		place(puzzle, get_in_word(word, layer, bit));
 		singles &= singles - 1;
 		if (word == BORDER)
 			singles &= node->unplaced[BORDER];
 	}
-	return (PLACED);
+	return (1);
 }
 
 /*
-** The digits of the cells first, as they give the most singles. Starts over
-** after each word that had some.
+** The digits of the cells first, as they give the most singles. Looks again
+** after each word that had some, as placing them changes the others.
 */
 static inline __attribute__((always_inline)) int
 	place_all(t_solver_state *puzzle, int layer_count)
 {
-	int	result;
+	t_layer	singles;
+	int		is_possible;
 
-	result = PLACED;
-	while (result == PLACED)
+	is_possible = 1;
+	while (is_possible)
 	{
-		result = place_found(puzzle, DIGIT, layer_count);
-		if (result == NOTHING)
-			result = place_found(puzzle, COLUMN, layer_count);
-		if (result == NOTHING)
-			result = place_found(puzzle, ROW, layer_count);
-		if (result == NOTHING && layer_count > 8)
-			result = place_found(puzzle, BORDER, layer_count);
+		work_add(&puzzle->work, WORK_SINGLE_SCAN, 1);
+		if (!find_singles(puzzle->run.cur_node, layer_count, singles))
+			return (0);
+		if (singles[DIGIT])
+			is_possible = place_word(puzzle, DIGIT, layer_count,
+					singles[DIGIT]);
+		else if (singles[COLUMN])
+			is_possible = place_word(puzzle, COLUMN, layer_count,
+					singles[COLUMN]);
+		else if (singles[ROW])
+			is_possible = place_word(puzzle, ROW, layer_count, singles[ROW]);
+		else if (layer_count > 8 && singles[BORDER])
+			is_possible = place_word(puzzle, BORDER, layer_count,
+					singles[BORDER]);
+		else
+			return (1);
 	}
-	return (result == NOTHING);
+	return (0);
 }
 
 int	place_singles(t_solver_state *puzzle)

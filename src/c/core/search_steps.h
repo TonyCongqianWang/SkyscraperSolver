@@ -55,8 +55,6 @@ static inline int
 	depth = get_depth(puzzle) - 1;
 	if (depth < 0)
 		return (0);
-	if (depth < puzzle->run.returned_to)
-		puzzle->run.returned_to = depth;
 	return_to(puzzle, depth);
 	remove_candidate(puzzle, puzzle->run.choices[depth], VIEW_COUNT);
 	return (1);

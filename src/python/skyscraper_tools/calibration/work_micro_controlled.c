@@ -233,6 +233,64 @@ static void bench_assignment(int size, int repeats, int round)
     check_work_units("domain_invalidation", WORK_DOMAIN_INVALIDATION, removed);
 }
 
+/* The extra cost over ordinary selection, on an empty size-9 grid.
+ * Every digit is available, so exactly HARD_DIGITS scans are made. */
+static void bench_hard_selection(int repeats, int round)
+{
+    int i;
+    double start, normal, extra;
+    long long lines = (long long)repeats * HARD_DIGITS * 2 * MAX_SIZE;
+
+    prepare(MAX_SIZE);
+    puzzle.run.dead_ends = 0;
+    start = clock_seconds();
+    for (i = 0; i < repeats; i++)
+    {
+        sink += select_choice(&puzzle).at[COLUMN];
+        barrier(&puzzle);
+    }
+    normal = elapsed(start);
+    puzzle.run.dead_ends = puzzle.tables.restart_dead_ends;
+    start = clock_seconds();
+    for (i = 0; i < repeats; i++)
+    {
+        sink += select_choice(&puzzle).at[COLUMN];
+        barrier(&puzzle);
+    }
+    extra = elapsed(start) - normal;
+    puzzle.run.dead_ends = 0;
+    emit_individual("hard_selection_line", round, lines, extra > 0 ? extra : 0);
+    check_work_units("hard_selection_line", WORK_HARD_SELECTION_LINE, lines);
+}
+
+/* Scan a grid without singles, then inspect a line with both clues closed.
+ * Neither loop performs a placement or a visibility walk. */
+static void bench_scans(int repeats, int round)
+{
+    int i, lost = 0;
+    double start;
+
+    prepare(MAX_SIZE);
+    start = clock_seconds();
+    for (i = 0; i < repeats; i++)
+    {
+        sink += place_singles(&puzzle);
+        barrier(&puzzle);
+    }
+    emit_individual("single_scan", round, repeats, elapsed(start));
+    check_work_units("single_scan", WORK_SINGLE_SCAN, repeats);
+    place_candidate(&puzzle, (t_candidate){{0, MAX_SIZE - 1, MAX_SIZE - 1}});
+    start = clock_seconds();
+    for (i = 0; i < repeats; i++)
+    {
+        sink += check_line(&puzzle, 0, &lost);
+        barrier(&puzzle);
+    }
+    emit_individual("line_inspection", round, repeats, elapsed(start));
+    check_work_units("line_inspection", WORK_LINE_INSPECTION, repeats);
+    check_work_units("constraint_check_call", WORK_CONSTRAINT_CHECK_CALL, 0);
+}
+
 static void bench_solution(int repeats, int round)
 {
     int i;
@@ -265,6 +323,8 @@ int main(int argc, char **argv)
         bench_selection(size, repeats, round);
         bench_assignment(size, repeats, round);
     }
+    bench_hard_selection(repeats, round);
+    bench_scans(repeats, round);
     bench_solution(repeats, round);
     free_solution_storage(&puzzle);
     return 0;

@@ -14,7 +14,7 @@
 # define PUZZLE_INIT_H
 # include "puzzle_structs.h"
 
-void	set_puzzle_clue(t_solver_state *puzzle, int index, int value);
+void	set_puzzle_clues(t_solver_state *puzzle, const t_u8 *clues);
 /* Release owned solution storage first. The stop flag is preserved. */
 void	reset_instance_state(t_solver_state *puzzle);
 /* Bind solution storage and initialize the stop flag before first use. */

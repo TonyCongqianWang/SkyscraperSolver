@@ -1,12 +1,13 @@
-"""Restarts change the order of the search, never its result."""
+"""Restarts and the rule for hard puzzles change the order of the search, never
+its result."""
 import unittest
 
 from native_helpers import LIBRARIES
 from skyscraper_native import Solver
 from test_native_backend import benchmark
 
-EARLY = {"SEARCH_RESTART_NODES": 10, "SEARCH_RESTART_LEVELS": 0}
-NEVER = {"SEARCH_RESTART_NODES": 1000000}
+EARLY = {"SEARCH_RESTART_DEAD_ENDS": 1}
+NEVER = {"SEARCH_RESTART_DEAD_ENDS": 1000000}
 
 
 class RestartTests(unittest.TestCase):
@@ -26,6 +27,22 @@ class RestartTests(unittest.TestCase):
             self.assertEqual(len(set(grids)), len(grids), "a solution was found twice")
             solutions.append(set(grids))
         return solutions, [row.nodes for row in batch.rows]
+
+    def test_hard_selection_counts_scanned_lines_and_resets(self):
+        # A unique minimal puzzle. The default search ranks 35 digits across
+        # its hard choices, visiting nine rows and nine columns for each.
+        clues = bytes(map(int, "000000400452000203400400400104052005"))
+        givens = bytes(map(int, "004200010000003000900067000000800000000100200"
+                                "000000602000000000640500000000000400"))
+        solver = Solver("work_tunable", library_dir=LIBRARIES)
+        index = solver.work_names.index("hard_selection_line")
+        hard = solver.solve(clues, givens=givens, max_solutions=2, work=True)
+        self.assertEqual(hard.work[index], 35 * 2 * 9)
+        solver.set_parameters(NEVER)
+        normal = solver.solve(clues, givens=givens, max_solutions=2, work=True)
+        self.assertEqual(normal.work[index], 0)
+        self.assertEqual(hard.rows[0].solutions_found, 1)
+        self.assertEqual(bytes(hard.solution_grids(0)), bytes(normal.solution_grids(0)))
 
     def test_domains_are_the_union_of_all_solutions(self):
         for name in ("7_python20", "8_python20", "9_minimal20"):
@@ -60,7 +77,13 @@ class RestartTests(unittest.TestCase):
                 rows = puzzles + impossible
                 early, early_nodes = self.solve(rows, EARLY, 5000)
                 never, never_nodes = self.solve(rows, NEVER, 5000)
-                self.assertEqual(early, never)
+                # A search that stops at the limit may find other solutions.
+                self.assertEqual([len(grids) for grids in early],
+                                 [len(grids) for grids in never])
+                complete = [pair for pair in zip(early, never) if len(pair[0]) < 5000]
+                self.assertGreater(len(complete), len(puzzles))
+                for few, many in complete:
+                    self.assertEqual(few, many)
                 self.assertNotEqual(early_nodes, never_nodes)
                 self.assertIn(set(), early)
 

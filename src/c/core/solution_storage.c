@@ -12,9 +12,8 @@
 
 #include "solution_storage.h"
 #include "solution_growth.h"
-#include "bit_ops.h"
 #include "candidate_rows.h"
-#include "placement.h"
+#include "solution_grid.h"
 #include <stdint.h>
 
 size_t	solution_storage_size(t_sol_count max_sols)
@@ -51,35 +50,9 @@ int	solution_limit_reached(const t_solver_state *puzzle)
 		&& puzzle->run.solutions_found >= puzzle->run.max_solutions);
 }
 
-/*
-** The map of each digit in a solved grid has its cells and nothing else: the
-** digit is placed in every row, which cleared the rest of the row, outdated
-** candidates included. So the map needs no mask.
-*/
-static inline void
-	store_digit(const t_solver_state *puzzle, t_u8 *values, int is_border,
-						int digit)
-{
-	t_candidate	cell;
-	t_u64		spots;
-
-	if (is_border)
-		spots = puzzle->run.cur_node->layers[BORDER][digit]
-			>> BORDER_BITS * DIGIT;
-	else
-		spots = puzzle->run.cur_node->layers[DIGIT][digit];
-	while (spots)
-	{
-		cell = get_candidate(DIGIT, digit, is_border, lowest_long_bit(spots));
-		spots &= spots - 1;
-		values[cell.at[ROW] * puzzle->run.size + cell.at[COLUMN]] = digit + 1;
-	}
-}
-
 void	store_solution(t_solver_state *puzzle)
 {
 	t_solution	*solution;
-	int			digit;
 
 	if (puzzle->run.max_solutions > 1
 		&& puzzle->run.solutions_found == puzzle->run.storage_capacity
@@ -91,12 +64,7 @@ void	store_solution(t_solver_state *puzzle)
 	else if (puzzle->run.max_solutions == 0)
 		add_candidates(puzzle->run.cur_node, puzzle->run.size,
 			&puzzle->run.solution_rows);
-	digit = -1;
-	while (++digit < puzzle->run.size)
-	{
-		store_digit(puzzle, solution->values, 0, digit);
-		store_digit(puzzle, solution->values, 1, digit);
-	}
+	copy_grid(puzzle->run.cur_node, puzzle->run.size, solution->values);
 	work_add(&puzzle->work, WORK_SOLUTION_COPY, 1);
 	puzzle->run.solutions_found++;
 }

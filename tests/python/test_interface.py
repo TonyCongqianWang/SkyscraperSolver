@@ -94,7 +94,17 @@ class InterfaceTests(unittest.TestCase):
 
     def test_cli_prints_the_counters_between_the_counts_and_the_grid(self):
         output = subprocess.check_output([str(self.cli), "0 0 0 0"], text=True, timeout=15)
-        self.assertRegex(output, r"(?s)^Max.*\nCells checked: \d+\nWORK_COUNTERS v4 .*\n1\n$")
+        self.assertRegex(output, r"(?s)^Max.*\nCells checked: \d+\nWORK_COUNTERS v5 .*\n1\n$")
+
+    def test_inspection_without_a_visibility_walk(self):
+        solver = self.solver("work_tunable")
+        result = solver.solve(bytes([2]) + bytes(19), max_solutions=2, work=True)
+        counts = dict(zip(solver.work_names, result.work))
+        self.assertGreater(counts["single_scan"], 0)
+        self.assertGreater(counts["line_inspection"], 0)
+        self.assertEqual(counts["constraint_check_call"], 0)
+        empty = solver.solve(bytes(20), max_solutions=2, work=True)
+        self.assertEqual(empty.work[solver.work_names.index("line_inspection")], 0)
 
     def test_reused_counters_of_invalid_rows_are_cleared(self):
         s = self.solver("work_timing_tunable")

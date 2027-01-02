@@ -1,7 +1,8 @@
 /* The branching choice against its definition (node_selection.h): the line with
  * the best score, its highest digit that is not placed, and the cell with the
  * fewest digits, ties going to the best crossing line and the lowest place.
- * Lines whose clues are settled only count when no others have open cells. */
+ * Lines whose clues are settled only count when no others have open cells.
+ * After many dead ends the line and the digit follow the rule for hard puzzles. */
 #include "puzzle_init.h"
 #include "solution_storage_owned.h"
 #include "candidates.h"
@@ -60,31 +61,33 @@ static int count_places(int line, int digit)
     return count;
 }
 
+/* The cells of the line in which the digit is still a candidate to decide. */
+static int count_unplaced(int line, int digit)
+{
+    int i, count = 0;
+    t_candidate candidate;
+
+    for (i = 0; i < g_puzzle.run.size; i++)
+    {
+        candidate = candidate_of(g_puzzle.run.size, line_cell(line, i), digit);
+        count += has_candidate(&g_puzzle, DIGIT, candidate)
+            && is_unplaced(&g_puzzle, DIGIT, candidate);
+    }
+    return count;
+}
+
 static int is_open(const t_node_state *node, int line)
 {
     return (node->open_clues >> line | node->open_clues >> (line + CLUE_SHIFT)) & 1;
 }
 
-static void check(int size)
+/* The cell for the digit in the chosen line, against the one of the solver. */
+static void check_place(int size, int chosen, int digit)
 {
     const t_node_state *node = g_puzzle.run.cur_node;
-    int line, chosen = -1, digit, i, best = -1, best_cross = 0;
-    int cell, cross, cost, least = 0, any_open = 0, steps;
+    int i, best = -1, best_cross = 0, cell, cross, cost, least = 0, steps;
     t_candidate choice;
 
-    for (line = 0; line < 2 * size; line++)
-    {
-        assert(node->open_cells[line] == count_open(line));
-        assert((node->unfilled_lines >> line & 1) == (count_open(line) > 0));
-        any_open |= count_open(line) && is_open(node, line);
-    }
-    for (line = 0; line < 2 * size; line++)
-        if (count_open(line) && (!any_open || is_open(node, line))
-            && (chosen < 0 || line_score(line) > line_score(chosen)))
-            chosen = line;
-    digit = size - 1;
-    while (count_places(chosen, digit) <= 1)
-        digit--;
     for (i = 0; i < size; i++)
     {
         cell = line_cell(chosen, i);
@@ -116,6 +119,59 @@ static void check(int size)
             size, cell, choice.at[DIGIT], best, digit);
         exit(1);
     }
+}
+
+/* Few places for a tall digit, in a line with a good score. */
+static void check_hard(int size)
+{
+    int line, digit, places, score, best = 0, chosen = -1, tall = 0;
+    int left = HARD_DIGITS, is_placed;
+
+    for (digit = size - 1; digit >= 0 && left; digit--)
+    {
+        is_placed = 1;
+        for (line = 0; line < 2 * size; line++)
+        {
+            places = count_unplaced(line, digit);
+            if (!places)
+                continue;
+            is_placed = 0;
+            score = SCORE_UNIT * (digit - places)
+                + g_puzzle.run.line_scores[line] / HARD_SCORE_SHARE;
+            if (chosen >= 0 && score <= best)
+                continue;
+            best = score;
+            chosen = line;
+            tall = digit;
+        }
+        left -= !is_placed;
+    }
+    assert(chosen >= 0);
+    check_place(size, chosen, tall);
+}
+
+static void check(int size)
+{
+    const t_node_state *node = g_puzzle.run.cur_node;
+    int line, chosen = -1, digit, any_open = 0;
+
+    for (line = 0; line < 2 * size; line++)
+    {
+        assert(node->open_cells[line] == count_open(line));
+        assert((node->unfilled_lines >> line & 1) == (count_open(line) > 0));
+        any_open |= count_open(line) && is_open(node, line);
+    }
+    for (line = 0; line < 2 * size; line++)
+        if (count_open(line) && (!any_open || is_open(node, line))
+            && (chosen < 0 || line_score(line) > line_score(chosen)))
+            chosen = line;
+    digit = size - 1;
+    while (count_places(chosen, digit) <= 1)
+        digit--;
+    g_puzzle.run.dead_ends = next_rand(g_puzzle.tables.restart_dead_ends);
+    check_place(size, chosen, digit);
+    g_puzzle.run.dead_ends = g_puzzle.tables.restart_dead_ends;
+    check_hard(size);
 }
 
 int main(void)

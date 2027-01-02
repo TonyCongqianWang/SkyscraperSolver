@@ -53,6 +53,8 @@ class BenchmarkSeedTests(unittest.TestCase):
         with patch("skyscraper_tools.calibration.benchmark_work_calibration.reconstruct_calibration",
                    side_effect=lambda model, databases, seed: {"train": trains[seed]}):
             overlap, independent = training_overlap(model, selected, {})
+            pooled = {"calibration_seed": "1", "pooled_calibration_seeds": ["1", "2"]}
+            self.assertEqual(training_overlap(pooled, selected, {}), (overlap, independent))
         self.assertEqual(overlap["training_puzzles"], 2)
         self.assertEqual(independent, {("s9", 3, 0)})
 

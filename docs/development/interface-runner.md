@@ -98,7 +98,7 @@ with InterfaceRunner(variant, workers=N, library_dir=None, work_model=None,
 | `solutions_found`, `nodes`, `clue_checks`, `cells_checked`, `stored` | (N,) uint64 | |
 | `setup_ns`, `solve_ns` | (N,) uint64 | zero unless `timing=True` |
 | `worker` | (N,) int32 | worker that ran the row; -1 if it never started |
-| `work`, `work_names` | (N, len(work_names)) uint64 | when `work=True`, `WORK_COUNTERS v4` order |
+| `work`, `work_names` | (N, len(work_names)) uint64 | when `work=True`, `WORK_COUNTERS v5` order |
 | `micro`, `micro_ticks_per_second` | (N, len(work_names), 4) uint64 | when `micro=True`: calls, samples, ticks, volume |
 | `grids` | (N, max(1, max_solutions), size²) uint8 | when `grids=True`; `solution_grids(row)` |
 | `domains` | (N, size²) uint16 | when `domains=True`: masks of the values each cell has in the solutions found, bit `v - 1` for value `v` |

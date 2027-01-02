@@ -15,11 +15,11 @@
 #ifdef WORK_INSTRUMENTED
 # include <stddef.h>
 
-/* Schema v4 counter names, in the order defined by the public enum. */
+/* Schema v5 counter names, in the order defined by the public enum. */
 static const char	*g_names[WORK_COUNT] = {
 	"setup_cell", "constraint_check_call", "constraint_check_cell",
 	"selection_call", "selection_cell", "assignment", "domain_invalidation",
-	"solution_copy"
+	"solution_copy", "hard_selection_line", "single_scan", "line_inspection"
 };
 
 const char	*work_counter_name(t_work_counter counter)

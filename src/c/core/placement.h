@@ -13,45 +13,37 @@
 #ifndef PLACEMENT_H
 # define PLACEMENT_H
 # include "spots.h"
+# include "vector/vectors.h"
 
 /*
 ** Removes the candidates that a placed one rules out from its layer in a view.
-** Those of its spot in other layers are left (puzzle_structs.h).
+** Those of its spot in other layers are left (puzzle_structs.h). Returns what
+** is left of the spots that are not placed. Whole layers are written, as
+** find_singles reads them like that soon after: the processor cannot pass on
+** several short writes to a long read.
 */
-static inline __attribute__((always_inline)) void
-	place_in_view(t_solver_state *puzzle, t_candidate candidate, int view,
-		int has_border)
+static inline __attribute__((always_inline)) const t_u64 *
+	place_in_view(t_solver_state *puzzle, t_candidate candidate, int view)
 {
-	t_node_state	*node;
-	t_spot			spot;
+	t_spot	spot;
 
-	node = puzzle->run.cur_node;
 	spot = get_spot(candidate, view);
-	node->layers[view][spot.layer]
-		&= ~puzzle->tables.crosses[0][spot.y][spot.x];
-	node->unplaced[view] &= ~puzzle->tables.spots[0][spot.y][spot.x];
-	if (!has_border)
-		return ;
-	node->layers[BORDER][spot.layer]
-		&= ~(puzzle->tables.crosses[1][spot.y][spot.x] << BORDER_BITS * view);
-	node->unplaced[BORDER]
-		&= ~(puzzle->tables.spots[1][spot.y][spot.x] << BORDER_BITS * view);
+	keep_spots(puzzle->run.cur_node->layers[spot.layer],
+		puzzle->tables.kept_layers[view][spot.y][spot.x]);
+	return (puzzle->tables.kept_spots[view][spot.y][spot.x]);
 }
 
-/*
-** Its column and row are touched and have a cell less to fill. Defined here as
-** it is worth an own copy with and without a border.
-*/
+/* Its column and row are touched and have a cell less to fill. */
 static inline __attribute__((always_inline)) void
-	place(t_solver_state *puzzle, t_candidate candidate, int has_border)
+	place(t_solver_state *puzzle, t_candidate candidate)
 {
 	t_node_state	*node;
 	int				lines[2];
 
-	place_in_view(puzzle, candidate, COLUMN, has_border);
-	place_in_view(puzzle, candidate, ROW, has_border);
-	place_in_view(puzzle, candidate, DIGIT, has_border);
 	node = puzzle->run.cur_node;
+	keep_common(node->unplaced, place_in_view(puzzle, candidate, COLUMN),
+		place_in_view(puzzle, candidate, ROW),
+		place_in_view(puzzle, candidate, DIGIT));
 	lines[0] = candidate.at[COLUMN];
 	lines[1] = puzzle->run.size + candidate.at[ROW];
 	node->dirty_lines |= 1ULL << lines[0] | 1ULL << lines[1];
@@ -80,7 +72,7 @@ static inline __attribute__((always_inline)) void
 			continue ;
 		spot = get_spot(candidate, view);
 		part = get_part(spot.y, spot.x);
-		node->layers[view + part * (BORDER - view)][spot.layer]
+		node->layers[spot.layer][view + part * (BORDER - view)]
 			&= ~(puzzle->tables.spots[part][spot.y][spot.x]
 				<< part * BORDER_BITS * view);
 	}

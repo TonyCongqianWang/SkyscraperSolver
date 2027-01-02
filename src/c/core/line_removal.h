@@ -13,73 +13,48 @@
 #ifndef LINE_REMOVAL_H
 # define LINE_REMOVAL_H
 # include "puzzle_structs.h"
+# include "vector/vectors.h"
 # include "bit_ops.h"
 # include "placement.h"
 
 /*
-** Removes the candidates that a check ruled out from the views across the line.
-** Bit x of byte y of lost is a spot of the line's layer: layer x of the other
-** view of lines has it, and layer y of the view of the digits. For lines off
-** the border. Goes through all layers, as branches would cost more.
+** Removes the lost candidates from the views across the line, for the last line
+** of size 9. The others take remove_across.
 */
 static inline void
-	remove_from_square(t_solver_state *puzzle, int view, int layer, t_u64 lost)
+	remove_each(t_solver_state *puzzle, int view, int part, t_u64 lost)
 {
-	t_node_state	*node;
-	int				i;
-
-	node = puzzle->run.cur_node;
-	i = -1;
-	while (++i < MAX_SIZE - 1)
-	{
-		node->layers[!view][i] &= ~((lost >> i & BYTE_ONES) << layer);
-		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION,
-			bit_count(lost >> 8 * i & 0xff));
-	}
-	i = -1;
-	while (view == ROW && ++i < MAX_SIZE - 1)
-		node->layers[DIGIT][i] &= ~((lost >> 8 * i & 0xff) << 8 * layer);
-	while (view == COLUMN && ++i < MAX_SIZE - 1)
-		node->layers[DIGIT][i]
-			&= ~(spread_bits(lost >> 8 * i & 0xff) << layer);
-}
-
-/* The same one by one, for all lines and also for spots of the border. */
-static inline void
-	remove_each(t_solver_state *puzzle, int line, int part, t_u64 lost)
-{
-	int	view;
-
-	view = line >= puzzle->run.size;
 	while (lost)
 	{
-		remove_candidate(puzzle, get_candidate(view, line - view
-				* puzzle->run.size, part, lowest_long_bit(lost)), view);
+		remove_candidate(puzzle, get_candidate(view, MAX_SIZE - 1, part,
+				lowest_long_bit(lost)), view);
 		lost &= lost - 1;
 	}
 }
 
 /*
-** Removes lost[0] of the square and lost[1] of the border. The line's own layer
-** loses all at once.
+** Removes lost[0] of the square and the digits lost[1] from the last place of
+** size 9. The line's own layer loses all at once.
 */
-static inline void
-	remove_lost(t_solver_state *puzzle, int line, const t_u64 *lost)
+static inline __attribute__((always_inline)) void
+	remove_lost(t_solver_state *puzzle, int view, int layer,
+		const t_u64 *lost)
 {
 	t_node_state	*node;
-	int				view;
-	int				layer;
 
 	node = puzzle->run.cur_node;
-	view = line >= puzzle->run.size;
-	layer = line - view * puzzle->run.size;
-	node->layers[view][layer] &= ~lost[0];
-	node->layers[BORDER][layer] &= ~(lost[1] << BORDER_BITS * view);
+	node->layers[layer][view] &= ~lost[0];
+	node->layers[layer][BORDER] &= ~(lost[1]
+			<< (BORDER_BITS * view + BORDER_SIDE));
 	if (layer < MAX_SIZE - 1)
-		remove_from_square(puzzle, view, layer, lost[0]);
-	else
-		remove_each(puzzle, line, 0, lost[0]);
-	remove_each(puzzle, line, 1, lost[1]);
+	{
+		remove_across(node, view, layer, lost);
+		work_add(&puzzle->work, WORK_DOMAIN_INVALIDATION,
+			long_bit_count(lost[0]) + long_bit_count(lost[1]));
+		return ;
+	}
+	remove_each(puzzle, view, 0, lost[0]);
+	remove_each(puzzle, view, 1, lost[1] << BORDER_SIDE);
 }
 
 #endif

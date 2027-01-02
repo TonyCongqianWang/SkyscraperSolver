@@ -37,9 +37,21 @@
 ** Remaining ties go to the lowest line and the lowest place. Scores are in units
 ** of 1 / SCORE_UNIT, never negative and below LINE_SCORE_LIMIT, so that the rank
 ** of a line fits an int.
+**
+** This rule needs few guesses if most of them are right. After the dead ends of
+** a first attempt (restarts.h) the puzzle is hard: most guesses are in branches
+** that prove wrong, which should be few and small. hard_selection.c then
+** replaces the first two steps. Among the HARD_DIGITS highest digits that are
+** not placed everywhere it takes the line and the digit with the highest
+**
+**   (digit) - (places for it in the line) + (score) / HARD_SCORE_SHARE,
+**
+** where the score leaves out the open cells. Ties go to the higher digit.
 */
 # define SCORE_UNIT 1024
 # define LINE_SCORE_LIMIT 67108864
+# define HARD_DIGITS 2
+# define HARD_SCORE_SHARE 5
 
 /* More than twice MAX_SIZE; the index shares a number with the score. */
 # define INDEX_LIMIT 32
@@ -62,7 +74,8 @@ static inline int
 		+ puzzle->run.line_scores[line]);
 }
 
-t_candidate	select_choice(const t_solver_state *puzzle);
+t_candidate	select_choice(t_solver_state *puzzle);
+t_candidate	select_hard_choice(t_solver_state *puzzle);
 /* line_scores.c: the scores without the open cells. */
 void		init_line_scores(t_solver_state *puzzle);
 void		count_failure(t_solver_state *puzzle, int line);

@@ -15,20 +15,15 @@
 #include "lookahead.h"
 #include "search_steps.h"
 
-void	start_attempt(t_solver_state *puzzle)
-{
-	puzzle->run.attempt_start = puzzle->run.nodes_visited;
-	puzzle->run.returned_to = puzzle->tables.restart_levels;
-}
-
 void	init_restarts(t_solver_state *puzzle)
 {
 	puzzle->run.restarts = 0;
 	puzzle->run.kept_length = 0;
 	puzzle->run.is_probing = 0;
 	return_to(puzzle, 0);
-	puzzle->run.attempt_nodes = puzzle->tables.restart_nodes;
-	start_attempt(puzzle);
+	puzzle->run.dead_ends = 0;
+	puzzle->run.attempt_length = puzzle->tables.restart_dead_ends;
+	puzzle->run.attempt_end = puzzle->run.attempt_length;
 }
 
 void	restart(t_solver_state *puzzle)
@@ -36,7 +31,8 @@ void	restart(t_solver_state *puzzle)
 	keep_path(puzzle);
 	return_to(puzzle, 0);
 	puzzle->run.restarts++;
-	puzzle->run.attempt_nodes *= 2;
-	start_attempt(puzzle);
+	puzzle->run.attempt_length *= RESTART_GROWTH;
+	puzzle->run.attempt_end = puzzle->run.dead_ends
+		+ puzzle->run.attempt_length;
 	start_lookahead(puzzle);
 }

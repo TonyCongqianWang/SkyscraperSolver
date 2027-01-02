@@ -13,7 +13,7 @@ from skyscraper_native.build import HERE, ROOT, VARIANTS
 from skyscraper_native.solver import Row, _aligned_buffer, _Batch, _Buffer, _pointer
 from native_helpers import LIBRARIES, MODEL, load_puzzles
 
-WORK_COUNT = 8  # the work counters of schema v4
+WORK_COUNT = 11  # the work counters of schema v5
 
 WORK_VARIANTS = ("work_tunable", "work_timing_tunable")
 NODE_LIMITS = (1, 3, 10, 60)

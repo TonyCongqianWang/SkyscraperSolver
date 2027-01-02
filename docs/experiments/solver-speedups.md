@@ -2,7 +2,280 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Seventeen rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Twenty-two rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+
+# Round 22: restarts after dead ends, and another rule for hard puzzles
+
+**Question:** does the search get smaller if a restart comes after a number of dead ends instead of guesses, if the guesses follow another rule after it, and if that rule uses random numbers or priors?
+
+**Result:** minimal puzzles of size 9 take 31% to 32% less time and 43% to 45% fewer guesses. Random puzzles take as long as before. **Puzzles of size 9 with one wrong value take 3% longer on average,** but the hard ones among them 22% to 25% less. The other rule brings most of it, and the dead ends help with wrong values. Random numbers do not help.
+
+Times are against the solver of round 20, with `max_solutions=2`, in the normal build and with `x86-64-v3`. They are means over four code layouts, one process at a time in whole passes over a set.
+
+| Set | Guesses before | After | Longest search | Time, normal / `x86-64-v3` |
+|---|---|---|---|---|
+| Random, size 7 | 9.44 | 9.44 | 30 → 30 | -0.3% / -0.1% |
+| Random, size 8 | 15.74 | 15.73 | 122 → 77 | -0.2% / +0.5% |
+| Random, size 9 | 24.50 | 24.43 | 147 → 163 | +0.1% / 0.0% |
+| Minimal, size 7, seed 71 | 13.84 | 13.49 | 137 → 103 | 0.0% / -0.2% |
+| Minimal, size 8, seed 81 | 36.89 | 30.93 | 620 → 352 | -6.3% / -5.2% |
+| **Minimal, size 9, seed 92** | 121.2 | 67.1 | 4,271 → 702 | **-31.9% / -31.9%** |
+| **Minimal, size 9, seed 201** | 117.5 | 66.7 | 5,778 → 1,314 | **-30.7% / -31.0%** |
+| **Minimal, size 9, seed 202** | 119.0 | 67.2 | 5,781 → 764 | **-30.8% / -31.0%** |
+| One wrong value, size 9 | 8.80 | 8.90 | **146 → 716** | **+3.2% / +2.6%** |
+| One wrong value, hard and solvable | 107.3 | 68.5 | 1,891 → 927 | -24.8% / -24.9% |
+| One wrong value, hard and impossible | 207.9 | 119.9 | 3,311 → 531 | -22.5% / -22.2% |
+
+The random puzzles are 4,000 per size from the `benchmark` split, the minimal ones 3,000 per set from `minimal_puzzles`. The hard sets have 5,412 and 1,632 puzzles that take over 100 guesses without restarts, in other orientations than the one that chose them. So they show what happens to hard puzzles, not to the average one. The settings were chosen on other puzzles, only the kind of rule also with a look at the minimal puzzles of size 8.
+
+## What changed
+
+- **Dead ends.** The first attempt may have 16 guesses that lead to a contradiction at once, each further one four times as many as the last. Before, it was 40 guesses, twice as many in each further attempt, and more if the search had come back to a low level.
+- **Another rule from then on.** After 16 dead ends, the solver looks at the two highest digits that are not placed everywhere and takes the one with the fewest places in a line. Tall digits and lines with many failures or low clues count, too ([how-it-works.md](../how-it-works.md#hard-puzzles)).
+- `SEARCH_RESTART_DEAD_ENDS` replaces `SEARCH_RESTART_NODES` and `SEARCH_RESTART_LEVELS`.
+
+## Why the new rule is not used from the start
+
+On hard puzzles it would be even better from the first guess. But it needs more guesses on random ones:
+
+| New rule | Minimal, size 9, seed 92 | Random, size 9 | Random, size 8 | Random, size 7 |
+|---|---|---|---|---|
+| Never (solver before) | 121.2 | 24.5 | 15.7 | 9.4 |
+| From the first guess | 58.8 | **28.8** | **17.5** | **9.9** |
+| After 1 dead end | 59.9 | 25.4 | 16.2 | 9.5 |
+| After 4 | 61.6 | 24.6 | 15.7 | 9.4 |
+| **After 16** | 67.2 | 24.4 | 15.7 | 9.4 |
+| After 32 | 69.1 | 24.4 | 15.7 | 9.4 |
+
+The two kinds of puzzles spend their guesses in different places. This is the search up to the first solution, without restarts:
+
+| Set, size 9 | Rule | Right guesses on the way to the solution | Guesses in wrong branches | A guess on the way is right | Guesses per wrong branch |
+|---|---|---|---|---|---|
+| Random | old | **20.8** | 3.2 | 95% | 2.8 |
+| Random | new | **25.2** | 3.0 | 97% | 3.4 |
+| Minimal, seed 92 | old | 4.4 | **51.5** | 43% | 8.9 |
+| Minimal, seed 92 | new | 5.1 | **27.9** | 54% | 6.5 |
+
+- **Random puzzles** have many solutions, so nearly every guess is right. What counts is how much each one settles. A digit that has only two places left in its line tells little when it is placed, so the new rule needs four more guesses to fill the grid.
+- **Minimal puzzles** have one solution. Nine in ten guesses are in wrong branches. A digit with two places is right half of the time, and a wrong one fails sooner.
+
+So the dead ends do not make the new rule better. They tell which kind of puzzle it is: only about 1% of the random ones get to 16.
+
+## What each part does
+
+Estimated from the guesses, checks and cells, not measured. The errors are one standard error.
+
+| Version | Minimal, size 9, seeds 201 and 202 | Hard, solvable | Hard, impossible |
+|---|---|---|---|
+| Dead ends, old rule | +0.9% ± 1.1 | -10.8% ± 1.3 | -1.9% ± 1.1 |
+| New rule after 16 dead ends, no restarts | -39.5% ± 1.8 | -1.3% ± 2.4 | -12.9% ± 4.1 |
+| New rule after the first restart, old restarts | -19.1% ± 1.6 | -19.6% ± 1.2 | -21.3% ± 1.9 |
+| New rule after 16 dead ends, old restarts | -39.2% ± 1.8 | -30.9% ± 1.4 | -31.4% ± 2.1 |
+| **Both** | -38.6% ± 1.8 | -37.2% ± 1.4 | -33.4% ± 2.1 |
+| Both, random numbers in the line scores | -37.6% ± 1.8 | -35.8% ± 1.3 | -31.1% ± 2.1 |
+| Both, random numbers for the cells | -38.6% ± 1.8 | -37.6% ± 1.4 | -33.4% ± 2.1 |
+| Both, priors for the cells | -38.8% ± 1.8 | -41.7% ± 1.4 | -32.4% ± 2.0 |
+
+- **Random numbers** were new after each restart. The failures of the lines already change the guesses enough.
+- **Priors** say how often a digit is at a place for the two clues of a line. They may help solvable puzzles with a wrong value a bit. Their cost was not measured.
+- **Only the highest digit** is not enough: impossible puzzles then needed 76% more guesses on one set.
+
+## What it means for the bank and the work model
+
+- Hard puzzles take less work now. The levels of puzzle bank v3 grade the work of the solver that rated it, so this one needs less for its hard levels than they say. The bank stays valid, but new ratings cannot be compared with its hard levels.
+- The work model does not know the costs of the new rule. It should be calibrated again before the next tuning.
+
+# Round 21: missing clues in the line score
+
+**Question:** the branching rule prefers lines with low clues. A missing clue is stored as 0, so a line that misses one gets a bonus it has not earned. Does the search get better if a missing clue counts as an average one (3, version A) or as the size of the puzzle (version B)?
+
+**Result:** no. Neither version clearly saves guesses, and random puzzles get up to 2% slower. The solver is unchanged.
+
+The random puzzles are samples of 4,000 from the tuning data, where 5% of the clues are missing. The minimal ones are 3,000 per set from `minimal_puzzles` with this seed, where more than half are. `max_solutions=2`. The errors are one standard error over the puzzles. Times are means over four code layouts in the normal build and with `x86-64-v3`, one process at a time in whole passes over a set.
+
+| Set | Guesses | A | B | Time, A | Time, B |
+|---|---|---|---|---|---|
+| Random, size 7, `benchmark` | 9.44 | +0.3% ± 0.3 | +0.2% ± 0.3 | +0.7% / +1.7% | +0.6% / +1.2% |
+| Random, size 8, `benchmark` | 15.74 | +0.5% ± 0.3 | +0.4% ± 0.4 | +0.7% / +1.0% | +0.8% / +1.8% |
+| Random, size 9, `benchmark` | 24.50 | +0.6% ± 0.4 | +0.7% ± 0.4 | +0.5% / +0.7% | +1.4% / +1.2% |
+| Minimal, size 7, seed 71 | 13.84 | -0.9% ± 0.4 | -0.8% ± 0.6 | -0.6% / +0.6% | +0.2% / -0.9% |
+| Minimal, size 8, seed 81 | 36.89 | -1.4% ± 0.8 | -1.6% ± 0.9 | -0.4% / -0.9% | -0.6% / -0.8% |
+| **Minimal, size 9, seed 92** | 121.2 | -1.3% ± 1.8 | -2.6% ± 2.6 | -1.4% / -2.3% | -2.7% / -2.0% |
+| Minimal, size 9, seed 91 (used to choose) | 127.3 | -4.2% ± 3.2 | -1.0% ± 3.2 | -4.6% / -7.1% | -1.0% / -3.8% |
+
+- **A few very hard puzzles decide the mean at size 9.** Over all eight rotations and reflections of each puzzle, A saves 2.5% ± 1.5 with seed 91 and nothing (+0.4% ± 1.1) with seed 92.
+- **The bonus is not what makes minimal puzzles hard.** A prototype that uses another branching rule when 40% of the clues are missing, or after a restart, needs 75 guesses instead of 121 with seed 92.
+
+# Round 20: the same search with more vectors
+
+**Question:** how much faster is the solver if it does the same search with vectors of 16 or 32 bytes?
+
+**Result:** size 9 takes 3.6% less time in the normal build and 7.4% less with `x86-64-v3`, compared with the solver before this round built the same way. **Sizes 5 to 8 take 3% to 5% more time in the normal build,** and 1% to 5% more with `x86-64-v3`. The guesses and the clue checks are exactly the same.
+
+"Before" is the solver that skips implied clues and hidden cells ([how-it-works.md](../how-it-works.md#checking-a-clue)) and is compiled with `-funroll-loops`. "Commit `8521471`" is the one without these. Each time is the mean over the puzzles, each puzzle's fastest of two, in several processes per version in random order. Repeats differ by about half a point.
+
+| Puzzles | Normal build, against before | Against `8521471` | `x86-64-v3`, against before | Against `8521471` |
+|---|---|---|---|---|
+| Size 5 | +4.8% | -5.0% | +4.7% | -2.6% |
+| Size 6 | +3.6% | -3.7% | +2.4% | -2.6% |
+| Size 7 | +3.2% | -4.3% | +1.3% | -4.6% |
+| Size 8 | +3.1% | -2.1% | +1.1% | -2.7% |
+| **Size 9, validation** | **-3.6%** | **-9.0%** | **-7.4%** | **-10.3%** |
+| **Size 9, fresh puzzles** | **-3.6%** | **-9.1%** | **-7.4%** | **-10.5%** |
+| Size 9, 2,000 other puzzles | -3.6% | -9.2% | -7.7% | -10.5% |
+| Size 9 with a changed clue | -4.7% | -10.1% | -7.7% | -11.3% |
+
+## What changed
+
+The gains of single parts were measured at size 9 before the hidden cells were skipped, when all of them together saved 7.7% in the normal build and 8.3% with `x86-64-v3`.
+
+- **Singles in all views at once.** The four words of a layer lie next to each other, so that one vector holds them, and a placement changes them together.
+- **Removing a line's lost digits** from all layers with vectors. This and the singles were not timed apart. Together they were about half of the gain in the normal build and nearly all with `x86-64-v3`.
+- **Storing a solution** as a whole grid instead of digit by digit: 2% in the normal build, nothing with `x86-64-v3`. At size 6 it was 6% there.
+- **Checking the givens** only where there are any: 1.6% in the normal build, nothing measurable with `x86-64-v3`. Most puzzles of size 9 have four, but all 81 cells were looked at.
+
+**WebAssembly uses `-msimd128` now** and is about 10% faster at size 9. Without this flag the new code was 5% slower than before. That was measured with the vector types of the compiler; now such a build uses plain C.
+
+## Without vectors
+
+The code with vectors is in its own directory, `src/c/core/vector/`, and every function there also has a version in plain C. Moving the code there did not change the time. **Plain C is slower than the solver before this round,** as the new layout of the layers is made for vectors:
+
+| Puzzles | Normal build, plain C against before | `x86-64-v3`, plain C against before |
+|---|---|---|
+| Size 5 | +19% | +19% |
+| Size 6 | +15% | +16% |
+| Size 9, validation | +5% | +4% |
+
+Nearly all of this is the search for singles. Only targets without vectors use plain C. ARM processors use the vectors of the compiler; the results were checked there in an emulator, but the time was not measured.
+
+## Things to know
+
+- **The tables of a size take longer to fill:** 3 µs at size 5 to 11 µs at size 9, instead of 1 to 6 µs. This happens when the size of the puzzles changes. A workspace has 84 KB instead of 68 KB.
+- **Small changes of the code move the time by up to 5%** without changing what it does, as the compiler lays it out differently. So each step was timed.
+- **Rounds 18 and 19 timed versions in one process,** where the place in memory can favour one by 2% to 4%. Their small differences are less certain than they look.
+
+## Also tried
+
+- Clue checks of several lines in one vector, a loop over the sides that are due only, and placing the singles of all words after one search: slower.
+- Moving the side along in the clue check instead of shifting by a variable: no gain.
+- Leaving out `-funroll-loops`: 1% to 2% slower in the normal build and 1% with `x86-64-v3`. About 15 other flags and profile-guided optimization did not help both builds.
+
+# Round 19: 20% fewer guesses at size 9
+
+**Question:** is there a branching rule that saves 20% of the guesses and 10% of the time at size 9? Smaller sizes may get a little slower.
+
+**Result:** the guesses yes, the time no. The best rule saves 19% to 20% of the guesses, but is 3% to 5% slower than the current one when both are built with the same flags. The solver is unchanged.
+
+Measured as in round 18, on 10,000 validation puzzles of size 9. The last table also uses 10,000 fresh puzzles that no earlier run had seen. Every version found the same number of solutions, counted up to two, on every puzzle.
+
+## One digit is enough
+
+Always guess the **tallest digit that is not placed everywhere yet**, and compare its places in the whole grid. That saves as many guesses as scoring every candidate, with about 15 places per guess. Terms of the score, for both lines of a place:
+
+| Terms | Guesses | Clue checks |
+|---|---|---|
+| Failures, places left, distance to the open clue, prior of the clue pair | -17% to -19% | +5% to +6% |
+| The same, places that would be left with one digit, best prior in each line | -19% to -20% | +2% to +3% |
+| The same, with the sum of the priors in each line | -20% | -1% to +1% |
+
+The priors are tables computed beforehand, one per clue pair. Adding them up per digit when a puzzle starts costs about 130 ns.
+
+## Time
+
+**If choosing were free**, with choices recorded and played back as in round 18. Repeats differ by up to 2%, as the code is laid out differently:
+
+| Rule | Guesses | Time |
+|---|---|---|
+| The current rule | 0% | -8% |
+| One digit, 17 terms | -20% | -12% |
+| All candidates | -21% | -14% |
+
+So 20% fewer guesses are worth 4% to 6% of the time, which the choice and its tables then use up. Checks of clues stay the same, and they are most of the time.
+
+**With the real cost of choosing:**
+
+| Version | Guesses | Time against the current build | Against the current rule with the same flags |
+|---|---|---|---|
+| Four terms, plain C | -19% | +14% | +14% |
+| Four terms, SSE2 bytes | -18% | +2% | +2% |
+| Current rule, `x86-64-v3` | 0% | -6% | 0% |
+| Current rule, `x86-64-v3`, hardware popcount | 0% | **-8%** | 0% |
+| Four terms, AVX2, hardware popcount | -18% | -6% to -7% | +1% to +3% |
+| Six terms, AVX2, hardware popcount | **-19% to -20%** | -4% to -5% | **+3% to +5%** |
+
+- **All of the gain in the last two rows comes from the compiler flags,** not from the rule.
+- The current rule takes about 45 ns per choice in the normal build, and about 20 ns with `x86-64-v3` and popcount. A better rule has even less to win there.
+- With most versions the slowest puzzles got slower: up to 2.8 ms instead of up to 0.5 ms.
+
+## Also tried
+
+- **One ranking for several guesses:** up to four guesses from one list save 20% of the guesses, but by the cost model take 3% more time than ranking again, before the cost of the list.
+- **Priors that know the buildings already placed** did not beat the priors of the clue pair.
+- **Two guesses at once, checked together:** 41% of the pairs fail, and guesses rise by 13%.
+- **Other waiting times for clue checks,** tuned together with the rule: no gain.
+
+## Left open
+
+- `bit_count` avoids the builtin, which is a slow call on plain x86-64. With `x86-64-v3` it is one instruction, and using it there saves 2% with identical results.
+- The small score of both lines from round 18 still saves about 3% at size 9 in the normal build, but nothing with `x86-64-v3`.
+
+# Round 18: scoring both lines of a guess
+
+**Question:** the branching rule picks a line first and uses the other line of a cell only for ties. Can a score of the whole candidate halve the guesses, and does that save time?
+
+**Result:** no. Half the guesses is about what a rule gets that knows which guesses are right. A realistic score over all candidates saves up to 30%, but the solver does not get faster, even if the score costs nothing. A small score of both lines saves 2% to 3% of the time at size 9 and about 1% at size 8, but costs 2% to 3% at sizes 5 and 6. The solver is unchanged.
+
+Times are against the current solver, as shifted geometric means over validation puzzles with `max_solutions=2`, each puzzle's fastest of 6 or 7 alternating runs. Repeats differ by up to 1%. Weights were tuned with CMA-ES on training puzzles.
+
+## The limit
+
+These rules only guess what can still be completed, found by a full search, and of that the guess that fills the most cells. **Choices are recorded and played back, so choosing costs nothing** (1,000 puzzles per size):
+
+| Free choices | Guesses, size 7 | 8 | 9 | Time, size 7 | 8 | 9 |
+|---|---|---|---|---|---|---|
+| The current rule | 0% | 0% | 0% | -2% | -8% | -11% |
+| A perfect place for the current digit and line | -31% | -38% | -41% | -7% | -13% | -16% |
+| A perfect place for the current digit in the whole grid | -40% | -50% | -54% | -9% | -16% | -20% |
+
+So perfect guesses would save 9% of the time at size 9, on top of the 11% for not having to choose.
+
+**Why guesses say little about the time:** a regression over the puzzles of size 9 gives about 90 ns per guess, 30 ns per clue check and 9 ns per checked cell. Guesses are 20% of the time, checks 68%. A guess that fills more cells needs as many checks.
+
+## Scores over all candidates
+
+A linear score of 33 to 38 features for every candidate of the grid: digits left, places left and open clues in both lines, failures, taller buildings, neighbours left with one or two options, and how likely the clues make the digit there.
+
+| Tuned for | Guesses, size 7 | 8 | 9 | Time if the score were free, size 7 | 8 | 9 |
+|---|---|---|---|---|---|---|
+| The current rule | 0% | 0% | 0% | -3% | -7% | -10% |
+| Guesses only | -22% | -27% | -29% | +3% | +5% | +3% |
+| Guesses and time | -19% | -23% | -26% | -5% | -6% | -10% |
+| Time only | -11% | -11% | -10% | -5% | -9% | -14% |
+
+Bolder guesses fill more cells but fail more often, and each failure costs checks. Guesses that fill the most cells without regard to failures need over 30 times as many at size 9.
+
+## What a cheap score can do
+
+Keep the line and its tallest building, and score the places for it by both lines:
+
+    line score of the other line
+    + prior_weight × (log2 of the priors in both lines)
+    − digit_weight × (digits left) − pair_weight × (1 if two digits are left)
+    − distance_weight × (steps to the clue that is open)
+
+The **prior** is how often a building of this height stands at this place, over all permutations that meet the line's two clues, relative to an even spread. It only depends on the clues, so it is a table per size. Weights, in open cells: 1.22, 1.26, 6.97 and 0.50, with 0.125 for failures and 0.043 for clues.
+
+| With the cost of the score | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|
+| Guesses | -2% | -7% | -6% | -4% | -1% |
+| Time | +2% | +2% to +3% | 0% | -1% | -2% to -3% |
+
+- **The other line matters.** Both priors got the same weight when tuned apart.
+- **Two digits left are bad,** unlike in the current rule, once the prior says what is likely.
+- The number of solutions was the same on every puzzle. Size 9 puzzles with one wrong clue take as long as before on average, but the slowest took 1.1 ms instead of 0.25 ms.
+- **More terms** gain nothing: places left in the other line, its distance to the clue.
+- **The best two lines** instead of one: another 1% by prediction, but +7% to +9% in time.
+- **Choosing takes 10% of the time at size 9 as the search waits for it,** not for its work: scoring all lines or all places twice costs 1% at most. Scoring the places without jumps, for the current rule or the new one, takes 4% to 7% longer.
 
 # Round 17: compiler effort, predicting misses, and learned combinations
 

@@ -65,7 +65,7 @@ static void test_unique_storage(int limit)
     free_solution_storage(&puzzle);
 }
 
-/* The clue of set_puzzle_clue's index: above, below, left, right. */
+/* The clue of an index of set_puzzle_clues: above, below, left, right. */
 static int visible(const t_solution *grid, int index)
 {
     int k = index % 4, top = 0, count = 0, i, value;
@@ -84,6 +84,7 @@ static void test_random_puzzle(void)
 {
     const t_solution *hidden = &squares[next_rand(576)];
     int clues[16], givens[16], i, j, matches, expected = 0;
+    t_u8 given_clues[16];
     int digits[16] = {0};
     int clue_odds = next_rand(5), given_odds = next_rand(4);
 
@@ -109,9 +110,10 @@ static void test_random_puzzle(void)
     reset(4, 0);
     for (i = 0; i < 16; ++i)
     {
-        set_puzzle_clue(&puzzle, i, clues[i]);
+        given_clues[i] = (t_u8)clues[i];
         puzzle.run.given_grid[i] = givens[i];
     }
+    set_puzzle_clues(&puzzle, given_clues);
     solve_puzzle(&puzzle);
     assert(puzzle.run.solutions_found == (t_sol_count)expected);
     for (i = 0; i < 16; ++i)

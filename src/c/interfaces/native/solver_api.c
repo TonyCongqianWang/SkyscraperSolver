@@ -259,8 +259,7 @@ static int initialize(t_solver_state *p, const sky_batch *b, size_t row)
     work_reset(&p->work);
     if (!bind_scratch(p, b) || !init_puzzle_bound(p, (int)n))
         return 0;
-    for (i = 0; i < 4 * n; ++i)
-        set_puzzle_clue(p, (int)i, clues[i]);
+    set_puzzle_clues(p, clues);
     if (givens)
         memcpy(p->run.given_grid, givens, n * n);
     return !check_rule_violations(p);

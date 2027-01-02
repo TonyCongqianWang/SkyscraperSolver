@@ -255,8 +255,8 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             model_path.write_text(json.dumps({
                 "status": "incomplete", "usable_for_tuning": False}))
             col_path.write_text(json.dumps({
-                "counter_schema": "v4", "merged_groups": []}))
-            diagnostic_model = {"fit": "pooled", "counter_schema": "v4",
+                "counter_schema": "v5", "merged_groups": []}))
+            diagnostic_model = {"fit": "pooled", "counter_schema": "v5",
                                 "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.5)}
             opened, closed, measured = self._patched_measurement()
             with opened, closed, measured as measure, \
@@ -290,9 +290,9 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             col_path = folder / "col.json"
             target = folder / "micro.json"
             model_path.write_text(json.dumps({
-                "counter_schema": "v4", "fit": "pooled",
+                "counter_schema": "v5", "fit": "pooled",
                 "seconds_per_count": dict.fromkeys(COUNTER_NAMES, 0.0)}))
-            col_path.write_text(json.dumps({"counter_schema": "v4"}))
+            col_path.write_text(json.dumps({"counter_schema": "v5"}))
             opened, closed, measured = self._patched_measurement(
                 rows=[{"size": 8, "identity": "s8:1:0"}])
             with opened, closed, measured, \
@@ -320,10 +320,11 @@ class IndependentMicroVerificationTests(unittest.TestCase):
             "constraint_check_call", "selection_call", "assignment"})
         individual = [r["counter"] for r in report["raw_measurements"]
                       if r["kind"] == "individual"]
-        self.assertEqual(sorted(individual), ["setup_cell", "solution_copy"])
+        self.assertEqual(sorted(individual), ["hard_selection_line", "line_inspection", "setup_cell",
+                                             "single_scan", "solution_copy"])
         # Sizes 3 to 9 of every section.
         self.assertEqual(sum(r["kind"] == "affine" for r in report["raw_measurements"]), 21)
-        self.assertEqual(report["coverage"]["expected_counters"], 8)
+        self.assertEqual(report["coverage"]["expected_counters"], 11)
         self.assertEqual(report["coverage"]["not_benchmarked"], [])
         # The solver counts size cells per selection and size - 1 in a clue check.
         volumes = {name: [r["volume"] / r["calls"] for r in report["raw_measurements"]

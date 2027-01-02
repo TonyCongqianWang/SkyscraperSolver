@@ -65,7 +65,7 @@ class WorkModelTests(unittest.TestCase):
         self.assertFalse(model.get("unresolved_groups"))
         self.assertEqual(DEFAULT_MODEL.parent.name, "calibration")
         self.assertEqual(model["fit"], "pooled")
-        self.assertEqual(len(model["seconds_per_count"]), 8)
+        self.assertEqual(len(model["seconds_per_count"]), 11)
         self.assertEqual(len(sha), 64)
 
     def test_unavailable_fresh_calibration_is_rejected(self):

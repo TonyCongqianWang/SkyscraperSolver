@@ -39,7 +39,8 @@ class CalibrationModelTests(unittest.TestCase):
         self.assertIn("constraint_check_call", actual)
         self.assertFalse({"dp_candidate_check", "cache_build_candidate", "base_score"} & actual)
         self.assertEqual(DEFAULT_MODEL.name, "work_calibration.model.json")
-        self.assertEqual(len(actual), 8)
+        self.assertIn("hard_selection_line", actual)
+        self.assertEqual(len(actual), 11)
 
     def test_refresh_rejects_averaged_model(self):
         from skyscraper_tools.tuning.tuning_work_runtime import DEFAULT_MODEL
@@ -58,6 +59,14 @@ class CalibrationModelTests(unittest.TestCase):
         if "averaged_calibration_seeds" in json.loads(DEFAULT_MODEL.read_text()):
             with self.assertRaisesRegex(ValueError, "averaged work model"):
                 refresh(SimpleNamespace(micro_only=DEFAULT_MODEL))
+
+    def test_refresh_rejects_joint_fit(self):
+        from skyscraper_tools.calibration.work_calibration_refresh import refresh
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "joint.model.json"
+            source.write_text(json.dumps({"pooled_calibration_seeds": ["1", "2"]}))
+            with self.assertRaisesRegex(ValueError, "multi-seed"):
+                refresh(SimpleNamespace(micro_only=source))
 
     def test_nonnegative_fit(self):
         samples = []
