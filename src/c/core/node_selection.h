@@ -74,8 +74,8 @@ static inline int
 		+ puzzle->run.line_scores[line]);
 }
 
-t_candidate	select_choice(const t_solver_state *puzzle);
-t_candidate	select_hard_choice(const t_solver_state *puzzle);
+t_candidate	select_choice(t_solver_state *puzzle);
+t_candidate	select_hard_choice(t_solver_state *puzzle);
 /* line_scores.c: the scores without the open cells. */
 void		init_line_scores(t_solver_state *puzzle);
 void		count_failure(t_solver_state *puzzle, int line);

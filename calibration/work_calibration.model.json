@@ -1,40 +1,36 @@
 {
   "allocated_validation_status": "evaluated",
-  "allocation_note": "Mean of Kaggle CPU runs 14 and 15 on 8521471 with the optimized solver and root clue table (+tab), seeds 7611 and 7612. No per-machine rescaling. Multiply the mean coefficients and intercept by runtime_scale_factor, the median measured/predicted ratio on seed 7611 validation rows. This factor is already included. Build and regression details, merged group coefficients and sample counts describe seed 7611 only. Do not refresh the averaged model with --micro-only.",
-  "averaged_calibration_seeds": [
-    "7611",
-    "7612"
-  ],
+  "allocation_note": "Train rows from both seeds plus 9000 minimal puzzles. Timings and build_info refer to the nine-counter builds (build_info from seed 8301). Replayed counters matched all nine original counts. See docs/development/work-calibration.md for the joint fit and validation protocol.",
   "build_info": {
     "native_tunable": {
       "abi": 9,
-      "commit": "8521471130616169a8184b0cbabf78cd770c07e5+tab",
+      "commit": "d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "8cf09aa0deec1ea91f6cdf8ce177987f6d30a794dcd81ea12e38d7a96a3a3b86",
+      "library_sha256": "9ee52146570dc5ccfef6fdcdedb411f368e4c2a625a5634d887f78a3a676212f",
       "micro": false,
-      "native": "variant=native_tunable;abi=9;commit=8521471130616169a8184b0cbabf78cd770c07e5+tab;compiler=gcc 13.3.0",
+      "native": "variant=native_tunable;abi=9;commit=d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "native_tunable",
       "work": false
     },
     "work_timing_tunable": {
       "abi": 9,
-      "commit": "8521471130616169a8184b0cbabf78cd770c07e5+tab",
+      "commit": "d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "35bfbfdc03c86fd00691ba6eeaead7882f9bddb42d560cced8ccd9852ece5f39",
+      "library_sha256": "1216ade4fd9280e5ec5c1ec8dabf8561b89718e7f0199922ccd7be7ca217b6e4",
       "micro": true,
-      "native": "variant=work_timing_tunable;abi=9;commit=8521471130616169a8184b0cbabf78cd770c07e5+tab;compiler=gcc 13.3.0",
+      "native": "variant=work_timing_tunable;abi=9;commit=d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "work_timing_tunable",
       "work": true
     },
     "work_tunable": {
       "abi": 9,
-      "commit": "8521471130616169a8184b0cbabf78cd770c07e5+tab",
+      "commit": "d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223",
       "compiler": "gcc 13.3.0",
-      "library_sha256": "4224d8ad44a614c93327048f6f4631a73f0c869b27fbe57c652bf6b392b9da39",
+      "library_sha256": "a1c5391fb7b23ae8790e40a5b487a9f36d804f0b62b7f1b5b09c4b41408b5e8e",
       "micro": false,
-      "native": "variant=work_tunable;abi=9;commit=8521471130616169a8184b0cbabf78cd770c07e5+tab;compiler=gcc 13.3.0",
+      "native": "variant=work_tunable;abi=9;commit=d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223;compiler=gcc 13.3.0",
       "tunable": true,
       "variant": "work_tunable",
       "work": true
@@ -60,7 +56,7 @@
     "8": 2.0,
     "9": 5.0
   },
-  "calibration_seed": "7611",
+  "calibration_seed": "8301",
   "calibration_sizes": [
     5,
     6,
@@ -69,11 +65,11 @@
     9
   ],
   "calibration_validation_fraction": 0.25,
-  "coefficient_allocation_method": "mean_of_seed_models_with_runtime_scale",
+  "coefficient_allocation_method": "joint_nonnegative_huber_fit",
   "compiler": "gcc 13.3.0",
-  "counter_schema": "v4",
+  "counter_schema": "v5",
   "counter_semantics": "fixed event counts and actual variable volumes",
-  "created_at_utc": "2027-01-01T19:34:04+00:00",
+  "created_at_utc": "2027-01-02T12:16:20+00:00",
   "dataset_sha256": {
     "le7.sqlite": "73d1e3a2e4e3c91caaf6572edd40469f2a28f76db43b2d8e9964d1c85c4212f9",
     "s8.sqlite": "786022d4926e383006652c6d5d434eede285224688abe427672f3c6cc2db9ee5",
@@ -118,79 +114,117 @@
   "format": "skyscraper-work-model",
   "format_version": 1,
   "held_out_score": {
-    "clear_ranking_accuracy": 0.85,
-    "clear_ranking_pairs": 160,
-    "mae_seconds": 1.3392244859330638e-06,
-    "median_absolute_relative_error": 0.12308014617057145,
-    "r2": 0.8673190157417602,
-    "ranking_accuracy": 0.6894353369763205,
-    "samples": 6078,
-    "within_puzzle_r2": 0.5581079062890222
+    "clear_ranking_accuracy": 0.8587257617728532,
+    "clear_ranking_coverage": 0.08766391452161243,
+    "clear_ranking_pairs": 1444,
+    "identical_search_pairs": 8521,
+    "macro_clear_ranking_accuracy": 0.8587257617728532,
+    "mae_seconds": 1.2225766569050079e-06,
+    "median_absolute_relative_error": 0.07997217963046271,
+    "r2": 0.9338285663992669,
+    "ranking_accuracy": 0.7737979601748421,
+    "samples": 50000,
+    "within_puzzle_mae_seconds": 4.60242678650789e-07,
+    "within_puzzle_r2": 0.8527023777922333
   },
   "held_out_score_basis": "allocated_model",
   "held_out_score_by_size": {
     "size5": {
-      "clear_ranking_accuracy": null,
-      "clear_ranking_pairs": 0,
-      "mae_seconds": 3.2650964397536866e-07,
-      "median_absolute_relative_error": 0.12367109466769521,
-      "r2": 0.7414987123626835,
-      "ranking_accuracy": 0.8,
-      "samples": 138,
-      "within_puzzle_r2": 0.206459742692648
+      "clear_ranking_accuracy": 1.0,
+      "clear_ranking_coverage": 0.004690431519699813,
+      "clear_ranking_pairs": 5,
+      "identical_search_pairs": 3934,
+      "macro_clear_ranking_accuracy": 1.0,
+      "mae_seconds": 3.127816876551588e-07,
+      "median_absolute_relative_error": 0.08799051415893355,
+      "r2": 0.6891218002152568,
+      "ranking_accuracy": 0.7054409005628518,
+      "samples": 10000,
+      "within_puzzle_mae_seconds": 1.2045356515642916e-07,
+      "within_puzzle_r2": 0.18453998168842167
     },
     "size6": {
-      "clear_ranking_accuracy": 0.9583333333333334,
-      "clear_ranking_pairs": 24,
-      "mae_seconds": 7.273101265619835e-07,
-      "median_absolute_relative_error": 0.12279556695972416,
-      "r2": 0.6400495116391323,
-      "ranking_accuracy": 0.6732117812061711,
-      "samples": 2562,
-      "within_puzzle_r2": 0.11116715349727313
+      "clear_ranking_accuracy": 0.9295774647887324,
+      "clear_ranking_coverage": 0.026199261992619925,
+      "clear_ranking_pairs": 71,
+      "identical_search_pairs": 2287,
+      "macro_clear_ranking_accuracy": 0.9295774647887324,
+      "mae_seconds": 5.993855520403275e-07,
+      "median_absolute_relative_error": 0.08002740122996715,
+      "r2": 0.7345323664543797,
+      "ranking_accuracy": 0.7546125461254612,
+      "samples": 10000,
+      "within_puzzle_mae_seconds": 2.2963223007894754e-07,
+      "within_puzzle_r2": 0.26880759523786757
     },
     "size7": {
-      "clear_ranking_accuracy": 0.7647058823529411,
-      "clear_ranking_pairs": 68,
-      "mae_seconds": 1.2757973190626748e-06,
-      "median_absolute_relative_error": 0.11759992296615396,
-      "r2": 0.7377824471657499,
-      "ranking_accuracy": 0.6861219195849546,
-      "samples": 1912,
-      "within_puzzle_r2": 0.38500583413338607
+      "clear_ranking_accuracy": 0.8,
+      "clear_ranking_coverage": 0.0861611876988335,
+      "clear_ranking_pairs": 325,
+      "identical_search_pairs": 1225,
+      "macro_clear_ranking_accuracy": 0.8,
+      "mae_seconds": 1.0438489117554532e-06,
+      "median_absolute_relative_error": 0.07667200500802496,
+      "r2": 0.7586896048265415,
+      "ranking_accuracy": 0.7664369034994698,
+      "samples": 10000,
+      "within_puzzle_mae_seconds": 4.0509046838600185e-07,
+      "within_puzzle_r2": 0.44101487910612547
     },
     "size8": {
-      "clear_ranking_accuracy": 0.8837209302325582,
-      "clear_ranking_pairs": 43,
-      "mae_seconds": 1.9833408080670947e-06,
-      "median_absolute_relative_error": 0.11031011584365946,
-      "r2": 0.7229930195502414,
-      "ranking_accuracy": 0.7133333333333334,
-      "samples": 974,
-      "within_puzzle_r2": 0.2684028504654108
+      "clear_ranking_accuracy": 0.8488120950323974,
+      "clear_ranking_coverage": 0.1074744661095636,
+      "clear_ranking_pairs": 463,
+      "identical_search_pairs": 692,
+      "macro_clear_ranking_accuracy": 0.8488120950323974,
+      "mae_seconds": 1.6511699789535428e-06,
+      "median_absolute_relative_error": 0.06957745451942854,
+      "r2": 0.8524485505281256,
+      "ranking_accuracy": 0.7929433611884865,
+      "samples": 10000,
+      "within_puzzle_mae_seconds": 6.08367767105936e-07,
+      "within_puzzle_r2": 0.8290474427987936
     },
     "size9": {
-      "clear_ranking_accuracy": 0.92,
-      "clear_ranking_pairs": 25,
-      "mae_seconds": 3.781059205844663e-06,
-      "median_absolute_relative_error": 0.15899560331071877,
-      "r2": 0.7033402215166851,
-      "ranking_accuracy": 0.6942148760330579,
-      "samples": 492,
-      "within_puzzle_r2": 0.650426434098077
+      "clear_ranking_accuracy": 0.8896551724137931,
+      "clear_ranking_coverage": 0.12564991334488734,
+      "clear_ranking_pairs": 580,
+      "identical_search_pairs": 383,
+      "macro_clear_ranking_accuracy": 0.8896551724137931,
+      "mae_seconds": 2.5056971541205574e-06,
+      "median_absolute_relative_error": 0.08568628983543541,
+      "r2": 0.8814226714788956,
+      "ranking_accuracy": 0.7889948006932409,
+      "samples": 10000,
+      "within_puzzle_mae_seconds": 9.376693625266304e-07,
+      "within_puzzle_r2": 0.878244657232338
     }
   },
-  "held_out_score_note": "Evaluated on seed 7612 validation rows after excluding all squares sampled by seed 7611. Seed 7611 validation rows were used for scale. The raw fits were inspected before choosing to correct the scale.",
+  "held_out_score_note": "Benchmark seeds 8521 and 8522, 2500 puzzles per size per seed, two configurations each, eight native repeats. Additional minimal tests are separate.",
   "hyperparameters": {
-    "contrast_weight": 1.0,
-    "ridge_alpha": 0.0001,
-    "weighting": "relative"
+    "contrast_weight": 2,
+    "huber_threshold": 0.1,
+    "iterations": 10,
+    "minimal_weight": 0.3,
+    "reference_intercept_seconds": 4.1622303368551435e-07,
+    "reference_seconds_per_count": {
+      "assignment": 3.345294392550659e-08,
+      "constraint_check_call": 4.250663832216623e-08,
+      "constraint_check_cell": 9.09944385078664e-09,
+      "domain_invalidation": 2.970181282687952e-08,
+      "hard_selection_line": 6.1220054691618145e-09,
+      "selection_call": 1.5190016459250253e-07,
+      "selection_cell": 5.623744467304514e-09,
+      "setup_cell": 5.291302932394995e-09,
+      "solution_copy": 2.1773903866781493e-07
+    },
+    "training_divisors": {
+      "8301": 1.109459567416219,
+      "8302": 0.9616495832878131
+    }
   },
-  "intercept_seconds": 4.360210050790385e-07,
-  "machine_scale_factors": {
-    "kaggle_v14": 1.0,
-    "kaggle_v15": 1.0
-  },
+  "instrumentation_patch_sha256": "f2ca5b6532231521154a36ab3c0bb8bc72e29a800e6a8fdb2ccc4a6dd6cee3c1",
+  "intercept_seconds": 5.5590363270392104e-08,
   "max_solutions": 2,
   "max_solutions_by_size": {
     "5": 2,
@@ -199,18 +233,12 @@
     "8": 2,
     "9": 2
   },
-  "merged_group_allocations": [],
-  "merged_group_coefficients": {
-    "assignment": 2.911697529347208e-08,
-    "constraint_check_call": 4.2898428113224345e-08,
-    "constraint_check_cell": 7.088572163426958e-09,
-    "domain_invalidation": 3.381263016317693e-08,
-    "selection_call": 1.3091297444066618e-07,
-    "selection_cell": 7.11403025769582e-09,
-    "setup_cell": 1.32075756514687e-10,
-    "solution_copy": 9.743349804297344e-08
-  },
+  "minimal_training_seed": 8319,
   "objective": "predicted_seconds",
+  "pooled_calibration_seeds": [
+    "8301",
+    "8302"
+  ],
   "puzzle_databases": {
     "le7": {
       "counts": {
@@ -282,46 +310,25 @@
       "sha256": "7356d37b0de7ebaf7df1ff4abf70f06059ca2127acd6c491d97f4f33f5c16e0f"
     }
   },
-  "regression_held_out_score": {
-    "clear_ranking_accuracy": 0.8518518518518519,
-    "clear_ranking_coverage": 0.04627249357326478,
-    "clear_ranking_pairs": 162,
-    "complete_mae_seconds": 8.755447377753231e-07,
-    "complete_samples": 15338,
-    "error_basis": "matched complete and partial search prefixes",
-    "identical_search_pairs": 4167,
-    "macro_clear_ranking_accuracy": 0.8518518518518519,
-    "mae_seconds": 8.755447377753231e-07,
-    "minimum_delta_seconds": 2e-06,
-    "noise_excluded_pairs": 3339,
-    "noise_model": "2x median standard errors from native repeated timings",
-    "noise_z": 2.0,
-    "partial_samples": 0,
-    "puzzles_with_clear_comparisons": 162,
-    "r2": 0.9033301245579343,
-    "ranking_accuracy": 0.6966580976863753,
-    "ranking_pairs": 3501,
-    "samples": 15338,
-    "within_puzzle_mae_seconds": 3.6116145100140354e-07,
-    "within_puzzle_r2": 0.5348742071773207
-  },
   "runtime_measure": "setup_ns + solve_ns of the native_tunable interface: elapsed monotonic-clock nanoseconds (CLOCK_MONOTONIC) around native reset, initialization and search, without Python or output-copy overhead",
-  "runtime_scale_factor": 1.1203232051519962,
   "seconds_per_count": {
-    "assignment": 3.420128885472316e-08,
-    "constraint_check_call": 4.7534040216432694e-08,
-    "constraint_check_cell": 7.959100805340863e-09,
-    "domain_invalidation": 3.620822066075105e-08,
-    "selection_call": 1.6787422127875727e-07,
-    "selection_cell": 4.982096523732382e-09,
-    "setup_cell": 7.39837674307044e-11,
-    "solution_copy": 9.403032402391636e-08
+    "assignment": 3.6250358592528213e-09,
+    "constraint_check_call": 3.0496826447055184e-08,
+    "constraint_check_cell": 1.1487417540571806e-08,
+    "domain_invalidation": 3.220451576426455e-09,
+    "hard_selection_line": 8.363297256701865e-09,
+    "line_inspection": 4.4595133191866213e-08,
+    "selection_call": 0.0,
+    "selection_cell": 1.9876427925592883e-08,
+    "setup_cell": 2.1000792907616152e-08,
+    "single_scan": 2.0520515020681156e-08,
+    "solution_copy": 3.2808912825593845e-07
   },
-  "source_calibration_file": "kaggle_v14+kaggle_v15",
-  "source_git_commit": "8521471130616169a8184b0cbabf78cd770c07e5+tab",
+  "source_calibration_file": "tony14587/sky-intel-200-fit8301-71fa/v1/report.gz + tony14587/sky-intel-200-fit8302-71fa/v1/report.gz + tony14587/sky-intel-200-check-71fa/v1/minimal{7,8,9}.npz",
+  "source_git_commit": "d130799caadebebcaa42335eee418f0f5f7e98a4-dirty-f2ca5b653223",
   "status": "complete",
   "timeout_policy": "Every solve has a wall-clock row timeout (row_timeout). A puzzle with a TIMEOUT in any configuration or run is excluded from the fit for all of its configurations, since the fit needs complete searches, and is counted in sample_counts.excluded_timeouts. Native runs are skipped for puzzles whose counter run already timed out.",
-  "training_observations": 46662,
+  "training_observations": 101994,
   "training_sizes": [
     5,
     6,
@@ -332,6 +339,11 @@
   "unresolved_counters": [],
   "unresolved_groups": [],
   "usable_for_tuning": true,
-  "validation_observations": 15338,
+  "validation_observations": 50000,
+  "validation_patch_sha256": "80710c4f4fb246de88565b0db9a8ccde3bfda2b415048e5c0f04783f6c6bf469",
+  "validation_seeds": [
+    "8521",
+    "8522"
+  ],
   "warnings": []
 }

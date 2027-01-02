@@ -73,6 +73,7 @@ static inline __attribute__((always_inline)) int
 	is_possible = 1;
 	while (is_possible)
 	{
+		work_add(&puzzle->work, WORK_SINGLE_SCAN, 1);
 		if (!find_singles(puzzle->run.cur_node, layer_count, singles))
 			return (0);
 		if (singles[DIGIT])

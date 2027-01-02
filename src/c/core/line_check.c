@@ -144,6 +144,7 @@ int	check_line(t_solver_state *puzzle, int line, int *has_lost)
 	t_clue_side	sides[2];
 	t_u64		lost[PART_COUNT];
 
+	work_add(&puzzle->work, WORK_LINE_INSPECTION, 1);
 	split_line(puzzle, line, sides);
 	if (!check_side(puzzle, line, 0, &sides[0])
 		|| !check_side(puzzle, line, 1, &sides[1]))

@@ -51,7 +51,7 @@ static inline t_u64
 
 /* Only large searches get here, so it stays out of the way of the others. */
 t_candidate	__attribute__((noinline, cold))
-	select_hard_choice(const t_solver_state *puzzle)
+	select_hard_choice(t_solver_state *puzzle)
 {
 	t_u64	best;
 	t_u64	ranked;
@@ -65,6 +65,8 @@ t_candidate	__attribute__((noinline, cold))
 	digit = puzzle->run.size;
 	while (left && --digit >= 0)
 	{
+		work_add(&puzzle->work, WORK_HARD_SELECTION_LINE,
+			2 * puzzle->run.size);
 		ranked = rank_digit(puzzle, digit);
 		left -= ranked != 0;
 		if (ranked / INDEX_LIMIT > best / INDEX_LIMIT)

@@ -20,6 +20,9 @@ def reject_averaged_source(source):
 
 def refresh(args):
     source = json.loads(args.micro_only.read_text())
+    if source.get("pooled_calibration_seeds"):
+        raise ValueError("Cannot refresh a pooled multi-seed fit from one seed. "
+                         "Repeat the joint fit with all training data.")
     reject_averaged_source(source)
     compact = source.get("format") == "skyscraper-work-model"
     if compact:

@@ -104,10 +104,11 @@ def _ref(puzzle):
 def training_overlap(model, puzzles, databases):
     """Exact (database, square, mask) overlap with a model's training puzzles.
 
-    An averaged model was trained on the union of its seeds' training
+    A multi-seed model was trained on the union of its seeds' training
     samples. Models without interface metadata report "unknown".
     """
-    seeds = model.get("averaged_calibration_seeds") or [model.get("calibration_seed")]
+    seeds = (model.get("pooled_calibration_seeds") or model.get("averaged_calibration_seeds")
+             or [model.get("calibration_seed")])
     trained = set()
     try:
         for seed in seeds:

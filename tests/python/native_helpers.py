@@ -32,7 +32,7 @@ def read_cli(stdout):
                                 "Clue checks", "Cells checked"))
     grid = bytes(int(value) for line in stdout.splitlines()
                  if re.fullmatch(r"\d(?: \d)*", line) for value in line.split())
-    counter_line = re.search(r"^WORK_COUNTERS v4 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)
+    counter_line = re.search(r"^WORK_COUNTERS v5 solutions=\d+ nodes=\d+ (.*)$", stdout, re.M)
     counters = dict((name, int(value)) for name, value in
                     (entry.split("=") for entry in counter_line[1].split()))
     return totals, grid, counters

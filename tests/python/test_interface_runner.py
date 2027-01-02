@@ -182,7 +182,8 @@ def test_results_do_not_depend_on_worker_count(pools):
             assert result.equal_results(reference)
             assert len(result) == len(CLUES_7) and not result.cancelled
             assert set(result.worker.tolist()) <= set(range(max(1, workers)))
-    assert result.work_names == pools[3].work_names and result.work.shape == (12, 8)
+    assert result.work_names == pools[3].work_names
+    assert result.work.shape == (12, len(result.work_names))
     assert result.grids.shape == (12, 2, 49)
 
 
@@ -319,7 +320,7 @@ def test_work_model_and_work_seconds(pools):
 def test_outputs_timing_and_micro():
     with InterfaceRunner("work_timing_tunable", workers=0) as runner:
         result = runner.run(CLUES_7[:3], max_solutions=1, micro=True, timing=True)
-        assert result.micro.shape == (3, 8, 4) and result.micro.any()
+        assert result.micro.shape == (3, len(runner.work_names), 4) and result.micro.any()
         assert result.micro_ticks_per_second == runner.micro_ticks_per_second
         assert (result.solve_ns > 0).all() and result.work is None and result.grids is None
         untimed = runner.run(CLUES_7[:3], max_solutions=1)

@@ -81,7 +81,7 @@ that keep every solution; after a `TIMEOUT` or `CANCELLED` they only cover the
 solutions found so far. Without a solution all masks are zero.
 
 Work output is a flat native `uint64` view with shape `(count, len(work_names))`
-and the CLI's `WORK_COUNTERS v4` order. Micro-timing output has shape
+and the CLI's `WORK_COUNTERS v5` order. Micro-timing output has shape
 `(count, len(work_names), 4)`, with calls, samples, ticks, and sampled volume
 in `WORK_MICRO v1` order. Ticks represent wall-clock time, at
 `solver.micro_ticks_per_second` ticks per second. Asking for an unsupported

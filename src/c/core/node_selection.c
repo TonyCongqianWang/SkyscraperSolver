@@ -44,7 +44,7 @@ static inline int
 	return (INDEX_LIMIT - 1 - best % INDEX_LIMIT);
 }
 
-t_candidate	select_choice(const t_solver_state *puzzle)
+t_candidate	select_choice(t_solver_state *puzzle)
 {
 	t_spots	unplaced;
 	int		line;
