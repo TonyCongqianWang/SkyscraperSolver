@@ -2,7 +2,28 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Twenty rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Twenty-one rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+
+# Round 21: missing clues in the line score
+
+**Question:** the branching rule prefers lines with low clues. A missing clue is stored as 0, so a line that misses one gets a bonus it has not earned. Does the search get better if a missing clue counts as an average one (3, version A) or as the size of the puzzle (version B)?
+
+**Result:** no. Neither version clearly saves guesses, and random puzzles get up to 2% slower. The solver is unchanged.
+
+The random puzzles are samples of 4,000 from the tuning data, where 5% of the clues are missing. The minimal ones are 3,000 per set from `minimal_puzzles` with this seed, where more than half are. `max_solutions=2`. The errors are one standard error over the puzzles. Times are means over four code layouts in the normal build and with `x86-64-v3`, one process at a time in whole passes over a set.
+
+| Set | Guesses | A | B | Time, A | Time, B |
+|---|---|---|---|---|---|
+| Random, size 7, `benchmark` | 9.44 | +0.3% ± 0.3 | +0.2% ± 0.3 | +0.7% / +1.7% | +0.6% / +1.2% |
+| Random, size 8, `benchmark` | 15.74 | +0.5% ± 0.3 | +0.4% ± 0.4 | +0.7% / +1.0% | +0.8% / +1.8% |
+| Random, size 9, `benchmark` | 24.50 | +0.6% ± 0.4 | +0.7% ± 0.4 | +0.5% / +0.7% | +1.4% / +1.2% |
+| Minimal, size 7, seed 71 | 13.84 | -0.9% ± 0.4 | -0.8% ± 0.6 | -0.6% / +0.6% | +0.2% / -0.9% |
+| Minimal, size 8, seed 81 | 36.89 | -1.4% ± 0.8 | -1.6% ± 0.9 | -0.4% / -0.9% | -0.6% / -0.8% |
+| **Minimal, size 9, seed 92** | 121.2 | -1.3% ± 1.8 | -2.6% ± 2.6 | -1.4% / -2.3% | -2.7% / -2.0% |
+| Minimal, size 9, seed 91 (used to choose) | 127.3 | -4.2% ± 3.2 | -1.0% ± 3.2 | -4.6% / -7.1% | -1.0% / -3.8% |
+
+- **A few very hard puzzles decide the mean at size 9.** Over all eight rotations and reflections of each puzzle, A saves 2.5% ± 1.5 with seed 91 and nothing (+0.4% ± 1.1) with seed 92.
+- **The bonus is not what makes minimal puzzles hard.** A prototype that uses another branching rule when 40% of the clues are missing, or after a restart, needs 75 guesses instead of 121 with seed 92.
 
 # Round 20: the same search with more vectors
 
