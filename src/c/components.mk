@@ -41,6 +41,7 @@ SKY_CORE_SRCS = \
 	src/c/core/line_check.c \
 	src/c/core/line_scores.c \
 	src/c/core/node_selection.c \
+	src/c/core/hard_selection.c \
 	src/c/core/propagation.c \
 	src/c/core/puzzle_init.c \
 	src/c/core/puzzle_reset.c \

@@ -41,11 +41,7 @@ static inline int
 		*choice = timed_select_choice(puzzle);
 		return (1);
 	}
-	if (choose_probe(puzzle, choice))
-		return (1);
-	if (!puzzle->run.is_probing)
-		start_attempt(puzzle);
-	return (0);
+	return (choose_probe(puzzle, choice));
 }
 
 /* What a propagated node comes to; returns if it is still open. */
@@ -56,6 +52,7 @@ static inline int
 
 	if (!is_open && puzzle->run.is_new_child)
 	{
+		puzzle->run.dead_ends += !puzzle->run.is_probing;
 		choice = puzzle->run.choices[get_depth(puzzle) - 1];
 		count_failure(puzzle, choice.at[COLUMN]);
 		count_failure(puzzle, puzzle->run.size + choice.at[ROW]);

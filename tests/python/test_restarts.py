@@ -1,12 +1,13 @@
-"""Restarts change the order of the search, never its result."""
+"""Restarts and the rule for hard puzzles change the order of the search, never
+its result."""
 import unittest
 
 from native_helpers import LIBRARIES
 from skyscraper_native import Solver
 from test_native_backend import benchmark
 
-EARLY = {"SEARCH_RESTART_NODES": 10, "SEARCH_RESTART_LEVELS": 0}
-NEVER = {"SEARCH_RESTART_NODES": 1000000}
+EARLY = {"SEARCH_RESTART_DEAD_ENDS": 1}
+NEVER = {"SEARCH_RESTART_DEAD_ENDS": 1000000}
 
 
 class RestartTests(unittest.TestCase):
@@ -60,7 +61,13 @@ class RestartTests(unittest.TestCase):
                 rows = puzzles + impossible
                 early, early_nodes = self.solve(rows, EARLY, 5000)
                 never, never_nodes = self.solve(rows, NEVER, 5000)
-                self.assertEqual(early, never)
+                # A search that stops at the limit may find other solutions.
+                self.assertEqual([len(grids) for grids in early],
+                                 [len(grids) for grids in never])
+                complete = [pair for pair in zip(early, never) if len(pair[0]) < 5000]
+                self.assertGreater(len(complete), len(puzzles))
+                for few, many in complete:
+                    self.assertEqual(few, many)
                 self.assertNotEqual(early_nodes, never_nodes)
                 self.assertIn(set(), early)
 

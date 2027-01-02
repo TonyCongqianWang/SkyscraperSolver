@@ -2,7 +2,88 @@
 
 _Experiment reports. The benchmark driver (`scratch/bench/`) is git-ignored and not in the repository._
 
-Twenty-one rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+Twenty-two rounds, newest first. How the solver works now is in [how-it-works.md](../how-it-works.md).
+
+# Round 22: restarts after dead ends, and another rule for hard puzzles
+
+**Question:** does the search get smaller if a restart comes after a number of dead ends instead of guesses, if the guesses follow another rule after it, and if that rule uses random numbers or priors?
+
+**Result:** minimal puzzles of size 9 take 31% to 32% less time and 43% to 45% fewer guesses. Random puzzles take as long as before. **Puzzles of size 9 with one wrong value take 3% longer on average,** but the hard ones among them 22% to 25% less. The other rule brings most of it, and the dead ends help with wrong values. Random numbers do not help.
+
+Times are against the solver of round 20, with `max_solutions=2`, in the normal build and with `x86-64-v3`. They are means over four code layouts, one process at a time in whole passes over a set.
+
+| Set | Guesses before | After | Longest search | Time, normal / `x86-64-v3` |
+|---|---|---|---|---|
+| Random, size 7 | 9.44 | 9.44 | 30 → 30 | -0.3% / -0.1% |
+| Random, size 8 | 15.74 | 15.73 | 122 → 77 | -0.2% / +0.5% |
+| Random, size 9 | 24.50 | 24.43 | 147 → 163 | +0.1% / 0.0% |
+| Minimal, size 7, seed 71 | 13.84 | 13.49 | 137 → 103 | 0.0% / -0.2% |
+| Minimal, size 8, seed 81 | 36.89 | 30.93 | 620 → 352 | -6.3% / -5.2% |
+| **Minimal, size 9, seed 92** | 121.2 | 67.1 | 4,271 → 702 | **-31.9% / -31.9%** |
+| **Minimal, size 9, seed 201** | 117.5 | 66.7 | 5,778 → 1,314 | **-30.7% / -31.0%** |
+| **Minimal, size 9, seed 202** | 119.0 | 67.2 | 5,781 → 764 | **-30.8% / -31.0%** |
+| One wrong value, size 9 | 8.80 | 8.90 | **146 → 716** | **+3.2% / +2.6%** |
+| One wrong value, hard and solvable | 107.3 | 68.5 | 1,891 → 927 | -24.8% / -24.9% |
+| One wrong value, hard and impossible | 207.9 | 119.9 | 3,311 → 531 | -22.5% / -22.2% |
+
+The random puzzles are 4,000 per size from the `benchmark` split, the minimal ones 3,000 per set from `minimal_puzzles`. The hard sets have 5,412 and 1,632 puzzles that take over 100 guesses without restarts, in other orientations than the one that chose them. So they show what happens to hard puzzles, not to the average one. The settings were chosen on other puzzles, only the kind of rule also with a look at the minimal puzzles of size 8.
+
+## What changed
+
+- **Dead ends.** The first attempt may have 16 guesses that lead to a contradiction at once, each further one four times as many as the last. Before, it was 40 guesses, twice as many in each further attempt, and more if the search had come back to a low level.
+- **Another rule from then on.** After 16 dead ends, the solver looks at the two highest digits that are not placed everywhere and takes the one with the fewest places in a line. Tall digits and lines with many failures or low clues count, too ([how-it-works.md](../how-it-works.md#hard-puzzles)).
+- `SEARCH_RESTART_DEAD_ENDS` replaces `SEARCH_RESTART_NODES` and `SEARCH_RESTART_LEVELS`.
+
+## Why the new rule is not used from the start
+
+On hard puzzles it would be even better from the first guess. But it needs more guesses on random ones:
+
+| New rule | Minimal, size 9, seed 92 | Random, size 9 | Random, size 8 | Random, size 7 |
+|---|---|---|---|---|
+| Never (solver before) | 121.2 | 24.5 | 15.7 | 9.4 |
+| From the first guess | 58.8 | **28.8** | **17.5** | **9.9** |
+| After 1 dead end | 59.9 | 25.4 | 16.2 | 9.5 |
+| After 4 | 61.6 | 24.6 | 15.7 | 9.4 |
+| **After 16** | 67.2 | 24.4 | 15.7 | 9.4 |
+| After 32 | 69.1 | 24.4 | 15.7 | 9.4 |
+
+The two kinds of puzzles spend their guesses in different places. This is the search up to the first solution, without restarts:
+
+| Set, size 9 | Rule | Right guesses on the way to the solution | Guesses in wrong branches | A guess on the way is right | Guesses per wrong branch |
+|---|---|---|---|---|---|
+| Random | old | **20.8** | 3.2 | 95% | 2.8 |
+| Random | new | **25.2** | 3.0 | 97% | 3.4 |
+| Minimal, seed 92 | old | 4.4 | **51.5** | 43% | 8.9 |
+| Minimal, seed 92 | new | 5.1 | **27.9** | 54% | 6.5 |
+
+- **Random puzzles** have many solutions, so nearly every guess is right. What counts is how much each one settles. A digit that has only two places left in its line tells little when it is placed, so the new rule needs four more guesses to fill the grid.
+- **Minimal puzzles** have one solution. Nine in ten guesses are in wrong branches. A digit with two places is right half of the time, and a wrong one fails sooner.
+
+So the dead ends do not make the new rule better. They tell which kind of puzzle it is: only about 1% of the random ones get to 16.
+
+## What each part does
+
+Estimated from the guesses, checks and cells, not measured. The errors are one standard error.
+
+| Version | Minimal, size 9, seeds 201 and 202 | Hard, solvable | Hard, impossible |
+|---|---|---|---|
+| Dead ends, old rule | +0.9% ± 1.1 | -10.8% ± 1.3 | -1.9% ± 1.1 |
+| New rule after 16 dead ends, no restarts | -39.5% ± 1.8 | -1.3% ± 2.4 | -12.9% ± 4.1 |
+| New rule after the first restart, old restarts | -19.1% ± 1.6 | -19.6% ± 1.2 | -21.3% ± 1.9 |
+| New rule after 16 dead ends, old restarts | -39.2% ± 1.8 | -30.9% ± 1.4 | -31.4% ± 2.1 |
+| **Both** | -38.6% ± 1.8 | -37.2% ± 1.4 | -33.4% ± 2.1 |
+| Both, random numbers in the line scores | -37.6% ± 1.8 | -35.8% ± 1.3 | -31.1% ± 2.1 |
+| Both, random numbers for the cells | -38.6% ± 1.8 | -37.6% ± 1.4 | -33.4% ± 2.1 |
+| Both, priors for the cells | -38.8% ± 1.8 | -41.7% ± 1.4 | -32.4% ± 2.0 |
+
+- **Random numbers** were new after each restart. The failures of the lines already change the guesses enough.
+- **Priors** say how often a digit is at a place for the two clues of a line. They may help solvable puzzles with a wrong value a bit. Their cost was not measured.
+- **Only the highest digit** is not enough: impossible puzzles then needed 76% more guesses on one set.
+
+## What it means for the bank and the work model
+
+- Hard puzzles take less work now. The levels of puzzle bank v3 grade the work of the solver that rated it, so this one needs less for its hard levels than they say. The bank stays valid, but new ratings cannot be compared with its hard levels.
+- The work model does not know the costs of the new rule. It should be calibrated again before the next tuning.
 
 # Round 21: missing clues in the line score
 

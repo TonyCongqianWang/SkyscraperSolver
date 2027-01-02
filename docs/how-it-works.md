@@ -38,7 +38,7 @@ through the parts:
 | Removing candidates | [Propagation](#propagation) | `propagation.c`, `singles.c`, `line_check.c` |
 | Checking a clue | [Checking a clue](#checking-a-clue) | `clue_check.h` |
 | First node | [The root](#the-root) | `root_domain.c`, `root_layers.c`, `clue_tables.c` |
-| Choosing a guess | [Branching](#branching) | `node_selection.c`, `line_scores.c` |
+| Choosing a guess | [Branching](#branching) | `node_selection.c`, `hard_selection.c`, `line_scores.c` |
 | Escaping large searches | [Restarts](#restarts) | `restarts.c`, `lookahead.c`, `kept_path.c` |
 | Storing solutions | [Solutions](#solutions) | `solution_storage.c`, `solution_growth.c` |
 
@@ -204,14 +204,30 @@ further terms that depend on the puzzle or the search so far cost nothing here.
 After the chosen digit fails, it is removed from the cell and the node is
 propagated and a new choice is made, so the next choice may be in another cell.
 
+### Hard puzzles
+
+On normal puzzles about 95% of the guesses are right, so the rule above is made
+to fill the grid with few of them. On hard puzzles most guesses are in branches
+that prove wrong, and it matters more to have few and small ones. The solver
+takes a puzzle for hard after `SEARCH_RESTART_DEAD_ENDS` (16) dead ends, which
+are guesses that lead to a contradiction at once. Few normal puzzles get there.
+
+For the rest of the search, `select_hard_choice` (`hard_selection.c`) replaces
+steps 1 and 2. It looks at the two highest digits that are not placed everywhere,
+and takes the line and the digit with the highest
+
+    (digit) − (places for it in the line) + (score without the open cells) / 5
+
+so mostly a digit with two places, where one of two guesses is right. Step 3
+stays the same.
+
 ## Restarts
 
 An early guess that proves wrong late can make a search very large. So a search
-that takes `SEARCH_RESTART_NODES` (40) guesses without a solution starts again at
-the root (`restarts.h`). It may take twice as many for each of the lowest
-`SEARCH_RESTART_LEVELS` (2) levels it has come back to, and twice as many in each
-further attempt. After the first solution there are no restarts. The next
-attempt starts with what was learned:
+with `SEARCH_RESTART_DEAD_ENDS` (16) dead ends and no solution starts again at the
+root (`restarts.h`). Each further attempt may have four times as many as the
+last. After the first solution there are no restarts. The next attempt follows
+the rule for [hard puzzles](#hard-puzzles) and starts with what was learned:
 
 - The lines keep their failures, so the search guesses differently.
 - The **lookahead** (`lookahead.h`) tries the digits of root cells that have few
@@ -241,8 +257,8 @@ the web interface.
 | `cells_checked` | Cells checked | cells in those walks, after shortening the side |
 
 They replace the total and main nodes of earlier versions. The guesses that the
-lookahead of a restart tries at the root count as nodes, too; searches of fewer
-than `SEARCH_RESTART_NODES` (40) guesses have none. What happens inside a node
+lookahead of a restart tries at the root count as nodes, too; searches with fewer
+than `SEARCH_RESTART_DEAD_ENDS` (16) dead ends have none. What happens inside a node
 is singles, which are cheap, and clue checks: about 5 per node with 5 cells each
 at size 9. The time of a check grows with its cells. Compare `cells_checked` as
 well as `nodes` when a change is meant to make the search smaller; a rule that

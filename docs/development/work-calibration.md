@@ -104,8 +104,8 @@ is perturbed; other-size and frozen parameters
 ellipsoid in tuning coordinates (`param_metadata.to_unit`/`from_unit`, so
 log-scaled parameters move multiplicatively, see
 `docs/development/spsa-workflow.md`) and scaled by each parameter's
-perturbation scale. The integers `CHECK_WAIT_CLUE` and `SEARCH_RESTART_LEVELS`
-have large scales, so most configurations change them, also to extreme values
+perturbation scale. The integer `CHECK_WAIT_CLUE` has a large scale, so most
+configurations change it, also to extreme values
 (the committed model was fitted before that). Its marginal scale is about `4 * c` (`--perturb`,
 default `c = 0.03`; `--perturb-radius` 4); a `sqrt(d)` factor keeps
 individual changes from collapsing as the number of active parameters

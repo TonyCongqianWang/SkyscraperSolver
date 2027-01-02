@@ -634,9 +634,9 @@ script instead of SPSA:
 
 Each mode tunes the parameters of its sizes: `math7` those of sizes 5 to 7 on the
 mixed le7 dataset, `math8` and `math9` those of sizes 8 and 9. At present these
-are the weight of line failures, which each mode has its own of, and four
-parameters that all sizes share: `SEL_CLUE_WEIGHT`, `SEL_DISTANCE_WEIGHT`,
-`CHECK_WAIT_CLUE` and `SEARCH_RESTART_LEVELS`. Repeating `--mode` sweeps several size groups in
+are the weight of line failures, which each mode has its own of, and three
+parameters that all sizes share: `SEL_CLUE_WEIGHT`, `SEL_DISTANCE_WEIGHT` and
+`CHECK_WAIT_CLUE`. Repeating `--mode` sweeps several size groups in
 one pass; a parameter shared by all sizes is then scored on every group. SPSA
 (`--size`) tunes the same parameters of its size group. All others stay at the
 library's compiled values. Winners of one sweep are not inherited by the next;
@@ -749,7 +749,7 @@ No parameter is log-scaled at the moment.
 
 `FROZEN_PARAMS` (`frozen = true` in the registry) are parameters that stay for
 the structure although tuning them gains nothing, for example because they sit
-at a bound. At the moment this is `SEARCH_RESTART_NODES`.
+at a bound. At the moment this is `SEARCH_RESTART_DEAD_ENDS`.
 
 Frozen parameters keep their defaults and are left out of SPSA and every sweep mode, of SPSA and sweep winner files
 and of the work-calibration perturbations. Tuning a

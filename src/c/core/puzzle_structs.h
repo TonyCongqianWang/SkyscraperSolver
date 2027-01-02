@@ -141,7 +141,9 @@ typedef struct s_probe
 ** to single_solution, which is written before it is read like those after
 ** it. clues[line] holds the clue at the line's first place, then the one at
 ** its last; line_scores[line] is the part of its score that
-** does not depend on the node (node_selection.h). clue_checks counts visibility
+** does not depend on the node (node_selection.h). dead_ends counts the guesses
+** that failed at once, attempt_length and attempt_end say how many an attempt
+** may have and when it ends (restarts.h). clue_checks counts visibility
 ** walks and cells_checked the cells in them after trimming hidden cells.
 ** solutions has room for storage_capacity solutions. If that is less than
 ** max_solutions, resize makes more room (solution_growth.h).
@@ -159,10 +161,10 @@ typedef struct s_puzzle_run
 	t_node_count		nodes_visited;
 	t_node_count		clue_checks;
 	t_node_count		cells_checked;
-	t_node_count		attempt_start;
-	t_node_count		attempt_nodes;
+	t_node_count		dead_ends;
+	t_node_count		attempt_length;
+	t_node_count		attempt_end;
 	int					restarts;
-	int					returned_to;
 	int					kept_length;
 	int					kept_used;
 	int					is_new_child;
@@ -201,8 +203,7 @@ typedef struct s_size_tables
 	int				clue_weight;
 	int				distance_weight;
 	int				wait_clue;
-	int				restart_nodes;
-	int				restart_levels;
+	t_node_count	restart_dead_ends;
 	t_u32			line_bits[MAX_LINE_COUNT];
 	t_u64			active_clues[MAX_SIZE + 1][MAX_SIZE + 1];
 	t_u16			clue_digits[MAX_SIZE + 1][MAX_SIZE + 1][MAX_SIZE];

@@ -13,11 +13,10 @@
 #ifndef RESTARTS_H
 # define RESTARTS_H
 # include "puzzle_structs.h"
-# include "search_steps.h"
 
 /*
 ** An early guess that proves wrong late can make a search very large. While no
-** solution is known, an attempt that does not get far is given up, and the
+** solution is known, an attempt with too many dead ends is given up, and the
 ** search starts again at the root with what it has learned:
 **
 ** - the lines keep their failures, so it guesses differently;
@@ -27,31 +26,31 @@
 ** - what the other guesses of the given up path have ruled out is used where the
 **   search meets them again (kept_path.h).
 **
-** An attempt has got far if the search has come back to a low depth, as all
-** guesses below are then settled. An attempt may take restart_nodes guesses,
-** and twice as many for each of the lowest restart_levels levels it has come
-** back to. Each attempt may take twice as many as the last.
+** A dead end is a guess that leads to a contradiction at once. The first attempt
+** may have restart_dead_ends of them, each further one RESTART_GROWTH times as
+** many as the last. The probes of the lookahead do not count.
+**
+** After as many dead ends as the first attempt may have, the puzzle is hard and
+** the guesses follow another rule (node_selection.h), also if a solution is
+** known and the search does not start again.
 */
-void	init_restarts(t_solver_state *puzzle);
-/* Back to the root, where the lookahead begins. An attempt starts after it. */
-void	restart(t_solver_state *puzzle);
-void	start_attempt(t_solver_state *puzzle);
+# define RESTART_GROWTH 4
 
-/* Most searches end while the first test still holds. */
+void	init_restarts(t_solver_state *puzzle);
+/* Back to the root, where the lookahead begins. */
+void	restart(t_solver_state *puzzle);
+
 static inline int
 	is_restart_due(const t_solver_state *puzzle)
 {
-	t_node_count	nodes;
-	int				level;
+	return (puzzle->run.dead_ends >= puzzle->run.attempt_end
+		&& !puzzle->run.solutions_found);
+}
 
-	nodes = puzzle->run.nodes_visited - puzzle->run.attempt_start;
-	if (nodes < puzzle->run.attempt_nodes || puzzle->run.solutions_found)
-		return (0);
-	level = get_depth(puzzle);
-	if (level > puzzle->run.returned_to)
-		level = puzzle->run.returned_to;
-	return (nodes >= puzzle->run.attempt_nodes
-		<< (puzzle->tables.restart_levels - level));
+static inline int
+	is_hard(const t_solver_state *puzzle)
+{
+	return (puzzle->run.dead_ends >= puzzle->tables.restart_dead_ends);
 }
 
 #endif
